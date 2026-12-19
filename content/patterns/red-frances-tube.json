@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "red-frances-tube",
+  "defaultLocale": "en",
+  "name": { "en": "Red Frances (tube)", "is": "Rauð Frances (túpa)" },
+  "description": {
+    "en": "Illustrative recipe for testing tubes in the schema. Check materials and proportions against your own dressing."
+  },
+  "armature": {
+    "model": "tube_tungsten_hex",
+    "size": "10mm",
+    "trailingHook": { "model": "treble_salmon", "size": "12" }
+  },
+  "seed": 9031,
+  "steps": [
+    {
+      "id": "base",
+      "op": "thread_wrap",
+      "params": { "material": "thread_8_0_red", "from": 0.5, "to": 1.0, "layers": 1 },
+      "text": {
+        "en": "Start the thread mid-tube and lay a base back to the rear end.",
+        "is": "Festu tvinnann á miðri túpunni og vefðu undirlag aftur að afturendanum."
+      }
+    },
+    {
+      "id": "feelers",
+      "op": "tail_tie_in",
+      "params": { "material": "hackle_stems_ginger", "station": 1.0, "count": 6, "length": { "ratio": 3.0 }, "splay_deg": 25 },
+      "text": {
+        "en": "Tie in six stripped hackle stems as feelers, spread around the tube.",
+        "is": "Hnýttu inn sex fjaðurstilka sem fálmara og dreifðu þeim í kringum túpuna."
+      }
+    },
+    {
+      "id": "tail",
+      "op": "tail_tie_in",
+      "params": { "material": "calf_tail_brown", "station": 1.0, "count": 40, "length": { "mm": 15 }, "splay_deg": 10 },
+      "text": {
+        "en": "Add a small bunch of calf tail on top.",
+        "is": "Bættu við litlum vöndli af kálfshárum ofan á."
+      }
+    },
+    {
+      "id": "rib_tiein",
+      "op": "tie_in",
+      "params": { "material": "tinsel_oval_gold_small", "station": 1.0, "tagTo": 0.15 },
+      "text": { "en": "Tie in the oval gold tinsel at the rear." }
+    },
+    {
+      "id": "hackle_tiein",
+      "op": "tie_in",
+      "params": { "material": "hackle_cock_ginger", "station": 1.0, "pointing": "rear" },
+      "text": { "en": "Tie in the hackle by its tip at the rear." }
+    },
+    {
+      "id": "body",
+      "op": "dubbing_body",
+      "params": {
+        "material": "dubbing_wool_red",
+        "from": 1.0,
+        "to": 0.15,
+        "profile": { "type": "linear", "r0_mm": 3.0, "r1_mm": 1.9 },
+        "fuzz": 0.4
+      },
+      "text": {
+        "en": "Dub a carrot-shaped body: thick at the rear, tapering to the front.",
+        "is": "Byggðu upp gulrótarlaga búk úr döbbi: þykkan aftast og mjókkandi fram."
+      }
+    },
+    {
+      "id": "hackle",
+      "op": "hackle_palmer",
+      "params": { "material": "hackle_cock_ginger", "from": 1.0, "to": 0.15, "turns": 5, "barbLength": { "mm": 7 } },
+      "text": {
+        "en": "Palmer the hackle forward in five open turns.",
+        "is": "Vefðu fjöðrina fram í fimm opnum vafningum."
+      }
+    },
+    {
+      "id": "rib",
+      "op": "rib_helix",
+      "params": { "material": "tinsel_oval_gold_small", "from": 1.0, "to": 0.15, "turns": 5, "direction": "counter", "embed": 0.2 },
+      "text": {
+        "en": "Counter-wrap the tinsel forward to lock the hackle stem.",
+        "is": "Vefðu vöfin fram á móti til að læsa fjaðurstilknum."
+      }
+    },
+    {
+      "id": "head",
+      "op": "whip_finish",
+      "params": { "station": 0.07, "turns": 5 },
+      "text": {
+        "en": "Build a small head and whip finish at the front.",
+        "is": "Myndaðu lítinn haus og gerðu endahnút fremst."
+      }
+    }
+  ]
+}

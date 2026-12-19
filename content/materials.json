@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "1.0.0",
+  "note": "All dimensions and colors are illustrative placeholders. Icelandic labels are drafts and need review by a tier.",
+  "materials": {
+    "thread_8_0_black": {
+      "kind": "thread",
+      "label": { "en": "Thread 8/0, black", "is": "Tvinni 8/0, svartur" },
+      "flatWidth_mm": 0.12,
+      "thickness_mm": 0.03,
+      "color": "#111"
+    },
+    "thread_8_0_red": {
+      "kind": "thread",
+      "label": { "en": "Thread 8/0, red", "is": "Tvinni 8/0, rauður" },
+      "flatWidth_mm": 0.12,
+      "thickness_mm": 0.03,
+      "color": "#b3141b"
+    },
+    "copper_wire_small": {
+      "kind": "wire",
+      "label": { "en": "Copper wire, small", "is": "Koparvír, fínn" },
+      "diameter_mm": 0.18,
+      "pbr": { "color": "#b87333", "metalness": 1, "roughness": 0.35 }
+    },
+    "tinsel_oval_gold_small": {
+      "kind": "tinsel",
+      "label": { "en": "Oval tinsel, gold, small", "is": "Ávalt tinsel, gull, fínt" },
+      "shape": "oval",
+      "width_mm": 0.4,
+      "pbr": { "color": "#d4af37", "metalness": 1, "roughness": 0.3 }
+    },
+    "tungsten_bead_copper_3_0": {
+      "kind": "bead",
+      "label": { "en": "Tungsten bead, copper, 3.0 mm", "is": "Tungstenkúla, kopar, 3,0 mm" },
+      "od_mm": 3.0,
+      "bore_mm": 1.1,
+      "boreStyle": "countersunk",
+      "pbr": { "color": "#c46a32", "metalness": 1 }
+    },
+    "pt_fibers_natural": {
+      "kind": "fiber_bundle",
+      "label": { "en": "Pheasant tail fibers, natural", "is": "Fasanafanir, náttúrulegar" },
+      "fiberLength_mm": [8, 14],
+      "fiberRadius_mm": 0.04,
+      "barbuleDensity": 0.6,
+      "colorRamp": ["#3b2a1a", "#8a5a2b", "#c79a5b"]
+    },
+    "hackle_stems_ginger": {
+      "kind": "fiber_bundle",
+      "label": { "en": "Stripped hackle stems, ginger", "is": "Fjaðurstilkar, ljósbrúnir" },
+      "fiberLength_mm": [28, 36],
+      "fiberRadius_mm": 0.12,
+      "barbuleDensity": 0,
+      "colorRamp": ["#8a5a2b", "#c79a5b"]
+    },
+    "calf_tail_brown": {
+      "kind": "hair",
+      "label": { "en": "Calf tail, natural brown", "is": "Kálfshár, brún" },
+      "fiberLength_mm": [14, 22],
+      "fiberRadius_mm": 0.04,
+      "crinkle": 0.6,
+      "colorRamp": ["#4a3220", "#7a5533"]
+    },
+    "peacock_herl": {
+      "kind": "herl",
+      "label": { "en": "Peacock herl", "is": "Páfuglsfanir" },
+      "strandRadius_mm": 0.12,
+      "flueLength_mm": 1.2,
+      "iridescence": 0.7,
+      "colorRamp": ["#1f3d2b", "#2e6b4f", "#6b3d8a"]
+    },
+    "dubbing_wool_red": {
+      "kind": "dubbing",
+      "label": { "en": "Wool dubbing, red", "is": "Ullardöbb, rautt" },
+      "fiberRadius_mm": 0.015,
+      "fuzz": 0.5,
+      "colorRamp": ["#a50f15", "#d7191c"]
+    },
+    "hackle_cock_ginger": {
+      "kind": "hackle",
+      "label": { "en": "Cock hackle, ginger", "is": "Hanafjöður, ljósbrún" },
+      "stemRadius_mm": 0.1,
+      "barbLength_mm": [6, 9],
+      "barbsPerMm": 4,
+      "colorRamp": ["#a8672c", "#d39a55"]
+    }
+  }
+}

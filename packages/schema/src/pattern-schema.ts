@@ -1,0 +1,590 @@
+/**
+ * Fly pattern schema, v1.0.0 (revised draft)
+ *
+ * One pattern document drives both the step-by-step player and the designer.
+ * This file holds the shapes (Zod), the cross-reference checks that Zod cannot
+ * express, and a few small helpers. It has no DOM or three.js dependency.
+ *
+ * CONVENTIONS
+ * - Armature: what the fly is tied on. Either a hook (1, 2 or 3 points) or a tube.
+ * - Station: a normalized position along the armature's tying zone.
+ *     0 = front end (just behind the hook eye, or the front end of the tube)
+ *     1 = rear end  (start of the hook bend, or the rear end of the tube)
+ *   The same numbers work on every hook size and on tubes.
+ * - Length: { mm } is absolute, { ratio } is a multiple of the tying-zone length.
+ * - Profile radii are OUTER radii in mm, measured from the armature axis. The
+ *   geometry layer floors them at the surface underneath.
+ * - Text shown to the user is a map of locale tag -> string, for example
+ *   { "en": "...", "is": "..." }. Every text in a pattern must include the
+ *   pattern's defaultLocale. A step may omit `text`; the app is then expected
+ *   to generate the instruction from the operation and its parameters (that
+ *   generator is not written yet).
+ * - Sizes that belong to a material (thread width, wire diameter, bead bore)
+ *   live in the materials library, not in the pattern.
+ *
+ * CHANGES FROM THE DRAFT IN THE RESEARCH REPORT
+ * - `hook` became `armature` { model, size, trailingHook? }.
+ * - Armature library entries carry `kind: "hook" | "tube"`. Hooks gained
+ *   `points` (1 | 2 | 3), `pointSpread_deg` and a per-size `shankDia_mm`.
+ * - Every user-facing string became a locale map; patterns gained `defaultLocale`.
+ * - `length_ratio_of_shank` became `length: { ratio } | { mm }`.
+ * - `taper` and `profile` were merged into `profile`.
+ * - `direction` now only means wrap sense ("standard" | "counter"). Travel
+ *   direction along the armature is implied by the order of `from` and `to`.
+ * - `wing_case` names the tie-in step it folds over (`tieIn`).
+ * - Beads carry a numeric `bore_mm`, so fit on the armature can be checked.
+ * - Library files are wrapped as { schemaVersion, note?, armatures | materials }.
+ *
+ * LEFT OUT ON PURPOSE (all can be added later without breaking stored patterns)
+ * - Named landmarks as stations ("above the barb"), stations past the bend.
+ * - Tube liners, junction tubing, hitch holes, bottle and cone-shaped tubes.
+ * - Shank and articulated armatures. Wing, cone and throat operations.
+ */
+import { z } from "zod";
+
+export const SCHEMA_VERSION = "1.0.0";
+
+/* ------------------------------------------------------------------ */
+/* Primitives                                                          */
+/* ------------------------------------------------------------------ */
+
+const Id = z
+  .string()
+  .regex(/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/, "use lowercase letters, digits, '_' or '-'");
+const LocaleTag = z
+  .string()
+  .regex(/^[a-z]{2,3}(?:-[A-Z]{2})?$/, "use a tag such as 'en', 'is' or 'en-GB'");
+const SchemaVersion = z.string().regex(/^1\.\d+\.\d+$/, "this code reads schema version 1.x.y");
+const Mm = z.number().positive();
+const Unit = z.number().min(0).max(1);
+const HexColor = z.string().regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "use #rgb or #rrggbb");
+const RangeMm = z.tuple([Mm, Mm]);
+
+export const LocalizedText = z
+  .record(LocaleTag, z.string().min(1))
+  .refine((t) => Object.keys(t).length > 0, { message: "give the text in at least one locale" });
+export type LocalizedText = z.infer<typeof LocalizedText>;
+
+export const Station = z.number().min(0).max(1);
+
+export const Length = z.union([
+  z.object({ mm: Mm }).strict(),
+  z.object({ ratio: z.number().positive() }).strict(),
+]);
+export type Length = z.infer<typeof Length>;
+
+/**
+ * Outer radius along a span. For "linear", `r0` sits at `from` and `r1` at `to`.
+ * For "spline", points are [t, r_mm] with t running 0..1 from `from` to `to`.
+ */
+export const Profile = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("constant"), r_mm: Mm }).strict(),
+  z.object({ type: z.literal("linear"), r0_mm: Mm, r1_mm: Mm }).strict(),
+  z.object({ type: z.literal("bulb"), rMax_mm: Mm }).strict(),
+  z.object({ type: z.literal("cigar"), rMax_mm: Mm }).strict(),
+  z.object({ type: z.literal("spline"), points: z.array(z.tuple([Unit, Mm])).min(2) }).strict(),
+]);
+export type Profile = z.infer<typeof Profile>;
+
+/* ------------------------------------------------------------------ */
+/* Armatures                                                           */
+/* ------------------------------------------------------------------ */
+
+const SizeKey = z.string().min(1);
+const ArmatureSource = z.object({ maker: z.string().min(1), model: z.string().min(1) }).strict();
+const nonEmpty = { message: "list at least one size" };
+
+const HookSize = z
+  .object({
+    shankLength_mm: Mm, // behind the eye to the start of the bend: the tying zone
+    gap_mm: Mm,
+    wire_mm: Mm,
+    eyeOD_mm: Mm,
+    shankDia_mm: Mm.optional(), // effective shank diameter; set it for brazed doubles and trebles
+  })
+  .strict();
+
+export const HookArmature = z
+  .object({
+    kind: z.literal("hook"),
+    label: LocalizedText,
+    source: ArmatureSource.optional(),
+    points: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    pointSpread_deg: z.number().positive().max(180).optional(), // doubles: angle between the two bends
+    sizes: z.record(SizeKey, HookSize).refine((s) => Object.keys(s).length > 0, nonEmpty),
+    bend: z
+      .object({
+        type: z.enum(["round", "sproat", "limerick"]),
+        throatDepthRatio: z.number().positive().optional(),
+      })
+      .strict(),
+    eye: z
+      .object({
+        type: z.enum(["down", "up", "straight"]),
+        angle_deg: z.number().min(0).max(90).optional(),
+      })
+      .strict(),
+    barb: z.boolean(),
+    pointLengthRatio: z.number().positive().max(1).optional(),
+  })
+  .strict();
+
+const TubeSize = z.object({ length_mm: Mm, od_mm: Mm, bore_mm: Mm }).strict();
+
+export const TubeArmature = z
+  .object({
+    kind: z.literal("tube"),
+    label: LocalizedText,
+    source: ArmatureSource.optional(),
+    tubeMaterial: z.enum(["plastic", "aluminium", "copper", "brass", "tungsten"]),
+    crossSection: z.enum(["round", "hex"]).optional(), // defaults to round
+    sizes: z.record(SizeKey, TubeSize).refine((s) => Object.keys(s).length > 0, nonEmpty),
+  })
+  .strict();
+
+export const Armature = z.discriminatedUnion("kind", [HookArmature, TubeArmature]);
+export type Armature = z.infer<typeof Armature>;
+
+export const ArmatureLibrary = z.record(Id, Armature);
+export type ArmatureLibrary = z.infer<typeof ArmatureLibrary>;
+
+export const ArmatureLibraryFile = z
+  .object({ schemaVersion: SchemaVersion, note: z.string().optional(), armatures: ArmatureLibrary })
+  .strict();
+
+/* ------------------------------------------------------------------ */
+/* Materials                                                           */
+/* ------------------------------------------------------------------ */
+
+const Pbr = z.object({ color: HexColor, metalness: Unit.optional(), roughness: Unit.optional() }).strict();
+const ColorRamp = z.array(HexColor).min(1);
+
+export const Material = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("thread"), label: LocalizedText, flatWidth_mm: Mm, thickness_mm: Mm, color: HexColor }).strict(),
+  z.object({ kind: z.literal("wire"), label: LocalizedText, diameter_mm: Mm, pbr: Pbr }).strict(),
+  z.object({ kind: z.literal("tinsel"), label: LocalizedText, shape: z.enum(["flat", "oval", "round"]), width_mm: Mm, pbr: Pbr }).strict(),
+  z.object({
+    kind: z.literal("bead"),
+    label: LocalizedText,
+    od_mm: Mm,
+    bore_mm: Mm,
+    boreStyle: z.enum(["plain", "countersunk", "slotted"]).optional(),
+    pbr: Pbr,
+  }).strict(),
+  z.object({
+    kind: z.literal("fiber_bundle"),
+    label: LocalizedText,
+    fiberLength_mm: RangeMm,
+    fiberRadius_mm: Mm,
+    barbuleDensity: Unit.optional(),
+    colorRamp: ColorRamp,
+  }).strict(),
+  z.object({
+    kind: z.literal("hair"),
+    label: LocalizedText,
+    fiberLength_mm: RangeMm,
+    fiberRadius_mm: Mm,
+    crinkle: Unit.optional(),
+    colorRamp: ColorRamp,
+  }).strict(),
+  z.object({
+    kind: z.literal("herl"),
+    label: LocalizedText,
+    strandRadius_mm: Mm,
+    flueLength_mm: Mm,
+    iridescence: Unit.optional(),
+    colorRamp: ColorRamp,
+  }).strict(),
+  z.object({ kind: z.literal("dubbing"), label: LocalizedText, fiberRadius_mm: Mm, fuzz: Unit.optional(), colorRamp: ColorRamp }).strict(),
+  z.object({
+    kind: z.literal("hackle"),
+    label: LocalizedText,
+    stemRadius_mm: Mm,
+    barbLength_mm: RangeMm,
+    barbsPerMm: z.number().positive(),
+    colorRamp: ColorRamp,
+  }).strict(),
+]);
+export type Material = z.infer<typeof Material>;
+
+export const MaterialLibrary = z.record(Id, Material);
+export type MaterialLibrary = z.infer<typeof MaterialLibrary>;
+
+export const MaterialLibraryFile = z
+  .object({ schemaVersion: SchemaVersion, note: z.string().optional(), materials: MaterialLibrary })
+  .strict();
+
+/* ------------------------------------------------------------------ */
+/* Operations                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Wrap sense. "standard" goes over the top and away from the tier. */
+const WrapSense = z.enum(["standard", "counter"]);
+const Turns = z.number().positive();
+
+const step = <Op extends string, P extends z.ZodTypeAny>(op: Op, params: P) =>
+  z.object({ id: Id, op: z.literal(op), params, text: LocalizedText.optional() }).strict();
+
+export const Step = z.discriminatedUnion("op", [
+  step("bead", z.object({ material: Id, station: Station }).strict()),
+  step(
+    "thread_wrap",
+    z.object({
+      material: Id,
+      from: Station,
+      to: Station,
+      pitch_mm: Mm.optional(), // give pitch_mm or turns, or neither for touching turns
+      turns: Turns.optional(),
+      layers: z.number().int().min(1).optional(),
+    }).strict(),
+  ),
+  step(
+    "tail_tie_in",
+    z.object({
+      material: Id,
+      station: Station,
+      count: z.number().int().positive(),
+      length: Length,
+      splay_deg: z.number().min(0).max(90).optional(),
+    }).strict(),
+  ),
+  step(
+    "tie_in",
+    z.object({
+      material: Id,
+      station: Station,
+      count: z.number().int().positive().optional(),
+      pointing: z.enum(["front", "rear"]).optional(),
+      tagTo: Station.optional(), // how far the tag end is bound down along the armature
+    }).strict(),
+  ),
+  step(
+    "fiber_wrap",
+    z.object({ material: Id, from: Station, to: Station, turns: Turns, profile: Profile, twistFibers: z.boolean().optional() }).strict(),
+  ),
+  step(
+    "herl_wrap",
+    z.object({ material: Id, from: Station, to: Station, turns: Turns, strands: z.number().int().positive().optional(), profile: Profile }).strict(),
+  ),
+  step("dubbing_body", z.object({ material: Id, from: Station, to: Station, profile: Profile, fuzz: Unit.optional() }).strict()),
+  step(
+    "rib_helix",
+    z.object({ material: Id, from: Station, to: Station, turns: Turns, direction: WrapSense.optional(), embed: Unit.optional() }).strict(),
+  ),
+  step(
+    "hackle_palmer",
+    z.object({ material: Id, from: Station, to: Station, turns: Turns, barbLength: Length.optional(), direction: WrapSense.optional() }).strict(),
+  ),
+  step(
+    "hackle_collar",
+    z.object({
+      material: Id,
+      station: Station,
+      turns: Turns,
+      barbLength: Length.optional(),
+      sweep_deg: z.number().min(0).max(90).optional(),
+    }).strict(),
+  ),
+  step(
+    "wing_case",
+    z.object({
+      tieIn: Id, // id of the earlier tie_in step whose fibers are folded over
+      from: Station,
+      to: Station,
+      arch: Unit.optional(),
+      legsFromTips: z.number().int().min(0).optional(),
+    }).strict(),
+  ),
+  step(
+    "whip_finish",
+    z.object({
+      station: Station,
+      turns: z.number().int().positive().optional(),
+      material: Id.optional(), // defaults to the thread already on the armature
+    }).strict(),
+  ),
+]);
+export type Step = z.infer<typeof Step>;
+
+/* ------------------------------------------------------------------ */
+/* Pattern                                                             */
+/* ------------------------------------------------------------------ */
+
+const ArmatureRef = z.object({ model: Id, size: SizeKey }).strict();
+
+export const Pattern = z
+  .object({
+    schemaVersion: SchemaVersion,
+    id: Id,
+    defaultLocale: LocaleTag,
+    name: LocalizedText,
+    description: LocalizedText.optional(),
+    armature: z
+      .object({
+        model: Id,
+        size: SizeKey,
+        trailingHook: ArmatureRef.optional(), // tubes only: the hook hung behind the tube, for display
+      })
+      .strict(),
+    seed: z.number().int().min(0),
+    steps: z.array(Step).min(1),
+  })
+  .strict();
+export type Pattern = z.infer<typeof Pattern>;
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+/** Length of the tying zone in mm: the distance that stations 0..1 span. */
+export function tyingLength_mm(armature: Armature, size: string): number {
+  if (armature.kind === "hook") {
+    const s = armature.sizes[size];
+    if (!s) throw new Error(`hook has no size "${size}"`);
+    return s.shankLength_mm;
+  }
+  const s = armature.sizes[size];
+  if (!s) throw new Error(`tube has no size "${size}"`);
+  return s.length_mm;
+}
+
+/** Radius of the bare armature in the tying zone, in mm. */
+export function armatureRadius_mm(armature: Armature, size: string): number {
+  if (armature.kind === "hook") {
+    const s = armature.sizes[size];
+    if (!s) throw new Error(`hook has no size "${size}"`);
+    return (s.shankDia_mm ?? s.wire_mm) / 2;
+  }
+  const s = armature.sizes[size];
+  if (!s) throw new Error(`tube has no size "${size}"`);
+  return s.od_mm / 2;
+}
+
+/** Converts a Length to mm for a given armature and size. */
+export function length_mm(length: Length, armature: Armature, size: string): number {
+  return "mm" in length ? length.mm : length.ratio * tyingLength_mm(armature, size);
+}
+
+/** Largest outer radius a profile reaches, in mm. */
+export function profileMaxRadius_mm(profile: Profile): number {
+  switch (profile.type) {
+    case "constant":
+      return profile.r_mm;
+    case "linear":
+      return Math.max(profile.r0_mm, profile.r1_mm);
+    case "bulb":
+    case "cigar":
+      return profile.rMax_mm;
+    case "spline":
+      return Math.max(...profile.points.map(([, r]) => r));
+  }
+}
+
+/**
+ * Picks the string to show. Order: exact locale ("is-IS"), its language ("is"),
+ * the pattern's default locale, then whatever exists.
+ */
+export function resolveText(text: LocalizedText, locale: string, defaultLocale: string): string {
+  const language = locale.split("-")[0] ?? locale;
+  const hit = [locale, language, defaultLocale].find((tag) => tag in text);
+  return (hit !== undefined ? text[hit] : Object.values(text)[0]) ?? "";
+}
+
+function collectTexts(p: Pattern): { path: string; text: LocalizedText }[] {
+  const out: { path: string; text: LocalizedText }[] = [{ path: "name", text: p.name }];
+  if (p.description) out.push({ path: "description", text: p.description });
+  p.steps.forEach((s, i) => {
+    if (s.text) out.push({ path: `steps.${i}.text`, text: s.text });
+  });
+  return out;
+}
+
+/** Lists the texts in a pattern that lack one of the given locales. */
+export function missingTranslations(p: Pattern, locales: readonly string[]): { path: string; missing: string[] }[] {
+  return collectTexts(p)
+    .map(({ path, text }) => ({ path, missing: locales.filter((l) => !(l in text)) }))
+    .filter((entry) => entry.missing.length > 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* Checks that need the libraries                                      */
+/* ------------------------------------------------------------------ */
+
+export interface Issue {
+  level: "error" | "warning";
+  path: string;
+  message: string;
+}
+
+type MaterialKind = Material["kind"];
+
+/** Which material kinds each operation accepts. */
+const OP_MATERIAL_KINDS: Partial<Record<Step["op"], readonly MaterialKind[]>> = {
+  bead: ["bead"],
+  thread_wrap: ["thread"],
+  whip_finish: ["thread"],
+  tail_tie_in: ["fiber_bundle", "hair"],
+  tie_in: ["wire", "tinsel", "fiber_bundle", "hair", "herl", "hackle"],
+  fiber_wrap: ["fiber_bundle"],
+  herl_wrap: ["herl"],
+  dubbing_body: ["dubbing"],
+  rib_helix: ["wire", "tinsel"],
+  hackle_palmer: ["hackle"],
+  hackle_collar: ["hackle"],
+};
+
+export function checkLibraries(armatures: ArmatureLibrary, materials: MaterialLibrary): Issue[] {
+  const issues: Issue[] = [];
+  for (const [id, a] of Object.entries(armatures)) {
+    if (a.kind === "tube") {
+      for (const [size, s] of Object.entries(a.sizes)) {
+        if (s.bore_mm >= s.od_mm) {
+          issues.push({ level: "error", path: `armatures.${id}.sizes.${size}`, message: "bore_mm must be smaller than od_mm" });
+        }
+      }
+    } else {
+      if (a.pointSpread_deg !== undefined && a.points !== 2) {
+        issues.push({ level: "warning", path: `armatures.${id}.pointSpread_deg`, message: "pointSpread_deg only applies to double hooks" });
+      }
+      for (const [size, s] of Object.entries(a.sizes)) {
+        if (a.points > 1 && s.shankDia_mm === undefined) {
+          issues.push({
+            level: "warning",
+            path: `armatures.${id}.sizes.${size}`,
+            message: "no shankDia_mm on a double or treble; the shank will be drawn at wire_mm, which is too thin",
+          });
+        }
+      }
+    }
+  }
+  for (const [id, m] of Object.entries(materials)) {
+    const range = "fiberLength_mm" in m ? m.fiberLength_mm : "barbLength_mm" in m ? m.barbLength_mm : undefined;
+    if (range && range[0] > range[1]) {
+      issues.push({ level: "error", path: `materials.${id}`, message: "length range must be [min, max]" });
+    }
+  }
+  return issues;
+}
+
+export function checkPattern(p: Pattern, armatures: ArmatureLibrary, materials: MaterialLibrary): Issue[] {
+  const issues: Issue[] = [];
+  const err = (path: string, message: string) => void issues.push({ level: "error", path, message });
+  const warn = (path: string, message: string) => void issues.push({ level: "warning", path, message });
+
+  // Every text must exist in the pattern's default locale.
+  for (const { path, text } of collectTexts(p)) {
+    if (!(p.defaultLocale in text)) err(path, `no text for the default locale "${p.defaultLocale}"`);
+  }
+
+  // Armature and size must exist.
+  const armature = armatures[p.armature.model];
+  let radius: number | undefined;
+  if (!armature) {
+    err("armature.model", `unknown armature "${p.armature.model}"`);
+  } else if (!(p.armature.size in armature.sizes)) {
+    err("armature.size", `armature "${p.armature.model}" has no size "${p.armature.size}"`);
+  } else {
+    radius = armatureRadius_mm(armature, p.armature.size);
+  }
+
+  // A trailing hook only makes sense behind a tube, and it must be a hook.
+  const trailing = p.armature.trailingHook;
+  if (trailing) {
+    if (armature && armature.kind !== "tube") {
+      err("armature.trailingHook", "only a tube takes a trailing hook; on a hook armature the fly is tied on the hook itself");
+    }
+    const hook = armatures[trailing.model];
+    if (!hook) err("armature.trailingHook.model", `unknown armature "${trailing.model}"`);
+    else if (hook.kind !== "hook") err("armature.trailingHook.model", `"${trailing.model}" is a ${hook.kind}; a trailing hook must be a hook`);
+    else if (!(trailing.size in hook.sizes)) err("armature.trailingHook.size", `hook "${trailing.model}" has no size "${trailing.size}"`);
+  }
+
+  const earlier = new Map<string, Step["op"]>(); // step id -> op, for the steps already seen
+  let threadStarted = false;
+
+  p.steps.forEach((s, i) => {
+    const at = `steps.${i}`;
+    const params = s.params;
+
+    if (earlier.has(s.id)) err(`${at}.id`, `step id "${s.id}" is used twice`);
+
+    // Material must exist and suit the operation.
+    let material: Material | undefined;
+    if ("material" in params && params.material !== undefined) {
+      material = materials[params.material];
+      const allowed = OP_MATERIAL_KINDS[s.op];
+      if (!material) {
+        err(`${at}.params.material`, `unknown material "${params.material}"`);
+      } else if (allowed && !allowed.includes(material.kind)) {
+        err(`${at}.params.material`, `${s.op} cannot use a ${material.kind} material; expected ${allowed.join(" or ")}`);
+      }
+    }
+
+    if ("from" in params && params.from === params.to) {
+      err(`${at}.params`, "from and to are the same station, so the span has no length");
+    }
+
+    if (s.op === "thread_wrap") {
+      if (s.params.pitch_mm !== undefined && s.params.turns !== undefined) {
+        err(`${at}.params`, "give pitch_mm or turns, not both");
+      }
+      threadStarted = true;
+    }
+
+    if (s.op === "whip_finish" && s.params.material === undefined && !threadStarted) {
+      err(`${at}.params`, "no thread is on the armature yet; add a thread_wrap first or name a material");
+    }
+
+    if (s.op === "bead" && material?.kind === "bead" && armature && radius !== undefined) {
+      if (material.bore_mm <= 2 * radius) {
+        err(
+          `${at}.params.material`,
+          `bead bore ${material.bore_mm} mm will not slide over the ${armature.kind} (${(2 * radius).toFixed(2)} mm)`,
+        );
+      }
+      if (armature.kind === "hook" && armature.points > 1) {
+        warn(`${at}`, "a bead cannot pass the bends of a double or treble hook");
+      }
+    }
+
+    if ((s.op === "fiber_wrap" || s.op === "herl_wrap" || s.op === "dubbing_body") && radius !== undefined) {
+      const rMax = profileMaxRadius_mm(s.params.profile);
+      if (rMax <= radius) {
+        warn(`${at}.params.profile`, `profile peaks at ${rMax} mm, inside the bare armature (${radius.toFixed(2)} mm), so nothing will show`);
+      }
+    }
+
+    if (s.op === "wing_case") {
+      const op = earlier.get(s.params.tieIn);
+      if (op === undefined) err(`${at}.params.tieIn`, `no earlier step with id "${s.params.tieIn}"`);
+      else if (op !== "tie_in") err(`${at}.params.tieIn`, `step "${s.params.tieIn}" is a ${op}; a wing case folds over a tie_in`);
+    }
+
+    earlier.set(s.id, s.op);
+  });
+
+  return issues;
+}
+
+/* ------------------------------------------------------------------ */
+/* One call for the app: parse, then check                             */
+/* ------------------------------------------------------------------ */
+
+export type ValidationResult = { ok: true; pattern: Pattern; issues: Issue[] } | { ok: false; issues: Issue[] };
+
+export function validatePattern(raw: unknown, armatures: ArmatureLibrary, materials: MaterialLibrary): ValidationResult {
+  const parsed = Pattern.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      issues: parsed.error.issues.map((issue) => ({
+        level: "error" as const,
+        path: issue.path.map(String).join("."),
+        message: issue.message,
+      })),
+    };
+  }
+  const issues = checkPattern(parsed.data, armatures, materials);
+  if (issues.some((issue) => issue.level === "error")) return { ok: false, issues };
+  return { ok: true, pattern: parsed.data, issues };
+}

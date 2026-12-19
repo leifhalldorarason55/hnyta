@@ -1,0 +1,46 @@
+# Hnýta
+
+Hnýta is a fly-tying learning and design app for iOS, Android and the web. A fly is described once, as a pattern document, and that document drives both the step-by-step 3D player and the designer. Nothing is hand-modelled per fly.
+
+## Read before you start
+
+- `docs/DECISIONS.md` says what is decided, what is provisional and what is open. If a task conflicts with a decided item, stop and say so instead of working around it.
+- `docs/ARCHITECTURE.md` explains how the schema, the geometry generators, the layer stack and the state machine fit together.
+- The header of `packages/schema/src/pattern-schema.ts` defines stations, lengths, profiles and the locale rules.
+
+## Where things are
+
+- `packages/schema/` holds the pattern schema (Zod), the cross-reference checks and `check-examples.ts`.
+- `content/` holds the armature and material libraries and the patterns.
+- `docs/reference/` holds the original research report. It is a historical record: its schema examples are out of date, and the files above win wherever they disagree.
+- `packages/geometry`, `packages/fsm` and `apps/web` do not exist yet. `docs/BACKLOG.md` lists the first tasks.
+
+The workspace tooling (package manager, test runner, CI) is not set up yet. When you add it, replace the commands in this file with the real ones.
+
+## Rules
+
+- TypeScript in strict mode. Prefer pure functions and plain data. Use a class only where a library requires one.
+- `packages/schema`, `packages/geometry` and `packages/fsm` must not import three.js, React or DOM APIs. Geometry generators return plain typed arrays, so the renderer stays replaceable.
+- Generators are deterministic. All randomness comes from the pattern's `seed`, with a per-step seed derived from the seed and the step id. No `Math.random()` and no clock.
+- Patterns are in millimetres and stations. A station is 0..1 along the armature's tying zone, 0 at the front and 1 at the rear. Never store pixels or scene units in a pattern.
+- Never model, bake or special-case an asset for one fly. If a pattern needs something new, add or extend an operation.
+- Text a user sees is never hard-coded. Pattern prose goes in locale maps and must include the pattern's `defaultLocale`. Interface text goes in the app's translation catalog.
+- An additive schema change bumps the minor version. A change that breaks stored patterns needs a migration function and an entry in `docs/DECISIONS.md`, and you ask first.
+- Do not copy code from other fly-tying projects. Flybench is AGPL-3.0 and is reference only.
+
+## Before you call work done
+
+1. Run `npx tsx packages/schema/check-examples.ts content` and confirm every line says PASS.
+2. For a new operation or a new check, add one example that passes and one that is rejected.
+3. In your final message, state what you ran and paste the summary line.
+
+## Ask first
+
+- Adding a runtime dependency.
+- Breaking the schema, or changing what a station, length or profile means.
+- Anything that touches payments, store configuration, user data or analytics.
+
+## Known placeholders
+
+- Every dimension in `content/` is illustrative until someone measures real hooks and tubes.
+- The Icelandic strings are drafts and need review by a tier.
