@@ -2,7 +2,7 @@
 
 A fly-tying learning and design app for iOS, Android and the web. A fly is described once, as a pattern document, and that document drives both the step-by-step 3D player and the designer.
 
-**Status:** pre-prototype. The pattern schema and the workspace tooling exist. The geometry generators and the app do not yet. See `docs/BACKLOG.md`.
+**Status:** pre-prototype. The pattern schema, the workspace tooling and the first geometry generator (single-point hooks) exist. The other generators and the app do not yet. See `docs/BACKLOG.md`.
 
 ## Layout
 
@@ -15,6 +15,7 @@ A fly-tying learning and design app for iOS, Android and the web. A fly is descr
 | `docs/PROJECT-INSTRUCTIONS.md` | The text pasted into the Claude project settings |
 | `docs/reference/` | The original research report, kept as a historical record |
 | `packages/schema/` | Pattern schema (Zod), cross-reference checks and their Vitest tests |
+| `packages/geometry/` | Armature centerlines, frames, radius profile and mesh, as plain typed arrays |
 | `.github/workflows/` | CI: type-check and tests on every pull request |
 | `content/` | Armature and material libraries and the patterns |
 
@@ -28,7 +29,7 @@ pnpm typecheck
 pnpm test
 ```
 
-`pnpm test` runs the schema checks against `content/`: the libraries and both patterns must validate, and the deliberately broken variants must be rejected. The same checks also run as a script with `pnpm check-examples`.
+`pnpm test` runs every package's tests. The schema tests check `content/`: the libraries and both patterns must validate, and the deliberately broken variants must be rejected. The same checks also run as a script with `pnpm check-examples`. The geometry tests check the hook generator against the acceptance lines in `docs/BACKLOG.md`.
 
 ## Caveats
 

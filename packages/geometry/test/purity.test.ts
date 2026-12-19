@@ -1,0 +1,145 @@
+/**
+ * The geometry package must stay free of rendering code, clocks, randomness
+ * and engine-dependent math. These tests read its source files to check.
+ *
+ * It is a text scan, not a parser. It is strict where that is cheap: every
+ * file under src must be a .ts file, imports may only name a sibling file or
+ * the schema package, and the word Math may only appear in front of a member
+ * that every engine computes exactly. Comments are removed first, in one pass
+ * that knows about strings, so a comment marker inside a string or inside
+ * another comment hides nothing. One known limit: a regular expression literal
+ * that holds a quote or a comment marker can confuse that pass.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const packageDir = fileURLToPath(new URL("..", import.meta.url));
+const srcDir = join(packageDir, "src");
+
+/** Every file under a directory, whatever its extension. */
+function allFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    return entry.isDirectory() ? allFiles(full) : [full];
+  });
+}
+
+/** Source with comments removed, so that prose about a banned name is not a violation. */
+const withoutComments = (source: string): string =>
+  source.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/.*$|\/\*[\s\S]*?\*\//gm, (_match, text: string | undefined) => text ?? "");
+
+/** Module names a source text imports, in any of the forms TypeScript allows with a plain quoted name. */
+function importsOf(code: string): string[] {
+  const found: string[] = [];
+  const patterns = [/\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g, /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g];
+  for (const pattern of patterns) for (const match of code.matchAll(pattern)) found.push(match[1]!);
+  return found;
+}
+
+/** A file beside this one in src (no way up and out of the package), or the schema package. */
+const allowedImport = (name: string): boolean => /^\.\/[\w-]+$/.test(name) || name === "@hnyta/schema";
+
+/** The members of Math that ECMAScript requires to be exact. Everything else on Math is refused. */
+const EXACT_MATH = "PI|sqrt|abs|min|max|floor|ceil|round|trunc|sign|fround";
+
+const BANNED: readonly { what: string; pattern: RegExp }[] = [
+  { what: "an import whose target is not a plain quoted name", pattern: /\b(import|require)\s*\(\s*(?!["'][^"'`]*["']\s*\))/ },
+  { what: "a triple-slash reference", pattern: /^\s*\/\/\/\s*<reference\b/m },
+  { what: "a browser global", pattern: /\b(document|window|navigator|requestAnimationFrame|HTMLElement|OffscreenCanvas|WebGL\w*|THREE)\b/ },
+  { what: "a clock", pattern: /\b(Date|performance|setTimeout|setInterval|process)\b/ },
+  { what: "a source of randomness", pattern: /\bcrypto\b/ },
+  // Only + - * / and Math.sqrt give the same bits on every engine. Trigonometry goes through sinCos.
+  // Refusing every other mention of Math also catches Math["sin"], const { sin } = Math and const M = Math.
+  { what: "Math outside its exact members", pattern: new RegExp(`\\bMath\\b(?!\\s*\\.\\s*(?:${EXACT_MATH})\\b)`) },
+  { what: "the ** operator, which is Math.pow", pattern: /\*\*/ },
+];
+
+function violations(source: string): string[] {
+  const code = withoutComments(source);
+  return [
+    ...importsOf(code).filter((name) => !allowedImport(name)).map((name) => `imports "${name}"`),
+    // The triple-slash reference is itself a comment, so that one pattern reads the raw source.
+    ...BANNED.filter(({ what, pattern }) => pattern.test(what === "a triple-slash reference" ? source : code)).map(({ what }) => `uses ${what}`),
+  ];
+}
+
+describe("the geometry package has no rendering imports", () => {
+  const files = allFiles(srcDir);
+
+  it("finds the source files, and every one of them is a .ts file the scan reads", () => {
+    expect(files.length).toBeGreaterThanOrEqual(7);
+    expect(files.filter((file) => !file.endsWith(".ts") || file.endsWith(".d.ts")).map((file) => file.slice(packageDir.length))).toEqual([]);
+  });
+
+  it.each(files.map((file) => ({ file: file.slice(packageDir.length) })))("$file imports only its own files and @hnyta/schema, and uses nothing banned", ({ file }) => {
+    expect(violations(readFileSync(join(packageDir, file), "utf8"))).toEqual([]);
+  });
+
+  it("depends on nothing but the schema package", () => {
+    const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+    expect(manifest.dependencies).toEqual({ "@hnyta/schema": "workspace:*" });
+    expect(manifest.devDependencies).toBeUndefined();
+    expect(manifest.peerDependencies).toBeUndefined();
+    expect(manifest.optionalDependencies).toBeUndefined();
+  });
+});
+
+describe("the scanner itself catches what it is meant to catch", () => {
+  const caught: readonly [source: string, expected: string][] = [
+    [`import * as three from "three";`, `imports "three"`],
+    [`import { useFrame } from '@react-three/fiber'`, `imports "@react-three/fiber"`],
+    [`import "react";`, `imports "react"`],
+    [`import type { Scene } from "three";`, `imports "three"`],
+    [`export * from "three";`, `imports "three"`],
+    [`import three = require("three");`, `imports "three"`],
+    [`const three = await import("three");`, `imports "three"`],
+    [`const three = require("three");`, `imports "three"`],
+    [`import { scene } from "../../../apps/web/src/scene";`, `imports "../../../apps/web/src/scene"`],
+    [`import { z } from "../../schema/node_modules/zod";`, `imports "../../schema/node_modules/zod"`],
+    [`import { machine } from "../../fsm/src/index";`, `imports "../../fsm/src/index"`],
+    [`import { helper } from "./nested/helper";`, `imports "./nested/helper"`],
+    ["const three = await import(`three`);", "uses an import whose target is not a plain quoted name"],
+    ["const three = require(`three`);", "uses an import whose target is not a plain quoted name"],
+    [`const three = await import(name);`, "uses an import whose target is not a plain quoted name"],
+    [`const three = await import("thr" + "ee");`, "uses an import whose target is not a plain quoted name"],
+    [`/// <reference types="three" />`, "uses a triple-slash reference"],
+    [`document.body.append(canvas);`, "uses a browser global"],
+    [`const canvas = new OffscreenCanvas(1, 1);`, "uses a browser global"],
+    [`const scene = new THREE.Scene();`, "uses a browser global"],
+    [`const t = performance.now();`, "uses a clock"],
+    [`const t = process.hrtime.bigint();`, "uses a clock"],
+    [`const t = new Date();`, "uses a clock"],
+    [`crypto.getRandomValues(bytes);`, "uses a source of randomness"],
+    [`const x = Math.random();`, "uses Math outside its exact members"],
+    [`const y = Math.sin(1);`, "uses Math outside its exact members"],
+    [`const y = Math.atan2(1, 2);`, "uses Math outside its exact members"],
+    [`const y = Math.hypot(1, 2);`, "uses Math outside its exact members"],
+    [`const y = Math.asinh(1);`, "uses Math outside its exact members"],
+    [`const y = Math.acosh(1);`, "uses Math outside its exact members"],
+    [`const y = Math.atanh(1);`, "uses Math outside its exact members"],
+    [`const y = Math["sin"](1);`, "uses Math outside its exact members"],
+    [`const y = Math?.sin(1);`, "uses Math outside its exact members"],
+    [`const { sin, cos } = Math;`, "uses Math outside its exact members"],
+    [`const M = Math;`, "uses Math outside its exact members"],
+    [`const y = globalThis.Math.cos(1);`, "uses Math outside its exact members"],
+    [`const z = 2 ** 3;`, "uses the ** operator, which is Math.pow"],
+    // A comment marker inside a line comment or a string must not hide the code up to the next block comment.
+    [`// see packages/*/src for the callers\nconst y = Math.sin(1);\n/** doc */\nexport const z = 1;`, "uses Math outside its exact members"],
+    [`const glob = "src/*";\nconst y = Math.sin(1);\n/** doc */\nexport const z = 1;`, "uses Math outside its exact members"],
+    [`const glob = 'src/*';\nconst t = Date.now();\n/** doc */\nexport const z = 1;`, "uses a clock"],
+    ["const glob = `src/*`;\nimport * as three from \"three\";\n/** doc */\nexport const z = 1;", `imports "three"`],
+    [`const url = "http://example.test"; const y = Math.random();`, "uses Math outside its exact members"],
+  ];
+
+  it.each(caught.map(([source, expected]) => ({ source, expected })))("$source", ({ source, expected }) => {
+    expect(violations(source)).toEqual([expected]);
+  });
+
+  it("and lets clean code through", () => {
+    expect(violations(`// Math.sin is banned\nimport { a } from "./a";\nimport type { Armature } from "@hnyta/schema";\nconst r = Math.sqrt(2) * Math.PI;`)).toEqual([]);
+    expect(violations(`const n = Math.max(1, Math.ceil(x)) + Math.min(Math.floor(x), Math.round(x)) + Math.abs(x);`)).toEqual([]);
+    expect(violations(`/* document, window and Date in a comment are prose */ export const one = 1;`)).toEqual([]);
+  });
+});

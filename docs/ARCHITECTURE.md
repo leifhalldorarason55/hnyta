@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design intent for Hnýta. Only `packages/schema` and `content/` exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
+This is the design intent for Hnýta. `packages/schema`, `content/` and the first part of `packages/geometry` (single-point hooks) exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
 
 ## 1. One document, two consumers
 
@@ -37,8 +37,10 @@ Dependencies point one way, from the bottom of this list to the top.
 An armature is what the fly is tied on: a hook or a tube.
 
 - **Tying zone and stations.** Every armature has a tying zone. A station is a position along it from 0 (front: behind the hook eye, or the front end of a tube) to 1 (rear: start of the hook bend, or the rear end of a tube). `tyingLength_mm()` gives the zone's length. Because steps use stations, the same step list works on any size and on either kind.
-- **Hook centerline.** Eye, straight shank, bend and point form one piecewise curve, reparameterized by arc length in millimetres.
-- **Frames.** Cross-sections and wraps are oriented with rotation-minimizing (parallel-transport) frames, not Frenet frames. Frenet frames flip where curvature changes sign, and a wrap needs a stable "up" around the bend.
+- **Coordinates.** Right-handed, in millimetres. The origin is station 0. +X runs rearward along the tying zone, so station u sits at (u × tying length, 0, 0). +Y points away from the hook point, and +Z = X × Y, so a right-handed tier looks from −Z. The header of `packages/geometry/src/types.ts` is the reference.
+- **Hook centerline.** Eye, straight shank, bend and point form one piecewise curve, reparameterized by arc length in millimetres. It is built only from straight lines and circular arcs, so arc length is exact and the station mapping needs no lookup table.
+- **Field readings.** The schema does not say how `gap_mm`, `eyeOD_mm`, `eye.angle_deg`, `bend.type`, `bend.throatDepthRatio` and `pointLengthRatio` are measured, and it gives the barb no size. The header of `packages/geometry/src/hook.ts` lists the readings the generator uses, and `HOOK_SHAPE_PLACEHOLDERS` in the same file holds the shape numbers the library does not carry. A one-point hook that sets `shankDia_mm` to anything but its `wire_mm` is refused for now, because the generator cannot yet draw a shank thicker than its wire. These are working assumptions awaiting the owner's confirmation, not decisions.
+- **Frames.** Cross-sections and wraps are oriented with rotation-minimizing (parallel-transport) frames, not Frenet frames. Frenet frames flip where curvature changes sign, and a wrap needs a stable "up" around the bend. The frame is anchored with its normal on +Y in the tying zone and carried both ways from there, so "up" on the shank is the same for every armature whatever its eye.
 - **Hooks with two or three points.** One shank, with the bends arranged around its axis: two bends separated by `pointSpread_deg` on a double, three at 120 degrees on a treble. The shank is drawn at `shankDia_mm`.
 - **Tube.** A straight axis `length_mm` long, `od_mm` outside and `bore_mm` inside, with a round or hexagonal cross-section. A trailing hook can be drawn behind it. The hook is for display and takes no steps.
 - The bare armature's radius is the first radius profile (section 5).
@@ -86,6 +88,7 @@ Profile radii in a pattern are outer radii measured from the axis, and the gener
 
 - A pattern has one `seed`. Each step derives its own from the pattern seed and the step id, and feeds a small pseudo-random generator.
 - No `Math.random()` and no clock in generators.
+- JavaScript only guarantees the same bits on every engine for `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.cos` and their relatives may differ in the last bit. `packages/geometry` therefore has its own `sinCos`, and a test reads its sources and fails on any use of `Math` outside the few members that are exact. CI runs one engine, so identity across engines holds by construction and has not been measured.
 - The same pattern produces identical buffers on every device, and editing one step does not reshuffle fibers in another.
 
 ## 7. Rendering targets
@@ -120,7 +123,7 @@ Voice, touch, keyboard and Bluetooth page-turners all send these same events, an
 ## 10. Testing
 
 - **Schema:** `packages/schema/test/examples.test.ts` runs 29 checks with Vitest, 18 of them inputs that must be rejected. `check-examples.ts` runs the same checks as a script.
-- **Geometry:** unit tests on the pure functions. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it. The same seed gives identical buffers. A hook regenerates in under 50 ms and a designer edit in under 200 ms.
+- **Geometry:** `packages/geometry/test` holds unit tests on the pure functions, including a scan of the sources for rendering imports, clocks and engine-dependent math. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it. The same seed gives identical buffers. A hook regenerates in under 50 ms and a designer edit in under 200 ms.
 - **Visual:** screenshot tests once a scene exists.
 
 ## 11. Not designed yet
