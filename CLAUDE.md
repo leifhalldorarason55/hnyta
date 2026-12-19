@@ -11,9 +11,10 @@ Hnýta is a fly-tying learning and design app for iOS, Android and the web. A fl
 ## Where things are
 
 - `packages/schema/` holds the pattern schema (Zod), the cross-reference checks, their Vitest tests in `test/`, and `check-examples.ts`, which runs the same checks as a script.
+- `packages/geometry/` holds the armature generators: centerlines, frames, the bare radius profile and the armature mesh. So far it builds single-point hooks. Its `src/types.ts` header defines the coordinate system.
 - `content/` holds the armature and material libraries and the patterns.
 - `docs/reference/` holds the original research report. It is a historical record: its schema examples are out of date, and the files above win wherever they disagree.
-- `packages/geometry`, `packages/fsm` and `apps/web` do not exist yet. `docs/BACKLOG.md` lists the first tasks.
+- `packages/fsm` and `apps/web` do not exist yet. `docs/BACKLOG.md` lists the first tasks.
 
 The workspace is a pnpm monorepo with strict TypeScript and Vitest. Run `pnpm install` once, then `pnpm typecheck` and `pnpm test` from the repository root. CI runs those two commands on every pull request.
 
@@ -21,7 +22,7 @@ The workspace is a pnpm monorepo with strict TypeScript and Vitest. Run `pnpm in
 
 - TypeScript in strict mode. Prefer pure functions and plain data. Use a class only where a library requires one.
 - `packages/schema`, `packages/geometry` and `packages/fsm` must not import three.js, React or DOM APIs. Geometry generators return plain typed arrays, so the renderer stays replaceable.
-- Generators are deterministic. All randomness comes from the pattern's `seed`, with a per-step seed derived from the seed and the step id. No `Math.random()` and no clock.
+- Generators are deterministic. All randomness comes from the pattern's `seed`, with a per-step seed derived from the seed and the step id. No `Math.random()` and no clock. In `packages/geometry`, trigonometry goes through its own `sinCos`, because `Math.sin` and its relatives can differ between JavaScript engines; a test enforces this.
 - Patterns are in millimetres and stations. A station is 0..1 along the armature's tying zone, 0 at the front and 1 at the rear. Never store pixels or scene units in a pattern.
 - Never model, bake or special-case an asset for one fly. If a pattern needs something new, add or extend an operation.
 - Text a user sees is never hard-coded. Pattern prose goes in locale maps and must include the pattern's `defaultLocale`. Interface text goes in the app's translation catalog.
