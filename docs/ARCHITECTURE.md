@@ -119,7 +119,7 @@ Voice, touch, keyboard and Bluetooth page-turners all send these same events, an
 
 ## 10. Testing
 
-- **Schema:** `packages/schema/check-examples.ts` runs 29 checks, 18 of them inputs that must be rejected. Convert it to the test runner once one exists.
+- **Schema:** `packages/schema/test/examples.test.ts` runs 29 checks with Vitest, 18 of them inputs that must be rejected. `check-examples.ts` runs the same checks as a script.
 - **Geometry:** unit tests on the pure functions. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it. The same seed gives identical buffers. A hook regenerates in under 50 ms and a designer edit in under 200 ms.
 - **Visual:** screenshot tests once a scene exists.
 

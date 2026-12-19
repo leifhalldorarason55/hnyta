@@ -2,7 +2,7 @@
 
 A fly-tying learning and design app for iOS, Android and the web. A fly is described once, as a pattern document, and that document drives both the step-by-step 3D player and the designer.
 
-**Status:** pre-prototype. The pattern schema exists. The workspace tooling, the geometry generators and the app do not yet. See `docs/BACKLOG.md`.
+**Status:** pre-prototype. The pattern schema and the workspace tooling exist. The geometry generators and the app do not yet. See `docs/BACKLOG.md`.
 
 ## Layout
 
@@ -14,18 +14,21 @@ A fly-tying learning and design app for iOS, Android and the web. A fly is descr
 | `docs/BACKLOG.md` | The first batch of tasks and the outline after it |
 | `docs/PROJECT-INSTRUCTIONS.md` | The text pasted into the Claude project settings |
 | `docs/reference/` | The original research report, kept as a historical record |
-| `packages/schema/` | Pattern schema (Zod), cross-reference checks and a check script |
+| `packages/schema/` | Pattern schema (Zod), cross-reference checks and their Vitest tests |
+| `.github/workflows/` | CI: type-check and tests on every pull request |
 | `content/` | Armature and material libraries and the patterns |
 
-## Check the content
+## Develop
 
-Until the workspace has a test runner, and with Zod and tsx available:
+Needs Node 22.12 or newer (CI uses the version in `.nvmrc`) and pnpm. With Corepack enabled, `pnpm` switches to the version pinned in `package.json` on its own.
 
 ```sh
-npx tsx packages/schema/check-examples.ts content
+pnpm install
+pnpm typecheck
+pnpm test
 ```
 
-Every line should say PASS, and the last line should say that all checks passed.
+`pnpm test` runs the schema checks against `content/`: the libraries and both patterns must validate, and the deliberately broken variants must be rejected. The same checks also run as a script with `pnpm check-examples`.
 
 ## Caveats
 
