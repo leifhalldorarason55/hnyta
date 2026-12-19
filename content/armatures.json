@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "1.0.0",
+  "note": "All dimensions are illustrative placeholders. Measure real hooks and tubes before shipping. Icelandic labels are drafts and need review by a tier.",
+  "armatures": {
+    "nymph_2xl_2xh": {
+      "kind": "hook",
+      "label": { "en": "Nymph hook, 2XL, 2X heavy", "is": "Púpuöngull, 2XL, 2X sterkur" },
+      "points": 1,
+      "sizes": {
+        "14": { "shankLength_mm": 11.5, "gap_mm": 4.6, "wire_mm": 0.48, "eyeOD_mm": 1.6 },
+        "16": { "shankLength_mm": 9.8, "gap_mm": 3.9, "wire_mm": 0.43, "eyeOD_mm": 1.4 }
+      },
+      "bend": { "type": "round", "throatDepthRatio": 1.0 },
+      "eye": { "type": "down", "angle_deg": 30 },
+      "barb": true,
+      "pointLengthRatio": 0.35
+    },
+    "double_salmon": {
+      "kind": "hook",
+      "label": { "en": "Salmon double hook", "is": "Tvíkrækja fyrir lax" },
+      "points": 2,
+      "pointSpread_deg": 60,
+      "sizes": {
+        "8": { "shankLength_mm": 16.0, "gap_mm": 6.5, "wire_mm": 0.9, "eyeOD_mm": 2.6, "shankDia_mm": 1.7 },
+        "10": { "shankLength_mm": 13.5, "gap_mm": 5.6, "wire_mm": 0.8, "eyeOD_mm": 2.4, "shankDia_mm": 1.5 }
+      },
+      "bend": { "type": "limerick" },
+      "eye": { "type": "up", "angle_deg": 25 },
+      "barb": true
+    },
+    "treble_salmon": {
+      "kind": "hook",
+      "label": { "en": "Salmon treble hook", "is": "Þríkrækja fyrir lax" },
+      "points": 3,
+      "sizes": {
+        "12": { "shankLength_mm": 8.0, "gap_mm": 4.4, "wire_mm": 0.65, "eyeOD_mm": 2.0, "shankDia_mm": 1.3 },
+        "14": { "shankLength_mm": 7.0, "gap_mm": 3.8, "wire_mm": 0.6, "eyeOD_mm": 1.8, "shankDia_mm": 1.2 }
+      },
+      "bend": { "type": "round" },
+      "eye": { "type": "straight" },
+      "barb": true
+    },
+    "tube_tungsten_hex": {
+      "kind": "tube",
+      "label": { "en": "Tungsten tube, hexagonal", "is": "Tungstentúpa, sexstrend" },
+      "tubeMaterial": "tungsten",
+      "crossSection": "hex",
+      "sizes": {
+        "6mm": { "length_mm": 6.0, "od_mm": 3.0, "bore_mm": 1.3 },
+        "10mm": { "length_mm": 10.0, "od_mm": 3.0, "bore_mm": 1.3 }
+      }
+    },
+    "tube_plastic_3mm": {
+      "kind": "tube",
+      "label": { "en": "Plastic tube, 3 mm", "is": "Plasttúpa, 3 mm" },
+      "tubeMaterial": "plastic",
+      "sizes": {
+        "15mm": { "length_mm": 15.0, "od_mm": 3.0, "bore_mm": 1.8 },
+        "25mm": { "length_mm": 25.0, "od_mm": 3.0, "bore_mm": 1.8 }
+      }
+    }
+  }
+}

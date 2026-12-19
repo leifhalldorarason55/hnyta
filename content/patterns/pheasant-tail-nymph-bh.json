@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "pheasant-tail-nymph-bh",
+  "defaultLocale": "en",
+  "name": { "en": "Beadhead Pheasant Tail Nymph", "is": "Pheasant Tail með kúluhaus" },
+  "armature": { "model": "nymph_2xl_2xh", "size": "14" },
+  "seed": 4127,
+  "steps": [
+    {
+      "id": "bead",
+      "op": "bead",
+      "params": { "material": "tungsten_bead_copper_3_0", "station": 0.0 },
+      "text": {
+        "en": "Slide the bead onto the hook, small hole first.",
+        "is": "Renndu kúlunni upp á öngulinn, með minna gatið á undan."
+      }
+    },
+    {
+      "id": "base",
+      "op": "thread_wrap",
+      "params": { "material": "thread_8_0_black", "from": 0.08, "to": 1.0, "pitch_mm": 0.15, "layers": 1 },
+      "text": {
+        "en": "Start the thread behind the bead and lay a base to the bend.",
+        "is": "Festu tvinnann aftan við kúluna og vefðu undirlag aftur að bugnum."
+      }
+    },
+    {
+      "id": "tail",
+      "op": "tail_tie_in",
+      "params": { "material": "pt_fibers_natural", "station": 1.0, "count": 6, "length": { "ratio": 0.5 }, "splay_deg": 8 },
+      "text": {
+        "en": "Tie in 6 pheasant tail fibers. The tail should be half a shank long.",
+        "is": "Hnýttu inn 6 fasanafanir sem skott. Skottið á að vera hálf leggjarlengd."
+      }
+    },
+    {
+      "id": "rib_tiein",
+      "op": "tie_in",
+      "params": { "material": "copper_wire_small", "station": 1.0, "tagTo": 0.4 }
+    },
+    {
+      "id": "abdomen",
+      "op": "fiber_wrap",
+      "params": {
+        "material": "pt_fibers_natural",
+        "from": 1.0,
+        "to": 0.4,
+        "turns": 6,
+        "profile": { "type": "linear", "r0_mm": 0.45, "r1_mm": 0.65 },
+        "twistFibers": true
+      },
+      "text": {
+        "en": "Wrap the fibers forward to form a slim, tapered abdomen.",
+        "is": "Vefðu fanirnar fram og myndaðu grannan búk sem mjókkar aftur."
+      }
+    },
+    {
+      "id": "rib",
+      "op": "rib_helix",
+      "params": { "material": "copper_wire_small", "from": 1.0, "to": 0.4, "turns": 5, "direction": "counter", "embed": 0.3 },
+      "text": {
+        "en": "Counter-wrap the wire in 5 evenly spaced turns.",
+        "is": "Vefðu vírinn á móti í 5 jöfnum vafningum."
+      }
+    },
+    {
+      "id": "wingcase_tiein",
+      "op": "tie_in",
+      "params": { "material": "pt_fibers_natural", "station": 0.4, "count": 10, "pointing": "rear" }
+    },
+    {
+      "id": "thorax",
+      "op": "herl_wrap",
+      "params": {
+        "material": "peacock_herl",
+        "strands": 3,
+        "from": 0.4,
+        "to": 0.1,
+        "turns": 4,
+        "profile": { "type": "bulb", "rMax_mm": 1.1 }
+      },
+      "text": {
+        "en": "Wrap peacock herl to build a full thorax.",
+        "is": "Vefðu páfuglsfanir og byggðu upp þykkan frambúk."
+      }
+    },
+    {
+      "id": "wingcase",
+      "op": "wing_case",
+      "params": { "tieIn": "wingcase_tiein", "from": 0.4, "to": 0.1, "arch": 0.25, "legsFromTips": 3 },
+      "text": {
+        "en": "Pull the fibers over the thorax, tie them down and split the tips as legs.",
+        "is": "Leggðu fanirnar fram yfir frambúkinn, hnýttu þær niður og skiptu oddunum í fætur."
+      }
+    },
+    {
+      "id": "whip",
+      "op": "whip_finish",
+      "params": { "station": 0.08, "turns": 4 },
+      "text": {
+        "en": "Whip finish behind the bead.",
+        "is": "Gerðu endahnút aftan við kúluna."
+      }
+    }
+  ]
+}

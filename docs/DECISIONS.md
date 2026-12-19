@@ -1,0 +1,103 @@
+# Decisions
+
+This file records what is settled for Hnýta and who settled it. Threads treat **Decided** items as fixed, may propose changes to **Provisional** items, and must not pick an answer to an **Open** item on their own.
+
+Last updated: 2026-12-19.
+
+## Product brief (decided by the owner, 2026-12-19)
+
+- A cross-platform app for iOS, Android and the web, for fly fishermen and fly tiers.
+- The aim is the best fly-tying learning and design tool there is. It replaces pausing and rewinding video tutorials while working at the vise.
+- **Step-by-step assembly.** A fly is tied part by part (hook, bead, thread wraps, tail, ribbing, dubbing, hackle, wings). Each step is a looping, controllable animation driven by a finite state machine that waits for touch or a voice command ("next", "repeat", "zoom", "x-ray") before advancing.
+- **Procedural geometry.** Flies are generated from parameters, not modelled and animated by hand: thread wraps, dubbing bodies, ribbing helices and hackle collars along the hook, with real-time material and colour swapping and X-ray or cutaway views of the underbody.
+- **Designer sandbox.** Users swap hook geometries, bead sizes and material layers in real time to prototype their own patterns.
+- **Monetization.** Subscriptions, pattern packs and affiliate gear lists, on mobile and web.
+- Built by one developer.
+- The app deploys in Iceland. Working reading, not yet confirmed in these words: Icelandic users are the first market, and the product stays English-first with Icelandic as the second locale.
+- **Name: Hnýta.** The repository slug is `hnyta`, because GitHub repository names are ASCII only.
+
+## Decided
+
+| # | Decision | Decided by | Notes |
+|---|---|---|---|
+| T1 | TypeScript, with Three.js through React Three Fiber, built web-first | Owner, 2026-12-19 | Recommended by the research report and by Claude. The fiber spike below is the checkpoint that could reopen it. |
+| T2 | One pattern schema drives both the player and the designer. The armature is a hook (one to three points) or a tube, stations run along the tying zone, and all user-facing text is keyed by locale. | Owner, 2026-12-19 | Implemented in `packages/schema` the same day. The owner has not reviewed the implementation yet. |
+
+## Provisional
+
+Recommended by the research report or by Claude. The owner has not confirmed these, and each is cheap to change at this stage.
+
+| # | Item | Source | Revisit |
+|---|---|---|---|
+| P1 | App shell: Capacitor around the web app for iOS and Android, plus an installable web app. Expo (React Native) is the fallback if WebView performance disappoints. | Report | Before the first device build |
+| P2 | Step logic as an XState statechart | Report | When `packages/fsm` starts |
+| P3 | Zod for the schema and validation | Report | Already in use in `packages/schema` |
+| P4 | Classic WebGL renderer for the prototype, WebGPU later. Shader code stays separate from geometry code. | Report | After the prototype |
+| P5 | Voice through on-device keyword spotting with sherpa-onnx, English commands first. A Bluetooth page-turner and large tap targets are the fallbacks. | Report, Claude | When voice work starts |
+| P6 | Supabase as the backend, hosted in an EU region | Report | When accounts or saving start |
+| P7 | Store purchases through RevenueCat, web billing through Paddle | Report | Before any paid feature |
+| P8 | pnpm workspace, Vite and Vitest | Report | First backlog task |
+| P9 | First pattern: Pheasant Tail Nymph. Second: Red Frances on a tube. | Report, Claude | Any time |
+| P10 | Schema details Claude changed without being asked: `taper` merged into `profile`; `direction` means wrap sense only; `wing_case` names its tie-in step; beads carry a numeric `bore_mm`; library files are wrapped with a version and a note. | Claude | When the owner reviews the schema |
+| P11 | Geometry generators are pure, deterministic and independent of the renderer | Report, Claude | Not expected to change |
+
+## Checkpoint: the fiber spike
+
+Fibers (hackle, dubbing, marabou) are the hardest part to make convincing, and no engine choice removes that risk. The criteria below were proposed by Claude and are not yet confirmed by the owner. Before more is built on T1:
+
+- Render a hackle collar, a dubbed body and a marabou tail from generated geometry.
+- Run it on the owner's own phone, inside a WebView. The target is 60 frames per second, with 30 as the floor on a mid-range Android phone.
+- The owner judges whether a tier would trust how it looks.
+
+If it fails, the first response is art direction and level of detail, because phone GPU limits are shared by every engine. Changing the engine is the last resort.
+
+## Open
+
+The owner decides these. Threads do not.
+
+1. **Technique teaching.** Procedural 3D shows what goes where and in what order, but not how hands and tools perform a pinch wrap or a whip finish. Options: animated tools, short clips of real hands, or both, as a reusable library linked from steps.
+2. **App shell.** Confirm P1 before the first device build.
+3. **iOS builds.** They need macOS, and the development laptop runs Windows. Options: a cloud macOS build service, or a Mac.
+4. **Legal form.** Selling as an individual or through a company. It affects the store accounts, VAT registration and which contact details are published.
+5. **Icelandic voice commands.** They need a small model of their own, because the English keyword model does not cover Icelandic.
+6. **Gear lists in Iceland.** Direct referral deals with local fly shops, affiliate networks, or both.
+7. **Measurements.** Where real hook and tube dimensions come from, and how users report corrections.
+8. **Pricing.** The split between subscription and pattern packs.
+9. **Weekly time budget.** The report's four-week plan assumed about 20 hours a week. The owner has not stated a figure.
+
+## Facts to verify before launch
+
+Collected on 2026-12-19 from the research report and follow-up searches. This is a checklist, not legal advice. Rules and prices change, so check each one again before acting on it.
+
+### Payments and tax
+
+- Stripe was reported as not onboarding Iceland-based businesses. [Kling guide](https://kling.is/en/guides/stripe-in-iceland)
+- Paddle, a merchant of record, was reported to accept Icelandic sellers, and RevenueCat supports it for web billing. [RevenueCat web overview](https://www.revenuecat.com/docs/web/overview)
+- Lemon Squeezy was reported as closed to new sign-ups and winding down.
+- Apple and Google were reported to remit Icelandic VAT on store sales. The standard rate is 24 percent, and the registration threshold was reported as ISK 2,000,000 of taxable turnover in 12 months. [Skatturinn on VAT](https://www.skatturinn.is/english/companies/value-added-tax/)
+
+### Iceland-specific rules
+
+- Advertising aimed at Icelandic consumers must be in Icelandic. [Act 57/2005](https://www.althingi.is/lagas/nuna/2005057.html)
+- A provider of electronic services must keep its name, kennitala, postal and email address and VAT number easy to find. [Act 30/2002](https://www.althingi.is/lagas/156a/2002030.html)
+- GDPR applies through Act 90/2018, and Persónuvernd is the regulator. [Persónuvernd](https://personuvernd.is/information-in-english/greinar/nr/437)
+
+### Stores
+
+- App Store metadata cannot be localized into Icelandic. Google Play listings can. [Apple](https://developer.apple.com/help/app-store-connect/reference/app-store-localizations/), [Google](https://support.google.com/googleplay/android-developer/answer/9844778)
+- For a developer who counts as a trader, selling in the EU makes Apple show a verified address, phone number and email on the product page. [Apple on trader status](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-compliance-information)
+- External purchase links and store fees were in flux in both the US and the EEA. Section 3.3 of the research report has the state as of December 2026.
+
+### Voice
+
+- Picovoice was reported as priced for enterprises, with its free tier ended in June 2026.
+- The sherpa-onnx keyword model the report recommends covers English only. Open Icelandic speech data exists under CC BY 4.0. [Samrómur](https://openslr.org/112/)
+
+### Market
+
+- Red Frances and Sunray Shadow lead Icelandic salmon fishing, and the Frances is commonly tied on trebles and small tungsten tubes. [Fish Partner](https://fishpartner.com/icelandic-salmon-flies/)
+- Prior art to study: Fly Tying Simulator (Pishtech) and Flybench (open source, AGPL-3.0).
+
+## Change log
+
+- 2026-12-19: File created. T1 and the name confirmed by the owner. Schema revised for tubes and locale-keyed text.

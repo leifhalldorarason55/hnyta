@@ -1,0 +1,132 @@
+# Architecture
+
+This is the design intent for Hnýta. Only `packages/schema` and `content/` exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
+
+## 1. One document, two consumers
+
+```text
+pattern JSON
+   │  validate              packages/schema
+   ▼
+resolved pattern            armature + size, materials looked up
+   │  build the stack       packages/geometry
+   ▼
+layers 0..n                 one per step, each built on the surface below it
+   │
+   ├─ player:   layers before the current step complete, current step at progress p
+   └─ designer: every layer at p = 1, regenerated from the edited step onward
+```
+
+The player and the designer render the same layers from the same document. Nothing is keyframed or baked.
+
+## 2. Packages
+
+Dependencies point one way, from the bottom of this list to the top.
+
+| Package | Job | May import |
+|---|---|---|
+| `packages/schema` | Shapes, cross-reference checks, small helpers | Zod only |
+| `packages/geometry` | Armature centerlines, frames, radius profiles, operation generators | `schema` |
+| `packages/fsm` | The player statechart | `schema` |
+| `apps/web` | React Three Fiber scene, interface, voice, app shell | everything |
+
+`schema`, `geometry` and `fsm` never import three.js, React or DOM APIs. Generators return plain typed arrays, so the renderer can be replaced without touching them.
+
+## 3. Armatures
+
+An armature is what the fly is tied on: a hook or a tube.
+
+- **Tying zone and stations.** Every armature has a tying zone. A station is a position along it from 0 (front: behind the hook eye, or the front end of a tube) to 1 (rear: start of the hook bend, or the rear end of a tube). `tyingLength_mm()` gives the zone's length. Because steps use stations, the same step list works on any size and on either kind.
+- **Hook centerline.** Eye, straight shank, bend and point form one piecewise curve, reparameterized by arc length in millimetres.
+- **Frames.** Cross-sections and wraps are oriented with rotation-minimizing (parallel-transport) frames, not Frenet frames. Frenet frames flip where curvature changes sign, and a wrap needs a stable "up" around the bend.
+- **Hooks with two or three points.** One shank, with the bends arranged around its axis: two bends separated by `pointSpread_deg` on a double, three at 120 degrees on a treble. The shank is drawn at `shankDia_mm`.
+- **Tube.** A straight axis `length_mm` long, `od_mm` outside and `bore_mm` inside, with a round or hexagonal cross-section. A trailing hook can be drawn behind it. The hook is for display and takes no steps.
+- The bare armature's radius is the first radius profile (section 5).
+
+## 4. Operations
+
+Each step names one operation. An operation is a pure function:
+
+```text
+generate(params, armature, under, seed) -> { geometry, material, over }
+
+under     radius profile of the surface this layer is built on
+geometry  typed arrays, including a per-vertex progress coordinate u in 0..1
+material  id into the materials library
+over      radius profile after this layer
+```
+
+**Animation comes from the same parameters.** Every generator writes `u` in the order the material goes on. The player animates one number, `p`, and the renderer shows the vertices with `u <= p` (by draw range or in the shader). Looping a step cycles `p`, slow motion scales time, and scrubbing maps a slider to `p`.
+
+| Operation | What the generator builds | How progress reveals it |
+|---|---|---|
+| `bead` | A lathed bead with its bore, placed at a station | It slides along the armature to its station |
+| `thread_wrap` | A flat ribbon swept along a helix on the surface below, one pass per layer | The draw range follows the helix |
+| `tail_tie_in` | Seeded fiber curves leaving the tie-in station, and the turns that pin them | Fibers move from a held pose to the tied pose, then the pinning turns appear |
+| `tie_in` | The material's tag end bound along the armature up to `tagTo` | The material arrives, then the binding turns appear |
+| `fiber_wrap`, `herl_wrap`, `dubbing_body` | A body shell whose outer radius follows `profile`, with fiber detail on top | A front travels from `from` to `to` and the shell grows behind it |
+| `rib_helix` | A wire or tinsel tube on a helix over the current surface, sunk in by `embed` | The draw range follows the helix |
+| `hackle_palmer`, `hackle_collar` | A stem helix, or tight turns at one station, with instanced barbs | The stem draws on and barbs appear as it passes them |
+| `wing_case` | A ribbon of the tied-in fibers folded over the span | It folds from rear-pointing to forward, then the tie-down turns appear |
+| `whip_finish` | A few tight turns and a small head | The draw range follows the turns |
+
+A wrap operation implies its own tie-in unless an earlier `tie_in` step for the same material sits at its `from` station.
+
+## 5. Radial stacking
+
+Layers stack through a one-dimensional height field: the radius profile `R(s)`, sampled at a fixed number of stations along the tying zone (256 is the starting point).
+
+1. An operation reads the profile below it.
+2. It places its geometry on that surface.
+3. It returns the profile above it, which is never lower than the one below.
+
+Profile radii in a pattern are outer radii measured from the axis, and the generator floors them at the surface below. Tie-ins add small bumps. Profiles are cached per step, so editing step k regenerates only steps k to n. This is what lets the designer swap a bead or a hook size and have every later layer re-seat itself.
+
+## 6. Determinism
+
+- A pattern has one `seed`. Each step derives its own from the pattern seed and the step id, and feeds a small pseudo-random generator.
+- No `Math.random()` and no clock in generators.
+- The same pattern produces identical buffers on every device, and editing one step does not reshuffle fibers in another.
+
+## 7. Rendering targets
+
+These come from the research report and are unproven until the fiber spike in `docs/DECISIONS.md`.
+
+- **Budget on a mid-range phone:** about 150,000 visible triangles, fewer than 100 draw calls, at most two transparent layers, device pixel ratio capped at 2, and rendering on demand when nothing is animating.
+- **Levels of detail:** real instanced fibers on desktop, fewer fibers plus alpha-tested cards on recent phones, and body shells with normal maps on older phones.
+- **X-ray:** outer layers drawn as a rim-lit shell without depth writes and in a fixed order, with the inspected layer opaque.
+- **Cutaway:** a clipping plane along the axis with a stencil-capped section. It stays opaque, which avoids transparency sorting.
+
+## 8. Player state machine
+
+Three regions run in parallel, because the view and the camera are independent of playback.
+
+| Region | States |
+|---|---|
+| Playback | idle, playing, looping, paused, complete |
+| View | normal, x-ray (shell or cutaway) |
+| Camera | orbit, focused on the current step's station range |
+
+Events: `START`, `NEXT`, `BACK`, `REPEAT`, `PAUSE`, `RESUME`, `XRAY_TOGGLE`, `ZOOM`, `RESET`.
+
+Voice, touch, keyboard and Bluetooth page-turners all send these same events, and the machine does not know which one did. The 3D layer subscribes to the machine and derives which layers are complete, which one is animating, and `p`.
+
+## 9. Text and locales
+
+- Pattern prose (names, descriptions, step text) lives in the pattern as locale maps and must include the pattern's `defaultLocale`. `resolveText()` picks the exact locale, then its language, then the default.
+- Interface vocabulary (operation names, buttons) lives in the app's translation catalog, not in patterns.
+- A step may have no text. The plan is to generate the instruction from the operation and its parameters, per locale, so a user's own design reads correctly in every language. That generator is not built.
+
+## 10. Testing
+
+- **Schema:** `packages/schema/check-examples.ts` runs 29 checks, 18 of them inputs that must be rejected. Convert it to the test runner once one exists.
+- **Geometry:** unit tests on the pure functions. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it. The same seed gives identical buffers. A hook regenerates in under 50 ms and a designer edit in under 200 ms.
+- **Visual:** screenshot tests once a scene exists.
+
+## 11. Not designed yet
+
+- How technique is taught: what hands and tools do during a step.
+- Generated step text.
+- Named landmarks as stations, stations past the bend, tube liners and junction tubing, hitch holes.
+- Wing, cone and throat operations.
+- Where measured hook and tube data comes from.
