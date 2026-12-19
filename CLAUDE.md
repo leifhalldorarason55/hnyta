@@ -10,12 +10,12 @@ Hnýta is a fly-tying learning and design app for iOS, Android and the web. A fl
 
 ## Where things are
 
-- `packages/schema/` holds the pattern schema (Zod), the cross-reference checks and `check-examples.ts`.
+- `packages/schema/` holds the pattern schema (Zod), the cross-reference checks, their Vitest tests in `test/`, and `check-examples.ts`, which runs the same checks as a script.
 - `content/` holds the armature and material libraries and the patterns.
 - `docs/reference/` holds the original research report. It is a historical record: its schema examples are out of date, and the files above win wherever they disagree.
 - `packages/geometry`, `packages/fsm` and `apps/web` do not exist yet. `docs/BACKLOG.md` lists the first tasks.
 
-The workspace tooling (package manager, test runner, CI) is not set up yet. When you add it, replace the commands in this file with the real ones.
+The workspace is a pnpm monorepo with strict TypeScript and Vitest. Run `pnpm install` once, then `pnpm typecheck` and `pnpm test` from the repository root. CI runs those two commands on every pull request.
 
 ## Rules
 
@@ -30,7 +30,7 @@ The workspace tooling (package manager, test runner, CI) is not set up yet. When
 
 ## Before you call work done
 
-1. Run `npx tsx packages/schema/check-examples.ts content` and confirm every line says PASS.
+1. Run `pnpm typecheck` and `pnpm test` from the repository root and confirm both pass.
 2. For a new operation or a new check, add one example that passes and one that is rejected.
 3. In your final message, state what you ran and paste the summary line.
 
