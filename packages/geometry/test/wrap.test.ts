@@ -69,6 +69,18 @@ const cornersOf = (sharp: number): [number, number][] => [
   [H * sharp, -0.5 * sharp],
 ];
 
+/** How far, at most, a vertex's normal lies from the nearest of the directions out of a hex tube's six flats and six corners. */
+const worstFromPlaces = (g: ArmatureGeometry, result: ThreadWrapResult): number => {
+  const directions: [number, number][] = [[1, 0], [0.5, H], [-0.5, H], [-1, 0], [-0.5, -H], [0.5, -H], ...cornersOf(1)];
+  const { normals, vertexCount } = result.geometry;
+  let worst = 0;
+  for (let i = 0; i < vertexCount; i++) {
+    const { n, b } = directionOf(g, vec(normals, i));
+    worst = Math.max(worst, Math.min(...directions.map(([dn, db]) => Math.hypot(n - dn, b - db))));
+  }
+  return worst;
+};
+
 /** Signed distance from a point across the zone to a sharp hexagon: negative inside. A circle's centre when sharp is 0. */
 function toSharpHexagon(n: number, b: number, sharp: number): number {
   if (sharp === 0) return Math.hypot(n, b);
@@ -421,7 +433,8 @@ const changed = (profile: RadiusProfile, edit: (radii: Float64Array, corners: Fl
 const bareOf = (armature: Armature, size: string): RadiusProfile => bareRadiusProfile(buildArmature(armature, size));
 
 /**
- * What a wrap must be on any surface, measured with this file's own distances:
+ * What a wrap must be on any surface, measured with this file's own distances,
+ * for `thread` (8/0 unless given) laid `pitch` apart (its width unless given):
  * - Every section of pass k lies at least k + 1 thicknesses out from every
  *   section of `under` across its width, and so does every section of the
  *   turn in place that rises from pass k onto pass k + 1.
@@ -449,10 +462,14 @@ function expectLaidOn(
   g: ArmatureGeometry,
   result: ThreadWrapResult,
   under: RadiusProfile,
-  { pitch = width, steep = false }: { readonly pitch?: number; readonly steep?: boolean } = {},
+  {
+    thread = { width, thickness },
+    pitch = thread.width,
+    steep = false,
+  }: { readonly thread?: { readonly width: number; readonly thickness: number }; readonly pitch?: number; readonly steep?: boolean } = {},
 ): number {
   const { positions, normals, indices, sectionCount } = result.geometry;
-  const last = PROFILE_SAMPLES - 1;
+  const last = under.radii_mm.length - 1;
   const across = Array.from({ length: 2 * sectionCount }, (_, v) => placeOf(g, vec(positions, v)));
   const within = (s: number): number => Math.max(0, Math.min(1, s));
   /** How far a point lies out from `under` at its nearest, from one station to another: at both and at every sample between. */
@@ -463,8 +480,8 @@ function expectLaidOn(
   };
   const { passes, between } = passesOf(g, result);
   const required = new Float64Array(sectionCount);
-  passes.forEach((pass, k) => pass.forEach((s) => (required[s] = Math.max(required[s]!, (k + 1) * thickness))));
-  between.forEach((turn, k) => turn.forEach((s) => (required[s] = Math.max(required[s]!, (k + 1) * thickness))));
+  passes.forEach((pass, k) => pass.forEach((s) => (required[s] = Math.max(required[s]!, (k + 1) * thread.thickness))));
+  between.forEach((turn, k) => turn.forEach((s) => (required[s] = Math.max(required[s]!, (k + 1) * thread.thickness))));
   let vertices = Infinity;
   let edges = Infinity;
   let sense = Infinity;
@@ -475,7 +492,7 @@ function expectLaidOn(
     const [lastFront, lastRear] = [across[2 * s - 2]!, across[2 * s - 1]!];
     const lo = Math.min(lastFront.station, front.station);
     const hi = Math.max(lastRear.station, rear.station);
-    const floor = Math.min(required[s - 1]!, required[s]!) - thickness / 4;
+    const floor = Math.min(required[s - 1]!, required[s]!) - thread.thickness / 4;
     // The two edges along the thread and the one across each pair of triangles.
     for (const [p, q] of [[lastFront, front], [lastRear, rear], [lastRear, front]] as const) {
       for (let j = 1; j < 16; j++) {
@@ -513,7 +530,7 @@ function expectLaidOn(
   let height = 0;
   let pointing = 0;
   passes.forEach((pass, k) => {
-    const reach = ((2 * k + 1) * width) / 2 + pitch / 6;
+    const reach = ((2 * k + 1) * thread.width) / 2 + pitch / 6;
     for (const s of pass) {
       const middle = (across[2 * s]!.station + across[2 * s + 1]!.station) / 2;
       const lo = Math.max(0, Math.floor((middle - reach / L) * last) - 1);
@@ -525,7 +542,7 @@ function expectLaidOn(
       const sharp = under.radii_mm[lo]! - under.cornerRadii_mm[lo]!;
       for (const v of [2 * s, 2 * s + 1]) {
         const { station, n, b } = across[v]!;
-        height = Math.max(height, Math.abs(toSurface(n, b, under, within(station)) - (k + 1) * thickness));
+        height = Math.max(height, Math.abs(toSurface(n, b, under, within(station)) - (k + 1) * thread.thickness));
         const [on, ob] = outwardAt(n, b, sharp);
         const normal = directionOf(g, vec(normals, v));
         pointing = Math.max(pointing, Math.hypot(normal.n - on, normal.b - ob));
@@ -559,8 +576,9 @@ function expectOverHolds(g: ArmatureGeometry, result: ThreadWrapResult, under: R
     }
   }
   expect(worst).toBeLessThan(EPS);
-  for (let i = 0; i < PROFILE_SAMPLES; i++) {
-    const s = i / (PROFILE_SAMPLES - 1);
+  expect(over.radii_mm).toHaveLength(under.radii_mm.length);
+  for (let i = 0; i < under.radii_mm.length; i++) {
+    const s = i / (under.radii_mm.length - 1);
     expect(over.radii_mm[i]!).toBeGreaterThanOrEqual(under.radii_mm[i]! - 1e-12);
     expect(flatAt(over, s)).toBeGreaterThanOrEqual(flatAt(under, s) - 1e-12);
     expect(over.cornerRadii_mm[i]!).toBeGreaterThanOrEqual(0);
@@ -1246,6 +1264,53 @@ describe("on a surface whose flats are all but gone", () => {
     expect(wrap({}, hexTube, "10mm", profileOf(() => 1.6, () => 1.6 - 2e-3)).result.geometry.sectionCount).toBeGreaterThan(round.sectionCount);
   });
 
+  it.each([1, 2].flatMap((layers) => [1e-4, 1.5e-3].map((short) => ({ layers, short }))))(
+    "cuts a turn where the flats are all but gone on the circle through its corners, just past a step count there, flats $short mm, $layers layer(s)",
+    ({ layers, short }) => {
+      // The radius at which a corner of the outermost sheet's circle through the corners is cut into just over 6 steps
+      // (wrap.ts, gridOf), so into 7. A circle a hair smaller, such as the one the body's corners are rounded on, would be
+      // cut into 6, and the thread cast from it would have other cross-sections: fewer, or more where its edges are halved.
+      const outer = 2 * thickness * ((6 + 1e-4) / (Math.PI / 3)) ** 2;
+      const radius = outer - layers * thickness;
+      const round = wrap({ layers }, nymph, "14", profileOf(() => radius, () => radius)).result;
+      const { g, result } = wrap({ layers }, nymph, "14", profileOf(() => radius, () => radius - short));
+      expect(result.geometry.sectionCount).toBe(round.geometry.sectionCount);
+      // Each cross-section is cast onto the body along the direction of its place on that circle.
+      const angle = (p: Vec3): number => {
+        const { n, b } = placeOf(g, p);
+        return Math.atan2(b, n);
+      };
+      const onCircle = middles(round);
+      let worst = 0;
+      middles(result).forEach((p, k) => {
+        const d = Math.abs(angle(p) - angle(onCircle[k]!));
+        worst = Math.max(worst, Math.min(d, 2 * Math.PI - d));
+      });
+      expect(worst).toBeLessThan(1e-6);
+    },
+  );
+
+  it.each([
+    {
+      name: "given by its two ends alone, so no sample lies between from and to",
+      body: (flats: number): RadiusProfile => ({ radii_mm: Float64Array.of(1.6, 1.6), cornerRadii_mm: Float64Array.of(1.6 - flats, 1.6 - flats) }),
+    },
+    {
+      name: "in the middle of the tube",
+      body: (flats: number): RadiusProfile => profileOf((s) => (s > 0.4 && s < 0.6 ? 1.6 : 1.5), (s) => (s > 0.4 && s < 0.6 ? 1.6 - flats : 0)),
+    },
+    {
+      name: "between sharp parts of the same radius in front of it and behind it",
+      body: (flats: number): RadiusProfile => profileOf((s) => (s > 0.3 && s < 0.7 ? 1.6 : 1.5), (s) => (s > 0.45 && s < 0.55 ? 1.6 - flats : 0)),
+    },
+  ])("keeps flats two micrometres long on a body $name: the step is cut as a hexagon, not as a circle", ({ body }) => {
+    // Where one section of `under` reaches farthest both at its corners and at its flats, the step's shape is that section
+    // as it is (wrap.ts, hull). Worked back from how far its corners and flats reach, its flats would come out a hair under
+    // two micrometres, and the step would be cut as a circle.
+    const round = wrap({}, hexTube, "10mm", body(0)).result.geometry.sectionCount;
+    expect(wrap({}, hexTube, "10mm", body(2e-3)).result.geometry.sectionCount).toBeGreaterThan(round);
+  });
+
   it.each([3, 4].flatMap((pieces) => [1.5e-3, 1.999e-3].flatMap((flats) => [1, 2].map((layers) => ({ pieces, flats, layers })))))(
     "a near-round body cut as a circle where its steps are as long as they may be, $pieces to a corner, flats $flats mm, $layers layer(s): no edge comes closer to it than it may",
     ({ pieces, flats, layers }) => {
@@ -1339,6 +1404,113 @@ describe("on a body far taller than the thread is wide", () => {
     expect(expectLaidOn(g, result, under, { pitch: 0.4, steep: true })).toBeGreaterThan(0);
     expectOverHolds(g, result, under);
     expectOverAsRaised(result, under, { from: 0.1, to: 0.9, layers: 1, length_mm: g.tyingZone.length_mm, pitch: 0.4 });
+  });
+});
+
+describe("halves every edge that needs it, and only those", () => {
+  it("checks an edge where only one of its two cross-sections rests on something other than the step's shape", () => {
+    // A sharp hex reaching 1.6 mm on the front half and a round body of 1.5 mm on the rear: the step's shape is the
+    // rounded hexagon that holds both. With turns 2.4 mm apart in three layers, the third pass has an edge from a
+    // cross-section that rests on the sharp hex, 3.35 degrees before one of its corners, to one 3.35 degrees after it that
+    // rests on the step's shape. Unhalved, it would pass 0.83 thicknesses inside the sheet that pass lies on.
+    const under = profileOf((s) => (s < 0.5 ? 1.6 : 1.5), (s) => (s < 0.5 ? 0 : 1.5));
+    const { g, result } = wrap({ from: 0.1, to: 0.9, layers: 3, pitch_mm: 2.4 }, hexTube, "10mm", under);
+    expectLaidOn(g, result, under, { pitch: 2.4 });
+  });
+
+  it("checks an edge against what lies up to half a width before its front cross-section", () => {
+    // A round collar 2 mm out from sample 25 to 76 makes the step's shape a circle, cut every 8.57 degrees. Behind it a
+    // sharp hex reaching 1.8 mm runs to sample 150, then the bare tube. Just behind sample 150 the cross-sections still
+    // rest on the sharp hex, which lies under the front of the thread there: an edge between two of them across one of its
+    // corners would pass 1.2 thicknesses inside the hex unless it is halved.
+    const under = changed(bareOf(hexTube, "10mm"), (radii, corners) => {
+      for (let i = 25; i <= 76; i++) radii[i] = corners[i] = 2.0;
+      for (let i = 77; i <= 150; i++) {
+        radii[i] = 1.8;
+        corners[i] = 0;
+      }
+    });
+    const { g, result } = wrap({ from: 0.05, to: 0.95 }, hexTube, "10mm", under);
+    expectLaidOn(g, result, under);
+  });
+
+  it("judges an edge of a turn in place against the lower of its two ends, so a turn that needs no halving keeps the step's places", () => {
+    // A round collar in the middle of a sharp hex tube: the step's shape is the collar's circle, cut every 10 degrees for
+    // two layers. The turn in place at the rear rests on the sharp hex. Its edge from the corner at -150 degrees to -140
+    // comes less than a quarter of a thickness closer to the hex than its lower end, so it is not halved. Judged against
+    // its higher end, it would be.
+    const under = profileOf(() => 1.5, (s) => (s > 0.4 && s < 0.6 ? 1.5 : 0));
+    const { g, result } = wrap({ from: 0.1, to: 0.9, layers: 2 }, hexTube, "10mm", under);
+    expectLaidOn(g, result, under);
+    const { between } = passesOf(g, result);
+    expect(between).toHaveLength(1);
+    const turn = between[0]!;
+    const at = middles(result).map((p) => placeOf(g, p));
+    const degrees = turn.map((s) => (Math.atan2(at[s]!.b, at[s]!.n) * 180) / Math.PI);
+    // Between where it starts and where it ends, every cross-section of the turn is at one of the step's places, once round.
+    for (const d of degrees.slice(1, -1)) expect(Math.abs(d / 10 - Math.round(d / 10))).toBeLessThan(1e-4);
+    expect(turn.length).toBeGreaterThan(36);
+  });
+
+  it.each([
+    { thick: 1e-3, a: 0.9 },
+    { thick: 1.2e-3, a: 0.78 },
+  ])("a thread $thick mm thick on the bare hex tube, a pass ending $a of the way round a corner: halves its last edge as often as it needs", ({ thick, a }) => {
+    // The sheet's corners are rounded by the thread's thickness, so the micrometre by which a pass's end may pass a place
+    // (wrap.ts, MIN_STEP_MM) is most of a corner. A pass that ends far round the first corner after the top skips the
+    // place at the corner's start, so its last edge runs from a place on the flat before it to well round the corner.
+    // Halved once, the half that reaches round the corner still cuts it by nearly as much, so it must be halved again.
+    const perimeter = 6 * 1.5 + 2 * Math.PI * thick;
+    const turns = 20 + (0.75 + (a * Math.PI * thick) / 3) / perimeter;
+    const { g, under, result } = wrap({ material: "thin", turns }, hexTube, "10mm", undefined, withThread("thin", 0.12, thick));
+    expectLaidOn(g, result, under, { thread: { width: 0.12, thickness: thick }, pitch: (0.8 * g.tyingZone.length_mm - 0.12) / turns });
+  });
+
+  it("on a tube far thinner than MIN_STEP_MM, halves an edge whose two ends lie deep inside a sharp ridge between them", () => {
+    // A round tube 0.1 micrometres across with a thread 0.05 micrometres thick. A round collar 0.4 micrometres across makes
+    // the step's shape a circle cut two pieces to a corner, and its perimeter is so short that a pass's end takes a place up
+    // to 0.64 of a turn away. The pass's last edge then spans 240 degrees, from a place whose window ends before a sharp hex
+    // ridge to the end, whose window starts after it. What is under that edge holds the ridge, and both of its ends lie
+    // well inside the ridge's sharp hexagon.
+    const t = 5e-5;
+    const tiny: Armature = { ...plasticTube, sizes: { tiny: { length_mm: 10, od_mm: 1e-4, bore_mm: 5e-5 } } };
+    const count = 4001;
+    const last = count - 1;
+    const collar = (s: number): boolean => s >= 0.4 && s <= 0.45;
+    const ridge = (s: number): boolean => s >= 0.71 && s <= 0.75;
+    const under: RadiusProfile = {
+      radii_mm: Float64Array.from({ length: count }, (_, i) => (collar(i / last) || ridge(i / last) ? 2e-4 : 5e-5)),
+      cornerRadii_mm: Float64Array.from({ length: count }, (_, i) => (collar(i / last) ? 2e-4 : ridge(i / last) ? 0 : 5e-5)),
+    };
+    const { g, result } = wrap({ material: "tiny", from: 0.2, to: 0.8, turns: 3 }, tiny, "tiny", under, withThread("tiny", 0.05, t));
+    expectLaidOn(g, result, under, { thread: { width: 0.05, thickness: t }, pitch: (0.6 * g.tyingZone.length_mm - 0.05) / 3 });
+    expectOverHolds(g, result, under);
+  });
+});
+
+describe("with a thread far thinner than the corners it turns round", () => {
+  it("on a surface the same all along, gives each cross-section the normal of its place on the step's sheet, to a float's precision", () => {
+    // Two layers of a thread a nanometre thick on the bare hex tube. The outermost sheet's corners are rounded by two
+    // thicknesses, so each corner is cut in two (wrap.ts, gridOf): every place is on a flat, at a flat's end or in the
+    // middle of a corner, and each pass ends on a flat. Where a cross-section rests on the step's shape it lies at its
+    // place, so its normal is a flat's direction or a corner's.
+    const g = buildArmature(hexTube, "10mm");
+    const to = 0.1 + (2.2 * width) / g.tyingZone.length_mm;
+    const { result } = wrap({ material: "thin", from: 0.1, to, layers: 2 }, hexTube, "10mm", undefined, withThread("thin", width, 1e-6));
+    expect(worstFromPlaces(g, result)).toBeLessThan(1e-6);
+  });
+
+  it("on the bare hex tube with one sample a hair wider, gives each cross-section the normal of its place, cast ones too, to a float's precision", () => {
+    // One sample at the step's end 1e-13 mm wider: the step's shape is that sample's. A cross-section of the first pass
+    // whose window does not reach that sample rests on the bare tube instead, so it is cast (wrap.ts, exitOf) from its
+    // place on the step's sheet onto the sheet a thickness out from the bare tube. Where the ray from the axis meets one of
+    // that sheet's corners, it is rounded by a nanometre about a point 1.5 mm out. Every other cross-section rests on the
+    // step's shape and lies at its place.
+    const g = buildArmature(hexTube, "10mm");
+    const to = 0.1 + (2.2 * width) / g.tyingZone.length_mm;
+    const under = changed(bareOf(hexTube, "10mm"), (radii) => (radii[Math.floor(to * (PROFILE_SAMPLES - 1))] = 1.5 + 1e-13));
+    const { result } = wrap({ material: "thin", from: 0.1, to, layers: 2 }, hexTube, "10mm", under, withThread("thin", width, 1e-6));
+    expect(worstFromPlaces(g, result)).toBeLessThan(1e-6);
   });
 });
 

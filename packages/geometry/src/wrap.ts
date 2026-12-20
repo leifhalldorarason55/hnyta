@@ -414,7 +414,10 @@ function exitOf(u: Pair, shape: Shape): { readonly at: Pair; readonly normal: Pa
   const corner = CORNERS[along > 0 ? flat : (flat + 5) % 6]!;
   const p: Pair = [c * corner[0], c * corner[1]];
   const up = u[0] * p[0] + u[1] * p[1];
-  const s = up + Math.sqrt(Math.max(0, up * up - c * c + r * r));
+  // How far the corner lies from the ray, across it. Worked out directly, not as c * c - up * up, which loses every digit
+  // of a corner rounded by a nanometre about a point a millimetre out.
+  const across = u[0] * p[1] - u[1] * p[0];
+  const s = up + Math.sqrt(Math.max(0, r * r - across * across));
   const hit: Pair = [s * u[0], s * u[1]];
   const out: Pair = [hit[0] - p[0], hit[1] - p[1]];
   const length = Math.sqrt(out[0] * out[0] + out[1] * out[1]);
