@@ -577,9 +577,11 @@ function expectOverHolds(g: ArmatureGeometry, result: ThreadWrapResult, under: R
  *   `from` and `to` to the one at or after the higher, looks either way as
  *   far as the outermost pass reaches: its half width, its pass's reach_mm
  *   in wrap.ts, and a segment's advance that its edges mix in. That is all
- *   the layers' widths and two sixths of a pitch, and up to a micrometre of
- *   the innermost sheet's perimeter in pitches more, where a pass's end takes
- *   a place. That perimeter is at least 2 pi thicknesses. It looks a sample
+ *   the layers' widths and two sixths of a pitch, and a micrometre of the
+ *   innermost sheet's perimeter in pitches more, the margin a pass's start or
+ *   end may add. That perimeter is at least 2 pi thicknesses, and at most 2 pi
+ *   times the widest sample there and a thickness: a rounded hexagon's
+ *   perimeter is at most 2 pi times its corner radius. It looks a sample
  *   spacing further, but never past `from` or `to`.
  * - The thread lies all its layers out from the smallest rounded hexagon
  *   that holds every sample there and `under` read between samples at both
@@ -613,8 +615,11 @@ function expectOverAsRaised(
   const last = under.radii_mm.length - 1;
   const lowest = Math.min(from, to);
   const highest = Math.max(from, to);
-  const shortest = (layers * thread.width + 2 * (pitch / 6)) / length_mm + 1 / last;
-  const longest = shortest + (pitch * 1e-3) / (2 * Math.PI * thread.thickness) / length_mm;
+  let widest = 0;
+  for (let i = Math.floor(lowest * last); i <= Math.ceil(highest * last); i++) widest = Math.max(widest, under.radii_mm[i]!);
+  const look = (layers * thread.width + 2 * (pitch / 6)) / length_mm + 1 / last;
+  const shortest = look + (pitch * 1e-3) / (2 * Math.PI * (widest + thread.thickness)) / length_mm;
+  const longest = look + (pitch * 1e-3) / (2 * Math.PI * thread.thickness) / length_mm;
   const sectionAt = (radius: number, corner: number) => ({ radius, corner, flat: (radius - corner) * H + corner });
   /** As far at its corners and at its flats as the farthest of some sections: with corners at R and flats at h, its sharp part is (R - h) / (1 - H). */
   const smallest = (sections: readonly { radius: number; flat: number }[]): { radius: number; corner: number } => {
@@ -1251,6 +1256,29 @@ describe("on a surface whose flats are all but gone", () => {
       const radius = outer - layers * thickness;
       const under = profileOf(() => radius, () => radius - flats);
       const { g, result } = wrap({ layers }, nymph, "14", under);
+      expectLaidOn(g, result, under);
+      expectOverHolds(g, result, under);
+    },
+  );
+
+  it.each([
+    { layers: 1, f: 0.5 },
+    { layers: 1, f: 0.99 },
+    { layers: 2, f: 0.5 },
+    { layers: 2, f: 0.99 },
+  ])(
+    "a round body where the steps are as long as they may be, a pass's start or end $f of a margin from a place, $layers layer(s): no edge comes closer to it than it may",
+    ({ layers, f }) => {
+      // A pass's start or end within MIN_STEP_MM of a place takes that place (wrap.ts, walk), so the segment beside it spans
+      // a whole step of the grid and up to that margin more. Where each step is as long as a quarter of a thickness allows,
+      // three to a corner, its edge would come a hair closer than that, so such edges are halved too. 20 + 1/18 turns end a
+      // pass at a place; one layer ends just past it, and with two the second pass starts just short of one.
+      const outer = 2 * thickness * ((3 - 1e-5) / (Math.PI / 3)) ** 2;
+      const radius = outer - layers * thickness;
+      const margin = 1e-3 / (2 * Math.PI * outer);
+      const turns = 20 + 1 / 18 + (layers === 1 ? f : -f) * margin;
+      const under = profileOf(() => radius, () => radius);
+      const { g, result } = wrap({ turns, layers }, nymph, "14", under);
       expectLaidOn(g, result, under);
       expectOverHolds(g, result, under);
     },

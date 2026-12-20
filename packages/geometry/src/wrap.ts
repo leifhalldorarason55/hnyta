@@ -30,8 +30,9 @@
  *   MIN_STEP_MM, its places would crowd at each end of every flat, so they
  *   are taken on the circle through its corners instead. The cross-sections
  *   still lie on the surface they rest on, as below, and every edge between
- *   them is checked as below, so such a step takes about three times as long
- *   as on a circle.
+ *   them is checked as below, so such a step takes four to six times as long
+ *   as on a circle, and up to about fifteen times where a corner's pieces are
+ *   as long as they may be and most edges are halved.
  * - Each cross-section rests on the smallest rounded hexagon that holds every
  *   section of `under` across its width and a sixth of a pitch either side, a
  *   width further for each pass after the first, as the reach_mm comment says,
@@ -122,8 +123,7 @@ export const MAX_WRAP_SEGMENTS = 50_000;
  * In millimetres: a pass's start or end closer than this to a place takes
  * that place, and a step's shape whose flats are shorter than two of this is
  * cut as a circle, so no two places on the outermost sheet come closer than
- * this, except round a corner rounded by less than about a micrometre, as on
- * a sharp hex under one layer of a thread thinner than that. Cross-sections
+ * this for a thread thicker than about a micrometre. Cross-sections
  * that rest on a thinner part of `under` are cast onto it, and come closer
  * together there in proportion.
  */
@@ -529,7 +529,7 @@ export function threadWrap(
 
   const half = width / 2;
   // No piece of the perimeter is longer than a sixth of it, so a segment between two places moves along the axis by at most
-  // a sixth of the pitch. Where a pass's end takes a place, its segment is longer by up to MIN_STEP_MM of the perimeter.
+  // a sixth of the pitch. Where a pass's start or end takes a place, its segment is longer by up to MIN_STEP_MM of the perimeter.
   const segmentAdvance_mm = pitch / 6;
   /**
    * How far either side of its middle a cross-section of pass k looks for
@@ -669,13 +669,15 @@ export function threadWrap(
   /**
    * Where the surface under two neighbouring cross-sections is not the
    * step's shape, the straight edge between them can dip further into it
-   * than on the step's shape. Such an edge is halved until no part of it
-   * lies more than a quarter of a thickness inside the surface beneath both,
-   * moved out by the lower of their offsets.
+   * than on the step's shape. So can an edge that starts or ends a run, which
+   * spans a whole piece of the grid and the margin a pass's start or end may
+   * add. Such an edge, and every part it is halved into, is halved until no
+   * part of it lies more than a quarter of a thickness inside the surface
+   * beneath both, moved out by the lower of their offsets.
    */
   const cuts: Cut[] = [];
-  const refine = (a: Cut, b: Cut, depth: number): void => {
-    if ((a.own || b.own) && depth < 24) {
+  const refine = (a: Cut, b: Cut, depth: number, long: boolean): void => {
+    if ((long || a.own || b.own) && depth < 24) {
       const beneath = restingOn(
         under,
         within((Math.min(a.along_mm, b.along_mm) - half) / zone_mm),
@@ -684,8 +686,8 @@ export function threadWrap(
       const shape = { sharp: beneath.sharp, round: beneath.round + Math.min(a.out_mm, b.out_mm) };
       if (deepestOf(a.at, b.at, shape) > thickness / 4) {
         const middle = between(a, b);
-        refine(a, middle, depth + 1);
-        refine(middle, b, depth + 1);
+        refine(a, middle, depth + 1, long);
+        refine(middle, b, depth + 1, long);
         return;
       }
     }
@@ -700,7 +702,7 @@ export function threadWrap(
   let previous: Cut | undefined;
   walk((mark) => {
     const cut = cutAt(mark);
-    if (previous) refine(previous, cut, 0);
+    if (previous) refine(previous, cut, 0, previous.mark.run !== cut.mark.run || cut.mark.gone === runs[cut.mark.run]!.count);
     else cuts.push(cut);
     previous = cut;
     return true;

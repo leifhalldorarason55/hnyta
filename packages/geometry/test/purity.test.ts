@@ -11,9 +11,9 @@
  * after it, or a backslash and a CR LF, which is one line continuation. Known
  * limits: a regular expression literal that holds a quote or a comment marker
  * can confuse that pass, and so can a template literal with a backtick inside
- * a ${} substitution. The import scan can be misled on a single line by a
- * string that holds import or export and a quote of the other kind, followed
- * by a string that holds that quote and then from and an allowed name.
+ * a ${} substitution. The import scan can be misled by a string that holds
+ * import or export and a quote of the other kind, followed by a string that
+ * holds that quote and then from and an allowed name.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -145,6 +145,7 @@ describe("the scanner itself catches what it is meant to catch", () => {
     [`import "thr\\\r\nee";`, `imports "thr\\\r\nee"`],
     [`export * from 'thr\\\r\nee';`, `imports "thr\\\r\nee"`],
     [`import { "a\\\r\nb" as Scene } from "three";`, `imports "three"`],
+    [`import { 'a\\\r\nb' as Scene } from "three";`, `imports "three"`],
     [`import three = require("three");`, `imports "three"`],
     [`const three = await import("three");`, `imports "three"`],
     [`const three = require("three");`, `imports "three"`],
