@@ -8,7 +8,7 @@
 export { arcLengthToStation, bareRadiusProfile, buildArmature, frameAtStation, profileRadiusAt, PROFILE_SAMPLES, stationToArcLength } from "./armature";
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
-export { DEFAULT_MAX_TURN_RAD, frameAt, radiusAlongPath, samplePath, type SampleOptions } from "./path";
+export { DEFAULT_MAX_TURN_RAD, frameAt, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
 export { sinCos } from "./trig";
 export type {
   ArcSegment,

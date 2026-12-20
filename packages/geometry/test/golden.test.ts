@@ -1,0 +1,112 @@
+/**
+ * Fingerprints of everything the package makes for each test hook: every
+ * buffer, every number and every name, byte for byte. The other tests say what
+ * the output must be like. This one says it has not changed since it was
+ * recorded, not even in the sign of a zero, which is what "the same
+ * input gives identical buffers" has to mean across refactors, Node versions
+ * and machines. The values below were recorded on Node 22 at a time when CI
+ * ran Node 26, so a pass there was two engine versions agreeing on every bit.
+ *
+ * If a change to the output is intended, run the tests and paste the values
+ * they report over the ones below, in the same commit as the change.
+ */
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { armatureMesh, bareRadiusProfile, buildArmature, samplePath, type ArmatureGeometry } from "../src/index";
+import { cases, nymph } from "./fixtures";
+
+/** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
+function fingerprint(g: ArmatureGeometry): string {
+  const hash = createHash("sha256");
+  // The names the output carries: what was built, its cross-section, and the kind and part of every segment.
+  hash.update(JSON.stringify([g.kind, g.crossSection, g.paths.map((path) => path.segments.map((segment) => [segment.kind, segment.part]))]));
+  const add = (array: Float64Array | Float32Array | Uint32Array) => hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+
+  const mesh = armatureMesh(g);
+  add(mesh.positions);
+  add(mesh.normals);
+  add(mesh.indices);
+  for (const path of g.paths) {
+    const samples = samplePath(path);
+    for (const key of ["s_mm", "positions", "tangents", "normals", "binormals", "radii_mm", "segments"] as const) add(samples[key]);
+    add(path.starts_mm);
+    add(path.startNormals);
+  }
+  add(bareRadiusProfile(g).radii_mm);
+
+  // Every number of the geometry itself, written out as doubles so that a zero's sign counts too.
+  const numbers: number[] = [g.tyingZone.path, g.tyingZone.start_mm, g.tyingZone.length_mm, g.bareRadius_mm, g.paths.length, mesh.vertexCount];
+  for (const group of mesh.groups) numbers.push(group.path, group.start, group.count);
+  for (const path of g.paths) {
+    numbers.push(path.length_mm, path.parent ? path.parent.path : -1, path.parent ? path.parent.s_mm : -1);
+    for (const [s_mm, r_mm] of path.radiusKnots) numbers.push(s_mm, r_mm);
+    for (const segment of path.segments) {
+      numbers.push(segment.length_mm);
+      if (segment.kind === "line") numbers.push(...segment.start, ...segment.dir);
+      else numbers.push(...segment.center, ...segment.u, ...segment.v, ...segment.axis, segment.radius_mm, segment.sweep_rad);
+    }
+  }
+  add(Float64Array.from(numbers));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** Recorded from the stage 1 code as it was merged, before doubles and trebles: one-point hooks drawn at wire_mm throughout. Stage 2 gives the same. */
+const STAGE_1: Record<string, string> = {
+  "nymph_2xl_2xh size 14": "2200966454de2c4c",
+  "nymph_2xl_2xh size 16": "87cc7b4861f2c6ee",
+  "sproat_up size 10": "9855ae0e48753f35",
+  "sproat_up size 14": "bd6f2c388a41c63f",
+  "limerick_straight size 10": "8c57bb1b5b4a01d2",
+  "limerick_straight size 14": "7861a4ad83524d4c",
+  "round_down_defaults size 10": "e84349b4824b152f",
+  "round_down_defaults size 14": "6a865bf0d68797d6",
+  "tight_limerick_up size 2": "78617057d2855964",
+};
+
+/** Recorded when stage 2 added them: doubles, trebles and shanks of their own thickness. */
+const STAGE_2: Record<string, string> = {
+  "double_salmon size 8": "02ec928b0d468e7a",
+  "double_salmon size 10": "f002385e2648311c",
+  "treble_salmon size 12": "c300e80b0f14ae6e",
+  "treble_salmon size 14": "5c79806614bcb479",
+  "thick_shank_down size 6": "224a4552430e10e3",
+  "thin_shank_straight size 6": "bb6e7e47fc4c8fd0",
+  "double_bare size 6": "b3ac1d6d4c472d7f",
+  "double_flat size 4": "120866d6d9c16879",
+  "treble_limerick_up size 8": "eea47501fa7dfb81",
+};
+
+const RECORDED: Record<string, string> = { ...STAGE_1, ...STAGE_2 };
+
+describe("recorded output", () => {
+  it.each(cases)("$name: every buffer and every number is bit for bit what was recorded", ({ name, hook, size }) => {
+    expect(fingerprint(buildArmature(hook, size))).toBe(RECORDED[name]);
+  });
+
+  it("has a recorded fingerprint for every test hook, and none left over", () => {
+    expect(Object.keys(RECORDED).sort()).toEqual(cases.map(({ name }) => name).sort());
+    expect(Object.keys(STAGE_1)).toHaveLength(9);
+    // No two hooks share one: the fingerprint tells them all apart.
+    expect(new Set(Object.values(RECORDED)).size).toBe(cases.length);
+  });
+
+  it("notices a zero whose sign alone has changed, so such a change still differs from what was recorded", () => {
+    const g = structuredClone(buildArmature(nymph, "14"));
+    const before = fingerprint(g);
+    expect(fingerprint(structuredClone(g))).toBe(before);
+    const shank = g.paths[0]!.segments.find((segment) => segment.part === "shank");
+    if (shank?.kind !== "line") throw new Error("the shank should be a line");
+    expect(Object.is(shank.dir[2], 0)).toBe(true);
+    (shank.dir as readonly number[] as number[])[2] = -0;
+    expect(fingerprint(g)).not.toBe(before);
+  });
+
+  it("notices a part that is named differently, though nothing moved", () => {
+    const g = structuredClone(buildArmature(nymph, "14"));
+    const before = fingerprint(g);
+    const shank = g.paths[0]!.segments.find((segment) => segment.part === "shank");
+    if (!shank) throw new Error("a hook has a shank");
+    (shank as { part: string }).part = "bend";
+    expect(fingerprint(g)).not.toBe(before);
+  });
+});

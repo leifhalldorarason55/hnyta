@@ -2,7 +2,7 @@
  * The entry point: an armature library entry and a size in, plain geometry out.
  */
 import { armatureRadius_mm, tyingLength_mm, type Armature } from "@hnyta/schema";
-import { buildSingleHook, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
+import { buildHook, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 import { frameAt, radiusAlongPath } from "./path";
 import type { ArmatureGeometry, Frame, RadiusProfile, TyingZone } from "./types";
 
@@ -15,30 +15,29 @@ export const PROFILE_SAMPLES = 256;
  * Pure and cheap: it allocates a few small arrays and does no sampling or
  * meshing. Call it again whenever the armature or size changes.
  *
- * Supported so far: hooks with one point. Doubles, trebles and tubes throw
- * until their stages of backlog task 2 land.
+ * Supported so far: hooks with one, two or three points. Tubes throw until
+ * stage 3 of backlog task 2 lands.
  */
 export function buildArmature(armature: Armature, size: string, shape: HookShape = HOOK_SHAPE_PLACEHOLDERS): ArmatureGeometry {
   if (armature.kind === "tube") {
     throw new Error("tube armatures are not supported yet: they arrive with stage 3 of backlog task 2");
   }
-  if (armature.points !== 1) {
-    throw new Error(`hooks with ${armature.points} points are not supported yet: doubles and trebles arrive with stage 2 of backlog task 2`);
-  }
-  const { path, tyingZone } = buildSingleHook(armature, size, shape);
+  const { paths, tyingZone } = buildHook(armature, size, shape);
+  const path = paths[tyingZone.path]!;
   // The schema owns these two numbers. Geometry must agree with it, not redefine them.
   const length_mm = tyingLength_mm(armature, size);
   if (tyingZone.length_mm !== length_mm) {
     throw new Error(`tying zone is ${tyingZone.length_mm} mm but the schema says ${length_mm} mm`);
   }
   const bareRadius_mm = armatureRadius_mm(armature, size);
+  // The zone's two ends may be steps in radius. The zone lies after the first and before the second.
   for (const station of [0, 0.5, 1]) {
-    const drawn = radiusAlongPath(path, stationToArcLength(tyingZone, station));
+    const drawn = radiusAlongPath(path, stationToArcLength(tyingZone, station), station === 1 ? "before" : "after");
     if (drawn !== bareRadius_mm) {
       throw new Error(`the tying zone is drawn with radius ${drawn} mm at station ${station} but the schema says ${bareRadius_mm} mm`);
     }
   }
-  return { kind: "hook", crossSection: "round", paths: [path], tyingZone, bareRadius_mm };
+  return { kind: "hook", crossSection: "round", paths, tyingZone, bareRadius_mm };
 }
 
 /**

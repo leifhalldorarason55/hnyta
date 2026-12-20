@@ -7,14 +7,17 @@
  * - +X runs rearward along the tying zone, so station u sits at (u * L, 0, 0)
  *   where L is the tying length.
  * - +Y points away from the hook point ("up" in the vise). A single hook's
- *   point is at y = -gap.
+ *   point is at y = -gap, in the plane z = 0. So is a treble's first point.
+ *   A double's two points sit at equal angles either side of the plane z = 0,
+ *   each gap_mm from the shank's axis.
  * - +Z = X x Y. A right-handed tier, who has the eye on the right, looks at
  *   the fly from -Z.
  *
  * FRAMES
  * - Every point on a path has a frame: tangent T (toward increasing arc
  *   length), normal N and binormal B = T x N. The frame is rotation-minimizing
- *   (parallel transport), anchored with N = +Y on the tying zone.
+ *   (parallel transport), anchored with N = +Y on the tying zone. A path that
+ *   branches off another starts with the frame its parent has at that place.
  * - A point on a surface of radius R around the path is
  *   P + R * (cos(a) * N + sin(a) * B). On the tying zone, increasing `a` goes
  *   over the top and away from the tier, which is the schema's "standard"
@@ -70,11 +73,14 @@ export interface Path {
   readonly length_mm: number;
   /**
    * The bare radius of the wire or tube along the path, as [arc length, radius]
-   * pairs joined by straight lines. Arc lengths strictly increase, and every
-   * knot lies on a joint between two segments or at an end of the path, because
-   * sampling and meshing read the radius only there. A step in radius (two knots
-   * at one arc length) is not supported yet: it arrives with doubles and
-   * trebles, whose shank is thicker than their bends.
+   * pairs joined by straight lines. Arc lengths never decrease, and every knot
+   * lies exactly on a joint between two segments or at an end of the path,
+   * because sampling and meshing read the radius only there.
+   *
+   * Two knots at one arc length are a step: the radius before it, then the
+   * radius after it. That is how a shank thicker than its wire meets the eye
+   * and the bend. A step sits on a joint inside the path, changes the radius,
+   * and has more than zero on both sides.
    */
   readonly radiusKnots: readonly (readonly [s_mm: number, r_mm: number])[];
   /**
@@ -112,7 +118,15 @@ export interface ArmatureGeometry {
   readonly bareRadius_mm: number;
 }
 
-/** A path sampled into frames, as a struct of arrays. Vectors take 3 numbers per sample. */
+/**
+ * A path sampled into frames, as a struct of arrays. Vectors take 3 numbers per sample.
+ *
+ * Arc length never decreases from one sample to the next. Two neighbouring
+ * samples share an arc length only where the radius steps. They then share
+ * their position and frame too. The first carries the radius before the step
+ * and belongs to the segment that ends there, and the second carries the
+ * radius after it and belongs to the segment that starts there.
+ */
 export interface PathSamples {
   readonly count: number;
   readonly s_mm: Float64Array;
@@ -121,7 +135,7 @@ export interface PathSamples {
   readonly normals: Float64Array;
   readonly binormals: Float64Array;
   readonly radii_mm: Float64Array;
-  /** Index of the segment each sample lies on. A sample on a joint belongs to the segment that starts there. */
+  /** Index of the segment each sample lies on. A sample on a joint belongs to the segment that starts there, except the first of the two at a step. */
   readonly segments: Uint32Array;
 }
 
@@ -143,6 +157,10 @@ export interface Mesh {
   readonly normals: Float32Array;
   /** Triangles, counter-clockwise when seen from outside. */
   readonly indices: Uint32Array;
-  /** One contiguous range of `indices` per path. */
+  /**
+   * One contiguous range of `indices` per path, in path order. Each range is a
+   * closed surface on its own. The surfaces of a double's or treble's paths
+   * run through each other where they leave the shank.
+   */
   readonly groups: readonly { readonly path: number; readonly start: number; readonly count: number }[];
 }

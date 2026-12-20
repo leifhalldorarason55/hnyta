@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { armatureMesh, bareRadiusProfile, buildArmature, frameAtStation, samplePath, sinCos } from "../src/index";
-import { cases, nymph } from "./fixtures";
+import { armatureMesh, bareRadiusProfile, buildArmature, frameAtStation, samplePath, sinCos, type ArmatureGeometry } from "../src/index";
+import { cases, library, nymph, type Hook } from "./fixtures";
 
 const bytes = (array: Float64Array | Float32Array | Uint32Array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
 
@@ -8,20 +8,26 @@ describe("determinism", () => {
   it.each(cases)("$name: the same input gives byte-identical buffers, whatever was built in between", ({ hook, size }) => {
     const first = buildArmature(hook, size);
     const firstMesh = armatureMesh(first);
-    const firstSamples = samplePath(first.paths[0]!);
-    // Build something else in between, to catch state leaking from one call to the next.
+    const firstSamples = first.paths.map((path) => samplePath(path));
+    // Build other things in between, to catch state leaking from one call to the next.
     armatureMesh(buildArmature(nymph, size === "14" ? "16" : "14"));
+    armatureMesh(buildArmature(library.treble_salmon!, "12"));
     const second = buildArmature(hook, size);
     const secondMesh = armatureMesh(second);
-    const secondSamples = samplePath(second.paths[0]!);
 
     expect(second).toEqual(first);
     for (const key of ["positions", "normals", "indices"] as const) {
       expect(bytes(secondMesh[key]).equals(bytes(firstMesh[key]))).toBe(true);
     }
-    for (const key of ["s_mm", "positions", "tangents", "normals", "binormals", "radii_mm", "segments"] as const) {
-      expect(bytes(secondSamples[key]).equals(bytes(firstSamples[key]))).toBe(true);
-    }
+    expect(secondMesh.groups).toEqual(firstMesh.groups);
+    second.paths.forEach((path, k) => {
+      const samples = samplePath(path);
+      for (const key of ["s_mm", "positions", "tangents", "normals", "binormals", "radii_mm", "segments"] as const) {
+        expect(bytes(samples[key]).equals(bytes(firstSamples[k]![key]))).toBe(true);
+      }
+      expect(bytes(path.starts_mm).equals(bytes(first.paths[k]!.starts_mm))).toBe(true);
+      expect(bytes(path.startNormals).equals(bytes(first.paths[k]!.startNormals))).toBe(true);
+    });
     expect(bytes(bareRadiusProfile(second).radii_mm).equals(bytes(bareRadiusProfile(first).radii_mm))).toBe(true);
   });
 
@@ -57,6 +63,30 @@ describe("determinism", () => {
     g.paths[0]!.startNormals.fill(7);
     expect(buildArmature(nymph, "14")).toEqual(untouched);
     expect(frameAtStation(buildArmature(nymph, "16"), 1).position).toEqual([9.8, 0, 0]);
+  });
+
+  it("shares no vector between the bends of one hook: wrecking one path leaves the others, and the next build, alone", () => {
+    const writable = (v: readonly number[]) => v as number[];
+    const wreck = (g: ArmatureGeometry, k: number) => {
+      for (const segment of g.paths[k]!.segments) {
+        const vectors = segment.kind === "line" ? [segment.dir, segment.start] : [segment.center, segment.u, segment.v, segment.axis];
+        for (const v of vectors) writable(v).fill(7);
+      }
+      for (const knot of g.paths[k]!.radiusKnots) writable(knot).fill(7);
+      g.paths[k]!.starts_mm.fill(7);
+      g.paths[k]!.startNormals.fill(7);
+    };
+    for (const [hook, size] of [[library.double_salmon as Hook, "8"], [library.treble_salmon as Hook, "12"]] as const) {
+      const untouched = structuredClone(buildArmature(hook, size));
+      for (let k = 0; k < hook.points; k++) {
+        const g = buildArmature(hook, size);
+        wreck(g, k);
+        g.paths.forEach((path, other) => {
+          if (other !== k) expect(path).toEqual(untouched.paths[other]);
+        });
+        expect(buildArmature(hook, size)).toEqual(untouched);
+      }
+    }
   });
 });
 
@@ -111,19 +141,25 @@ describe("sinCos", () => {
 });
 
 describe("speed", () => {
-  it("regenerates when switching between two sizes in under 50 ms", () => {
+  const switches = [
+    { name: "the nymph hook", hook: nymph, sizes: ["14", "16"] },
+    { name: "the double", hook: library.double_salmon as Hook, sizes: ["8", "10"] },
+    { name: "the treble", hook: library.treble_salmon as Hook, sizes: ["12", "14"] },
+  ] as const;
+
+  it.each(switches)("regenerates $name when switching between two sizes in under 50 ms", ({ hook, sizes }) => {
     const rebuild = (size: string) => {
-      const g = buildArmature(nymph, size);
+      const g = buildArmature(hook, size);
       bareRadiusProfile(g);
       return armatureMesh(g);
     };
-    for (let i = 0; i < 20; i++) rebuild(i % 2 === 0 ? "14" : "16");
+    for (let i = 0; i < 20; i++) rebuild(sizes[i % 2]!);
 
     // The median of 31 switches: one stall on a shared CI machine cannot fail it, but a slow generator will.
     const times: number[] = [];
     for (let i = 0; i < 31; i++) {
       const started = performance.now();
-      rebuild(i % 2 === 0 ? "14" : "16");
+      rebuild(sizes[i % 2]!);
       times.push(performance.now() - started);
     }
     times.sort((a, b) => a - b);
