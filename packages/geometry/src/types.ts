@@ -219,8 +219,8 @@ export interface Mesh {
  * the same `u`. Segment k joins section k to section k + 1 with two triangles,
  * indices 6k to 6k + 5, and uses no other vertices. So the first 6k indices
  * draw the thread as far as section k. Section k's `u` is `u[2k]`, which
- * rises with k: a search over it finds the segment where the thread has got
- * to, and `u` lets a renderer stop partway along that segment.
+ * never falls as k rises: a search over it finds the segment where the thread
+ * has got to, and `u` lets a renderer stop partway along that segment.
  */
 export interface WrapGeometry {
   readonly vertexCount: number;

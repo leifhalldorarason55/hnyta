@@ -431,14 +431,23 @@ const bareOf = (armature: Armature, size: string): RadiusProfile => bareRadiusPr
  *   fifteen points evenly along it.
  * - Every step goes round in the standard sense, so no two neighbouring
  *   sections are in the same place and the ribbon never folds back.
- * - Every triangle faces the way its vertices' normals do.
+ * - Every triangle's winding faces away from the axis. Unless `steep` is
+ *   set, it also faces the way its vertices' normals do. Each normal is the
+ *   normal of the shape its own cross-section rests on, so where the thread
+ *   climbs onto a body far taller than the thread is wide, a triangle between
+ *   the two can lean more than a right angle from one of them.
  * - Where all of `under` that a section of pass k could rest on is one and
  *   the same section, as far either side as that pass looks (wrap.ts,
  *   reach_mm) and a sample further, the section lies exactly k + 1
  *   thicknesses out from it, its normals straight out of it.
  * Returns how many sections that last check found.
  */
-function expectLaidOn(g: ArmatureGeometry, result: ThreadWrapResult, under: RadiusProfile, pitch = width): number {
+function expectLaidOn(
+  g: ArmatureGeometry,
+  result: ThreadWrapResult,
+  under: RadiusProfile,
+  { pitch = width, steep = false }: { readonly pitch?: number; readonly steep?: boolean } = {},
+): number {
   const { positions, normals, indices, sectionCount } = result.geometry;
   const last = PROFILE_SAMPLES - 1;
   const across = Array.from({ length: 2 * sectionCount }, (_, v) => placeOf(g, vec(positions, v)));
@@ -477,12 +486,18 @@ function expectLaidOn(g: ArmatureGeometry, result: ThreadWrapResult, under: Radi
   expect(edges).toBeGreaterThanOrEqual(-EPS);
   expect(sense).toBeGreaterThan(0);
   let facing = Infinity;
+  let winding = Infinity;
   for (let k = 0; k < indices.length; k += 3) {
     const [a, b, d] = [indices[k]!, indices[k + 1]!, indices[k + 2]!];
-    const face = cross(sub(vec(positions, b), vec(positions, a)), sub(vec(positions, d), vec(positions, a)));
-    for (const v of [a, b, d]) facing = Math.min(facing, dot(face, vec(normals, v)));
+    const [pa, pb, pd] = [vec(positions, a), vec(positions, b), vec(positions, d)];
+    const face = cross(sub(pb, pa), sub(pd, pa));
+    const centre = placeOf(g, [(pa[0] + pb[0] + pd[0]) / 3, (pa[1] + pb[1] + pd[1]) / 3, (pa[2] + pb[2] + pd[2]) / 3]);
+    const across = directionOf(g, face);
+    winding = Math.min(winding, across.n * centre.n + across.b * centre.b);
+    if (!steep) for (const v of [a, b, d]) facing = Math.min(facing, dot(face, vec(normals, v)));
   }
-  expect(facing).toBeGreaterThan(0);
+  expect(winding).toBeGreaterThan(0);
+  if (!steep) expect(facing).toBeGreaterThan(0);
   const L = g.tyingZone.length_mm;
   let alike = 0;
   let height = 0;
@@ -977,6 +992,74 @@ const refusal = (run: () => unknown): string => {
   }
   throw new Error("expected a refusal, but the wrap was built");
 };
+describe("on a surface whose flats are all but gone", () => {
+  // A hex tube's section rounded until its flats are shorter than the thread could ever show. Cutting the step's own
+  // shape would crowd two places at each end of every flat, a hair apart: slivers, and triangles with no area.
+  const nearlyRound = [1e-12, 1e-9, 1e-6, 1e-4, 1e-3].map((short) => ({
+    name: `corners rounded to ${short} mm short of round`,
+    under: profileOf(() => 1.6, () => 1.6 - short),
+    to: 0.9,
+  }));
+  const taper = [0.999, 0.9999, 0.99999].map((to) => ({
+    name: `a hex rounding off toward the rear, the thread to ${to}`,
+    under: profileOf(() => 1.5, (s) => 1.5 * s),
+    to,
+  }));
+  const cases = [...nearlyRound, ...taper].flatMap((surface) => [1, 2].map((layers) => ({ ...surface, layers, name: `${surface.name}, ${layers} layer${layers > 1 ? "s" : ""}` })));
+
+  it.each(cases)("$name: no two cross-sections crowd together, and every triangle has room", ({ under, to, layers }) => {
+    const { g, result } = wrap({ from: 0.1, to, layers }, hexTube, "10mm", under);
+    const alike = expectLaidOn(g, result, under);
+    if (to === 0.9) expect(alike).toBeGreaterThan(result.geometry.sectionCount / 2);
+    expectOverHolds(g, result, under);
+    const { positions, indices, u, sectionCount } = result.geometry;
+    const at = middles(result);
+    let closest = Infinity;
+    for (let k = 1; k < sectionCount; k++) closest = Math.min(closest, Math.hypot(...sub(at[k]!, at[k - 1]!)));
+    // No closer than a micrometre round the armature, the closest a pass's end may come to a cross-section.
+    expect(closest).toBeGreaterThan(0.9e-3);
+    let smallest = Infinity;
+    for (let k = 0; k < indices.length; k += 3) {
+      const [a, b, d] = [vec(positions, indices[k]!), vec(positions, indices[k + 1]!), vec(positions, indices[k + 2]!)];
+      smallest = Math.min(smallest, Math.hypot(...cross(sub(b, a), sub(d, a))) / 2);
+    }
+    expect(smallest).toBeGreaterThan(1e-6);
+    for (let k = 1; k < sectionCount; k++) expect(u[2 * k]!).toBeGreaterThan(u[2 * k - 2]!);
+  });
+
+  it("cuts a turn where the flats are all but gone as it cuts one round a circle", () => {
+    const round = wrap({}, hexTube, "10mm", profileOf(() => 1.6, () => 1.6)).result.geometry;
+    for (const short of [1e-9, 1e-4]) {
+      expect(wrap({}, hexTube, "10mm", profileOf(() => 1.6, () => 1.6 - short)).result.geometry.sectionCount).toBe(round.sectionCount);
+    }
+    // Flats two micrometres long are long enough to keep: their ends are a micrometre from the middle of the top flat.
+    expect(wrap({}, hexTube, "10mm", profileOf(() => 1.6, () => 1.6 - 2e-3)).result.geometry.sectionCount).toBeGreaterThan(round.sectionCount);
+  });
+});
+
+describe("on a body far taller than the thread is wide", () => {
+  // A sharp hex body on the bare hook: the thread climbs 0.76 mm, six thread widths, between two cross-sections.
+  const last = PROFILE_SAMPLES - 1;
+  const bodies = [
+    { name: "a sharp hex body 1 mm out", radius: 1.0, starts: 0.3222 },
+    { name: "a sharp hex body 2 mm out", radius: 2.0, starts: 0.3 },
+  ];
+  it.each(bodies)("$name: the thread lies on both and its winding faces out, though a normal can lean from a triangle on the climb", ({ radius, starts }) => {
+    const bare = bareOf(nymph, "14");
+    const under = changed(bare, (radii, corners) => {
+      for (let i = 0; i <= last; i++) {
+        if (i / last > starts && i / last < 0.7) {
+          radii[i] = radius;
+          corners[i] = 0;
+        }
+      }
+    });
+    const { g, result } = wrap({ pitch_mm: 0.4 }, nymph, "14", under);
+    expect(expectLaidOn(g, result, under, { pitch: 0.4, steep: true })).toBeGreaterThan(0);
+    expectOverHolds(g, result, under);
+  });
+});
+
 describe("refusals, each beside a step that is built", () => {
   it("looks the thread up in the materials library, and lays only thread", () => {
     expect(() => wrap({ material: "thread_8_0_red" })).not.toThrow();
@@ -1162,5 +1245,24 @@ describe("the same step gives the same thread", () => {
     }
     times.sort((a, b) => a - b);
     expect(times[15]!).toBeLessThan(50);
+  });
+
+  it("raises the surface after the step in time in proportion to the profile's samples, not to their square", () => {
+    // Every sample of the surface after the step looks a few widths either way. On a profile of 65,536 samples,
+    // looking afresh for each one took seconds; sliding one window along takes milliseconds.
+    const g = buildArmature(nymph, "14");
+    const under = bareRadiusProfile(g, 65_536);
+    const build = (): ThreadWrapResult => threadWrap({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15 }, g, under, 0, materials);
+    const { over } = build();
+    const times: number[] = [];
+    for (let k = 0; k < 5; k++) {
+      const started = performance.now();
+      build();
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    expect(times[2]!).toBeLessThan(400);
+    // And it is still exactly the bare hook and one thickness wherever the thread lies.
+    for (const i of [Math.ceil(0.08 * 65_535), 32_768, 65_535]) expect(over.radii_mm[i]).toBeCloseTo(under.radii_mm[i]! + thickness, 12);
   });
 });

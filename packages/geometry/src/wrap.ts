@@ -7,6 +7,10 @@
  * thread, with its two edges a thread's width apart along the axis. Its other
  * faces lie against the armature or against the turns beside it, where nothing
  * can see them, so they are not drawn.
+ * Each vertex's normal is the direction out of the surface its cross-section
+ * rests on. Where the thread climbs onto a body far taller than it is wide, a
+ * triangle between two cross-sections can lean more than a right angle from
+ * one of their normals. Its winding still faces out.
  *
  * THE SURFACE IT LIES ON
  * The thread lies on the surface that `under` describes (types.ts,
@@ -22,6 +26,10 @@
  *   section of `under` from `from` to `to`. Its places round the perimeter,
  *   moved out to each pass's offset, give every cross-section its direction
  *   from the axis, so the turns stay in step however the surface changes.
+ *   Where that hexagon's flats are all but gone, shorter than two of
+ *   MIN_STEP_MM, its places would crowd at each end of every flat, so they
+ *   are taken on the circle through its corners instead. The cross-sections
+ *   still lie on the surface they rest on, as below.
  * - Each cross-section rests on the smallest rounded hexagon that holds every
  *   section of `under` across its width and a sixth of a pitch either side, a
  *   width further for each pass after the first, as the reach_mm comment says,
@@ -108,7 +116,12 @@ export const MAX_WRAP_TURNS = 2000;
  */
 export const MAX_WRAP_SEGMENTS = 50_000;
 
-/** A start or end closer than this to a cross-section, along the sheet's perimeter, takes its place instead of making a sliver. */
+/**
+ * No two places round the perimeter come closer than this, in millimetres: a
+ * start or end closer than this to a cross-section takes its place, and a
+ * step's shape with flats shorter than two of this is cut as a circle.
+ * Closer than this, sections make slivers and triangles with no area.
+ */
 const MIN_STEP_MM = 1e-3;
 
 /** A pitch this much under the thread's width, as a fraction of it, still counts as touching turns: rounding, not overlap. */
@@ -305,12 +318,65 @@ function hull(sections: readonly Section[]): Shape {
 
 /** The surface between two stations, which may come in either order: the hull of every section of `under` there. */
 function restingOn(under: RadiusProfile, a: number, b: number): Shape {
-  const lo = Math.max(0, Math.min(a, b));
-  const hi = Math.min(1, Math.max(a, b));
-  const sections = [sectionOf(profileRadiusAt(under, lo), cornerRadiusAt(under, lo)), sectionOf(profileRadiusAt(under, hi), cornerRadiusAt(under, hi))];
-  const last = under.radii_mm.length - 1;
-  for (let i = Math.ceil(lo * last); i <= Math.floor(hi * last); i++) sections.push(sectionOf(under.radii_mm[i]!, under.cornerRadii_mm[i]!));
-  return hull(sections);
+  return slidingRest(under)(a, b);
+}
+
+/**
+ * The surface between two stations, which may come in either order, for a
+ * window that never moves back: in each call, both stations are at least as
+ * far toward station 1 as in the call before. It is the hull of every section
+ * of `under` there, the sections at the two stations read between samples,
+ * the same as hull() gives for them in that order. The samples come in at the
+ * rear of the window and leave at its front, and two queues keep the ones
+ * that can still be the farthest, so sliding the window along the whole
+ * profile takes time in proportion to its samples, not to their square.
+ */
+function slidingRest(under: RadiusProfile): (a: number, b: number) => Shape {
+  const radii = under.radii_mm;
+  const corners = under.cornerRadii_mm;
+  const last = radii.length - 1;
+  const flatOf = (i: number): number => (radii[i]! - corners[i]!) * H + corners[i]!;
+  // Samples in the window that can still reach farthest, the front one farthest. `widest`: by radius, then by flat, the
+  // earlier of two alike first, as hull() takes the first section that reaches farthest both ways. `farthest`: by flat.
+  const widest: number[] = [];
+  const farthest: number[] = [];
+  let widestFront = 0;
+  let farthestFront = 0;
+  let next = 0;
+  return (a, b) => {
+    const lo = Math.max(0, Math.min(a, b));
+    const hi = Math.min(1, Math.max(a, b));
+    const first = Math.ceil(lo * last);
+    const end = Math.floor(hi * last);
+    for (next = Math.max(next, first); next <= end; next++) {
+      const radius = radii[next]!;
+      const flat = flatOf(next);
+      while (widest.length > widestFront) {
+        const back = widest[widest.length - 1]!;
+        if (radii[back]! > radius || (radii[back] === radius && flatOf(back) >= flat)) break;
+        widest.pop();
+      }
+      widest.push(next);
+      while (farthest.length > farthestFront && flatOf(farthest[farthest.length - 1]!) <= flat) farthest.pop();
+      farthest.push(next);
+    }
+    while (widestFront < widest.length && widest[widestFront]! < first) widestFront++;
+    while (farthestFront < farthest.length && farthest[farthestFront]! < first) farthestFront++;
+    const ends = [sectionOf(profileRadiusAt(under, lo), cornerRadiusAt(under, lo)), sectionOf(profileRadiusAt(under, hi), cornerRadiusAt(under, hi))];
+    let radius = Math.max(ends[0]!.radius, ends[1]!.radius);
+    let flat = Math.max(ends[0]!.flat, ends[1]!.flat);
+    const sample = widestFront < widest.length ? widest[widestFront]! : -1;
+    if (sample >= 0) {
+      radius = Math.max(radius, radii[sample]!);
+      flat = Math.max(flat, flatOf(farthest[farthestFront]!));
+    }
+    // As hull() does, with the sections in the same order: the two ends, then the samples from the front.
+    const widestEnd = ends.find((section) => section.radius === radius && section.flat === flat);
+    if (widestEnd) return { sharp: widestEnd.radius - widestEnd.corner, round: widestEnd.corner };
+    if (sample >= 0 && radii[sample] === radius && flatOf(sample) === flat) return { sharp: radii[sample]! - corners[sample]!, round: corners[sample]! };
+    const sharp = Math.min(radius, Math.max(0, (radius - flat) / (1 - H)));
+    return { sharp, round: radius - sharp };
+  };
 }
 
 /**
@@ -473,7 +539,9 @@ export function threadWrap(
   const within = (station: number): number => Math.min(highest, Math.max(lowest, station));
   const restAt = (along_mm: number, reach: number): Shape => restingOn(under, within((along_mm - reach) / zone_mm), within((along_mm + reach) / zone_mm));
   // The step's shape: the surface that holds all of under between from and to. Pass k's sheet is that, out by k + 1 thicknesses.
-  const base = restingOn(under, lowest, highest);
+  // Where its flats are all but gone, the circle through its corners, so no two places round it crowd together.
+  const holding = restingOn(under, lowest, highest);
+  const base: Shape = holding.sharp < 2 * MIN_STEP_MM ? { sharp: 0, round: holding.sharp + holding.round } : holding;
   const sheet = (out_mm: number): Shape => ({ sharp: base.sharp, round: base.round + out_mm });
 
   // Where each pass ends: the first starts on top, and each turn between passes ends where it started.
@@ -699,9 +767,11 @@ function raise(under: RadiusProfile, lowest: number, highest: number, reach: num
   const cornerRadii_mm = Float64Array.from(under.cornerRadii_mm);
   const last = radii_mm.length - 1;
   const look = reach + 1 / last;
+  // Both ends of the window move toward station 1 as the sample does.
+  const restOver = slidingRest(under);
   for (let i = Math.floor(lowest * last); i <= Math.ceil(highest * last); i++) {
     const station = i / last;
-    const rest = restingOn(under, Math.max(lowest, station - look), Math.min(highest, station + look));
+    const rest = restOver(Math.max(lowest, station - look), Math.min(highest, station + look));
     const thread = sectionOf(rest.sharp + rest.round + height_mm, rest.round + height_mm);
     const own = sectionOf(under.radii_mm[i]!, under.cornerRadii_mm[i]!);
     const after = own.radius <= thread.radius && own.flat <= thread.flat ? thread : sectionOf(...pair(hull([thread, own])));
