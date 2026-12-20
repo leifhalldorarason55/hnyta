@@ -2,7 +2,7 @@
 
 A fly-tying learning and design app for iOS, Android and the web. A fly is described once, as a pattern document, and that document drives both the step-by-step 3D player and the designer.
 
-**Status:** pre-prototype. The pattern schema, the workspace tooling and the armature generator (hooks with one, two or three points, and tubes) exist. The other generators and the app do not yet. See `docs/BACKLOG.md`.
+**Status:** pre-prototype. The pattern schema, the workspace tooling, the armature generator (hooks with one, two or three points, and tubes) and a first web app exist. The app draws each pattern's armature in 3D. It draws no materials yet, because the other generators do not exist. See `docs/BACKLOG.md`.
 
 ## Layout
 
@@ -16,6 +16,7 @@ A fly-tying learning and design app for iOS, Android and the web. A fly is descr
 | `docs/reference/` | The original research report, kept as a historical record |
 | `packages/schema/` | Pattern schema (Zod), cross-reference checks and their Vitest tests |
 | `packages/geometry/` | Armature centerlines, frames, radius profile and mesh, as plain typed arrays |
+| `apps/web/` | The web app: Vite, React and React Three Fiber |
 | `.github/workflows/` | CI: type-check and tests on every pull request |
 | `content/` | Armature and material libraries and the patterns |
 
@@ -29,8 +30,10 @@ pnpm typecheck
 pnpm test
 ```
 
-`pnpm test` runs every package's tests. The schema tests check `content/`: the libraries and both patterns must validate, and the deliberately broken variants must be rejected. The same checks also run as a script with `pnpm check-examples`. The geometry tests check the armature generator, hooks and tubes, against the acceptance lines in `docs/BACKLOG.md`.
+To run the app, `pnpm dev` serves it locally and prints its address. `pnpm build` builds it into `apps/web/dist`, a folder of static files that works from any path it is served at.
+
+`pnpm test` runs every package's tests. The schema tests check `content/`: the libraries and both patterns must validate, and the deliberately broken variants must be rejected. The same checks also run as a script with `pnpm check-examples`. The geometry tests check the armature generator, hooks and tubes, against the acceptance lines in `docs/BACKLOG.md`. The app's tests check its interface text in every language, how it loads `content/`, the contrast of its colours, its camera framing, and how it tells a tap from a drag.
 
 ## Caveats
 
-All dimensions in `content/` are placeholders, and the Icelandic strings are drafts that need review by a tier.
+All dimensions in `content/` are placeholders, and the Icelandic strings, in the patterns and in the app, are drafts that need review by a tier.

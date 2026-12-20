@@ -1,0 +1,145 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f0e8, #14181c);
+  /* The stage is a light plate in both schemes; src/scene/look.ts holds the same two values (PLATE). */
+  --stage: light-dark(#e6e2d8, #c4c0b6);
+  --stage-ink: #1c2024;
+  --ink: light-dark(#1c2024, #e8e6e1);
+  --soft: light-dark(#4f555b, #a9adb1);
+  --line: light-dark(#cfc8b8, #343b43);
+  --field: light-dark(#ffffff, #232a31);
+  --accent: light-dark(#b23a14, #ff7a4d);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+html, body, #root { margin: 0; }
+body { background: var(--bg); color: var(--ink); }
+
+/* The page fills the screen, and scrolls only when the screen is too short for the view and its controls. */
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.bar h1 { margin: 0; font-size: 22px; line-height: 1.05; letter-spacing: 0.01em; flex: none; }
+/* The pattern picker is as wide as its longest name, beside the title when that fits and on a row of its own when not. */
+.pattern { flex: 0 1 auto; }
+.pick { display: grid; }
+.pick select { width: 100%; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+select, button {
+  font: inherit;
+  font-size: 16px;
+  min-height: 44px;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+}
+button { cursor: pointer; font-weight: 600; }
+select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.main { display: grid; grid-template-rows: minmax(180px, 1fr) auto; }
+/*
+ * The view's size comes from the layout alone, never from the canvas inside it. Without
+ * `contain: size` the canvas, which the renderer sizes in pixels, would hold the row open,
+ * so the view could grow with the window but never shrink.
+ */
+.view { position: relative; background: var(--stage); color: var(--stage-ink); }
+.view.scene { contain: size; overflow: hidden; }
+.view canvas { display: block; }
+.view.scene:focus-visible { outline: none; }
+.view.scene:focus-visible::after { content: ""; position: absolute; inset: 0; border: 3px solid #b8350f; pointer-events: none; }
+.notice { margin: 0; padding: 24px 16px; max-width: 60ch; }
+
+/*
+ * The panel is a row that wraps. Each control is at least as wide as its own content needs, so a
+ * longer language, a wider font or larger text moves a control onto a new line instead of
+ * squeezing the slider or running text into its neighbour. Upright: the pattern and armature on
+ * one line, the station and "Whole fly" on the next, then the hint and the language picker.
+ */
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--line);
+}
+.what { flex: 1 0 100%; margin: 0; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; overflow-wrap: anywhere; }
+.what span { color: var(--soft); font-size: 14px; }
+.what .size { white-space: nowrap; }
+/* The label and value share a line, and wrap onto two only when the station is very narrow. */
+.station { flex: 1 1 0; min-width: min-content; display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+.station label { font-size: 14px; color: var(--soft); }
+.station .value { font-variant-numeric: tabular-nums; font-weight: 600; }
+/* The ends' names sit under the slider's ends, so the slider gets the station's whole width. */
+.slider {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "input input input" "rear . front";
+  column-gap: 8px;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--soft);
+}
+/* Never too short to drag: the station is as wide as the slider's floor and the ends' names need. */
+.slider input { grid-area: input; width: 100%; min-width: 6.5rem; min-height: 44px; accent-color: var(--accent); margin: 0; }
+.slider span { min-width: max-content; }
+.slider span:first-child { grid-area: rear; }
+.slider span:last-child { grid-area: front; }
+.reset { flex: none; }
+/*
+ * The hint shares the last line with the language picker, and gives it up when the line is too short for both.
+ * Its basis is nearly the whole line, so it never fits beside the station and "Whole fly".
+ */
+.hint { flex: 1 1 calc(100% - 10rem); min-width: min(8rem, 100%); margin: 0; font-size: 13px; color: var(--soft); }
+.locale { flex: none; margin-inline-start: auto; }
+
+/* Side by side, the station slider gets two thirds of what the buttons leave, and the hint a line of its own. */
+@media (min-width: 760px) {
+  .what { flex: 1 1 0; flex-direction: column; min-width: min-content; }
+  .station { flex-grow: 2; }
+  .hint { order: 1; flex: 1 0 100%; }
+}
+
+/*
+ * Phones held sideways: one row of controls, so the view keeps most of the height. The pattern's
+ * name is in the header already, so the row shows the hook or tube, cut short if need be, and its
+ * size in full. Narrower than a phone held sideways, as on a desktop zoomed far in, the controls
+ * stack as they do upright and the page scrolls.
+ */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .bar { padding-block: 4px; flex-wrap: nowrap; }
+  .panel { padding-block: 4px 6px; }
+  /* The armature is never narrower than its size, whatever the language and font. */
+  .what { flex: 1 1 0; min-width: min-content; display: block; font-size: 13px; line-height: 1.25; }
+  .station { flex-grow: 3; }
+  .what strong { display: none; }
+  .what span { font-size: 13px; }
+  .what .armature { display: flex; flex-direction: column; }
+  /* contain keeps the label's length out of the armature's width, so a long label is cut short instead. */
+  .what .label { contain: inline-size; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .what .sep { display: none; }
+  .station label, .slider span { font-size: 12px; }
+  /* Here height is short and width is not: the ends' names go back beside the slider. */
+  .slider { display: flex; align-items: center; gap: 8px; }
+  .slider input { flex: 1; min-height: 44px; }
+  .hint { display: none; }
+  .main { grid-template-rows: minmax(160px, 1fr) auto; }
+}

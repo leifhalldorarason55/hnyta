@@ -1,0 +1,422 @@
+import type { Mesh } from "@hnyta/geometry";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
+import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { ArmatureMesh } from "./ArmatureMesh";
+import {
+  approach,
+  boundsOf,
+  cameraLimits,
+  centerOf,
+  fitDistance,
+  focusDistance,
+  focusRing,
+  isDoubleTap,
+  SIDE_VIEW,
+  stationAtX,
+  stationPoint,
+  type Box,
+  type Tap,
+  type V3,
+} from "./framing";
+import { FOCUS_RING_COLOR, type Look } from "./look";
+import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
+
+/** Vertical field of view of the camera, in degrees. */
+export const FOV_DEG = 35;
+
+/** Each press of + or - zooms by this factor. */
+const KEY_ZOOM = 0.85;
+
+export interface SceneArmature {
+  /** Changes whenever the armature or its size changes. */
+  readonly key: string;
+  readonly mesh: Mesh;
+  readonly look: Look;
+  readonly tyingLength_mm: number;
+  readonly bareRadius_mm: number;
+}
+
+/** A request to focus on a station. A new id refocuses even on the same station. */
+export interface FocusRequest {
+  readonly station: number;
+  readonly id: number;
+}
+
+export interface SceneProps {
+  readonly armature: SceneArmature;
+  readonly focus: FocusRequest | null;
+  /** Changing it frames the whole armature again, in side view. */
+  readonly resetId: number;
+  readonly reducedMotion: boolean;
+  readonly onFocus: (station: number) => void;
+  /**
+   * The focusable element around the view that takes the keyboard: arrow keys
+   * move the view, Shift and an arrow key turn it, + and - zoom. Without one,
+   * the view has no keyboard control.
+   */
+  readonly keyTarget: HTMLElement | null;
+}
+
+/** Where a camera move is heading: the point looked at, the direction from it to the camera, and the distance. */
+interface Goal {
+  readonly target: Vector3;
+  readonly direction: Vector3;
+  readonly distance: number;
+}
+
+const v3 = (v: V3) => new Vector3(v[0], v[1], v[2]);
+/** The direction from the target to a camera in side view: towards the tier, at -Z. */
+const SIDE_DIRECTION = v3(SIDE_VIEW.forward).negate();
+
+/** How the last pointer gesture on the view ended, so a click can tell a tap from the end of a drag. */
+export interface GestureLog {
+  /** Counts the gestures that have ended, so two taps can be told to be one after the other. */
+  count: number;
+  tapped: boolean;
+}
+
+function CameraRig({
+  box,
+  armature,
+  focus,
+  resetId,
+  reducedMotion,
+  keyTarget,
+  gestures,
+}: {
+  box: Box;
+  armature: SceneArmature;
+  focus: FocusRequest | null;
+  resetId: number;
+  reducedMotion: boolean;
+  keyTarget: HTMLElement | null;
+  gestures: RefObject<GestureLog>;
+}) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
+  const width = useThree((s) => s.size.width);
+  const height = useThree((s) => s.size.height);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const headlight = useRef<DirectionalLight>(null);
+  const goal = useRef<Goal | null>(null);
+  const lastFrame_ms = useRef<number | null>(null);
+  /** True while the view is the whole-armature fit and nobody has moved it, so a resize refits it. */
+  const fitted = useRef(true);
+  /** The focused station while nobody has moved the view since, so a resize refocuses it. */
+  const focusedOn = useRef<number | null>(null);
+  /** True while this component, not the tier, is updating the controls. */
+  const selfUpdate = useRef(false);
+
+  const updateControls = useCallback(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    selfUpdate.current = true;
+    controls.update();
+    selfUpdate.current = false;
+    // OrbitControls sets the camera's rotation after the world matrix was last updated, and a click
+    // can be raycast before the next frame renders, so bring the matrix up to date now.
+    controls.object.updateMatrixWorld();
+  }, []);
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = false;
+    // The keyboard can turn and move the view too: arrow keys pan, and with Shift or Ctrl they rotate.
+    if (keyTarget) controls.listenToKeyEvents(keyTarget);
+    // Any change the tier makes (pointer, wheel or keys) ends the fitted or focused view and any camera move.
+    const onChange = () => {
+      if (!selfUpdate.current) {
+        fitted.current = false;
+        focusedOn.current = null;
+        goal.current = null;
+      }
+      invalidate();
+    };
+    // A tap must not move the view, but the controls turn it as soon as a pointer moves at all. So while
+    // a gesture could still be a tap, they follow its pointers but may not turn the view (see controlsMay).
+    // Once the gesture is past a tap, the view catches up at once.
+    let press: Press | null = null;
+    /** Every pointer that came down on the view and is down now, whichever gesture it started. */
+    let onView: readonly number[] = [];
+    const hold = () => {
+      const may = controlsMay(press);
+      controls.enableRotate = may.rotate;
+      controls.enablePan = may.pan;
+    };
+    // Runs before the controls see a new gesture: they start one only if turning and moving are on.
+    const onAnyPointerDown = (event: PointerEvent) => {
+      if (event.isPrimary && event.target === canvas) {
+        controls.enableRotate = true;
+        controls.enablePan = true;
+      }
+    };
+    // Runs after the controls have started the gesture.
+    const onPointerDown = (event: PointerEvent) => {
+      press = pressDown(press, event);
+      if (!onView.includes(event.pointerId)) onView = [...onView, event.pointerId];
+      hold();
+    };
+    // The controls take any finger's moves as their own, even a finger resting on the panel. The moves and
+    // lifts of pointers that did not come down on the view are found here, before anything else sees them,
+    // and kept from the controls further on, in onOtherPointer.
+    let other: PointerEvent | null = null;
+    // Runs before the controls see the move, so the move that ends a tap already turns the view.
+    const onPointerMove = (event: PointerEvent) => {
+      other = isOtherPointer(press, onView, event.pointerId) ? event : null;
+      press = pressMove(press, event);
+      hold();
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      other = isOtherPointer(press, onView, event.pointerId) ? event : null;
+      onView = onView.filter((id) => id !== event.pointerId);
+      const next = pressUp(press, event);
+      press = next.press;
+      if (next.ended) gestures.current = { count: gestures.current.count + 1, tapped: next.ended.tapped };
+      hold();
+    };
+    // On the document, added before the controls add theirs at each gesture's start, so it runs first.
+    // The page's own controls, such as the slider, have had the event by then.
+    const onOtherPointer = (event: PointerEvent) => {
+      if (event === other) event.stopImmediatePropagation();
+    };
+    // Keys are not a pointer: they may turn and move the view even while a pointer rests on it.
+    const onAnyKeyDown = (event: KeyboardEvent) => {
+      if (event.target === keyTarget) {
+        controls.enableRotate = true;
+        controls.enablePan = true;
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      // The controls have had the key by now: hold the view again if a pointer rests on it.
+      hold();
+      const zoom = event.key === "+" || event.key === "=" ? KEY_ZOOM : event.key === "-" || event.key === "_" ? 1 / KEY_ZOOM : 0;
+      if (!zoom || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      const offset = camera.position.clone().sub(controls.target);
+      const distance = Math.min(Math.max(offset.length() * zoom, controls.minDistance), controls.maxDistance);
+      camera.position.copy(controls.target).addScaledVector(offset.normalize(), distance);
+      controls.update();
+    };
+    // Rendering on demand means nothing redraws a restored context unless asked.
+    const onRestored = () => invalidate();
+    const doc = canvas.ownerDocument;
+    const view = doc.defaultView;
+    controls.addEventListener("change", onChange);
+    view?.addEventListener("pointerdown", onAnyPointerDown, true);
+    canvas.addEventListener("pointerdown", onPointerDown);
+    view?.addEventListener("pointermove", onPointerMove, true);
+    view?.addEventListener("pointerup", onPointerUp, true);
+    view?.addEventListener("pointercancel", onPointerUp, true);
+    doc.addEventListener("pointermove", onOtherPointer);
+    doc.addEventListener("pointerup", onOtherPointer);
+    view?.addEventListener("keydown", onAnyKeyDown, true);
+    keyTarget?.addEventListener("keydown", onKey);
+    canvas.addEventListener("webglcontextrestored", onRestored);
+    controlsRef.current = controls;
+    return () => {
+      controls.removeEventListener("change", onChange);
+      view?.removeEventListener("pointerdown", onAnyPointerDown, true);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      view?.removeEventListener("pointermove", onPointerMove, true);
+      view?.removeEventListener("pointerup", onPointerUp, true);
+      view?.removeEventListener("pointercancel", onPointerUp, true);
+      doc.removeEventListener("pointermove", onOtherPointer);
+      doc.removeEventListener("pointerup", onOtherPointer);
+      view?.removeEventListener("keydown", onAnyKeyDown, true);
+      keyTarget?.removeEventListener("keydown", onKey);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+      if (keyTarget) controls.stopListenToKeyEvents();
+      controls.dispose();
+      controlsRef.current = null;
+    };
+  }, [camera, gestures, gl, invalidate, keyTarget, updateControls]);
+
+  const aspect = width > 0 && height > 0 ? width / height : 0;
+
+  /** Sets the zoom range and clipping planes for the current armature and window. */
+  const applyLimits = useCallback(() => {
+    const controls = controlsRef.current;
+    if (!controls || aspect <= 0) return;
+    const limits = cameraLimits(box, armature.bareRadius_mm, FOV_DEG, aspect);
+    controls.minDistance = limits.minDistance;
+    controls.maxDistance = limits.maxDistance;
+    camera.near = limits.near;
+    camera.far = limits.far;
+    camera.updateProjectionMatrix();
+  }, [armature.bareRadius_mm, aspect, box, camera]);
+
+  const moveTo = useCallback(
+    (next: Goal, animate: boolean) => {
+      const controls = controlsRef.current;
+      if (!controls) return;
+      if (animate) {
+        goal.current = next;
+        lastFrame_ms.current = null;
+      } else {
+        goal.current = null;
+        controls.target.copy(next.target);
+        camera.position.copy(next.target).addScaledVector(next.direction, next.distance);
+        updateControls();
+      }
+      invalidate();
+    },
+    [camera, invalidate, updateControls],
+  );
+
+  const fitWhole = useCallback(
+    (animate: boolean) => {
+      if (aspect <= 0) return;
+      applyLimits();
+      const distance = fitDistance(box, SIDE_VIEW, FOV_DEG, aspect);
+      moveTo({ target: v3(centerOf(box)), direction: SIDE_DIRECTION.clone(), distance }, animate);
+      fitted.current = true;
+      focusedOn.current = null;
+    },
+    [applyLimits, aspect, box, moveTo],
+  );
+
+  // The effects below list only the value that should trigger them. The callbacks
+  // they use read the latest props, and must not refire them when, say, a resize
+  // gives fitWhole a new identity.
+
+  // A new armature: frame it at once, in side view.
+  useEffect(() => fitWhole(false), [armature.key]);
+
+  // "Whole fly": frame it again, moving there smoothly.
+  const firstReset = useRef(resetId);
+  useEffect(() => {
+    if (resetId !== firstReset.current) fitWhole(!reducedMotion);
+  }, [resetId]);
+
+  /** Frames a station, keeping the direction the tier is looking from. */
+  const focusAt = useCallback(
+    (station: number, animate: boolean) => {
+      const controls = controlsRef.current;
+      if (!controls || aspect <= 0) return;
+      const direction = goal.current?.direction.clone() ?? camera.position.clone().sub(controls.target);
+      if (direction.lengthSq() === 0) direction.copy(SIDE_DIRECTION);
+      direction.normalize();
+      const distance = focusDistance(box, armature.tyingLength_mm, armature.bareRadius_mm, FOV_DEG, aspect);
+      moveTo({ target: v3(stationPoint(station, armature.tyingLength_mm)), direction, distance }, animate);
+      fitted.current = false;
+      focusedOn.current = station;
+    },
+    [armature.bareRadius_mm, armature.tyingLength_mm, aspect, box, camera, moveTo],
+  );
+
+  // The window changed size: new zoom limits, with the camera brought inside them. A view nobody has
+  // moved since it was fitted or focused is fitted or focused again for the new shape.
+  useEffect(() => {
+    if (fitted.current) {
+      fitWhole(false);
+    } else if (focusedOn.current !== null) {
+      applyLimits();
+      focusAt(focusedOn.current, goal.current !== null);
+    } else {
+      applyLimits();
+      updateControls();
+      invalidate();
+    }
+  }, [width, height]);
+
+  // Focus on a station.
+  useEffect(() => {
+    if (focus) focusAt(focus.station, !reducedMotion);
+  }, [focus?.id]);
+
+  // Moves swing the camera around the point it looks at, so it never passes through the armature.
+  useFrame(() => {
+    const controls = controlsRef.current;
+    if (controls && headlight.current) {
+      headlight.current.position.copy(camera.position);
+      headlight.current.target.position.copy(controls.target);
+      headlight.current.target.updateMatrixWorld();
+    }
+    const g = goal.current;
+    if (!g || !controls) {
+      lastFrame_ms.current = null;
+      return;
+    }
+    const now = performance.now();
+    const k = approach(lastFrame_ms.current === null ? 16 : Math.min(now - lastFrame_ms.current, 100));
+    lastFrame_ms.current = now;
+    const offset = camera.position.clone().sub(controls.target);
+    let distance = offset.length();
+    const direction = distance > 0 ? offset.divideScalar(distance) : g.direction.clone();
+    controls.target.lerp(g.target, k);
+    distance += (g.distance - distance) * k;
+    const turn = new Quaternion().setFromUnitVectors(direction, g.direction);
+    direction.applyQuaternion(new Quaternion().slerp(turn, k)).normalize();
+    const done =
+      controls.target.distanceTo(g.target) < 1e-4 * g.distance &&
+      Math.abs(distance - g.distance) < 1e-4 * g.distance &&
+      direction.angleTo(g.direction) < 1e-4;
+    if (done) {
+      controls.target.copy(g.target);
+      camera.position.copy(g.target).addScaledVector(g.direction, g.distance);
+      goal.current = null;
+    } else {
+      camera.position.copy(controls.target).addScaledVector(direction, distance);
+    }
+    updateControls();
+    if (!done) invalidate();
+  });
+
+  return <directionalLight ref={headlight} intensity={1.1} />;
+}
+
+function FocusRing({ station, armature }: { station: number; armature: SceneArmature }) {
+  const ring = focusRing(armature.bareRadius_mm);
+  return (
+    // Drawn over the armature, so the ring still marks the station when the armature hides it, as
+    // when looking along a tube.
+    <mesh position={stationPoint(station, armature.tyingLength_mm)} rotation={[0, Math.PI / 2, 0]} renderOrder={1}>
+      <torusGeometry args={[ring.radius_mm, ring.thickness_mm, 10, 64]} />
+      <meshBasicMaterial color={FOCUS_RING_COLOR} depthTest={false} />
+    </mesh>
+  );
+}
+
+export function Scene({ armature, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
+  const box = useMemo(() => boundsOf(armature.mesh.positions), [armature.mesh]);
+  const gestures = useRef<GestureLog>({ count: 0, tapped: false });
+  /** The last tap on the armature, and which gesture it was. */
+  const lastTap = useRef<{ readonly tap: Tap; readonly gesture: number } | null>(null);
+
+  const onArmatureClick = useCallback(
+    (event: ThreeEvent<MouseEvent>) => {
+      // The click that ends a drag is not a tap.
+      const ended = gestures.current;
+      if (!ended.tapped) {
+        lastTap.current = null;
+        return;
+      }
+      event.stopPropagation();
+      const tap: Tap = { time_ms: event.nativeEvent.timeStamp, x_px: event.nativeEvent.clientX, y_px: event.nativeEvent.clientY };
+      // Two taps make a double tap only if no other gesture came between them.
+      const previous = lastTap.current?.gesture === ended.count - 1 ? lastTap.current.tap : null;
+      if (isDoubleTap(previous, tap)) {
+        lastTap.current = null;
+        onFocus(stationAtX(event.point.x, armature.tyingLength_mm));
+      } else {
+        lastTap.current = { tap, gesture: ended.count };
+      }
+    },
+    [armature.tyingLength_mm, onFocus],
+  );
+
+  return (
+    <Canvas frameloop="demand" dpr={[1, 2]} gl={{ alpha: true, antialias: true }} camera={{ fov: FOV_DEG, near: 0.02, far: 2000, position: [0, 0, -60] }}>
+      <hemisphereLight args={["#ffffff", "#8a8070", 1.2]} />
+      <directionalLight position={[-20, 30, -40]} intensity={1.6} />
+      <directionalLight position={[30, -10, 30]} intensity={0.6} />
+      <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onArmatureClick} />
+      {focus && <FocusRing station={focus.station} armature={armature} />}
+      <CameraRig box={box} armature={armature} focus={focus} resetId={resetId} reducedMotion={reducedMotion} keyTarget={keyTarget} gestures={gestures} />
+    </Canvas>
+  );
+}

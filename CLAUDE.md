@@ -14,9 +14,10 @@ Hnýta is a fly-tying learning and design app for iOS, Android and the web. A fl
 - `packages/geometry/` holds the armature generators: centerlines, frames, the bare radius profile and the armature mesh. It builds hooks with one, two or three points, and round and hexagonal tubes. Its `src/types.ts` header defines the coordinate system.
 - `content/` holds the armature and material libraries and the patterns.
 - `docs/reference/` holds the original research report. It is a historical record: its schema examples are out of date, and the files above win wherever they disagree.
-- `packages/fsm` and `apps/web` do not exist yet. `docs/BACKLOG.md` lists the first tasks.
+- `apps/web/` is the app: Vite, React and React Three Fiber. It loads every pattern in `content/`, validates it and draws its armature in 3D, with orbit, zoom and focus on a station. Its interface text is in `src/i18n/catalog.ts`, and `test/` holds tests of its pure helpers.
+- `packages/fsm` does not exist yet. `docs/BACKLOG.md` lists the first tasks.
 
-The workspace is a pnpm monorepo with strict TypeScript and Vitest. Run `pnpm install` once, then `pnpm typecheck` and `pnpm test` from the repository root. CI runs those two commands on every pull request.
+The workspace is a pnpm monorepo with strict TypeScript and Vitest. Run `pnpm install` once, then `pnpm typecheck` and `pnpm test` from the repository root. CI runs those two commands on every pull request. `pnpm dev` serves the app locally, and `pnpm build` builds it into `apps/web/dist`.
 
 ## Rules
 
@@ -25,7 +26,7 @@ The workspace is a pnpm monorepo with strict TypeScript and Vitest. Run `pnpm in
 - Generators are deterministic. All randomness comes from the pattern's `seed`, with a per-step seed derived from the seed and the step id. No `Math.random()` and no clock. In `packages/geometry`, trigonometry goes through its own `sinCos`, because `Math.sin` and its relatives can differ between JavaScript engines; a test enforces this.
 - Patterns are in millimetres and stations. A station is 0..1 along the armature's tying zone, 0 at the front and 1 at the rear. Never store pixels or scene units in a pattern.
 - Never model, bake or special-case an asset for one fly. If a pattern needs something new, add or extend an operation.
-- Text a user sees is never hard-coded. Pattern prose goes in locale maps and must include the pattern's `defaultLocale`. Interface text goes in the app's translation catalog.
+- Text a user sees is never hard-coded. Pattern prose goes in locale maps and must include the pattern's `defaultLocale`. Interface text goes in the app's translation catalog, `apps/web/src/i18n/catalog.ts`, in every locale it lists.
 - An additive schema change bumps the minor version. A change that breaks stored patterns needs a migration function and an entry in `docs/DECISIONS.md`, and you ask first.
 - Do not copy code from other fly-tying projects. Flybench is AGPL-3.0 and is reference only.
 

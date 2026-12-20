@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design intent for Hnýta. `packages/schema`, `content/` and the first part of `packages/geometry` (the armatures: hooks with one, two or three points, and tubes) exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
+This is the design intent for Hnýta. `packages/schema`, `content/`, the first part of `packages/geometry` (the armatures: hooks with one, two or three points, and tubes) and the first part of `apps/web` (a pattern's armature in 3D) exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
 
 ## 1. One document, two consumers
 
@@ -118,14 +118,15 @@ Voice, touch, keyboard and Bluetooth page-turners all send these same events, an
 ## 9. Text and locales
 
 - Pattern prose (names, descriptions, step text) lives in the pattern as locale maps and must include the pattern's `defaultLocale`. `resolveText()` picks the exact locale, then its language, then the default.
-- Interface vocabulary (operation names, buttons) lives in the app's translation catalog, not in patterns.
+- Interface vocabulary (operation names, buttons) lives in the app's translation catalog, `apps/web/src/i18n/catalog.ts`, not in patterns. English is its reference, and a test checks that every other locale has the same keys and the same placeholders. A message that names a part of the fly is written whole for each armature kind rather than built from a word, because Icelandic changes the word's case with its place in the sentence.
 - A step may have no text. The plan is to generate the instruction from the operation and its parameters, per locale, so a user's own design reads correctly in every language. That generator is not built.
 
 ## 10. Testing
 
 - **Schema:** `packages/schema/test/examples.test.ts` runs 29 checks with Vitest, 18 of them inputs that must be rejected. `check-examples.ts` runs the same checks as a script.
 - **Geometry:** `packages/geometry/test` holds unit tests on the pure functions, including a scan of the sources for rendering imports, clocks and engine-dependent math. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it. The same seed gives identical buffers, and recorded fingerprints of the armature buffers show any change in them, down to the sign of a zero. A hook or tube regenerates in under 50 ms and a designer edit in under 200 ms.
-- **Visual:** screenshot tests once a scene exists.
+- **App:** `apps/web/test` runs with the same Vitest on the app's pure helpers: the catalog, content loading, colour contrast, camera framing, and telling a tap from a drag. The 3D view itself is checked by hand in a browser.
+- **Visual:** screenshot tests are not set up yet. They need a browser in CI, which is a change to CI.
 
 ## 11. Not designed yet
 
