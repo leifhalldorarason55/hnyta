@@ -7,9 +7,13 @@
  * the schema package, and the word Math may only appear in front of a member
  * that every engine computes exactly. Comments are removed first, in one pass
  * that knows about strings, so a comment marker inside a string or inside
- * another comment hides nothing. Known limits: a regular expression literal
- * that holds a quote or a comment marker can confuse that pass, and so can a
- * template literal with a quote or a backtick inside a ${} substitution.
+ * another comment hides nothing. An escape is a backslash and the character
+ * after it, or a backslash and a CR LF, which is one line continuation. Known
+ * limits: a regular expression literal that holds a quote or a comment marker
+ * can confuse that pass, and so can a template literal with a backtick inside
+ * a ${} substitution. The import scan can be misled on a single line by a
+ * string that holds import or export and a quote of the other kind, followed
+ * by a string that holds that quote and then from and an allowed name.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,15 +37,16 @@ function allFiles(dir: string): string[] {
  * as it does for TypeScript.
  */
 const withoutComments = (source: string): string =>
-  source.replace(/("(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|\/\/.*$|\/\*[\s\S]*?\*\//gm, (_match, text: string | undefined) => text ?? " ");
+  source.replace(/("(?:\\(?:\r\n|[\s\S])|[^"\\\n])*"|'(?:\\(?:\r\n|[\s\S])|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|\/\/.*$|\/\*[\s\S]*?\*\//gm, (_match, text: string | undefined) => text ?? " ");
 
 /**
  * A module name in double or single quotes, read up to the quote it opened with.
  * A name that holds the other kind of quote is read whole, so "./a'/../../x" is
- * not mistaken for "./a". A name with a backslash in it is read as written,
- * backslash and all, so it never passes as an allowed name.
+ * not mistaken for "./a". A name with a backslash in it, an escape or a line
+ * continuation, is read as written, backslash and all, so it never passes as
+ * an allowed name.
  */
-const NAME = `(?:"([^"\\n]+)"|'([^'\\n]+)')`;
+const NAME = `(?:"((?:\\\\(?:\\r\\n|[\\s\\S])|[^"\\\\\\n])+)"|'((?:\\\\(?:\\r\\n|[\\s\\S])|[^'\\\\\\n])+)')`;
 
 /** Module names a source text imports, in any of the forms TypeScript allows with a plain quoted name. */
 function importsOf(code: string): string[] {
@@ -50,7 +55,7 @@ function importsOf(code: string): string[] {
   // Between them it may cross quoted names, escapes and line continuations included, as in
   // import { "a name" as name } from "...", but not a semicolon.
   const patterns = [
-    new RegExp(`\\b(?:import|export)\\b(?:[^;"'\`]|"(?:\\\\[\\s\\S]|[^"\\\\\\n])*"|'(?:\\\\[\\s\\S]|[^'\\\\\\n])*')*?\\bfrom\\s*${NAME}`, "g"),
+    new RegExp(`\\b(?:import|export)\\b(?:[^;"'\`]|"(?:\\\\(?:\\r\\n|[\\s\\S])|[^"\\\\\\n])*"|'(?:\\\\(?:\\r\\n|[\\s\\S])|[^'\\\\\\n])*')*?\\bfrom\\s*${NAME}`, "g"),
     new RegExp(`\\bimport\\s*${NAME}`, "g"),
     new RegExp(`\\bimport\\s*\\(\\s*${NAME}\\s*\\)`, "g"),
     new RegExp(`\\brequire\\s*\\(\\s*${NAME}\\s*\\)`, "g"),
@@ -132,6 +137,14 @@ describe("the scanner itself catches what it is meant to catch", () => {
     [`const z = require("./a'/../../../schema/node_modules/zod");`, `imports "./a'/../../../schema/node_modules/zod"`],
     [`const three = await import("./a'/../../../../node_modules/three");`, `imports "./a'/../../../../node_modules/three"`],
     [`import { Scene } from "\\u0074hree";`, `imports "\\u0074hree"`],
+    [`import * as t from "thr\\\nee";`, `imports "thr\\\nee"`],
+    [`import "thr\\\nee";`, `imports "thr\\\nee"`],
+    [`export * from 'thr\\\nee';`, `imports "thr\\\nee"`],
+    // A backslash and a CR LF are one line continuation, as a checkout with Windows line ends writes them.
+    [`import * as t from "thr\\\r\nee";`, `imports "thr\\\r\nee"`],
+    [`import "thr\\\r\nee";`, `imports "thr\\\r\nee"`],
+    [`export * from 'thr\\\r\nee';`, `imports "thr\\\r\nee"`],
+    [`import { "a\\\r\nb" as Scene } from "three";`, `imports "three"`],
     [`import three = require("three");`, `imports "three"`],
     [`const three = await import("three");`, `imports "three"`],
     [`const three = require("three");`, `imports "three"`],
@@ -170,6 +183,12 @@ describe("the scanner itself catches what it is meant to catch", () => {
     [`const glob = 'src/*';\nconst t = Date.now();\n/** doc */\nexport const z = 1;`, "uses a clock"],
     ["const glob = `src/*`;\nimport * as three from \"three\";\n/** doc */\nexport const z = 1;", `imports "three"`],
     [`const url = "http://example.test"; const y = Math.random();`, "uses Math outside its exact members"],
+    // A line continuation inside a string does not end it, so a comment marker on the line after it hides nothing.
+    [`const s = "a\\\n/*"; const y = Math.sin(1); /* */`, "uses Math outside its exact members"],
+    [`const s = 'a\\\n/*'; const y = Math.sin(1); /* */`, "uses Math outside its exact members"],
+    ["const s = `a\\\n/*`; const y = Math.sin(1); /* */", "uses Math outside its exact members"],
+    [`const s = "a\\\r\n/*"; const y = Math.sin(1); /* */`, "uses Math outside its exact members"],
+    [`const s = 'a\\\r\n/*'; const y = Math.sin(1); /* */`, "uses Math outside its exact members"],
   ];
 
   it.each(caught.map(([source, expected]) => ({ source, expected })))("$source", ({ source, expected }) => {

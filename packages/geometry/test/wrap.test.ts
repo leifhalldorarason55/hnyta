@@ -430,12 +430,15 @@ const bareOf = (armature: Armature, size: string): RadiusProfile => bareRadiusPr
  *   widths, than the lower of the two must be. Each edge is checked at
  *   fifteen points evenly along it.
  * - Every step goes round in the standard sense, so no two neighbouring
- *   sections are in the same place and the ribbon never folds back.
- * - Every triangle's winding faces away from the axis. Unless `steep` is
- *   set, it also faces the way its vertices' normals do. Each normal is the
- *   normal of the shape its own cross-section rests on, so where the thread
- *   climbs onto a body far taller than the thread is wide, a triangle between
- *   the two can lean more than a right angle from one of them.
+ *   sections are in the same place and the ribbon never folds back. A
+ *   section's two vertices are a width apart along the axis and nowhere else,
+ *   so this also makes every triangle's winding face away from the axis.
+ * - Every triangle faces the way its vertices' normals do. Each normal is
+ *   the normal of the shape its own cross-section rests on, so where the
+ *   thread climbs onto a body far taller than the thread is wide, a triangle
+ *   between the two can lean more than a right angle from one of them. With
+ *   `steep` set, this is not checked for a triangle between two sections
+ *   whose middles move further out from the axis than they move round it.
  * - Where all of `under` that a section of pass k could rest on is one and
  *   the same section, as far either side as that pass looks (wrap.ts,
  *   reach_mm) and a sample further, the section lies exactly k + 1
@@ -486,18 +489,25 @@ function expectLaidOn(
   expect(edges).toBeGreaterThanOrEqual(-EPS);
   expect(sense).toBeGreaterThan(0);
   let facing = Infinity;
-  let winding = Infinity;
+  let skipped = 0;
   for (let k = 0; k < indices.length; k += 3) {
     const [a, b, d] = [indices[k]!, indices[k + 1]!, indices[k + 2]!];
-    const [pa, pb, pd] = [vec(positions, a), vec(positions, b), vec(positions, d)];
-    const face = cross(sub(pb, pa), sub(pd, pa));
-    const centre = placeOf(g, [(pa[0] + pb[0] + pd[0]) / 3, (pa[1] + pb[1] + pd[1]) / 3, (pa[2] + pb[2] + pd[2]) / 3]);
-    const across = directionOf(g, face);
-    winding = Math.min(winding, across.n * centre.n + across.b * centre.b);
-    if (!steep) for (const v of [a, b, d]) facing = Math.min(facing, dot(face, vec(normals, v)));
+    if (steep) {
+      // The segment's two sections, and how far their middles move out from the axis and round it.
+      const s = Math.floor(k / 6);
+      const [p, q] = [across[2 * s]!, across[2 * s + 2]!];
+      const [rp, rq] = [Math.hypot(p.n, p.b), Math.hypot(q.n, q.b)];
+      const round = Math.min(rp, rq) * Math.abs(Math.atan2(p.n * q.b - p.b * q.n, p.n * q.n + p.b * q.b));
+      if (Math.abs(rq - rp) > round) {
+        skipped++;
+        continue;
+      }
+    }
+    const face = cross(sub(vec(positions, b), vec(positions, a)), sub(vec(positions, d), vec(positions, a)));
+    for (const v of [a, b, d]) facing = Math.min(facing, dot(face, vec(normals, v)));
   }
-  expect(winding).toBeGreaterThan(0);
-  if (!steep) expect(facing).toBeGreaterThan(0);
+  expect(facing).toBeGreaterThan(0);
+  if (steep) expect(skipped).toBeLessThan(indices.length / 3 / 50);
   const L = g.tyingZone.length_mm;
   let alike = 0;
   let height = 0;
@@ -529,8 +539,9 @@ function expectLaidOn(
 
 /**
  * What the surface after a wrap must be: it holds every vertex of the thread
- * and the middle of every edge, it is nowhere inside `under`, at its corners
- * or at its flats, and it is a new profile, leaving `under` as it was.
+ * and fifteen points evenly along every edge, it is nowhere inside `under`,
+ * at its corners or at its flats, and it is a new profile, leaving `under` as
+ * it was.
  */
 function expectOverHolds(g: ArmatureGeometry, result: ThreadWrapResult, under: RadiusProfile): void {
   const { over } = result;
@@ -543,9 +554,9 @@ function expectOverHolds(g: ArmatureGeometry, result: ThreadWrapResult, under: R
   for (let k = 0; k < indices.length; k += 3) {
     const [a, b, d] = [vec(positions, indices[k]!), vec(positions, indices[k + 1]!), vec(positions, indices[k + 2]!)];
     for (const p of [a, b, d]) inside(p);
-    inside([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
-    inside([(a[0] + d[0]) / 2, (a[1] + d[1]) / 2, (a[2] + d[2]) / 2]);
-    inside([(b[0] + d[0]) / 2, (b[1] + d[1]) / 2, (b[2] + d[2]) / 2]);
+    for (const [p, q] of [[a, b], [a, d], [b, d]] as const) {
+      for (let j = 1; j < 16; j++) inside([p[0] + ((q[0] - p[0]) * j) / 16, p[1] + ((q[1] - p[1]) * j) / 16, p[2] + ((q[2] - p[2]) * j) / 16]);
+    }
   }
   expect(worst).toBeLessThan(EPS);
   for (let i = 0; i < PROFILE_SAMPLES; i++) {
@@ -557,6 +568,88 @@ function expectOverHolds(g: ArmatureGeometry, result: ThreadWrapResult, under: R
   }
   expect(over.radii_mm).not.toBe(under.radii_mm);
   expect(over.cornerRadii_mm).not.toBe(under.cornerRadii_mm);
+}
+
+/**
+ * The surface after a step, worked out here the slow way, sample by sample,
+ * as raise() in wrap.ts describes it, and compared with the one the step gave:
+ * - A sample the thread may cover, from the one at or before the lower of
+ *   `from` and `to` to the one at or after the higher, looks either way as
+ *   far as the outermost pass reaches: its half width, its pass's reach_mm
+ *   in wrap.ts, and a segment's advance that its edges mix in. That is all
+ *   the layers' widths and two sixths of a pitch, and up to a micrometre of
+ *   the innermost sheet's perimeter in pitches more, where a pass's end takes
+ *   a place. That perimeter is at least 2 pi thicknesses. It looks a sample
+ *   spacing further, but never past `from` or `to`.
+ * - The thread lies all its layers out from the smallest rounded hexagon
+ *   that holds every sample there and `under` read between samples at both
+ *   ends.
+ * - The sample becomes that, or, where that does not hold what the sample
+ *   held, the smallest rounded hexagon that holds both.
+ * - Every other sample is as it was, to the bit.
+ * A wider look gives a surface as high or higher at its corners and at its
+ * flats, so each sample lies between what the shortest and the longest look
+ * give.
+ */
+function expectOverAsRaised(
+  result: ThreadWrapResult,
+  under: RadiusProfile,
+  {
+    from,
+    to,
+    layers,
+    length_mm,
+    pitch = width,
+    thread = { width, thickness },
+  }: {
+    readonly from: number;
+    readonly to: number;
+    readonly layers: number;
+    readonly length_mm: number;
+    readonly pitch?: number;
+    readonly thread?: { readonly width: number; readonly thickness: number };
+  },
+): void {
+  const last = under.radii_mm.length - 1;
+  const lowest = Math.min(from, to);
+  const highest = Math.max(from, to);
+  const shortest = (layers * thread.width + 2 * (pitch / 6)) / length_mm + 1 / last;
+  const longest = shortest + (pitch * 1e-3) / (2 * Math.PI * thread.thickness) / length_mm;
+  const sectionAt = (radius: number, corner: number) => ({ radius, corner, flat: (radius - corner) * H + corner });
+  /** As far at its corners and at its flats as the farthest of some sections: with corners at R and flats at h, its sharp part is (R - h) / (1 - H). */
+  const smallest = (sections: readonly { radius: number; flat: number }[]): { radius: number; corner: number } => {
+    const radius = Math.max(...sections.map((section) => section.radius));
+    const flat = Math.max(...sections.map((section) => section.flat));
+    const sharp = Math.min(radius, Math.max(0, (radius - flat) / (1 - H)));
+    return { radius, corner: radius - sharp };
+  };
+  let raised = 0;
+  for (let i = 0; i <= last; i++) {
+    if (i < Math.floor(lowest * last) || i > Math.ceil(highest * last)) {
+      expect(result.over.radii_mm[i]).toBe(under.radii_mm[i]);
+      expect(result.over.cornerRadii_mm[i]).toBe(under.cornerRadii_mm[i]);
+      continue;
+    }
+    const station = i / last;
+    const own = sectionAt(under.radii_mm[i]!, under.cornerRadii_mm[i]!);
+    const [low, high] = [shortest, longest].map((look) => {
+      const lo = Math.max(lowest, station - look);
+      const hi = Math.min(highest, station + look);
+      const seen = [sectionAt(profileRadiusAt(under, lo), cornerRadiusAt(under, lo)), sectionAt(profileRadiusAt(under, hi), cornerRadiusAt(under, hi))];
+      for (let j = Math.ceil(lo * last); j <= Math.floor(hi * last); j++) seen.push(sectionAt(under.radii_mm[j]!, under.cornerRadii_mm[j]!));
+      const rest = smallest(seen);
+      const over = sectionAt(rest.radius + layers * thread.thickness, rest.corner + layers * thread.thickness);
+      const after = own.radius <= over.radius && own.flat <= over.flat ? over : smallest([over, own]);
+      return sectionAt(after.radius, after.corner);
+    });
+    const got = sectionAt(result.over.radii_mm[i]!, result.over.cornerRadii_mm[i]!);
+    expect(got.radius).toBeGreaterThanOrEqual(low!.radius - 1e-12);
+    expect(got.radius).toBeLessThanOrEqual(high!.radius + 1e-12);
+    expect(got.flat).toBeGreaterThanOrEqual(low!.flat - 1e-12);
+    expect(got.flat).toBeLessThanOrEqual(high!.flat + 1e-12);
+    raised++;
+  }
+  expect(raised).toBeGreaterThan(0);
 }
 
 const directionKey = (g: ArmatureGeometry, result: ThreadWrapResult, k: number): string => {
@@ -787,6 +880,24 @@ describe("on a surface that is not the same all along", () => {
         radii[128] = 1.7;
       }),
     },
+    // Round ridges inside a layer of thread on the hex: lower than the thread at its corners, higher at its flats. What a
+    // cross-section rests on over one takes its corners from the thread and its flats from the ridge.
+    {
+      name: "a hex tube under a layer of thread with a round ridge one sample wide",
+      armature: hexTube as Armature,
+      size: "10mm",
+      under: changed(profileOf(() => 1.5 + thickness, () => thickness), (radii, corners) => {
+        radii[128] = corners[128] = 1.51;
+      }),
+    },
+    {
+      name: "a hex tube under two layers of thread with a round band two samples wide",
+      armature: hexTube as Armature,
+      size: "10mm",
+      under: changed(profileOf(() => 1.5 + 2 * thickness, () => 2 * thickness), (radii, corners) => {
+        for (const i of [127, 128]) radii[i] = corners[i] = 1.5 + thickness;
+      }),
+    },
   ];
   const cases = uneven.flatMap((surface) => [1, 2, 3].map((layers) => ({ ...surface, layers, name: `${surface.name}, ${layers} layer${layers > 1 ? "s" : ""}` })));
 
@@ -819,10 +930,11 @@ describe("on a surface that is not the same all along", () => {
   it.each(cases)("$name: the surface after it holds every part of the thread and all of under, and is no higher than it must be", ({ name, armature, size, under, layers }) => {
     const { g, result } = wrap({ from: 0.1, to: 0.9, layers }, armature, size, under);
     expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from: 0.1, to: 0.9, layers, length_mm: g.tyingZone.length_mm });
     // Where all of under that a sample looks at is one and the same section (wrap.ts, raise), the surface after the step
     // there is that section and all the layers, no more.
     const last = PROFILE_SAMPLES - 1;
-    const look = Math.ceil(((layers * width + width / 6) / g.tyingZone.length_mm) * last) + 1;
+    const look = Math.ceil(((layers * width + (2 * width) / 6 + (width * 1e-3) / (2 * Math.PI * thickness)) / g.tyingZone.length_mm) * last) + 1;
     let exact = 0;
     for (let i = Math.ceil(0.1 * last); i <= Math.floor(0.9 * last); i++) {
       let same = true;
@@ -873,7 +985,7 @@ describe("on a surface that is not the same all along", () => {
     // turn in place and out of it would dip about 0.39 thicknesses, so cross-sections are added across both ends of it.
     const under = profileOf((s) => (s < 0.5 ? 1.9 : 2.0), (s) => (s < 0.5 ? 1.9 : 0.3));
     const { g, result } = wrap({ from: 0.1, to: 0.9, layers: 2, turns: 30.08 }, hexTube, "10mm", under);
-    expectLaidOn(g, result, under);
+    expectLaidOn(g, result, under, { pitch: (0.8 * g.tyingZone.length_mm - width) / 30.08 });
     const { passes, between } = passesOf(g, result);
     expect(passes).toHaveLength(2);
     expect(between).toHaveLength(1);
@@ -913,6 +1025,7 @@ describe("rests only on what lies between from and to", () => {
     });
     expectLaidOn(g, result, under);
     expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from, to, layers, length_mm: g.tyingZone.length_mm });
     // The thread is the one it would be on the bare hook, to the last bit.
     const plain = wrap({ from, to, layers }, nymph, "14", bare).result.geometry;
     for (const key of ["positions", "normals", "u", "indices"] as const) expect(Buffer.from(result.geometry[key].buffer).equals(Buffer.from(plain[key].buffer))).toBe(true);
@@ -937,8 +1050,59 @@ describe("keeps what the thread does not cover", () => {
     const { g, result } = wrap({ from: 0.08, to: 0.9 }, nymph, "14", under);
     expectLaidOn(g, result, under);
     expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from: 0.08, to: 0.9, layers: 1, length_mm: g.tyingZone.length_mm });
     expect(result.over.radii_mm[20]).toBe(1.5);
     expect(result.over.cornerRadii_mm[20]).toBe(1.5);
+  });
+
+  it("keeps a sharp rise at the sample just outside from as it was, to the bit", () => {
+    // The rise reaches further than the thread there both at its corners and at its flats, so it stays exactly as it was.
+    const under = changed(bareOf(nymph, "14"), (radii, corners) => {
+      radii[20] = 1.5;
+      corners[20] = 0;
+    });
+    const { g, result } = wrap({ from: 0.08, to: 0.9 }, nymph, "14", under);
+    expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from: 0.08, to: 0.9, layers: 1, length_mm: g.tyingZone.length_mm });
+    expect(result.over.radii_mm[20]).toBe(1.5);
+    expect(result.over.cornerRadii_mm[20]).toBe(0);
+  });
+
+  it("joins a sharp ridge at the sample just outside from and the thread beside it into the smallest shape that holds both", () => {
+    // The thread rests on the hook read between samples 20 and 21 at from, part of the way up the ridge. The ridge's
+    // corners reach further than the thread's, and the thread's flats further than the ridge's: neither holds the other.
+    const ridge = 0.34;
+    const under = changed(bareOf(nymph, "14"), (radii, corners) => {
+      radii[20] = ridge;
+      corners[20] = 0;
+    });
+    const { g, result } = wrap({ from: 0.08, to: 0.9 }, nymph, "14", under);
+    expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from: 0.08, to: 0.9, layers: 1, length_mm: g.tyingZone.length_mm });
+    const thread = profileRadiusAt(under, 0.08) + thickness;
+    const threadFlat = flatAt(under, 0.08) + thickness;
+    expect(thread).toBeLessThan(ridge);
+    expect(threadFlat).toBeGreaterThan(ridge * H);
+    expect(result.over.radii_mm[20]).toBe(ridge);
+    expect(flatAt(result.over, 20 / (PROFILE_SAMPLES - 1))).toBeCloseTo(threadFlat, 12);
+  });
+
+  it("joins a round ridge at the sample just outside from and the thread beside it the other way round", () => {
+    // On the bare hex tube the thread beside the ridge rests part of the way up it. Its corners reach further than the
+    // ridge's and its flats less far, so the surface after it takes its corners from the thread and its flats from the ridge.
+    const ridge = 1.52;
+    const under = changed(bareOf(hexTube, "10mm"), (radii, corners) => {
+      radii[20] = corners[20] = ridge;
+    });
+    const { g, result } = wrap({ from: 0.08, to: 0.9 }, hexTube, "10mm", under);
+    expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from: 0.08, to: 0.9, layers: 1, length_mm: g.tyingZone.length_mm });
+    const thread = profileRadiusAt(under, 0.08) + thickness;
+    const threadFlat = flatAt(under, 0.08) + thickness;
+    expect(thread).toBeGreaterThan(ridge);
+    expect(threadFlat).toBeLessThan(ridge);
+    expect(result.over.radii_mm[20]).toBeCloseTo(thread, 12);
+    expect(flatAt(result.over, 20 / (PROFILE_SAMPLES - 1))).toBeCloseTo(ridge, 12);
   });
 });
 
@@ -976,6 +1140,45 @@ describe("on a surface with ridges one sample wide at both ends of the tying zon
     const { g, result } = wrap({ from, to, layers }, armature, size, under);
     expectLaidOn(g, result, under);
     expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from, to, layers, length_mm: g.tyingZone.length_mm });
+  });
+});
+
+describe("on a surface that steps, with turns far apart or a thread far wider than 8/0", () => {
+  // A round body on the bare hook. A straight edge between a cross-section that rests on the body's end and the next one,
+  // a segment's advance further on, that rests on the hook, lies over the hook a little beyond where the next one rests.
+  const bodies = [0.6, 1.0].map((radius) => ({
+    radius,
+    under: changed(bareOf(nymph, "14"), (radii, corners) => {
+      for (let i = 0; i < PROFILE_SAMPLES; i++) {
+        const s = i / (PROFILE_SAMPLES - 1);
+        if (s > 0.3 && s < 0.7) radii[i] = corners[i] = radius;
+      }
+    }),
+  }));
+  const pitched = bodies.flatMap(({ radius, under }) =>
+    [2.4, 3.0].flatMap((pitch) =>
+      [
+        { from: 0.1, to: 0.9 },
+        { from: 0.9, to: 0.1 },
+      ].flatMap((span) => [1, 4].map((layers) => ({ under, pitch, layers, ...span, name: `a body ${radius} mm out, pitch ${pitch} mm, from ${span.from} to ${span.to}, ${layers} layer${layers > 1 ? "s" : ""}` }))),
+    ),
+  );
+
+  it.each(pitched)("$name: the surface after it holds every part of the thread", ({ under, pitch, layers, from, to }) => {
+    const { g, result } = wrap({ from, to, layers, pitch_mm: pitch }, nymph, "14", under);
+    expectLaidOn(g, result, under, { pitch });
+    expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from, to, layers, length_mm: g.tyingZone.length_mm, pitch });
+  });
+
+  it.each(bodies)("a body $radius mm out under flat floss 1.5 mm wide, its turns touching: the surface after it holds every part of the floss", ({ under }) => {
+    const floss = { width: 1.5, thickness: 0.1 };
+    for (const layers of [1, 2]) {
+      const { g, result } = wrap({ material: "floss", layers }, nymph, "14", under, withThread("floss", floss.width, floss.thickness));
+      expectOverHolds(g, result, under);
+      expectOverAsRaised(result, under, { from: 0.1, to: 0.9, layers, length_mm: g.tyingZone.length_mm, pitch: floss.width, thread: floss });
+    }
   });
 });
 
@@ -1012,11 +1215,13 @@ describe("on a surface whose flats are all but gone", () => {
     const alike = expectLaidOn(g, result, under);
     if (to === 0.9) expect(alike).toBeGreaterThan(result.geometry.sectionCount / 2);
     expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from: 0.1, to, layers, length_mm: g.tyingZone.length_mm });
     const { positions, indices, u, sectionCount } = result.geometry;
     const at = middles(result);
     let closest = Infinity;
     for (let k = 1; k < sectionCount; k++) closest = Math.min(closest, Math.hypot(...sub(at[k]!, at[k - 1]!)));
-    // No closer than a micrometre round the armature, the closest a pass's end may come to a cross-section.
+    // No closer than a micrometre, the closest a pass's end may come to a place: every cross-section here rests on a shape
+    // about as wide as the step's, so the step's places keep their spacing on it.
     expect(closest).toBeGreaterThan(0.9e-3);
     let smallest = Infinity;
     for (let k = 0; k < indices.length; k += 3) {
@@ -1035,10 +1240,58 @@ describe("on a surface whose flats are all but gone", () => {
     // Flats two micrometres long are long enough to keep: their ends are a micrometre from the middle of the top flat.
     expect(wrap({}, hexTube, "10mm", profileOf(() => 1.6, () => 1.6 - 2e-3)).result.geometry.sectionCount).toBeGreaterThan(round.sectionCount);
   });
+
+  it.each([3, 4].flatMap((pieces) => [1.5e-3, 1.999e-3].flatMap((flats) => [1, 2].map((layers) => ({ pieces, flats, layers })))))(
+    "a near-round body cut as a circle where its steps are as long as they may be, $pieces to a corner, flats $flats mm, $layers layer(s): no edge comes closer to it than it may",
+    ({ pieces, flats, layers }) => {
+      // The radius at which a corner of the outermost sheet's circle is cut into just under `pieces` steps, each as long as a
+      // quarter of a thickness allows (wrap.ts, gridOf). Cast onto the body, whose corners turn about a point off the axis,
+      // an edge between two of them would come a hair more than that quarter closer to it, so such edges are halved.
+      const outer = 2 * thickness * ((pieces - 1e-5) / (Math.PI / 3)) ** 2;
+      const radius = outer - layers * thickness;
+      const under = profileOf(() => radius, () => radius - flats);
+      const { g, result } = wrap({ layers }, nymph, "14", under);
+      expectLaidOn(g, result, under);
+      expectOverHolds(g, result, under);
+    },
+  );
+
+  it("casts a step's places onto a thinner part of what is under it, closer together there in proportion, every triangle with room", () => {
+    // A body whose flats are just long enough to keep, on the bare hook: the cross-sections that rest on the hook are cast
+    // from the body's places onto it, so a micrometre between places is about the hook's radius over the body's there.
+    const body = 1.2;
+    for (const flats of [2e-3, 2.1e-3, 4e-3]) {
+      const under = changed(bareOf(nymph, "14"), (radii, corners) => {
+        for (let i = 0; i < PROFILE_SAMPLES; i++) {
+          const s = i / (PROFILE_SAMPLES - 1);
+          if (s > 0.4 && s < 0.6) {
+            radii[i] = body;
+            corners[i] = body - flats;
+          }
+        }
+      });
+      const { g, result } = wrap({}, nymph, "14", under);
+      expectLaidOn(g, result, under);
+      expectOverHolds(g, result, under);
+      const { positions, indices, u, sectionCount } = result.geometry;
+      const at = middles(result);
+      let closest = Infinity;
+      for (let k = 1; k < sectionCount; k++) closest = Math.min(closest, Math.hypot(...sub(at[k]!, at[k - 1]!)));
+      expect(closest).toBeGreaterThan(0.9e-3 * ((g.bareRadius_mm + thickness) / (body + thickness)));
+      let smallest = Infinity;
+      for (let k = 0; k < indices.length; k += 3) {
+        const [a, b, d] = [vec(positions, indices[k]!), vec(positions, indices[k + 1]!), vec(positions, indices[k + 2]!)];
+        smallest = Math.min(smallest, Math.hypot(...cross(sub(b, a), sub(d, a))) / 2);
+      }
+      expect(smallest).toBeGreaterThan(1e-6);
+      for (let k = 1; k < sectionCount; k++) expect(u[2 * k]!).toBeGreaterThan(u[2 * k - 2]!);
+    }
+  });
 });
 
 describe("on a body far taller than the thread is wide", () => {
-  // A sharp hex body on the bare hook: the thread climbs 0.76 mm, six thread widths, between two cross-sections.
+  // A sharp hex body on the bare hook: the thread climbs from the hook to the body's flats over a few cross-sections,
+  // close together along the axis, by as much as 0.45 mm between two of them, nearly four thread widths.
   const last = PROFILE_SAMPLES - 1;
   const bodies = [
     { name: "a sharp hex body 1 mm out", radius: 1.0, starts: 0.3222 },
@@ -1057,6 +1310,7 @@ describe("on a body far taller than the thread is wide", () => {
     const { g, result } = wrap({ pitch_mm: 0.4 }, nymph, "14", under);
     expect(expectLaidOn(g, result, under, { pitch: 0.4, steep: true })).toBeGreaterThan(0);
     expectOverHolds(g, result, under);
+    expectOverAsRaised(result, under, { from: 0.1, to: 0.9, layers: 1, length_mm: g.tyingZone.length_mm, pitch: 0.4 });
   });
 });
 

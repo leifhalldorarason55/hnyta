@@ -29,7 +29,9 @@
  *   Where that hexagon's flats are all but gone, shorter than two of
  *   MIN_STEP_MM, its places would crowd at each end of every flat, so they
  *   are taken on the circle through its corners instead. The cross-sections
- *   still lie on the surface they rest on, as below.
+ *   still lie on the surface they rest on, as below, and every edge between
+ *   them is checked as below, so such a step takes about three times as long
+ *   as on a circle.
  * - Each cross-section rests on the smallest rounded hexagon that holds every
  *   section of `under` across its width and a sixth of a pitch either side, a
  *   width further for each pass after the first, as the reach_mm comment says,
@@ -117,10 +119,13 @@ export const MAX_WRAP_TURNS = 2000;
 export const MAX_WRAP_SEGMENTS = 50_000;
 
 /**
- * No two places round the perimeter come closer than this, in millimetres: a
- * start or end closer than this to a cross-section takes its place, and a
- * step's shape with flats shorter than two of this is cut as a circle.
- * Closer than this, sections make slivers and triangles with no area.
+ * In millimetres: a pass's start or end closer than this to a place takes
+ * that place, and a step's shape whose flats are shorter than two of this is
+ * cut as a circle, so no two places on the outermost sheet come closer than
+ * this, except round a corner rounded by less than about a micrometre, as on
+ * a sharp hex under one layer of a thread thinner than that. Cross-sections
+ * that rest on a thinner part of `under` are cast onto it, and come closer
+ * together there in proportion.
  */
 const MIN_STEP_MM = 1e-3;
 
@@ -523,7 +528,8 @@ export function threadWrap(
   if (turns < 1) throw new Error(`each pass would make ${figure(turns)} turns; a thread_wrap makes at least one, so use a smaller pitch or more turns`);
 
   const half = width / 2;
-  // One segment moves along the axis by at most a sixth of the pitch: no piece of the perimeter is longer than a sixth of it.
+  // No piece of the perimeter is longer than a sixth of it, so a segment between two places moves along the axis by at most
+  // a sixth of the pitch. Where a pass's end takes a place, its segment is longer by up to MIN_STEP_MM of the perimeter.
   const segmentAdvance_mm = pitch / 6;
   /**
    * How far either side of its middle a cross-section of pass k looks for
@@ -734,6 +740,8 @@ export function threadWrap(
   }
 
   const segmentCount = sectionCount - 1;
+  // The most a segment moves along the axis: a sixth of the pitch, and the margin a pass's end may add on the innermost sheet.
+  const longestAdvance_mm = segmentAdvance_mm + (pitch * MIN_STEP_MM) / perimeter(sheet(thickness));
   const indices = new Uint32Array(6 * segmentCount);
   for (let s = 0; s < segmentCount; s++) {
     // The front and rear edges of this section and the next, counter-clockwise seen from outside.
@@ -745,7 +753,7 @@ export function threadWrap(
   return {
     geometry: { vertexCount: 2 * sectionCount, positions, normals, u, indices, sectionCount, segmentCount },
     material: id,
-    over: raise(under, lowest, highest, (layers * width + segmentAdvance_mm) / zone_mm, layers * thickness),
+    over: raise(under, lowest, highest, (layers * width + segmentAdvance_mm + longestAdvance_mm) / zone_mm, layers * thickness),
   };
 }
 
@@ -753,12 +761,14 @@ export function threadWrap(
  * The surface after the thread. Every sample of `under` that the thread may
  * cover is raised to the surface the thread rests on near it, plus the
  * thread's layers. A sample is covered by the outermost pass's cross-sections
- * up to half a width either side of it, and each of those rests on what lies
- * up to that pass's reach_mm either side of its own middle. So a sample looks
- * as far as the two together, which is `reach`, either way within the span,
- * and one sample spacing further, because the profile is read between samples. The
- * samples either side of the span are raised too, as the profile between them
- * and the first sample inside it holds thread. Every sample keeps all it held:
+ * up to half a width either side of it, and by the straight edges between
+ * them, which mix in the next cross-section up to a segment's longest advance
+ * further on. Each cross-section rests on what lies up to its pass's reach_mm
+ * either side of its own middle. So a sample looks as far as the three
+ * together, which is `reach`, either way within the span, and one sample
+ * spacing further, because the profile is read between samples. The samples
+ * either side of the span are raised too, as the profile between them and
+ * the first sample inside it holds thread. Every sample keeps all it held:
  * where the raised shape does not hold a sample, it becomes the smallest shape
  * that holds both. Samples the thread does not reach are copied unchanged.
  */

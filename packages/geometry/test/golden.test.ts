@@ -212,8 +212,8 @@ const UNEVEN: readonly { name: string; armature: Armature; size: string; under: 
 
 /** Recorded with the thread wrap of task 3, part 2. */
 const UNEVEN_WRAPS: Record<string, string> = {
-  "3 layers on a hex tube, a round body on its front half and a rounded hex on its rear half": "f77cebe17463e02b",
-  "2 layers on the size 14 hook, back from a bead-like rise to the thread's from": "0c278027e5654c41",
+  "3 layers on a hex tube, a round body on its front half and a rounded hex on its rear half": "087a838af1e98b29",
+  "2 layers on the size 14 hook, back from a bead-like rise to the thread's from": "699592e15e10529e",
 };
 
 describe("recorded thread on surfaces that change along the armature", () => {
