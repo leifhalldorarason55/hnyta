@@ -26,15 +26,20 @@ function allFiles(dir: string): string[] {
   });
 }
 
-/** Source with comments removed, so that prose about a banned name is not a violation. */
+/**
+ * Source with each comment turned into a space, so that prose about a banned
+ * name is not a violation, and a comment between two words still parts them,
+ * as it does for TypeScript.
+ */
 const withoutComments = (source: string): string =>
-  source.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/.*$|\/\*[\s\S]*?\*\//gm, (_match, text: string | undefined) => text ?? "");
+  source.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/.*$|\/\*[\s\S]*?\*\//gm, (_match, text: string | undefined) => text ?? " ");
 
 /** Module names a source text imports, in any of the forms TypeScript allows with a plain quoted name. */
 function importsOf(code: string): string[] {
   const found: string[] = [];
   // A from clause counts only after import or export, so a string "from" in code (a step's from and to) is not an import.
-  const patterns = [/\b(?:import|export)\b[^;"'`]*?\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g, /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g];
+  // Between them it may cross quoted names, as in import { "a name" as name } from "...", but not a semicolon.
+  const patterns = [/\b(?:import|export)\b(?:[^;"'`]|"[^"\n]*"|'[^'\n]*')*?\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g, /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g];
   for (const pattern of patterns) for (const match of code.matchAll(pattern)) found.push(match[1]!);
   return found;
 }
@@ -97,6 +102,11 @@ describe("the scanner itself catches what it is meant to catch", () => {
     [`export { Scene } from "three";`, `imports "three"`],
     [`import {\n  Scene,\n  type Mesh,\n} from "three";`, `imports "three"`],
     [`const ends = ["from", "to"];\nimport { from } from "three";`, `imports "three"`],
+    [`import { "Scene" as Scene } from "three";`, `imports "three"`],
+    [`export { 'default' as React } from 'react';`, `imports "react"`],
+    [`import/**/{ Scene } from "three";`, `imports "three"`],
+    [`import/**/three from "three";`, `imports "three"`],
+    [`import/**/"three";`, `imports "three"`],
     [`import three = require("three");`, `imports "three"`],
     [`const three = await import("three");`, `imports "three"`],
     [`const three = require("three");`, `imports "three"`],

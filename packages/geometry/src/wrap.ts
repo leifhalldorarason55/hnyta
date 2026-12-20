@@ -15,9 +15,22 @@
  * thread's thickness, which is the same kind of shape with its corners rounded
  * by that much more. So on a hex tube the thread runs straight across each flat
  * and bends around each corner, and on a round surface it is a helix.
- * Where `under` is not the same all along, each cross-section of the ribbon
- * lies on the smallest such shape that holds every section of `under` beneath
- * the thread's width, so the thread never sinks into what is under it.
+ *
+ * Where `under` is not the same all along, the thread rests on what is under
+ * it near each cross-section:
+ * - The step's shape is the smallest such rounded hexagon that holds every
+ *   section of `under` from `from` to `to`. Its places round the perimeter,
+ *   moved out by the thickness, give every cross-section its direction from
+ *   the axis, so the turns stay in step however the surface changes.
+ * - Each cross-section rests on the smallest rounded hexagon that holds every
+ *   section of `under` across its width and a sixth of a pitch either side, a
+ *   width further for each pass after the first, as the reach_mm comment says,
+ *   and never past `from` or `to`, where no thread lies. It lies where its
+ *   direction meets that shape moved out by its offset.
+ * - Where the straight edge between two cross-sections would come more than a
+ *   quarter of a thickness closer to what is under them both than they are,
+ *   a cross-section is added half way between them, until none does.
+ * So the thread never sinks into what is under it.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings)
  * - `from` and `to` are where the thread's edges stop. The middle of the
@@ -37,19 +50,28 @@
  *   next ones go back and forth. Pass k lies on `under` plus k thicknesses.
  *   Between two passes the thread makes one turn in place, rising by a
  *   thickness as it goes round.
- * Unroll the sheet and the middle of the thread is a straight line in each
- * pass: it moves along the axis by the pitch for each time it goes round.
+ * On a surface that is the same all along, unroll the sheet and the middle of
+ * the thread is a straight line in each pass: it moves along the axis by the
+ * pitch for each time it goes round. Elsewhere it still moves along the axis
+ * by the pitch for each time it goes round, and by the same amount for each
+ * part of a turn measured on the step's shape.
  * The edges are a width apart along the axis, not across the thread, so a
  * thread that climbs steeply looks narrower than it is: at the library's
  * pitches by less than a part in a hundred, at 45 degrees by about 30 percent.
  *
  * SAMPLING
- * A cross-section sits at every joint between a flat and a corner. Along each
- * corner, or round a circle, the cross-sections are close enough that the
- * straight edge between two of them dips under the sheet by at most a quarter
- * of the thread's thickness. A flat is cut into pieces no longer than that step
- * would be on the circle through the sheet's corners, so that drawing the
- * thread a little at a time moves at an even pace.
+ * One turn is cut into places once, on the step's shape moved out by all the
+ * layers, and every pass and every turn between passes uses the same places,
+ * so no turn pokes through the one above. A place sits at every joint between
+ * a flat and a corner. Along each corner, or round a circle, the places are
+ * close enough that the straight edge between two of them dips under the sheet
+ * by at most a quarter of the thread's thickness; an inner sheet's corners are
+ * rounded by less, so at the same angle its edges dip less. A flat is cut into
+ * pieces no longer than that step would be on the circle through the sheet's
+ * corners, so that drawing the thread a little at a time moves at an even
+ * pace. A pass ends where its turns run out, and has a cross-section there
+ * too. Where the surface is not the same all along, cross-sections are added
+ * between these, as above.
  *
  * WHAT IT DOES NOT DO YET
  * It does not draw the tie-in, the turns that trap the tag end where a thread
@@ -221,16 +243,15 @@ function pointOf(place: Place): { readonly at: Pair; readonly normal: Pair } {
 }
 
 /**
- * The places one turn is cut at, from the top: one grid for every pass and
- * every turn between passes, so that turns lying on each other share their
- * cross-sections' directions and none pokes through the one above it. It is
- * cut for the outermost sheet, which needs the finest steps round its
- * corners, and it holds the top and every place where a pass ends.
+ * The places one turn is cut at, from the top, for every pass and every turn
+ * between passes. It is cut for the outermost sheet, whose corners are
+ * rounded by the most and so need the finest angle steps; an inner sheet's
+ * corners are rounded by less, so at the same angle step its chords dip less.
+ * Where a pass ends between two places, the walk adds a cross-section there.
  */
-function gridOf(outer: Shape, thickness_mm: number, extras: readonly Place[]): Place[] {
+function gridOf(outer: Shape, thickness_mm: number): Place[] {
   // A chord through an angle d of a circle of radius r dips under it by r (1 - cos(d / 2)) <= r d^2 / 8,
-  // so d = sqrt(2 t / r) keeps the dip under t / 4 without an inverse cosine. Inner sheets are rounder
-  // than the outermost, so its step keeps their dip under t / 4 as well.
+  // so d = sqrt(2 t / r) keeps the dip under t / 4 without an inverse cosine.
   const arcStep = Math.sqrt((2 * thickness_mm) / outer.round);
   const arcPieces = Math.max(1, Math.ceil(ARC / arcStep));
   // The same step on the circle through the sheet's corners, as a length: sqrt(2 t / R) * R.
@@ -243,22 +264,11 @@ function gridOf(outer: Shape, thickness_mm: number, extras: readonly Place[]): P
   if (perTurn > MAX_WRAP_SEGMENTS) {
     throw new Error(`one turn of this thread would need ${perTurn} segments, more than the ${MAX_WRAP_SEGMENTS} one step may have; its thickness_mm is too small for the surface`);
   }
-  const places: Place[] = [...extras];
+  const places: Place[] = [];
   counts.forEach((count, p) => {
-    for (let i = 0; i < count; i++) {
-      const place = { piece: p, along: i / count };
-      // A place closer than a sliver to the top or a pass end gives way to it.
-      if (!extras.some((extra) => apart(extra, place, outer) < MIN_STEP_MM)) places.push(place);
-    }
+    for (let i = 0; i < count; i++) places.push({ piece: p, along: i / count });
   });
-  return places.sort((a, b) => turnOf(a, outer) - turnOf(b, outer));
-}
-
-/** How far apart two places are round the perimeter of a shape, the shorter way, in millimetres. */
-function apart(a: Place, b: Place, shape: Shape): number {
-  const length = perimeter(shape);
-  const d = Math.abs(turnOf(a, shape) - turnOf(b, shape)) * length;
-  return Math.min(d, length - d);
+  return places;
 }
 
 /** A section of `under`: its radius (to the corners) and its rounding, and the distance to its flats. */
@@ -269,21 +279,17 @@ interface Section {
 }
 
 const sectionOf = (radius: number, corner: number): Section => ({ radius, corner, flat: (radius - corner) * H + corner });
+/** A shape's radius to its corners and its rounding, as a profile records them. */
+const pair = (shape: Shape): [radius: number, corner: number] => [shape.sharp + shape.round, shape.round];
 
 /**
- * The surface a cross-section rests on, between two stations: the smallest
- * rounded hexagon that holds every section of `under` there. One rounded
- * hexagon holds another exactly when it reaches at least as far both at its
- * corners and at its flats, so this is the one whose corners reach as far as
- * the farthest corners there and whose flats reach as far as the farthest
+ * The smallest rounded hexagon that holds every one of some sections. One
+ * rounded hexagon holds another exactly when it reaches at least as far both
+ * at its corners and at its flats, so this is the one whose corners reach as
+ * far as the farthest corners and whose flats reach as far as the farthest
  * flats. Where one section reaches farthest both ways, it is that section.
  */
-function restingOn(under: RadiusProfile, a: number, b: number): Shape {
-  const lo = Math.max(0, Math.min(a, b));
-  const hi = Math.min(1, Math.max(a, b));
-  const sections = [sectionOf(profileRadiusAt(under, lo), cornerRadiusAt(under, lo)), sectionOf(profileRadiusAt(under, hi), cornerRadiusAt(under, hi))];
-  const last = under.radii_mm.length - 1;
-  for (let i = Math.ceil(lo * last); i <= Math.floor(hi * last); i++) sections.push(sectionOf(under.radii_mm[i]!, under.cornerRadii_mm[i]!));
+function hull(sections: readonly Section[]): Shape {
   let radius = 0;
   let flat = 0;
   for (const section of sections) {
@@ -295,6 +301,108 @@ function restingOn(under: RadiusProfile, a: number, b: number): Shape {
   // Corners at R and flats at h: R = c + f and h = c cos 30 + f, so c = (R - h) / (1 - cos 30).
   const sharp = Math.min(radius, Math.max(0, (radius - flat) / (1 - H)));
   return { sharp, round: radius - sharp };
+}
+
+/** The surface between two stations, which may come in either order: the hull of every section of `under` there. */
+function restingOn(under: RadiusProfile, a: number, b: number): Shape {
+  const lo = Math.max(0, Math.min(a, b));
+  const hi = Math.min(1, Math.max(a, b));
+  const sections = [sectionOf(profileRadiusAt(under, lo), cornerRadiusAt(under, lo)), sectionOf(profileRadiusAt(under, hi), cornerRadiusAt(under, hi))];
+  const last = under.radii_mm.length - 1;
+  for (let i = Math.ceil(lo * last); i <= Math.floor(hi * last); i++) sections.push(sectionOf(under.radii_mm[i]!, under.cornerRadii_mm[i]!));
+  return hull(sections);
+}
+
+/**
+ * Where a ray from the axis leaves a rounded hexagon: the point and the
+ * direction out of the surface there. `u` is a unit direction [along +Y,
+ * along +Z].
+ */
+function exitOf(u: Pair, shape: Shape): { readonly at: Pair; readonly normal: Pair } {
+  const { sharp: c, round: r } = shape;
+  if (c === 0) return { at: [r * u[0], r * u[1]], normal: u };
+  // The ray leaves the hexagon of the flats, moved out by r, through the flat it meets first.
+  let leave = Infinity;
+  let flat = 0;
+  FLAT_NORMALS.forEach((normal, j) => {
+    const towards = normal[0] * u[0] + normal[1] * u[1];
+    if (towards > 0) {
+      const s = (c * H + r) / towards;
+      if (s < leave) {
+        leave = s;
+        flat = j;
+      }
+    }
+  });
+  const normal = FLAT_NORMALS[flat]!;
+  const at: Pair = [leave * u[0], leave * u[1]];
+  // How far along that flat from its middle, toward the next corner round.
+  const along = -normal[1] * at[0] + normal[0] * at[1];
+  if (Math.abs(along) <= c / 2) return { at, normal };
+  // Past the flat's end, the surface is the rounded corner there: a circle of radius r about the hexagon's corner.
+  const corner = CORNERS[along > 0 ? flat : (flat + 5) % 6]!;
+  const p: Pair = [c * corner[0], c * corner[1]];
+  const up = u[0] * p[0] + u[1] * p[1];
+  const s = up + Math.sqrt(Math.max(0, up * up - c * c + r * r));
+  const hit: Pair = [s * u[0], s * u[1]];
+  const out: Pair = [hit[0] - p[0], hit[1] - p[1]];
+  const length = Math.sqrt(out[0] * out[0] + out[1] * out[1]);
+  return { at: hit, normal: [out[0] / length, out[1] / length] };
+}
+
+/** How far a point lies from a sharp hexagon with corners `c` from the axis; 0 inside it. */
+function fromSharp(n: number, b: number, c: number): number {
+  if (c === 0) return Math.sqrt(n * n + b * b);
+  let inside = true;
+  for (const normal of FLAT_NORMALS) if (normal[0] * n + normal[1] * b > c * H) inside = false;
+  if (inside) return 0;
+  let nearest = Infinity;
+  for (let j = 0; j < 6; j++) {
+    const a = CORNERS[(j + 5) % 6]!;
+    const e = CORNERS[j]!;
+    const ax = c * a[0];
+    const ay = c * a[1];
+    const ex = c * e[0] - ax;
+    const ey = c * e[1] - ay;
+    const t = Math.max(0, Math.min(1, ((n - ax) * ex + (b - ay) * ey) / (ex * ex + ey * ey)));
+    const dx = n - ax - t * ex;
+    const dy = b - ay - t * ey;
+    nearest = Math.min(nearest, Math.sqrt(dx * dx + dy * dy));
+  }
+  return nearest;
+}
+
+/**
+ * How deep the straight segment between two points goes inside a rounded
+ * hexagon, at its deepest; 0 or less if it stays outside. Depth inside is the
+ * rounding less the distance to the sharp hexagon, which is concave along a
+ * segment, so a golden-section search finds its greatest value.
+ */
+function deepestOf(from: Pair, to: Pair, shape: Shape): number {
+  const depth = (s: number): number => shape.round - fromSharp(from[0] + (to[0] - from[0]) * s, from[1] + (to[1] - from[1]) * s, shape.sharp);
+  const golden = (Math.sqrt(5) - 1) / 2;
+  let lo = 0;
+  let hi = 1;
+  let x1 = hi - golden * (hi - lo);
+  let x2 = lo + golden * (hi - lo);
+  let d1 = depth(x1);
+  let d2 = depth(x2);
+  for (let i = 0; i < 40; i++) {
+    if (d1 < d2) {
+      lo = x1;
+      x1 = x2;
+      d1 = d2;
+      x2 = lo + golden * (hi - lo);
+      d2 = depth(x2);
+    } else {
+      hi = x2;
+      x2 = x1;
+      d2 = d1;
+      x1 = hi - golden * (hi - lo);
+      d1 = depth(x1);
+    }
+  }
+  return Math.max(depth(0), depth(1), d1, d2);
 }
 
 /**
@@ -356,96 +464,179 @@ export function threadWrap(
    * what it rests on. Pass 0 looks under its own width. Each pass after it
    * rests on the one before, which reaches half a width further, so it looks
    * a width further per pass. All of them look a segment's advance further,
-   * so the straight edges between cross-sections do not cut into a rise.
+   * so the straight edges between cross-sections do not cut into a rise. None
+   * looks past `from` or `to`: no thread lies there.
    */
   const reach_mm = (k: number): number => (2 * k + 1) * half + segmentAdvance_mm;
   const lowest = Math.min(params.from, params.to);
   const highest = Math.max(params.from, params.to);
-  // Pass k's sheet, the shape its turns are measured round: the surface that holds all of under it, out by k + 1 thicknesses.
-  const shapes = Array.from({ length: layers }, (_, k): Shape => {
-    const rest = restingOn(under, lowest - reach_mm(k) / zone_mm, highest + reach_mm(k) / zone_mm);
-    return { sharp: rest.sharp, round: rest.round + (k + 1) * thickness };
-  });
+  const within = (station: number): number => Math.min(highest, Math.max(lowest, station));
+  const restAt = (along_mm: number, reach: number): Shape => restingOn(under, within((along_mm - reach) / zone_mm), within((along_mm + reach) / zone_mm));
+  // The step's shape: the surface that holds all of under between from and to. Pass k's sheet is that, out by k + 1 thicknesses.
+  const base = restingOn(under, lowest, highest);
+  const sheet = (out_mm: number): Shape => ({ sharp: base.sharp, round: base.round + out_mm });
 
   // Where each pass ends: the first starts on top, and each turn between passes ends where it started.
-  // An end closer than a sliver to the top or to an earlier end is taken to be there.
   const top: Place = { piece: 0, along: 0 };
-  const extras: Place[] = [top];
   const ends: Place[] = [];
   let place = top;
-  for (const shape of shapes) {
+  for (let k = 0; k < layers; k++) {
+    const shape = sheet((k + 1) * thickness);
     const end = turnOf(place, shape) + turns;
-    const exact = placeAt(end - Math.floor(end), shape);
-    const near = extras.find((extra) => apart(extra, exact, shape) < MIN_STEP_MM);
-    if (!near) extras.push(exact);
-    place = near ?? exact;
+    place = placeAt(end - Math.floor(end), shape);
     ends.push(place);
   }
-  const grid = gridOf(shapes[layers - 1]!, thickness, extras);
+  const grid = gridOf(sheet(layers * thickness), thickness);
 
   const sign = params.to > params.from ? 1 : -1;
   const first = params.from * zone_mm + sign * half;
   const second = params.to * zone_mm - sign * half;
 
-  type Visit = (place: Place, along_mm: number, out_mm: number, pass: number) => boolean;
   /**
-   * Goes round on pass k's sheet from `start` to `stop`, `count` turns,
-   * visiting a cross-section at each place of the grid on the way and one at
-   * `stop`. `at` gives the distance along the zone and the offset for a
-   * number of turns gone. Returns false if `visit` stopped it.
+   * One run of the walk: going round pass k's sheet from `start` to `stop`,
+   * `count` turns. `at` gives the distance along the zone and the offset for
+   * a number of turns gone.
    */
-  const goRound = (start: Place, stop: Place, count: number, k: number, at: (gone: number) => readonly [number, number], visit: Visit): boolean => {
-    const shape = shapes[k]!;
-    const turnsOf = grid.map((p) => turnOf(p, shape));
-    const begin = turnOf(start, shape);
-    const end = begin + count;
-    const margin = MIN_STEP_MM / perimeter(shape);
-    for (let m = 0; m <= Math.ceil(end); m++) {
-      for (let j = 0; j < grid.length; j++) {
-        const gone = m + turnsOf[j]! - begin;
-        if (gone <= margin) continue;
-        if (gone >= count - margin) break;
-        const [along_mm, out_mm] = at(gone);
-        if (!visit(grid[j]!, along_mm, out_mm, k)) return false;
-      }
-    }
-    const [along_mm, out_mm] = at(count);
-    return visit(stop, along_mm, out_mm, k);
-  };
-  /** Every cross-section of the step, in the order the thread goes on. Returns false if `visit` stopped it. */
-  const walk = (visit: Visit): boolean => {
-    if (!visit(top, first, thickness, 0)) return false;
+  interface Run {
+    readonly pass: number;
+    readonly start: Place;
+    readonly stop: Place;
+    readonly count: number;
+    readonly at: (gone: number) => readonly [along_mm: number, out_mm: number];
+  }
+  const runs: Run[] = [];
+  {
     let start = top;
     for (let k = 0; k < layers; k++) {
       const out_mm = (k + 1) * thickness;
       const [from_mm, to_mm] = k % 2 === 0 ? [first, second] : [second, first];
       // One turn in place, rising from the last pass onto this one.
-      if (k > 0 && !goRound(start, start, 1, k, (gone) => [from_mm, out_mm - thickness + thickness * gone], visit)) return false;
+      if (k > 0) runs.push({ pass: k, start, stop: start, count: 1, at: (gone) => [from_mm, out_mm - thickness + thickness * gone] });
       const stop = ends[k]!;
-      if (!goRound(start, stop, turns, k, (gone) => [gone === turns ? to_mm : from_mm + ((to_mm - from_mm) * gone) / turns, out_mm], visit)) return false;
+      runs.push({ pass: k, start, stop, count: turns, at: (gone) => [gone === turns ? to_mm : from_mm + ((to_mm - from_mm) * gone) / turns, out_mm] });
       start = stop;
+    }
+  }
+
+  /** A cross-section: which run it is on and how many turns along it, and where its place is. */
+  interface Mark {
+    readonly run: number;
+    readonly gone: number;
+    readonly place: Place;
+  }
+  /**
+   * Every cross-section the grid gives, in the order the thread goes on: the
+   * top, then for each run every place of the grid on the way and one at its
+   * stop. Returns false if `visit` stopped it.
+   */
+  const walk = (visit: (mark: Mark) => boolean): boolean => {
+    if (!visit({ run: 0, gone: 0, place: top })) return false;
+    for (let r = 0; r < runs.length; r++) {
+      const run = runs[r]!;
+      const shape = sheet((run.pass + 1) * thickness);
+      const turnsOf = grid.map((p) => turnOf(p, shape));
+      const begin = turnOf(run.start, shape);
+      const end = begin + run.count;
+      const margin = MIN_STEP_MM / perimeter(shape);
+      for (let m = 0; m <= Math.ceil(end); m++) {
+        for (let j = 0; j < grid.length; j++) {
+          const gone = m + turnsOf[j]! - begin;
+          if (gone <= margin) continue;
+          if (gone >= run.count - margin) break;
+          if (!visit({ run: r, gone, place: grid[j]! })) return false;
+        }
+      }
+      if (!visit({ run: r, gone: run.count, place: run.stop })) return false;
     }
     return true;
   };
-
-  let sectionCount = 0;
-  if (!walk(() => ++sectionCount <= MAX_WRAP_SEGMENTS + 1)) {
+  let coarse = 0;
+  if (!walk(() => ++coarse <= MAX_WRAP_SEGMENTS + 1)) {
     throw new Error(`this step would have more than the ${MAX_WRAP_SEGMENTS} segments one step may have; use fewer layers or turns, or a thicker thread`);
   }
 
+  /**
+   * A cross-section's middle and its direction out of the thread, across the
+   * zone ([along +Y, along +Z]), and where it is along the zone. Where the
+   * surface under it is the step's shape, it lies at its place on the sheet.
+   * Elsewhere it lies where the direction of that place, seen from the axis,
+   * meets the surface under it moved out by the offset: the same way round
+   * the armature, on the surface it really rests on.
+   */
+  interface Cut {
+    readonly mark: Mark;
+    readonly along_mm: number;
+    readonly out_mm: number;
+    readonly at: Pair;
+    readonly normal: Pair;
+    readonly own: boolean;
+  }
+  const cutAt = (mark: Mark): Cut => {
+    const run = runs[mark.run]!;
+    const [along_mm, out_mm] = run.at(mark.gone);
+    const rest = restAt(along_mm, reach_mm(run.pass));
+    const point = pointOf(mark.place);
+    const on = sheet(out_mm);
+    const at: Pair = [on.sharp * point.at[0] + on.round * point.normal[0], on.sharp * point.at[1] + on.round * point.normal[1]];
+    if (rest.sharp === base.sharp && rest.round === base.round) return { mark, along_mm, out_mm, at, normal: point.normal, own: false };
+    const length = Math.sqrt(at[0] * at[0] + at[1] * at[1]);
+    const exit = exitOf([at[0] / length, at[1] / length], { sharp: rest.sharp, round: rest.round + out_mm });
+    return { mark, along_mm, out_mm, at: exit.at, normal: exit.normal, own: true };
+  };
+  /** The cross-section half way between two on the same run, or between the end of one run and the start of the next. */
+  const between = (a: Cut, b: Cut): Cut => {
+    const run = runs[b.mark.run]!;
+    const shape = sheet((run.pass + 1) * thickness);
+    const from = a.mark.run === b.mark.run ? a.mark.gone : 0;
+    const gone = (from + b.mark.gone) / 2;
+    const turn = turnOf(run.start, shape) + gone;
+    return cutAt({ run: b.mark.run, gone, place: placeAt(turn - Math.floor(turn), shape) });
+  };
+  /**
+   * Where the surface under two neighbouring cross-sections is not the
+   * step's shape, the straight edge between them can dip further into it
+   * than on the step's shape. Such an edge is halved until no part of it
+   * lies more than a quarter of a thickness inside the surface beneath both,
+   * moved out by the lower of their offsets.
+   */
+  const cuts: Cut[] = [];
+  const refine = (a: Cut, b: Cut, depth: number): void => {
+    if ((a.own || b.own) && depth < 24) {
+      const beneath = restingOn(
+        under,
+        within((Math.min(a.along_mm, b.along_mm) - half) / zone_mm),
+        within((Math.max(a.along_mm, b.along_mm) + half) / zone_mm),
+      );
+      const shape = { sharp: beneath.sharp, round: beneath.round + Math.min(a.out_mm, b.out_mm) };
+      if (deepestOf(a.at, b.at, shape) > thickness / 4) {
+        const middle = between(a, b);
+        refine(a, middle, depth + 1);
+        refine(middle, b, depth + 1);
+        return;
+      }
+    }
+    cuts.push(b);
+    if (cuts.length > MAX_WRAP_SEGMENTS + 1) {
+      throw new Error(`this step would have more than the ${MAX_WRAP_SEGMENTS} segments one step may have; use fewer layers or turns, or a thicker thread`);
+    }
+  };
+  let previous: Cut | undefined;
+  walk((mark) => {
+    const cut = cutAt(mark);
+    if (previous) refine(previous, cut, 0);
+    else cuts.push(cut);
+    previous = cut;
+    return true;
+  });
+
+  const sectionCount = cuts.length;
   const positions = new Float32Array(6 * sectionCount);
   const normals = new Float32Array(6 * sectionCount);
   const middles = new Float64Array(3 * sectionCount);
-  let k = 0;
-  walk((place, along_mm, out_mm, pass) => {
-    const rest = restingOn(under, (along_mm - reach_mm(pass)) / zone_mm, (along_mm + reach_mm(pass)) / zone_mm);
-    const round = rest.round + out_mm;
-    const { at, normal } = pointOf(place);
-    const n = rest.sharp * at[0] + round * normal[0];
-    const b = rest.sharp * at[1] + round * normal[1];
+  cuts.forEach(({ along_mm, at, normal }, k) => {
     const { position: p, tangent: t, normal: nn, binormal: bb } = frameAtStation(geometry, along_mm / zone_mm);
     for (let i = 0; i < 3; i++) {
-      const middle = p[i]! + n * nn[i]! + b * bb[i]!;
+      const middle = p[i]! + at[0] * nn[i]! + at[1] * bb[i]!;
       const out = normal[0] * nn[i]! + normal[1] * bb[i]!;
       middles[3 * k + i] = middle;
       // The front edge (toward station 0), then the rear edge.
@@ -454,8 +645,6 @@ export function threadWrap(
       normals[6 * k + i] = out;
       normals[6 * k + 3 + i] = out;
     }
-    k++;
-    return true;
   });
 
   const u = new Float32Array(2 * sectionCount);
@@ -494,9 +683,12 @@ export function threadWrap(
  * cover is raised to the surface the thread rests on near it, plus the
  * thread's layers. The outermost pass's cross-sections cover up to half a
  * width from their middles and rest on what is under them up to `reach`
- * further, so a sample looks that far either way, and one sample spacing
- * further, because the profile is read between samples. Samples the thread
- * does not reach are copied unchanged.
+ * further, within the span, so a sample looks that far either way, and one
+ * sample spacing further, because the profile is read between samples. The
+ * samples either side of the span are raised too, as the profile between them
+ * and the first sample inside it holds thread. Every sample keeps all it held:
+ * where the raised shape does not hold a sample, it becomes the smallest shape
+ * that holds both. Samples the thread does not reach are copied unchanged.
  */
 function raise(under: RadiusProfile, lowest: number, highest: number, reach: number, height_mm: number): RadiusProfile {
   const radii_mm = Float64Array.from(under.radii_mm);
@@ -505,9 +697,12 @@ function raise(under: RadiusProfile, lowest: number, highest: number, reach: num
   const look = reach + 1 / last;
   for (let i = Math.floor(lowest * last); i <= Math.ceil(highest * last); i++) {
     const station = i / last;
-    const rest = restingOn(under, station - look, station + look);
-    cornerRadii_mm[i] = rest.round + height_mm;
-    radii_mm[i] = rest.sharp + rest.round + height_mm;
+    const rest = restingOn(under, Math.max(lowest, station - look), Math.min(highest, station + look));
+    const thread = sectionOf(rest.sharp + rest.round + height_mm, rest.round + height_mm);
+    const own = sectionOf(under.radii_mm[i]!, under.cornerRadii_mm[i]!);
+    const after = own.radius <= thread.radius && own.flat <= thread.flat ? thread : sectionOf(...pair(hull([thread, own])));
+    radii_mm[i] = after.radius;
+    cornerRadii_mm[i] = after.corner;
   }
   return { radii_mm, cornerRadii_mm };
 }

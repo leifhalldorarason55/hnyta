@@ -1,11 +1,16 @@
 /**
  * Fingerprints of everything the package makes for each test armature: every
- * buffer, every number and every name, byte for byte. The other tests say what
+ * buffer, every number and every name, byte for byte, with one exception below. The other tests say what
  * the output must be like. This one says it has not changed since it was
  * recorded, not even in the sign of a zero, which is what "the same
  * input gives identical buffers" has to mean across refactors, Node versions
  * and machines. The values below were recorded on Node 22 at a time when CI
  * ran Node 26, so a pass there was two engine versions agreeing on every bit.
+ *
+ * One part is checked elsewhere: the bare profile's corner radii, which came
+ * after these fingerprints were recorded, are checked by value in
+ * tube.test.ts and centerline.test.ts, so the armature fingerprints below
+ * stayed as they were.
  *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
@@ -145,8 +150,8 @@ function wrapFingerprint(result: ThreadWrapResult): string {
  * fingerprints above did not change when the thread came.
  */
 const WRAPS: Record<string, string> = {
-  "pheasant-tail-nymph-bh base": "2f2d017d3f31ec3d",
-  "red-frances-tube base": "10ffa7b0ee087926",
+  "pheasant-tail-nymph-bh base": "8c7400bab9f34bc7",
+  "red-frances-tube base": "d66c51e1322d2c6b",
 };
 
 describe("recorded thread", () => {

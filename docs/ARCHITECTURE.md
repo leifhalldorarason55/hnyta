@@ -95,6 +95,8 @@ Each sample records the shape of the surface as well as its size. The surface is
 2. It places its geometry on that surface.
 3. It returns the profile above it, which is never inside the one below, at its corners or at its flats.
 
+Where the surface changes along the armature, `thread_wrap` rests each part of the thread on what lies under it and a little either side, never past its own `from` and `to`, where no thread lies.
+
 Profile radii in a pattern are outer radii measured from the axis, and the generator floors them at the surface below. On a hex tube, that floor is the shape below, its corners and its flats. Tie-ins add small bumps. Profiles are cached per step, so editing step k regenerates only steps k to n. This is what lets the designer swap a bead or a hook size and have every later layer re-seat itself.
 
 ## 6. Determinism
