@@ -7,8 +7,9 @@
  * the schema package, and the word Math may only appear in front of a member
  * that every engine computes exactly. Comments are removed first, in one pass
  * that knows about strings, so a comment marker inside a string or inside
- * another comment hides nothing. One known limit: a regular expression literal
- * that holds a quote or a comment marker can confuse that pass.
+ * another comment hides nothing. Known limits: a regular expression literal
+ * that holds a quote or a comment marker can confuse that pass, and so can a
+ * template literal with a quote or a backtick inside a ${} substitution.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,15 +33,29 @@ function allFiles(dir: string): string[] {
  * as it does for TypeScript.
  */
 const withoutComments = (source: string): string =>
-  source.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/.*$|\/\*[\s\S]*?\*\//gm, (_match, text: string | undefined) => text ?? " ");
+  source.replace(/("(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|\/\/.*$|\/\*[\s\S]*?\*\//gm, (_match, text: string | undefined) => text ?? " ");
+
+/**
+ * A module name in double or single quotes, read up to the quote it opened with.
+ * A name that holds the other kind of quote is read whole, so "./a'/../../x" is
+ * not mistaken for "./a". A name with a backslash in it is read as written,
+ * backslash and all, so it never passes as an allowed name.
+ */
+const NAME = `(?:"([^"\\n]+)"|'([^'\\n]+)')`;
 
 /** Module names a source text imports, in any of the forms TypeScript allows with a plain quoted name. */
 function importsOf(code: string): string[] {
   const found: string[] = [];
   // A from clause counts only after import or export, so a string "from" in code (a step's from and to) is not an import.
-  // Between them it may cross quoted names, as in import { "a name" as name } from "...", but not a semicolon.
-  const patterns = [/\b(?:import|export)\b(?:[^;"'`]|"[^"\n]*"|'[^'\n]*')*?\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g, /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g];
-  for (const pattern of patterns) for (const match of code.matchAll(pattern)) found.push(match[1]!);
+  // Between them it may cross quoted names, escapes and line continuations included, as in
+  // import { "a name" as name } from "...", but not a semicolon.
+  const patterns = [
+    new RegExp(`\\b(?:import|export)\\b(?:[^;"'\`]|"(?:\\\\[\\s\\S]|[^"\\\\\\n])*"|'(?:\\\\[\\s\\S]|[^'\\\\\\n])*')*?\\bfrom\\s*${NAME}`, "g"),
+    new RegExp(`\\bimport\\s*${NAME}`, "g"),
+    new RegExp(`\\bimport\\s*\\(\\s*${NAME}\\s*\\)`, "g"),
+    new RegExp(`\\brequire\\s*\\(\\s*${NAME}\\s*\\)`, "g"),
+  ];
+  for (const pattern of patterns) for (const match of code.matchAll(pattern)) found.push((match[1] ?? match[2])!);
   return found;
 }
 
@@ -51,7 +66,7 @@ const allowedImport = (name: string): boolean => /^\.\/[\w-]+$/.test(name) || na
 const EXACT_MATH = "PI|sqrt|abs|min|max|floor|ceil|round|trunc|sign|fround";
 
 const BANNED: readonly { what: string; pattern: RegExp }[] = [
-  { what: "an import whose target is not a plain quoted name", pattern: /\b(import|require)\s*\(\s*(?!["'][^"'`]*["']\s*\))/ },
+  { what: "an import whose target is not a plain quoted name", pattern: /\b(import|require)\s*\(\s*(?!(?:"[^"`\n]*"|'[^'`\n]*')\s*\))/ },
   { what: "a triple-slash reference", pattern: /^\s*\/\/\/\s*<reference\b/m },
   { what: "a browser global", pattern: /\b(document|window|navigator|requestAnimationFrame|HTMLElement|OffscreenCanvas|WebGL\w*|THREE)\b/ },
   { what: "a clock", pattern: /\b(Date|performance|setTimeout|setInterval|process)\b/ },
@@ -107,6 +122,16 @@ describe("the scanner itself catches what it is meant to catch", () => {
     [`import/**/{ Scene } from "three";`, `imports "three"`],
     [`import/**/three from "three";`, `imports "three"`],
     [`import/**/"three";`, `imports "three"`],
+    [`import { "a\\"b" as Scene } from "three";`, `imports "three"`],
+    [`export { 'it\\'s' as React } from 'react';`, `imports "react"`],
+    [`import { "a\\\nb" as Scene } from "three";`, `imports "three"`],
+    [`import { 'a\\\nb' as Scene } from "three";`, `imports "three"`],
+    [`import { z } from "./a'/../../../schema/node_modules/zod";`, `imports "./a'/../../../schema/node_modules/zod"`],
+    [`import { z } from './a"/../../../schema/node_modules/zod';`, `imports "./a"/../../../schema/node_modules/zod"`],
+    [`import "./a'/../../../../apps/web/src/scene";`, `imports "./a'/../../../../apps/web/src/scene"`],
+    [`const z = require("./a'/../../../schema/node_modules/zod");`, `imports "./a'/../../../schema/node_modules/zod"`],
+    [`const three = await import("./a'/../../../../node_modules/three");`, `imports "./a'/../../../../node_modules/three"`],
+    [`import { Scene } from "\\u0074hree";`, `imports "\\u0074hree"`],
     [`import three = require("three");`, `imports "three"`],
     [`const three = await import("three");`, `imports "three"`],
     [`const three = require("three");`, `imports "three"`],

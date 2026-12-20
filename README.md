@@ -2,7 +2,7 @@
 
 A fly-tying learning and design app for iOS, Android and the web. A fly is described once, as a pattern document, and that document drives both the step-by-step 3D player and the designer.
 
-**Status:** pre-prototype. The pattern schema, the workspace tooling, the armature generator (hooks with one, two or three points, and tubes), the first operation generator (`thread_wrap`) and a first web app exist. The app draws each pattern's armature in 3D. It draws no materials yet: the thread is generated but not drawn, and the other generators do not exist. See `docs/BACKLOG.md`.
+**Status:** pre-prototype. The pattern schema, the workspace tooling, the armature generator (hooks with one, two or three points, and tubes), the first operation generator (`thread_wrap`) and a first web app exist. The app draws each pattern's armature in 3D. It draws no materials yet: the geometry package can generate the thread, but the app does not draw it until part 3 of task 3, and the other generators do not exist. See `docs/BACKLOG.md`.
 
 ## Layout
 

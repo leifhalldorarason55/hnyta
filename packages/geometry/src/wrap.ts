@@ -20,8 +20,8 @@
  * it near each cross-section:
  * - The step's shape is the smallest such rounded hexagon that holds every
  *   section of `under` from `from` to `to`. Its places round the perimeter,
- *   moved out by the thickness, give every cross-section its direction from
- *   the axis, so the turns stay in step however the surface changes.
+ *   moved out to each pass's offset, give every cross-section its direction
+ *   from the axis, so the turns stay in step however the surface changes.
  * - Each cross-section rests on the smallest rounded hexagon that holds every
  *   section of `under` across its width and a sixth of a pitch either side, a
  *   width further for each pass after the first, as the reach_mm comment says,
@@ -617,7 +617,10 @@ export function threadWrap(
     }
     cuts.push(b);
     if (cuts.length > MAX_WRAP_SEGMENTS + 1) {
-      throw new Error(`this step would have more than the ${MAX_WRAP_SEGMENTS} segments one step may have; use fewer layers or turns, or a thicker thread`);
+      throw new Error(
+        `this step would have more than the ${MAX_WRAP_SEGMENTS} segments one step may have, with those added where the surface under it changes; ` +
+          "use fewer layers or turns, or a thicker thread",
+      );
     }
   };
   let previous: Cut | undefined;
@@ -681,10 +684,11 @@ export function threadWrap(
 /**
  * The surface after the thread. Every sample of `under` that the thread may
  * cover is raised to the surface the thread rests on near it, plus the
- * thread's layers. The outermost pass's cross-sections cover up to half a
- * width from their middles and rest on what is under them up to `reach`
- * further, within the span, so a sample looks that far either way, and one
- * sample spacing further, because the profile is read between samples. The
+ * thread's layers. A sample is covered by the outermost pass's cross-sections
+ * up to half a width either side of it, and each of those rests on what lies
+ * up to that pass's reach_mm either side of its own middle. So a sample looks
+ * as far as the two together, which is `reach`, either way within the span,
+ * and one sample spacing further, because the profile is read between samples. The
  * samples either side of the span are raised too, as the profile between them
  * and the first sample inside it holds thread. Every sample keeps all it held:
  * where the raised shape does not hold a sample, it becomes the smallest shape

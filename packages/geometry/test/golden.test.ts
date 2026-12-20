@@ -17,8 +17,20 @@
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { armatureMesh, bareRadiusProfile, buildArmature, samplePath, threadWrap, type ArmatureGeometry, type ThreadWrapResult } from "../src/index";
-import { armatureCases, materials, nymph, wrapCases } from "./fixtures";
+import type { Armature } from "@hnyta/schema";
+import {
+  armatureMesh,
+  bareRadiusProfile,
+  buildArmature,
+  PROFILE_SAMPLES,
+  samplePath,
+  threadWrap,
+  type ArmatureGeometry,
+  type RadiusProfile,
+  type ThreadWrapParams,
+  type ThreadWrapResult,
+} from "../src/index";
+import { armatureCases, hexTube, materials, nymph, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -163,5 +175,49 @@ describe("recorded thread", () => {
   it("has a recorded fingerprint for every library thread step, and none left over", () => {
     expect(Object.keys(WRAPS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
     expect(new Set(Object.values(WRAPS)).size).toBe(wrapCases.length);
+  });
+});
+
+/** A profile of PROFILE_SAMPLES samples, its radius and corner radius given at each station. */
+function profileOf(radius: (station: number) => number, corner: (station: number) => number): RadiusProfile {
+  const last = PROFILE_SAMPLES - 1;
+  return {
+    radii_mm: Float64Array.from({ length: PROFILE_SAMPLES }, (_, i) => radius(i / last)),
+    cornerRadii_mm: Float64Array.from({ length: PROFILE_SAMPLES }, (_, i) => corner(i / last)),
+  };
+}
+
+/**
+ * Thread on surfaces that change along the armature, where it rests on what
+ * is near each cross-section, takes its places round the armature from the
+ * step's shape, and has cross-sections added where it needs them. The other
+ * tests say what such a thread must be like; these say it has not changed.
+ */
+const UNEVEN: readonly { name: string; armature: Armature; size: string; under: RadiusProfile; params: ThreadWrapParams }[] = [
+  {
+    name: "3 layers on a hex tube, a round body on its front half and a rounded hex on its rear half",
+    armature: hexTube,
+    size: "10mm",
+    under: profileOf((s) => (s < 0.5 ? 1.9 : 2.0), (s) => (s < 0.5 ? 1.9 : 0.3)),
+    params: { material: "thread_8_0_black", from: 0.1, to: 0.9, layers: 3 },
+  },
+  {
+    name: "2 layers on the size 14 hook, back from a bead-like rise to the thread's from",
+    armature: nymph,
+    size: "14",
+    under: profileOf((s) => (s > 0.85 ? 1.5 : 0.24), (s) => (s > 0.85 ? 1.5 : 0.24)),
+    params: { material: "thread_8_0_black", from: 0.9, to: 0.2, layers: 2 },
+  },
+];
+
+/** Recorded with the thread wrap of task 3, part 2. */
+const UNEVEN_WRAPS: Record<string, string> = {
+  "3 layers on a hex tube, a round body on its front half and a rounded hex on its rear half": "f77cebe17463e02b",
+  "2 layers on the size 14 hook, back from a bead-like rise to the thread's from": "0c278027e5654c41",
+};
+
+describe("recorded thread on surfaces that change along the armature", () => {
+  it.each(UNEVEN)("$name: bit for bit what was recorded", ({ name, armature, size, under, params }) => {
+    expect(wrapFingerprint(threadWrap(params, buildArmature(armature, size), under, 0, materials))).toBe(UNEVEN_WRAPS[name]);
   });
 });
