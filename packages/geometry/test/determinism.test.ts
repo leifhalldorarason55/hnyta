@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { armatureMesh, bareRadiusProfile, buildArmature, frameAtStation, samplePath, sinCos, type ArmatureGeometry } from "../src/index";
-import { cases, library, nymph, type Hook } from "./fixtures";
+import { armatureCases, hexTube, library, nymph, plasticTube, type Hook } from "./fixtures";
 
 const bytes = (array: Float64Array | Float32Array | Uint32Array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
 
 describe("determinism", () => {
-  it.each(cases)("$name: the same input gives byte-identical buffers, whatever was built in between", ({ hook, size }) => {
-    const first = buildArmature(hook, size);
+  it.each(armatureCases)("$name: the same input gives byte-identical buffers, whatever was built in between", ({ armature, size }) => {
+    const first = buildArmature(armature, size);
     const firstMesh = armatureMesh(first);
     const firstSamples = first.paths.map((path) => samplePath(path));
     // Build other things in between, to catch state leaking from one call to the next.
     armatureMesh(buildArmature(nymph, size === "14" ? "16" : "14"));
     armatureMesh(buildArmature(library.treble_salmon!, "12"));
-    const second = buildArmature(hook, size);
+    armatureMesh(buildArmature(hexTube, "10mm"));
+    const second = buildArmature(armature, size);
     const secondMesh = armatureMesh(second);
 
     expect(second).toEqual(first);
@@ -88,6 +89,27 @@ describe("determinism", () => {
       }
     }
   });
+
+  it("shares no vector between tubes: wrecking one tube's path leaves the next build of any tube alone", () => {
+    const writable = (v: readonly number[]) => v as number[];
+    const untouched = [structuredClone(buildArmature(hexTube, "6mm")), structuredClone(buildArmature(plasticTube, "15mm"))];
+    for (const [tube, size] of [[hexTube, "6mm"], [plasticTube, "15mm"]] as const) {
+      const g = buildArmature(tube, size);
+      const frame = frameAtStation(g, 0.5);
+      writable(frame.position).fill(99);
+      writable(frame.normal).fill(99);
+      for (const segment of g.paths[0]!.segments) {
+        if (segment.kind !== "line") throw new Error("a tube is one straight line");
+        writable(segment.start).fill(7);
+        writable(segment.dir).fill(7);
+      }
+      for (const knot of g.paths[0]!.radiusKnots) writable(knot).fill(7);
+      g.paths[0]!.starts_mm.fill(7);
+      g.paths[0]!.startNormals.fill(7);
+      expect(buildArmature(hexTube, "6mm")).toEqual(untouched[0]);
+      expect(buildArmature(plasticTube, "15mm")).toEqual(untouched[1]);
+    }
+  });
 });
 
 describe("sinCos", () => {
@@ -142,14 +164,16 @@ describe("sinCos", () => {
 
 describe("speed", () => {
   const switches = [
-    { name: "the nymph hook", hook: nymph, sizes: ["14", "16"] },
-    { name: "the double", hook: library.double_salmon as Hook, sizes: ["8", "10"] },
-    { name: "the treble", hook: library.treble_salmon as Hook, sizes: ["12", "14"] },
+    { name: "the nymph hook", armature: nymph, sizes: ["14", "16"] },
+    { name: "the double", armature: library.double_salmon as Hook, sizes: ["8", "10"] },
+    { name: "the treble", armature: library.treble_salmon as Hook, sizes: ["12", "14"] },
+    { name: "the hex tube", armature: hexTube, sizes: ["6mm", "10mm"] },
+    { name: "the round tube", armature: plasticTube, sizes: ["15mm", "25mm"] },
   ] as const;
 
-  it.each(switches)("regenerates $name when switching between two sizes in under 50 ms", ({ hook, sizes }) => {
+  it.each(switches)("regenerates $name when switching between two sizes in under 50 ms", ({ armature, sizes }) => {
     const rebuild = (size: string) => {
-      const g = buildArmature(hook, size);
+      const g = buildArmature(armature, size);
       bareRadiusProfile(g);
       return armatureMesh(g);
     };
@@ -166,8 +190,8 @@ describe("speed", () => {
     expect(times[15]!).toBeLessThan(50);
   });
 
-  it.each(cases)("$name: the mesh stays small, which does not depend on the machine's clock", ({ hook, size }) => {
-    const mesh = armatureMesh(buildArmature(hook, size));
+  it.each(armatureCases)("$name: the mesh stays small, which does not depend on the machine's clock", ({ armature, size }) => {
+    const mesh = armatureMesh(buildArmature(armature, size));
     expect(mesh.vertexCount).toBeLessThanOrEqual(2000);
     expect(mesh.indices.length / 3).toBeLessThanOrEqual(4000);
   });

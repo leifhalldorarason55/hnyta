@@ -3,13 +3,14 @@
  * types: a renderer reads the typed arrays and builds whatever it needs.
  *
  * COORDINATES (right-handed, millimetres)
- * - The origin is station 0 on the armature's axis: just behind the hook eye.
+ * - The origin is station 0 on the armature's axis: just behind the hook eye,
+ *   or at the front end of a tube.
  * - +X runs rearward along the tying zone, so station u sits at (u * L, 0, 0)
  *   where L is the tying length.
  * - +Y points away from the hook point ("up" in the vise). A single hook's
  *   point is at y = -gap, in the plane z = 0. So is a treble's first point.
  *   A double's two points sit at equal angles either side of the plane z = 0,
- *   each gap_mm from the shank's axis.
+ *   each gap_mm from the shank's axis. A hex tube has one flat facing +Y.
  * - +Z = X x Y. A right-handed tier, who has the eye on the right, looks at
  *   the fly from -Z.
  *
@@ -108,15 +109,36 @@ export interface TyingZone {
   readonly length_mm: number;
 }
 
-export interface ArmatureGeometry {
-  readonly kind: "hook" | "tube";
-  readonly crossSection: "round" | "hex";
+/** What every armature's geometry carries. */
+interface GeometryBase {
   /** paths[tyingZone.path] carries the tying zone. Read every path; do not assume there is only one. */
   readonly paths: readonly Path[];
   readonly tyingZone: TyingZone;
-  /** Radius of the bare armature in the tying zone. Equals the schema's armatureRadius_mm(). */
+  /**
+   * Radius of the bare armature in the tying zone. Equals the schema's
+   * armatureRadius_mm(). On a hex tube this is the radius of its corners.
+   */
   readonly bareRadius_mm: number;
 }
+
+/** A hook with one, two or three points, drawn as round wire. */
+export interface HookGeometry extends GeometryBase {
+  readonly kind: "hook";
+  readonly crossSection: "round";
+}
+
+/**
+ * A tube: one straight path, drawn hollow. The outside is round, or a regular
+ * hexagon with one flat facing +Y. The bore is round and on the path.
+ */
+export interface TubeGeometry extends GeometryBase {
+  readonly kind: "tube";
+  readonly crossSection: "round" | "hex";
+  /** Radius of the hole along the tube's axis: half the schema's bore_mm. */
+  readonly boreRadius_mm: number;
+}
+
+export type ArmatureGeometry = HookGeometry | TubeGeometry;
 
 /**
  * A path sampled into frames, as a struct of arrays. Vectors take 3 numbers per sample.
@@ -148,7 +170,12 @@ export interface RadiusProfile {
   readonly radii_mm: Float64Array;
 }
 
-/** Triangle mesh buffers, ready to hand to any renderer. */
+/**
+ * Triangle mesh buffers, ready to hand to any renderer. The buffers are
+ * Float32: a wire, shank or tube wall thinner than about a ten-millionth of
+ * the armature's size can collapse in them into triangles with no area, or
+ * into slivers that face the wrong way.
+ */
 export interface Mesh {
   readonly vertexCount: number;
   /** 3 per vertex, millimetres. */

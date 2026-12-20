@@ -588,7 +588,7 @@ describe("doubles and trebles", () => {
   });
 });
 
-describe("what is refused, and what is not built yet", () => {
+describe("what is refused", () => {
   it("refuses a number of points the schema does not allow, from content that was never parsed", () => {
     const treble = library.treble_salmon as Hook;
     // Objects JSON cannot write out, even ones without a prototype, still get a message, not an error of their own.
@@ -720,11 +720,6 @@ describe("what is refused, and what is not built yet", () => {
         "gap_mm (2) is too small for shankDia_mm (3.8) and wire_mm (0.4), and bend.throatDepthRatio (0.85) is too long to end the point behind the shank: the point would run into the shank",
       );
     }
-  });
-
-  it("names the stage that adds tubes", () => {
-    expect(() => buildArmature(library.tube_tungsten_hex!, "10mm")).toThrow(/tube armatures are not supported yet.*stage 3/);
-    expect(() => buildArmature(library.tube_plastic_3mm!, "15mm")).toThrow(/tube armatures are not supported yet.*stage 3/);
   });
 
   it("rejects a size the hook does not have, including names every object answers to", () => {
