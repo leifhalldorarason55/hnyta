@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design intent for Hnýta. `packages/schema`, `content/` and the first part of `packages/geometry` (single-point hooks) exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
+This is the design intent for Hnýta. `packages/schema`, `content/` and the first part of `packages/geometry` (hooks with one, two or three points) exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
 
 ## 1. One document, two consumers
 
@@ -39,9 +39,10 @@ An armature is what the fly is tied on: a hook or a tube.
 - **Tying zone and stations.** Every armature has a tying zone. A station is a position along it from 0 (front: behind the hook eye, or the front end of a tube) to 1 (rear: start of the hook bend, or the rear end of a tube). `tyingLength_mm()` gives the zone's length. Because steps use stations, the same step list works on any size and on either kind.
 - **Coordinates.** Right-handed, in millimetres. The origin is station 0. +X runs rearward along the tying zone, so station u sits at (u × tying length, 0, 0). +Y points away from the hook point, and +Z = X × Y, so a right-handed tier looks from −Z. The header of `packages/geometry/src/types.ts` is the reference.
 - **Hook centerline.** Eye, straight shank, bend and point form one piecewise curve, reparameterized by arc length in millimetres. It is built only from straight lines and circular arcs, so arc length is exact and the station mapping needs no lookup table.
-- **Field readings.** The schema does not say how `gap_mm`, `eyeOD_mm`, `eye.angle_deg`, `bend.type`, `bend.throatDepthRatio` and `pointLengthRatio` are measured, and it gives the barb no size. The header of `packages/geometry/src/hook.ts` lists the readings the generator uses, and `HOOK_SHAPE_PLACEHOLDERS` in the same file holds the shape numbers the library does not carry. A one-point hook that sets `shankDia_mm` to anything but its `wire_mm` is refused for now, because the generator cannot yet draw a shank thicker than its wire. These are working assumptions awaiting the owner's confirmation, not decisions.
+- **Field readings.** The schema does not say how `gap_mm`, `eyeOD_mm`, `eye.angle_deg`, `bend.type`, `bend.throatDepthRatio` and `pointLengthRatio` are measured, how the bends of a double or treble sit around the shank, or what a double's spread is when `pointSpread_deg` is absent, and it gives the barb no size. The header of `packages/geometry/src/hook.ts` lists the readings the generator uses, and `HOOK_SHAPE_PLACEHOLDERS` in the same file holds the shape numbers the library does not carry. These are working assumptions awaiting the owner's confirmation, not decisions.
 - **Frames.** Cross-sections and wraps are oriented with rotation-minimizing (parallel-transport) frames, not Frenet frames. Frenet frames flip where curvature changes sign, and a wrap needs a stable "up" around the bend. The frame is anchored with its normal on +Y in the tying zone and carried both ways from there, so "up" on the shank is the same for every armature whatever its eye.
-- **Hooks with two or three points.** One shank, with the bends arranged around its axis: two bends separated by `pointSpread_deg` on a double, three at 120 degrees on a treble. The shank is drawn at `shankDia_mm`.
+- **Hooks with two or three points.** One shank, with the bends arranged around its axis: two bends separated by `pointSpread_deg` on a double, three at 120 degrees on a treble. Every bend is the same curve turned about the shank, so `gap_mm` holds in each bend's own plane. The first path carries the eye, the shank and one bend. Each further bend is a path of its own that leaves the first at station 1 and starts with the shank's frame, so the tying zone and the station mapping are those of a one-point hook.
+- **Shank thickness.** The shank is drawn at `shankDia_mm` on any hook that gives one, and at `wire_mm` otherwise. Where the two differ, the radius steps at stations 0 and 1 and the mesh closes each step with a flat shoulder. The bare radius profile is the radius the shank is drawn with.
 - **Tube.** A straight axis `length_mm` long, `od_mm` outside and `bore_mm` inside, with a round or hexagonal cross-section. A trailing hook can be drawn behind it. The hook is for display and takes no steps.
 - The bare armature's radius is the first radius profile (section 5).
 
@@ -123,7 +124,7 @@ Voice, touch, keyboard and Bluetooth page-turners all send these same events, an
 ## 10. Testing
 
 - **Schema:** `packages/schema/test/examples.test.ts` runs 29 checks with Vitest, 18 of them inputs that must be rejected. `check-examples.ts` runs the same checks as a script.
-- **Geometry:** `packages/geometry/test` holds unit tests on the pure functions, including a scan of the sources for rendering imports, clocks and engine-dependent math. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it. The same seed gives identical buffers. A hook regenerates in under 50 ms and a designer edit in under 200 ms.
+- **Geometry:** `packages/geometry/test` holds unit tests on the pure functions, including a scan of the sources for rendering imports, clocks and engine-dependent math. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it. The same seed gives identical buffers, and recorded fingerprints of the armature buffers show any change in them, down to the sign of a zero. A hook regenerates in under 50 ms and a designer edit in under 200 ms.
 - **Visual:** screenshot tests once a scene exists.
 
 ## 11. Not designed yet

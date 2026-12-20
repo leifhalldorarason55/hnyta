@@ -2,7 +2,7 @@
 
 A fly-tying learning and design app for iOS, Android and the web. A fly is described once, as a pattern document, and that document drives both the step-by-step 3D player and the designer.
 
-**Status:** pre-prototype. The pattern schema, the workspace tooling and the first geometry generator (single-point hooks) exist. The other generators and the app do not yet. See `docs/BACKLOG.md`.
+**Status:** pre-prototype. The pattern schema, the workspace tooling and the first geometry generator (hooks with one, two or three points) exist. The other generators and the app do not yet. See `docs/BACKLOG.md`.
 
 ## Layout
 

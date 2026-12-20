@@ -1,5 +1,6 @@
 import { armatureRadius_mm, tyingLength_mm } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
+import { bendAngles_deg } from "../src/hook";
 import {
   arcLengthToStation,
   bareRadiusProfile,
@@ -14,7 +15,8 @@ import {
   samplePath,
   stationToArcLength,
 } from "../src/index";
-import { cases, cross, dist, dot, library, norm, nymph, nymph14With, nymphWith, sub, vec } from "./fixtures";
+import { HookArmature } from "@hnyta/schema";
+import { angle, branched, cases, cross, dist, dot, expectedBendAngles_deg, library, norm, nymph, nymph14With, nymphWith, stepsOf, sub, turn, vec, type Hook } from "./fixtures";
 
 /** Length of the straight run after the bend, read from the built path. */
 const spearOf = (path: { segments: readonly { part: string; length_mm: number }[] }): number =>
@@ -68,34 +70,41 @@ describe("tying zone and station mapping", () => {
     }
   });
 
-  it.each(cases)("$name: the whole path moves at unit speed, so its parameter is arc length", ({ hook, size }) => {
-    const path = buildArmature(hook, size).paths[0]!;
-    const h = 1e-4;
-    const probes: number[] = [];
-    for (let i = 1; i < 500; i++) probes.push((path.length_mm * i) / 500);
-    // Also probe on every joint, where a segment that starts in the wrong place would show as a jump,
-    // and just inside the segments either side of it, however short they are.
-    for (let i = 1; i < path.segments.length; i++) probes.push(path.starts_mm[i]! - 2 * h, path.starts_mm[i]!, path.starts_mm[i]! + 2 * h);
-    for (const s of probes) {
-      const speed = dist(frameAt(path, s + h).position, frameAt(path, s - h).position) / (2 * h);
-      expect(Math.abs(speed - 1)).toBeLessThan(1e-6);
+  it.each(cases)("$name: every path moves at unit speed, so its parameter is arc length", ({ hook, size }) => {
+    for (const path of buildArmature(hook, size).paths) {
+      const h = 1e-4;
+      const probes: number[] = [];
+      for (let i = 1; i < 500; i++) probes.push((path.length_mm * i) / 500);
+      // Also probe on every joint, where a segment that starts in the wrong place would show as a jump,
+      // and just inside the segments either side of it, however short they are.
+      for (let i = 1; i < path.segments.length; i++) probes.push(path.starts_mm[i]! - 2 * h, path.starts_mm[i]!, path.starts_mm[i]! + 2 * h);
+      for (const s of probes) {
+        const speed = dist(frameAt(path, s + h).position, frameAt(path, s - h).position) / (2 * h);
+        expect(Math.abs(speed - 1)).toBeLessThan(1e-6);
+      }
     }
   });
 
   it.each(cases)("$name: sampled chords add up to the analytic length within 1 percent of the tying length", ({ hook, size }) => {
-    const path = buildArmature(hook, size).paths[0]!;
-    const samples = samplePath(path);
     const L = tyingLength_mm(hook, size);
-    let chords = 0;
-    let worst = 0;
-    for (let i = 1; i < samples.count; i++) {
-      chords += dist(vec(samples.positions, i - 1), vec(samples.positions, i));
-      expect(samples.s_mm[i]!).toBeGreaterThan(samples.s_mm[i - 1]!);
-      worst = Math.max(worst, Math.abs(chords - samples.s_mm[i]!));
+    for (const path of buildArmature(hook, size).paths) {
+      const samples = samplePath(path);
+      const steps = stepsOf(path);
+      let chords = 0;
+      let worst = 0;
+      let doubled = 0;
+      for (let i = 1; i < samples.count; i++) {
+        chords += dist(vec(samples.positions, i - 1), vec(samples.positions, i));
+        // Arc length only ever stands still at a step in radius, and there for exactly one pair of samples.
+        if (samples.s_mm[i] === samples.s_mm[i - 1]) expect(samples.s_mm[i]).toBe(steps[doubled++]);
+        else expect(samples.s_mm[i]!).toBeGreaterThan(samples.s_mm[i - 1]!);
+        worst = Math.max(worst, Math.abs(chords - samples.s_mm[i]!));
+      }
+      expect(doubled).toBe(steps.length);
+      expect(worst).toBeLessThan(0.01 * L);
+      expect(samples.s_mm[0]).toBe(0);
+      expect(samples.s_mm[samples.count - 1]).toBe(path.length_mm);
     }
-    expect(worst).toBeLessThan(0.01 * L);
-    expect(samples.s_mm[0]).toBe(0);
-    expect(samples.s_mm[samples.count - 1]).toBe(path.length_mm);
   });
 
   it("station helpers are a straight-line formula and reject stations outside 0..1 where a frame is asked for", () => {
@@ -116,14 +125,27 @@ describe("tying zone and station mapping", () => {
     expect(arcLengthToStation(zone, zone.start_mm + 23)).toBeCloseTo(2, 12);
   });
 
-  it.each(cases)("$name: a single hook is one path that stands alone, and every arc's axis is u x v", ({ hook, size }) => {
+  it.each(cases)("$name: one path per point, the first standing alone and the rest leaving it at station 1", ({ hook, size }) => {
     const g = buildArmature(hook, size);
+    const L = tyingLength_mm(hook, size);
     expect(g.kind).toBe("hook");
     expect(g.crossSection).toBe("round");
-    expect(g.paths).toHaveLength(1);
+    expect(g.paths).toHaveLength(hook.points);
     expect(g.paths[0]!.parent).toBeNull();
-    for (const segment of g.paths[0]!.segments) {
-      if (segment.kind === "arc") expect(dist(segment.axis, cross(segment.u, segment.v))).toBeLessThan(1e-12);
+    expect(g.paths[0]!.segments.map((segment) => segment.part).join(" ")).toMatch(/^(eye )+shank bend bend( point)+$/);
+    for (const branch of g.paths.slice(1)) {
+      expect(branch.parent).toEqual({ path: 0, s_mm: g.tyingZone.start_mm + L });
+      expect(branch.segments.map((segment) => segment.part).join(" ")).toMatch(/^bend bend( point)+$/);
+      // It starts on the first path, at the rear end of the tying zone, heading the way the shank does.
+      const start = frameAt(branch, 0);
+      expect(dist(start.position, frameAt(g.paths[0]!, branch.parent!.s_mm).position)).toBe(0);
+      expect(dist(start.position, [L, 0, 0])).toBeLessThan(1e-12);
+      expect(dist(start.tangent, [1, 0, 0])).toBeLessThan(1e-15);
+    }
+    for (const path of g.paths) {
+      for (const segment of path.segments) {
+        if (segment.kind === "arc") expect(dist(segment.axis, cross(segment.u, segment.v))).toBeLessThan(1e-12);
+      }
     }
   });
 });
@@ -144,33 +166,50 @@ describe("hook shape", () => {
     expect(dist(tip16, [9.8 + 1.95 - 3.9, -3.9, 0])).toBeLessThan(1e-12);
   });
 
-  it.each(cases)("$name: the bend closes the gap and the point honours the throat", ({ hook, size }) => {
+  it.each(cases)("$name: every bend closes the gap in its own plane, and its point honours the throat", ({ hook, size }) => {
     const g = buildArmature(hook, size);
-    const path = g.paths[0]!;
     const { gap_mm, shankLength_mm } = hook.sizes[size]!;
-    const tip = frameAt(path, path.length_mm);
-    expect(tip.position[1]).toBeCloseTo(-gap_mm, 12);
-    expect(tip.position[2]).toBeCloseTo(0, 12);
-    // The point runs parallel to the shank, heading back toward the eye.
-    expect(dist(tip.tangent, [-1, 0, 0])).toBeLessThan(1e-12);
+    const angles = expectedBendAngles_deg(hook);
+    g.paths.forEach((path, k) => {
+      // Turned back by its own angle, each bend is a one-point hook's bend: straight below the shank.
+      const tip = frameAt(path, path.length_mm);
+      const position = turn(tip.position, -angles[k]!);
+      expect(position[1]).toBeCloseTo(-gap_mm, 12);
+      expect(position[2]).toBeCloseTo(0, 12);
+      // Said without the angle: the point is one gap from the shank's axis.
+      expect(Math.hypot(tip.position[1], tip.position[2])).toBeCloseTo(gap_mm, 12);
+      // The point runs parallel to the shank, heading back toward the eye.
+      expect(dist(tip.tangent, [-1, 0, 0])).toBeLessThan(1e-12);
 
-    // Throat: from the rearmost point of the bend forward to the tip, found by scanning the curve.
-    const throat = (hook.bend.throatDepthRatio ?? HOOK_SHAPE_PLACEHOLDERS.defaultThroatDepthRatio) * gap_mm;
-    expect(scannedThroat(path)).toBeCloseTo(throat, 5);
-    expect(tip.position[0] + scannedThroat(path)).toBeGreaterThan(shankLength_mm);
+      // Throat: from the rearmost point of the bend forward to the tip, found by scanning the curve.
+      const throat = (hook.bend.throatDepthRatio ?? HOOK_SHAPE_PLACEHOLDERS.defaultThroatDepthRatio) * gap_mm;
+      expect(scannedThroat(path)).toBeCloseTo(throat, 5);
+      expect(tip.position[0] + scannedThroat(path)).toBeGreaterThan(shankLength_mm);
+
+      // The whole bend lies in one plane through the shank's axis.
+      const samples = samplePath(path);
+      for (let i = 0; i < samples.count; i++) {
+        const part = path.segments[samples.segments[i]!]!.part;
+        if (part === "bend" || part === "point") expect(Math.abs(turn(vec(samples.positions, i), -angles[k]!)[2])).toBeLessThan(1e-12);
+      }
+    });
   });
 
-  it.each(cases)("$name: the bend is the two arcs its type's placeholder asks for", ({ hook, size }) => {
-    const bend = buildArmature(hook, size).paths[0]!.segments.filter((segment) => segment.part === "bend");
-    const [first, second] = bend;
-    if (bend.length !== 2 || first?.kind !== "arc" || second?.kind !== "arc") throw new Error("the bend should be two arcs");
-    const { firstArc_deg, radiusRatio } = HOOK_SHAPE_PLACEHOLDERS.bends[hook.bend.type];
-    expect(first.sweep_rad).toBeCloseTo((firstArc_deg * Math.PI) / 180, 12);
-    expect(second.sweep_rad).toBeCloseTo(((180 - firstArc_deg) * Math.PI) / 180, 12);
-    expect(first.radius_mm / second.radius_mm).toBeCloseTo(radiusRatio, 12);
-    // Both turn the same way, in the hook's plane, down toward the point.
-    expect(dist(first.axis, [0, 0, -1])).toBeLessThan(1e-12);
-    expect(dist(second.axis, [0, 0, -1])).toBeLessThan(1e-12);
+  it.each(cases)("$name: every bend is the two arcs its type's placeholder asks for", ({ hook, size }) => {
+    const angles = expectedBendAngles_deg(hook);
+    buildArmature(hook, size).paths.forEach((path, k) => {
+      const bend = path.segments.filter((segment) => segment.part === "bend");
+      const [first, second] = bend;
+      if (bend.length !== 2 || first?.kind !== "arc" || second?.kind !== "arc") throw new Error("the bend should be two arcs");
+      const { firstArc_deg, radiusRatio } = HOOK_SHAPE_PLACEHOLDERS.bends[hook.bend.type];
+      expect(first.sweep_rad).toBeCloseTo((firstArc_deg * Math.PI) / 180, 12);
+      expect(second.sweep_rad).toBeCloseTo(((180 - firstArc_deg) * Math.PI) / 180, 12);
+      expect(first.radius_mm / second.radius_mm).toBeCloseTo(radiusRatio, 12);
+      // Both turn the same way, in the bend's own plane, away from the shank and round to the point.
+      const axis = turn([0, 0, -1], angles[k]!);
+      expect(dist(first.axis, axis)).toBeLessThan(1e-12);
+      expect(dist(second.axis, axis)).toBeLessThan(1e-12);
+    });
   });
 
   it("the three bend types are three different shapes", () => {
@@ -216,13 +255,14 @@ describe("hook shape", () => {
   });
 
   it.each(cases)("$name: every joint is continuous in position and direction", ({ hook, size }) => {
-    const path = buildArmature(hook, size).paths[0]!;
-    for (let i = 1; i < path.segments.length; i++) {
-      const s = path.starts_mm[i]!;
-      const before = frameAt(path, s - 1e-9);
-      const after = frameAt(path, s + 1e-9);
-      expect(dist(before.position, after.position)).toBeLessThan(1e-8);
-      expect(dot(before.tangent, after.tangent)).toBeGreaterThan(1 - 1e-12);
+    for (const path of buildArmature(hook, size).paths) {
+      for (let i = 1; i < path.segments.length; i++) {
+        const s = path.starts_mm[i]!;
+        const before = frameAt(path, s - 1e-9);
+        const after = frameAt(path, s + 1e-9);
+        expect(dist(before.position, after.position)).toBeLessThan(1e-8);
+        expect(dot(before.tangent, after.tangent)).toBeGreaterThan(1 - 1e-12);
+      }
     }
   });
 
@@ -281,23 +321,57 @@ describe("hook shape", () => {
     if (fillet) expect(fillet.kind === "arc" && fillet.radius_mm).toBeCloseTo(1.5 * hook.sizes[size]!.wire_mm, 12);
   });
 
-  it.each(cases)("$name: the wire keeps its radius and tapers to nothing over the point", ({ hook, size }) => {
-    const path = buildArmature(hook, size).paths[0]!;
-    const { wire_mm, gap_mm } = hook.sizes[size]!;
-    // The taper is ratio x gap, cut to the straight spear when the spear is shorter.
-    const taper = Math.min((hook.pointLengthRatio ?? HOOK_SHAPE_PLACEHOLDERS.defaultPointLengthRatio) * gap_mm, spearOf(path));
-    expect(path.radiusKnots).toHaveLength(3);
-    expect(path.radiusKnots[2]![0] - path.radiusKnots[1]![0]).toBeCloseTo(taper, 12);
-    expect(radiusAlongPath(path, 0)).toBe(wire_mm / 2);
-    expect(radiusAlongPath(path, path.length_mm - taper - 1e-6)).toBe(wire_mm / 2);
-    expect(radiusAlongPath(path, path.length_mm - taper / 2)).toBeCloseTo(wire_mm / 4, 9);
-    expect(radiusAlongPath(path, path.length_mm)).toBe(0);
-    let previous = Infinity;
-    for (let i = 0; i <= 200; i++) {
-      const r = radiusAlongPath(path, (path.length_mm * i) / 200);
-      expect(r).toBeLessThanOrEqual(previous);
-      previous = r;
-    }
+  it.each(cases)("$name: off the shank the wire keeps its radius, and it tapers to nothing over each point", ({ hook, size }) => {
+    const g = buildArmature(hook, size);
+    const { wire_mm, gap_mm, shankDia_mm } = hook.sizes[size]!;
+    const shankStart = g.tyingZone.start_mm;
+    const shankEnd = shankStart + g.tyingZone.length_mm;
+    g.paths.forEach((path, k) => {
+      // The taper is ratio x gap, cut to the straight spear when the spear is shorter.
+      const taper = Math.min((hook.pointLengthRatio ?? HOOK_SHAPE_PLACEHOLDERS.defaultPointLengthRatio) * gap_mm, spearOf(path));
+      // Three knots, and four more on the first path when its shank has a thickness of its own.
+      const hasSteps = k === 0 && (shankDia_mm ?? wire_mm) !== wire_mm;
+      expect(path.radiusKnots).toHaveLength(hasSteps ? 7 : 3);
+      const [taperStart, tip] = path.radiusKnots.slice(-2);
+      expect(tip![0] - taperStart![0]).toBeCloseTo(taper, 12);
+      expect(tip).toEqual([path.length_mm, 0]);
+      expect(radiusAlongPath(path, 0)).toBe(wire_mm / 2);
+      expect(radiusAlongPath(path, path.length_mm - taper - 1e-6)).toBe(wire_mm / 2);
+      expect(radiusAlongPath(path, path.length_mm - taper / 2)).toBeCloseTo(wire_mm / 4, 9);
+      expect(radiusAlongPath(path, path.length_mm)).toBe(0);
+      let previous = Infinity;
+      for (let i = 0; i <= 400; i++) {
+        const s = (path.length_mm * i) / 400;
+        if (k === 0 && s >= shankStart && s <= shankEnd) continue;
+        const r = radiusAlongPath(path, s);
+        expect(r).toBeLessThanOrEqual(previous);
+        // In front of the shank and up to the taper it is the wire, exactly.
+        if (s < path.length_mm - taper) expect(r).toBe(wire_mm / 2);
+        previous = r;
+      }
+    });
+  });
+
+  it.each(cases)("$name: the shank is drawn at the schema's bare radius, from station 0 to station 1 and no further", ({ hook, size }) => {
+    const g = buildArmature(hook, size);
+    const path = g.paths[0]!;
+    const { wire_mm } = hook.sizes[size]!;
+    const bare = armatureRadius_mm(hook, size);
+    const from = stationToArcLength(g.tyingZone, 0);
+    const to = stationToArcLength(g.tyingZone, 1);
+    for (let i = 1; i < 200; i++) expect(radiusAlongPath(path, from + ((to - from) * i) / 200)).toBe(bare);
+    // On the two ends the shank is the side that faces into the zone.
+    expect(radiusAlongPath(path, from)).toBe(bare);
+    expect(radiusAlongPath(path, from, "after")).toBe(bare);
+    expect(radiusAlongPath(path, to, "before")).toBe(bare);
+    // And the wire is the other side, and everything just outside.
+    expect(radiusAlongPath(path, from, "before")).toBe(wire_mm / 2);
+    expect(radiusAlongPath(path, to)).toBe(wire_mm / 2);
+    expect(radiusAlongPath(path, from - 1e-6)).toBe(wire_mm / 2);
+    expect(radiusAlongPath(path, to + 1e-6)).toBe(wire_mm / 2);
+    expect(stepsOf(path)).toEqual(bare === wire_mm / 2 ? [] : [from, to]);
+    // Only the first path has a shank.
+    for (const branch of g.paths.slice(1)) expect(stepsOf(branch)).toEqual([]);
   });
 
   it("keeps a short spear when the throat is shorter than the bend allows", () => {
@@ -337,14 +411,25 @@ describe("bare radius profile", () => {
 
   it.each(cases)("$name: the profile is the radius the tying zone is drawn with", ({ hook, size }) => {
     const g = buildArmature(hook, size);
-    const path = g.paths[0]!;
-    expect(g.bareRadius_mm).toBe(hook.sizes[size]!.wire_mm / 2);
-    for (const station of [0, 0.25, 0.5, 0.75, 1]) {
-      expect(radiusAlongPath(path, stationToArcLength(g.tyingZone, station))).toBe(g.bareRadius_mm);
-    }
-    // And the samples the mesh is swept from carry the path's radius, not a copy that could drift.
-    const samples = samplePath(path);
-    for (let i = 0; i < samples.count; i++) expect(samples.radii_mm[i]).toBe(radiusAlongPath(path, samples.s_mm[i]!));
+    const { wire_mm, shankDia_mm } = hook.sizes[size]!;
+    expect(g.bareRadius_mm).toBe((shankDia_mm ?? wire_mm) / 2);
+    g.paths.forEach((path, k) => {
+      // The samples the mesh is swept from carry the path's radius, not a copy that could drift.
+      const samples = samplePath(path);
+      let onShank = 0;
+      for (let i = 0; i < samples.count; i++) {
+        // Of the two samples at a step, the first is the side the path arrives on.
+        const side = samples.s_mm[i + 1] === samples.s_mm[i] ? "before" : "after";
+        expect(samples.radii_mm[i]).toBe(radiusAlongPath(path, samples.s_mm[i]!, side));
+        // Every sample that belongs to the shank is drawn at the bare radius, its two ends included.
+        if (path.segments[samples.segments[i]!]!.part !== "shank") continue;
+        expect(samples.radii_mm[i]).toBe(g.bareRadius_mm);
+        onShank++;
+      }
+      // The shank is one straight piece, sampled at its two ends. Its rear end belongs to the shank only
+      // where the radius steps there: without a step that one sample is the first of the bend.
+      expect(onShank).toBe(k > 0 ? 0 : stepsOf(path).length === 2 ? 2 : 1);
+    });
   });
 
   it("interpolates between samples and rejects stations outside 0..1", () => {
@@ -362,10 +447,282 @@ describe("bare radius profile", () => {
   });
 });
 
-describe("what stage 1 does not build yet", () => {
-  it("names the stage that adds doubles, trebles and tubes", () => {
-    expect(() => buildArmature(library.double_salmon!, "8")).toThrow(/2 points are not supported yet.*stage 2/);
-    expect(() => buildArmature(library.treble_salmon!, "12")).toThrow(/3 points are not supported yet.*stage 2/);
+describe("doubles and trebles", () => {
+  /** Unit direction from the shank's axis to a path's point, seen from the eye. */
+  const pointDirection = (path: Parameters<typeof frameAt>[0]) => {
+    const [, y, z] = frameAt(path, path.length_mm).position;
+    return [0, y / Math.hypot(y, z), z / Math.hypot(y, z)] as const;
+  };
+
+  it("matches hand-computed numbers for the library's double and treble", () => {
+    // Treble size 12: shank 8, gap 4.4, round bend, default throat. Every point is 8 + 2.2 - 4.4 behind station 0.
+    const treble = buildArmature(library.treble_salmon!, "12");
+    const h = 4.4 * Math.sin((120 * Math.PI) / 180);
+    expect(dist(frameAt(treble.paths[0]!, Infinity).position, [5.8, -4.4, 0])).toBeLessThan(1e-12);
+    expect(dist(frameAt(treble.paths[1]!, Infinity).position, [5.8, 2.2, -h])).toBeLessThan(1e-12);
+    expect(dist(frameAt(treble.paths[2]!, Infinity).position, [5.8, 2.2, h])).toBeLessThan(1e-12);
+    // Its shank is 1.3 thick on a 0.65 wire.
+    expect(treble.bareRadius_mm).toBe(0.65);
+    expect(radiusAlongPath(treble.paths[0]!, 0)).toBe(0.325);
+
+    // Double size 8: shank 16, gap 6.5, limerick bend (75 degrees on 3 x r2, then 105 on r2), spread 60.
+    const double = buildArmature(library.double_salmon!, "8");
+    const c75 = Math.cos((75 * Math.PI) / 180);
+    const r2 = 6.5 / (3 * (1 - c75) + 1 + c75);
+    const x = 16 + 2 * r2 * Math.sin((75 * Math.PI) / 180) + r2 - 6.5;
+    const down = 6.5 * Math.cos(Math.PI / 6);
+    expect(dist(frameAt(double.paths[0]!, Infinity).position, [x, -down, -3.25])).toBeLessThan(1e-12);
+    expect(dist(frameAt(double.paths[1]!, Infinity).position, [x, -down, 3.25])).toBeLessThan(1e-12);
+    expect(double.bareRadius_mm).toBe(0.85);
+    // The second bend is as long as the first path is behind the shank.
+    expect(double.paths[1]!.length_mm).toBeCloseTo(double.paths[0]!.length_mm - double.paths[1]!.parent!.s_mm, 12);
+  });
+
+  it.each(branched.filter(({ hook }) => hook.points === 2))("$name: the two bends stand the spread apart, half to either side of straight down", ({ hook, size }) => {
+    const g = buildArmature(hook, size);
+    const spread_deg = hook.pointSpread_deg ?? HOOK_SHAPE_PLACEHOLDERS.defaultPointSpread_deg;
+    const [near, far] = g.paths.map(pointDirection);
+    expect((angle(near!, far!) * 180) / Math.PI).toBeCloseTo(spread_deg, 9);
+    // Mirror images of each other in the plane a one-point hook lies in, the first on the tier's side.
+    expect(near![1]).toBeCloseTo(far![1], 12);
+    expect(near![2]).toBeCloseTo(-far![2], 12);
+    expect(near![2]).toBeLessThan(0);
+    expect(near![1]).toBeCloseTo(-Math.cos((spread_deg * Math.PI) / 360), 12);
+    // The two points end clear of each other.
+    const { gap_mm, wire_mm } = hook.sizes[size]!;
+    const apart = dist(frameAt(g.paths[0]!, Infinity).position, frameAt(g.paths[1]!, Infinity).position);
+    expect(apart).toBeCloseTo(2 * gap_mm * Math.sin((spread_deg * Math.PI) / 360), 12);
+    expect(apart).toBeGreaterThan(wire_mm);
+  });
+
+  it.each(branched.filter(({ hook }) => hook.points === 3))("$name: the three bends stand 120 degrees apart, the first straight down", ({ hook, size }) => {
+    const g = buildArmature(hook, size);
+    const [down, near, far] = g.paths.map(pointDirection);
+    expect(dist(down!, [0, -1, 0])).toBeLessThan(1e-12);
+    for (const [a, b] of [[down!, near!], [near!, far!], [far!, down!]] as const) expect((angle(a, b) * 180) / Math.PI).toBeCloseTo(120, 9);
+    // The second is on the tier's side, the third on the far side.
+    expect(near![2]).toBeLessThan(0);
+    expect(far![2]).toBeGreaterThan(0);
+    // pointSpread_deg belongs to doubles. A treble that carries one is built as if it did not.
+    expect(buildArmature(HookArmature.parse({ ...hook, pointSpread_deg: 77 }), size)).toEqual(g);
+  });
+
+  it.each(branched)("$name: every bend is the same bend, turned about the shank", ({ hook, size }) => {
+    const g = buildArmature(hook, size);
+    const angles = expectedBendAngles_deg(hook);
+    const first = g.paths[0]!;
+    const rear = stationToArcLength(g.tyingZone, 1);
+    g.paths.slice(1).forEach((branch, i) => {
+      expect(branch.length_mm).toBeCloseTo(first.length_mm - rear, 12);
+      expect(branch.segments).toHaveLength(first.segments.filter((segment) => segment.part === "bend" || segment.part === "point").length);
+      for (let j = 0; j <= 300; j++) {
+        const t = (branch.length_mm * j) / 300;
+        const here = frameAt(branch, t);
+        const there = frameAt(first, rear + t);
+        // Turn each back to straight below the shank: the two curves then coincide.
+        expect(dist(turn(here.position, -angles[i + 1]!), turn(there.position, -angles[0]!))).toBeLessThan(1e-12);
+        expect(dist(turn(here.tangent, -angles[i + 1]!), turn(there.tangent, -angles[0]!))).toBeLessThan(1e-12);
+        expect(radiusAlongPath(branch, t)).toBeCloseTo(radiusAlongPath(first, rear + t), 12);
+      }
+    });
+  });
+
+  it("says where the bends go: one straight down, a double's either side of it, a treble's 120 degrees apart", () => {
+    expect(bendAngles_deg(nymph)).toEqual([0]);
+    expect(bendAngles_deg(library.double_salmon as Hook)).toEqual([30, -30]);
+    expect(bendAngles_deg(library.treble_salmon as Hook)).toEqual([0, 120, -120]);
+    for (const { hook } of cases) expect(bendAngles_deg(hook)).toEqual(expectedBendAngles_deg(hook));
+    // A one-point hook ignores a spread too.
+    expect(bendAngles_deg(nymphWith({ pointSpread_deg: 90 }))).toEqual([0]);
+    expect(buildArmature(nymphWith({ pointSpread_deg: 90 }), "14")).toEqual(buildArmature(nymph, "14"));
+  });
+
+  it("gives a double without pointSpread_deg the placeholder's spread, and refuses a placeholder it cannot use", () => {
+    const double = HookArmature.parse({ ...library.double_salmon, pointSpread_deg: undefined });
+    expect(HOOK_SHAPE_PLACEHOLDERS.defaultPointSpread_deg).toBe(60);
+    expect(bendAngles_deg(double)).toEqual([30, -30]);
+    expect(buildArmature(double, "8")).toEqual(buildArmature(library.double_salmon!, "8"));
+    const wide = { ...HOOK_SHAPE_PLACEHOLDERS, defaultPointSpread_deg: 100 };
+    expect(bendAngles_deg(double, wide)).toEqual([50, -50]);
+    expect(buildArmature(double, "8", wide)).toEqual(buildArmature(HookArmature.parse({ ...double, pointSpread_deg: 100 }), "8"));
+    // A hook that states its spread never reads the placeholder.
+    expect(bendAngles_deg(library.double_salmon as Hook, wide)).toEqual([30, -30]);
+    for (const defaultPointSpread_deg of [0, -60, 181, Number.NaN]) {
+      expect(() => buildArmature(double, "8", { ...HOOK_SHAPE_PLACEHOLDERS, defaultPointSpread_deg })).toThrow(
+        `HookShape.defaultPointSpread_deg (${defaultPointSpread_deg}), used because pointSpread_deg is not given, must be more than 0 and at most 180 degrees`,
+      );
+    }
+    expect(bendAngles_deg(double, { ...HOOK_SHAPE_PLACEHOLDERS, defaultPointSpread_deg: 180 })).toEqual([90, -90]);
+  });
+
+  it("changes nothing but the bends: the eye, the shank and the tying zone of a double are a one-point hook's", () => {
+    const double = library.double_salmon as Hook;
+    const single = HookArmature.parse({ ...double, points: 1, pointSpread_deg: undefined });
+    for (const size of ["8", "10"]) {
+      const two = buildArmature(double, size);
+      const one = buildArmature(single, size);
+      expect(two.tyingZone).toEqual(one.tyingZone);
+      expect(two.bareRadius_mm).toBe(one.bareRadius_mm);
+      expect(two.paths[0]!.starts_mm).toEqual(one.paths[0]!.starts_mm);
+      expect(two.paths[0]!.radiusKnots).toEqual(one.paths[0]!.radiusKnots);
+      const shank = one.paths[0]!.segments.findIndex((segment) => segment.part === "shank");
+      expect(two.paths[0]!.segments.slice(0, shank + 1)).toEqual(one.paths[0]!.segments.slice(0, shank + 1));
+      expect(two.paths[0]!.startNormals.slice(0, 3 * (shank + 1))).toEqual(one.paths[0]!.startNormals.slice(0, 3 * (shank + 1)));
+    }
+    // And a treble's first path is a one-point hook's whole path, bend included.
+    const treble = library.treble_salmon as Hook;
+    expect(buildArmature(treble, "12").paths[0]).toEqual(buildArmature(HookArmature.parse({ ...treble, points: 1 }), "12").paths[0]);
+  });
+
+  it("draws the shank at wire_mm when a double or treble gives no shankDia_mm", () => {
+    for (const base of [library.double_salmon as Hook, library.treble_salmon as Hook]) {
+      const size = Object.keys(base.sizes)[0]!;
+      const { shankDia_mm: _dropped, ...dims } = base.sizes[size]!;
+      const bare = HookArmature.parse({ ...base, sizes: { [size]: dims } });
+      const g = buildArmature(bare, size);
+      expect(g.bareRadius_mm).toBe(dims.wire_mm / 2);
+      expect(g.bareRadius_mm).toBe(armatureRadius_mm(bare, size));
+      expect(g.paths).toHaveLength(base.points);
+      for (const path of g.paths) expect(stepsOf(path)).toEqual([]);
+    }
+  });
+});
+
+describe("what is refused, and what is not built yet", () => {
+  it("refuses a number of points the schema does not allow, from content that was never parsed", () => {
+    const treble = library.treble_salmon as Hook;
+    // Objects JSON cannot write out, even ones without a prototype, still get a message, not an error of their own.
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    const bare: Record<string, unknown> = Object.create(null);
+    bare.self = bare;
+    const given: [unknown, string][] = [
+      [0, "0"],
+      [4, "4"],
+      [2.5, "2.5"],
+      [NaN, "NaN"],
+      [Infinity, "Infinity"],
+      ["2", '"2"'],
+      [[2], "[2]"],
+      [null, "null"],
+      [undefined, "undefined"],
+      [2n, "2n"],
+      [[2n], "[object Array]"],
+      [Symbol("two"), "Symbol(two)"],
+      [loop, "[object Object]"],
+      [bare, "[object Object]"],
+      [{ toJSON: () => undefined }, "[object Object]"],
+    ];
+    for (const [points, shown] of given) {
+      expect(() => buildArmature({ ...treble, points } as unknown as Hook, "12")).toThrow(`a hook has 1, 2 or 3 points, got ${shown}`);
+    }
+    expect(buildArmature({ ...treble, points: 3 }, "12").paths).toHaveLength(3);
+  });
+
+  it("refuses a double whose two points would run into each other", () => {
+    // Double size 8: gap 6.5, wire 0.9. The points stand 2 x 6.5 x sin(spread / 2) apart, which passes 0.9 at about 7.94 degrees.
+    const double = (pointSpread_deg: number) => HookArmature.parse({ ...library.double_salmon, pointSpread_deg });
+    expect(buildArmature(double(8), "8").paths).toHaveLength(2);
+    for (const spread of [7.9, 5, 0.5]) {
+      expect(() => buildArmature(double(spread), "8")).toThrow(
+        `pointSpread_deg (${spread}) is too small for gap_mm (6.5) and wire_mm (0.9): the two points of this double would run into each other`,
+      );
+    }
+    // The placeholder spread is held to the same test.
+    const unspread = HookArmature.parse({ ...library.double_salmon, pointSpread_deg: undefined });
+    expect(() => buildArmature(unspread, "8", { ...HOOK_SHAPE_PLACEHOLDERS, defaultPointSpread_deg: 5 })).toThrow(
+      "HookShape.defaultPointSpread_deg (5), used because pointSpread_deg is not given, is too small for gap_mm (6.5) and wire_mm (0.9)",
+    );
+    // Unparsed content may hold null where the field is left out. It is read as left out, and named so.
+    const nulled = { ...library.double_salmon, pointSpread_deg: null } as unknown as Hook;
+    expect(() => buildArmature(nulled, "8", { ...HOOK_SHAPE_PLACEHOLDERS, defaultPointSpread_deg: 5 })).toThrow(
+      "HookShape.defaultPointSpread_deg (5), used because pointSpread_deg is not given, is too small",
+    );
+    expect(buildArmature(nulled, "8").paths).toHaveLength(2);
+  });
+
+  it("refuses a gap too small for the point to clear a thick shank", () => {
+    // Size 14: wire 0.48. With a shank 4 mm thick the point, gap_mm from the axis, must clear 2 + 0.24.
+    expect(buildArmature(nymph14With({ shankDia_mm: 4, gap_mm: 2.3 }), "14").bareRadius_mm).toBe(2);
+    expect(() => buildArmature(nymph14With({ shankDia_mm: 4, gap_mm: 2.2 }), "14")).toThrow(/gap_mm \(2\.2\) is too small for shankDia_mm \(4\) and wire_mm \(0\.48\): the point would run into the shank/);
+    // A thin shank asks nothing the bend does not already ask.
+    expect(buildArmature(nymph14With({ shankDia_mm: 0.2, gap_mm: 0.5 }), "14").bareRadius_mm).toBe(0.1);
+  });
+
+  it("holds every point of a double or treble to the same rule", () => {
+    // Double size 8: gap 6.5, wire 0.9, so the shank's radius must stay under 6.5 - 0.45 = 6.05.
+    const double = (shankDia_mm: number) => HookArmature.parse({ ...library.double_salmon, sizes: { "8": { ...library.double_salmon!.sizes["8"]!, shankDia_mm } } });
+    expect(buildArmature(double(12), "8").paths).toHaveLength(2);
+    // Its limerick bend ends well behind the shank, so a shorter throat would also do, and the message says so.
+    expect(() => buildArmature(double(12.1), "8")).toThrow(
+      `gap_mm (6.5) is too small for shankDia_mm (12.1) and wire_mm (0.9), and HookShape.defaultThroatDepthRatio (${HOOK_SHAPE_PLACEHOLDERS.defaultThroatDepthRatio}), used because bend.throatDepthRatio is not given, is too long to end the point behind the shank: the point would run into the shank`,
+    );
+    // Treble size 12: gap 4.4, wire 0.65, so the radius must stay under 4.4 - 0.325 = 4.075.
+    const treble = (shankDia_mm: number) => HookArmature.parse({ ...library.treble_salmon, sizes: { "12": { ...library.treble_salmon!.sizes["12"]!, shankDia_mm } } });
+    expect(buildArmature(treble(8), "12").paths).toHaveLength(3);
+    // Its round bend ends where the shank ends, so no throat could help, and the message leaves the throat out.
+    expect(() => buildArmature(treble(8.3), "12")).toThrow(/^gap_mm \(4\.4\) is too small for shankDia_mm \(8\.3\) and wire_mm \(0\.65\): the point would run into the shank$/);
+  });
+
+  it("lets a point that stops behind a thick shank pass, however near its rear end, and names the throat when a shorter one would pass", () => {
+    const shortThroat = (type: "sproat" | "limerick", throatDepthRatio: number | undefined, size: Record<string, number>, extra: object = {}) =>
+      HookArmature.parse({ kind: "hook", label: { en: "t" }, points: 1, eye: { type: "straight" }, barb: false, bend: { type, throatDepthRatio }, sizes: { "1": { shankLength_mm: 10, ...size } }, ...extra });
+    const tipOf = (g: ReturnType<typeof buildArmature>) => {
+      const last = g.paths[0]!.segments.at(-1)!;
+      if (last.kind !== "line") throw new Error("a point ends in a line");
+      return last.start[0] + last.dir[0] * last.length_mm;
+    };
+
+    // Sproat, gap 3, on a shank whose radius equals the gap, so the point's line runs along the shank's surface.
+    // The bend turns on r1 = 1.8 and r2 = 1.2 and so ends r1 - r2 = 0.6 behind the shank. The throat is ratio x 3 mm,
+    // the spear 3 x ratio - r2, and the tip stands 0.6 - (3 x ratio - 1.2) = 1.8 - 3 x ratio behind the shank.
+    const sproat = { gap_mm: 3, wire_mm: 0.2, eyeOD_mm: 1, shankDia_mm: 6 };
+    for (const ratio of [0.5, 0.56, 0.59]) {
+      const g = buildArmature(shortThroat("sproat", ratio, sproat), "1");
+      expect(tipOf(g) - 10).toBeCloseTo(1.8 - 3 * ratio, 12);
+      expect(g.bareRadius_mm).toBe(3);
+    }
+    // A shank thicker still puts the point's line inside the shank's radius. Behind the shank, that changes nothing.
+    expect(buildArmature(shortThroat("sproat", 0.59, { ...sproat, shankDia_mm: 6.4 }), "1").bareRadius_mm).toBe(3.2);
+    // A throat that takes the point beside the shank is refused, and a shorter one would pass, so the error names it.
+    expect(() => buildArmature(shortThroat("sproat", 0.7, sproat), "1")).toThrow(
+      "gap_mm (3) is too small for shankDia_mm (6) and wire_mm (0.2), and bend.throatDepthRatio (0.7) is too long to end the point behind the shank: the point would run into the shank",
+    );
+    expect(() => buildArmature(shortThroat("sproat", undefined, sproat), "1")).toThrow(
+      `and HookShape.defaultThroatDepthRatio (${HOOK_SHAPE_PLACEHOLDERS.defaultThroatDepthRatio}), used because bend.throatDepthRatio is not given, is too long to end the point behind the shank`,
+    );
+    // On a gap of 0.8 the sproat bend ends only 0.2 x 0.8 = 0.16 behind the shank, less than the shortest spear, one
+    // wire diameter. So every throat reaches beside the shank, none could help, and the error leaves the throat out.
+    // The same holds with a taper of 0.1 x 0.8 = 0.08, which draws the shortest point in two pieces, a straight
+    // 0.12 ending behind the shank and the taper reaching back beside it.
+    const tight = { gap_mm: 0.8, wire_mm: 0.2, eyeOD_mm: 1, shankDia_mm: 1.6 };
+    for (const ratio of [0.05, 1]) {
+      for (const pointLengthRatio of [undefined, 0.1]) {
+        const hook = HookArmature.parse({ ...shortThroat("sproat", ratio, tight), pointLengthRatio });
+        expect(() => buildArmature(hook, "1")).toThrow(/^gap_mm \(0\.8\) is too small for shankDia_mm \(1\.6\) and wire_mm \(0\.2\): the point would run into the shank$/);
+      }
+    }
+    // The error asks of the shortest throat's point as it would be drawn. Here the bend ends 0.2 x gap behind the
+    // shank, a hair under one wire diameter, yet the shortest point is a hair shorter still, its straight part too
+    // short to draw, so it would end behind the shank, and the error names the throat.
+    const hair = { gap_mm: 0.999999999, wire_mm: 0.2, eyeOD_mm: 1, shankDia_mm: 1.999999998 };
+    const withPoint = (ratio: number) => HookArmature.parse({ ...shortThroat("sproat", ratio, hair), pointLengthRatio: 0.1999999997 });
+    expect(tipOf(buildArmature(withPoint(1e-6), "1"))).toBeGreaterThan(10);
+    expect(() => buildArmature(withPoint(1), "1")).toThrow("and bend.throatDepthRatio (1) is too long to end the point behind the shank");
+
+    // Limerick, gap 2, shank radius 1.9: the point runs 0.1 outside the shank's surface, closer than the wire's
+    // radius, 0.2. Its bend ends about 1.11 behind the shank, and the tip stands about 1.684 - 2 x ratio behind it.
+    // A double built the same way is held to the same.
+    const limerick = { gap_mm: 2, wire_mm: 0.4, eyeOD_mm: 1.4, shankDia_mm: 3.8 };
+    for (const extra of [{}, { points: 2, pointSpread_deg: 90 }]) {
+      for (const ratio of [0.6, 0.79, 0.84]) expect(tipOf(buildArmature(shortThroat("limerick", ratio, limerick, extra), "1"))).toBeGreaterThan(10);
+      expect(() => buildArmature(shortThroat("limerick", 0.85, limerick, extra), "1")).toThrow(
+        "gap_mm (2) is too small for shankDia_mm (3.8) and wire_mm (0.4), and bend.throatDepthRatio (0.85) is too long to end the point behind the shank: the point would run into the shank",
+      );
+    }
+  });
+
+  it("names the stage that adds tubes", () => {
     expect(() => buildArmature(library.tube_tungsten_hex!, "10mm")).toThrow(/tube armatures are not supported yet.*stage 3/);
     expect(() => buildArmature(library.tube_plastic_3mm!, "15mm")).toThrow(/tube armatures are not supported yet.*stage 3/);
   });
@@ -399,14 +756,23 @@ describe("what stage 1 does not build yet", () => {
     expect(() => buildArmature(nymph, "14", { ...HOOK_SHAPE_PLACEHOLDERS, eyeFilletPerWire: 0.5 })).toThrow(/eyeFilletPerWire must be more than 0.5/);
   });
 
-  it("accepts shankDia_mm on a one-point hook only when it equals the wire", () => {
+  it("draws shankDia_mm on a one-point hook too, thicker or thinner than the wire, and changes nothing else", () => {
+    const plain = buildArmature(nymph, "14");
     const same = buildArmature(nymph14With({ shankDia_mm: 0.48 }), "14");
-    expect(same.bareRadius_mm).toBe(0.24);
-    expect(same.paths).toEqual(buildArmature(nymph, "14").paths);
-    // The schema would call the bare radius 0.6 here, and this package cannot draw that shank yet.
-    const thick = nymph14With({ shankDia_mm: 1.2 });
-    expect(armatureRadius_mm(thick, "14")).toBe(0.6);
-    expect(() => buildArmature(thick, "14")).toThrow(/shankDia_mm \(1\.2\) differs from wire_mm \(0\.48\).*not supported yet/);
+    expect(same).toEqual(plain);
+    for (const shankDia_mm of [1.2, 0.3]) {
+      const hook = nymph14With({ shankDia_mm });
+      const g = buildArmature(hook, "14");
+      expect(g.bareRadius_mm).toBe(shankDia_mm / 2);
+      expect(g.bareRadius_mm).toBe(armatureRadius_mm(hook, "14"));
+      const path = g.paths[0]!;
+      // The centerline, the frames and the tying zone are the plain hook's. Only the radius differs.
+      expect({ ...path, radiusKnots: null }).toEqual({ ...plain.paths[0]!, radiusKnots: null });
+      expect(g.tyingZone).toEqual(plain.tyingZone);
+      const from = g.tyingZone.start_mm;
+      const to = from + 11.5;
+      expect(path.radiusKnots).toEqual([[0, 0.24], [from, 0.24], [from, shankDia_mm / 2], [to, shankDia_mm / 2], [to, 0.24], plain.paths[0]!.radiusKnots[1], plain.paths[0]!.radiusKnots[2]]);
+    }
   });
 
   it("refuses dimensions so small they would vanish into rounding, where it used to return NaN normals", () => {
@@ -414,6 +780,14 @@ describe("what stage 1 does not build yet", () => {
     expect(() => buildArmature(nymphWith({ pointLengthRatio: 1e-16 }), "14")).toThrow(/too short to register/);
     // The smallest values that do register still build cleanly.
     expect(buildArmature(nymphWith({ eye: { type: "down", angle_deg: 1e-12 } }), "14").paths[0]!.segments).toHaveLength(8);
+    // With a thick shank too: the step at station 0 stays on the shank's own joint, not on the one a hair in front of it.
+    const thick = HookArmature.parse({ ...nymph14With({ shankDia_mm: 1.2 }), eye: { type: "down", angle_deg: 1e-12 } });
+    const g = buildArmature(thick, "14");
+    const fillet = g.paths[0]!.starts_mm[2]!;
+    expect(g.tyingZone.start_mm).toBeGreaterThan(fillet);
+    expect(g.tyingZone.start_mm - fillet).toBeLessThan(1e-12);
+    expect(stepsOf(g.paths[0]!)).toEqual([g.tyingZone.start_mm, g.tyingZone.start_mm + 11.5]);
+    expect(radiusAlongPath(g.paths[0]!, fillet)).toBe(0.24);
   });
 
   it("the shared placeholder shape cannot be edited by a caller", () => {
