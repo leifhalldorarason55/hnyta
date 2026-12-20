@@ -4,6 +4,7 @@ import { bendAngles_deg } from "../src/hook";
 import {
   arcLengthToStation,
   bareRadiusProfile,
+  cornerRadiusAt,
   bendRadii,
   buildArmature,
   frameAt,
@@ -404,6 +405,10 @@ describe("bare radius profile", () => {
     const expected = armatureRadius_mm(hook, size);
     expect(g.bareRadius_mm).toBe(expected);
     for (const r of profile.radii_mm) expect(r).toBe(expected);
+    // A hook is round, so its corners are rounded all the way: the corner radius is the radius.
+    expect(profile.cornerRadii_mm).toBeInstanceOf(Float64Array);
+    expect(profile.cornerRadii_mm).toEqual(profile.radii_mm);
+    expect(profile.cornerRadii_mm.buffer).not.toBe(profile.radii_mm.buffer);
     // A flat profile reads back flat, exactly, between its samples as well as on them.
     for (let i = 0; i <= 1000; i++) expect(profileRadiusAt(profile, i / 1000)).toBe(expected);
     expect(bareRadiusProfile(g, 5).radii_mm).toEqual(Float64Array.from([expected, expected, expected, expected, expected]));
@@ -444,6 +449,14 @@ describe("bare radius profile", () => {
     expect(profileRadiusAt({ radii_mm: Float64Array.from([0.24, 2.4]) }, 1)).toBe(2.4);
     expect(() => profileRadiusAt({ radii_mm: Float64Array.from([1]) }, 0.5)).toThrow(/at least 2 samples, got 1/);
     expect(() => profileRadiusAt({ radii_mm: new Float64Array(0) }, 0)).toThrow(/at least 2 samples, got 0/);
+    // Corner radii read the same way, from their own array.
+    const corners = { radii_mm: Float64Array.from([9, 9, 9]), cornerRadii_mm: Float64Array.from([0, 2, 1]) };
+    expect(cornerRadiusAt(corners, 0.25)).toBeCloseTo(1, 12);
+    expect(cornerRadiusAt(corners, 0.75)).toBeCloseTo(1.5, 12);
+    expect(cornerRadiusAt(corners, 1)).toBe(1);
+    expect(profileRadiusAt(corners, 0.75)).toBe(9);
+    expect(() => cornerRadiusAt(corners, -0.1)).toThrow(/station/);
+    expect(() => cornerRadiusAt({ cornerRadii_mm: Float64Array.from([1]) }, 0.5)).toThrow(/at least 2 samples, got 1/);
   });
 });
 

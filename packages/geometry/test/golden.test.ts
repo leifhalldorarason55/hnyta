@@ -12,8 +12,8 @@
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { armatureMesh, bareRadiusProfile, buildArmature, samplePath, type ArmatureGeometry } from "../src/index";
-import { armatureCases, nymph } from "./fixtures";
+import { armatureMesh, bareRadiusProfile, buildArmature, samplePath, threadWrap, type ArmatureGeometry, type ThreadWrapResult } from "../src/index";
+import { armatureCases, materials, nymph, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -125,5 +125,38 @@ describe("recorded output", () => {
     if (!shank) throw new Error("a hook has a shank");
     (shank as { part: string }).part = "bend";
     expect(fingerprint(g)).not.toBe(before);
+  });
+});
+
+/** A fingerprint of a thread wrap: 16 hex digits over every buffer, count and name it returns. */
+function wrapFingerprint(result: ThreadWrapResult): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify(result.material));
+  const add = (array: Float64Array | Float32Array | Uint32Array) => hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  const { geometry, over } = result;
+  for (const array of [geometry.positions, geometry.normals, geometry.u, geometry.indices, over.radii_mm, over.cornerRadii_mm]) add(array);
+  add(Float64Array.of(geometry.vertexCount, geometry.sectionCount, geometry.segmentCount));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/**
+ * Recorded from the thread wrap of task 3, part 2: each library pattern's
+ * thread_wrap step laid on the bare armature it is tied on. The armature
+ * fingerprints above did not change when the thread came.
+ */
+const WRAPS: Record<string, string> = {
+  "pheasant-tail-nymph-bh base": "2f2d017d3f31ec3d",
+  "red-frances-tube base": "10ffa7b0ee087926",
+};
+
+describe("recorded thread", () => {
+  it.each(wrapCases)("$name: the thread on the bare armature is bit for bit what was recorded", ({ name, armature, size, step, seed }) => {
+    const g = buildArmature(armature, size);
+    expect(wrapFingerprint(threadWrap(step.params, g, bareRadiusProfile(g), seed, materials))).toBe(WRAPS[name]);
+  });
+
+  it("has a recorded fingerprint for every library thread step, and none left over", () => {
+    expect(Object.keys(WRAPS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
+    expect(new Set(Object.values(WRAPS)).size).toBe(wrapCases.length);
   });
 });

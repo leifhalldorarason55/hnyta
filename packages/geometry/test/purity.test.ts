@@ -33,7 +33,8 @@ const withoutComments = (source: string): string =>
 /** Module names a source text imports, in any of the forms TypeScript allows with a plain quoted name. */
 function importsOf(code: string): string[] {
   const found: string[] = [];
-  const patterns = [/\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g, /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g];
+  // A from clause counts only after import or export, so a string "from" in code (a step's from and to) is not an import.
+  const patterns = [/\b(?:import|export)\b[^;"'`]*?\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g, /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g];
   for (const pattern of patterns) for (const match of code.matchAll(pattern)) found.push(match[1]!);
   return found;
 }
@@ -93,6 +94,9 @@ describe("the scanner itself catches what it is meant to catch", () => {
     [`import "react";`, `imports "react"`],
     [`import type { Scene } from "three";`, `imports "three"`],
     [`export * from "three";`, `imports "three"`],
+    [`export { Scene } from "three";`, `imports "three"`],
+    [`import {\n  Scene,\n  type Mesh,\n} from "three";`, `imports "three"`],
+    [`const ends = ["from", "to"];\nimport { from } from "three";`, `imports "three"`],
     [`import three = require("three");`, `imports "three"`],
     [`const three = await import("three");`, `imports "three"`],
     [`const three = require("three");`, `imports "three"`],
@@ -141,5 +145,6 @@ describe("the scanner itself catches what it is meant to catch", () => {
     expect(violations(`// Math.sin is banned\nimport { a } from "./a";\nimport type { Armature } from "@hnyta/schema";\nconst r = Math.sqrt(2) * Math.PI;`)).toEqual([]);
     expect(violations(`const n = Math.max(1, Math.ceil(x)) + Math.min(Math.floor(x), Math.round(x)) + Math.abs(x);`)).toEqual([]);
     expect(violations(`/* document, window and Date in a comment are prose */ export const one = 1;`)).toEqual([]);
+    expect(violations(`for (const [name, value] of [["from", params.from], ["to", params.to]]) check(name, value);`)).toEqual([]);
   });
 });

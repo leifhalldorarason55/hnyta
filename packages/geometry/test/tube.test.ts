@@ -145,6 +145,9 @@ describe("tube centerline and stations", () => {
     expect(profile.radii_mm).toHaveLength(PROFILE_SAMPLES);
     expect(new Set(profile.radii_mm)).toEqual(new Set([g.bareRadius_mm]));
     for (const u of [0, 0.37, 1]) expect(profileRadiusAt(profile, u)).toBe(g.bareRadius_mm);
+    // A round tube's section is a circle; a hex tube's corners are sharp, so thread laid on it follows its flats.
+    expect(profile.cornerRadii_mm).toHaveLength(PROFILE_SAMPLES);
+    expect(new Set(profile.cornerRadii_mm)).toEqual(new Set([g.crossSection === "hex" ? 0 : g.bareRadius_mm]));
   });
 
   it("does not change the shape for tubeMaterial: a tube of another material is drawn the same", () => {

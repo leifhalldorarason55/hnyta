@@ -11,7 +11,7 @@ Hnýta is a fly-tying learning and design app for iOS, Android and the web. A fl
 ## Where things are
 
 - `packages/schema/` holds the pattern schema (Zod), the cross-reference checks, their Vitest tests in `test/`, and `check-examples.ts`, which runs the same checks as a script.
-- `packages/geometry/` holds the armature generators: centerlines, frames, the bare radius profile and the armature mesh. It builds hooks with one, two or three points, and round and hexagonal tubes. Its `src/types.ts` header defines the coordinate system.
+- `packages/geometry/` holds the armature generators: centerlines, frames, the bare radius profile and the armature mesh. It builds hooks with one, two or three points, and round and hexagonal tubes. It also holds the first operation generator, `thread_wrap`, in `src/wrap.ts`. Its `src/types.ts` header defines the coordinate system.
 - `content/` holds the armature and material libraries and the patterns.
 - `docs/reference/` holds the original research report. It is a historical record: its schema examples are out of date, and the files above win wherever they disagree.
 - `apps/web/` is the app: Vite, React and React Three Fiber. It loads every pattern in `content/`, validates it and draws its armature in 3D, with orbit, zoom and focus on a station. Its interface text is in `src/i18n/catalog.ts`, and `test/` holds tests of its pure helpers.

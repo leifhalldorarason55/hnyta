@@ -13,7 +13,8 @@
  *   The same numbers work on every hook size and on tubes.
  * - Length: { mm } is absolute, { ratio } is a multiple of the tying-zone length.
  * - Profile radii are OUTER radii in mm, measured from the armature axis. The
- *   geometry layer floors them at the surface underneath.
+ *   geometry layer floors them at the surface underneath. On a hex tube that
+ *   surface is not round, and the floor is its shape, corners and flats.
  * - Text shown to the user is a map of locale tag -> string, for example
  *   { "en": "...", "is": "..." }. Every text in a pattern must include the
  *   pattern's defaultLocale. A step may omit `text`; the app is then expected

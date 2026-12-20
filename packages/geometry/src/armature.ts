@@ -73,12 +73,18 @@ export function frameAtStation(geometry: ArmatureGeometry, station: number): Fra
 }
 
 /**
- * The radius of the bare armature along the tying zone: the first profile that
- * layers stack on. Entry i is at station i / (count - 1).
+ * The bare armature along the tying zone: the first profile that layers stack
+ * on. Entry i is at station i / (count - 1). Every entry is the bare radius,
+ * and the corners are rounded all the way (a circle) unless the armature is a
+ * hex tube, whose corners are sharp.
  */
 export function bareRadiusProfile(geometry: ArmatureGeometry, count: number = PROFILE_SAMPLES): RadiusProfile {
   if (!(Number.isInteger(count) && count >= 2)) throw new Error(`a profile needs at least 2 samples, got ${count}`);
-  return { radii_mm: new Float64Array(count).fill(geometry.bareRadius_mm) };
+  const radius = geometry.bareRadius_mm;
+  return {
+    radii_mm: new Float64Array(count).fill(radius),
+    cornerRadii_mm: new Float64Array(count).fill(geometry.crossSection === "hex" ? 0 : radius),
+  };
 }
 
 /**
@@ -88,12 +94,20 @@ export function bareRadiusProfile(geometry: ArmatureGeometry, count: number = PR
  * i / (count - 1) can be one rounding step off sample i, and then reads the
  * interpolated value for where it really is.
  */
-export function profileRadiusAt(profile: RadiusProfile, station: number): number {
+export function profileRadiusAt(profile: Pick<RadiusProfile, "radii_mm">, station: number): number {
+  return sampleAt(profile.radii_mm, station);
+}
+
+/** Corner radius of a profile at a station, read the way `profileRadiusAt` reads the radius. */
+export function cornerRadiusAt(profile: Pick<RadiusProfile, "cornerRadii_mm">, station: number): number {
+  return sampleAt(profile.cornerRadii_mm, station);
+}
+
+function sampleAt(values: Float64Array, station: number): number {
   if (!(station >= 0 && station <= 1)) throw new Error(`a station runs from 0 to 1, got ${station}`);
-  const radii = profile.radii_mm;
-  if (radii.length < 2) throw new Error(`a profile needs at least 2 samples, got ${radii.length}`);
-  const x = station * (radii.length - 1);
-  const i = Math.min(Math.floor(x), radii.length - 2);
+  if (values.length < 2) throw new Error(`a profile needs at least 2 samples, got ${values.length}`);
+  const x = station * (values.length - 1);
+  const i = Math.min(Math.floor(x), values.length - 2);
   const f = x - i;
-  return f === 1 ? radii[i + 1]! : radii[i]! + (radii[i + 1]! - radii[i]!) * f;
+  return f === 1 ? values[i + 1]! : values[i]! + (values[i + 1]! - values[i]!) * f;
 }
