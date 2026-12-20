@@ -10,10 +10,12 @@ export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
 export { sinCos } from "./trig";
+export { HEX_FLATS_PER_CORNERS } from "./tube";
 export type {
   ArcSegment,
   ArmatureGeometry,
   Frame,
+  HookGeometry,
   LineSegment,
   Mesh,
   Part,
@@ -21,6 +23,7 @@ export type {
   PathSamples,
   RadiusProfile,
   Segment,
+  TubeGeometry,
   TyingZone,
 } from "./types";
 export type { Vec3 } from "./vec3";

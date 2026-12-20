@@ -4,27 +4,37 @@
 import { armatureRadius_mm, tyingLength_mm, type Armature } from "@hnyta/schema";
 import { buildHook, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 import { frameAt, radiusAlongPath } from "./path";
-import type { ArmatureGeometry, Frame, RadiusProfile, TyingZone } from "./types";
+import { buildTube } from "./tube";
+import type { ArmatureGeometry, Frame, Path, RadiusProfile, TyingZone } from "./types";
 
 /** How many stations a radius profile samples (docs/ARCHITECTURE.md, section 5). */
 export const PROFILE_SAMPLES = 256;
 
 /**
- * Builds the centerline paths and tying zone of an armature.
+ * Builds the centerline paths and tying zone of an armature: a hook with one,
+ * two or three points, or a round or hexagonal tube.
  *
  * Pure and cheap: it allocates a few small arrays and does no sampling or
  * meshing. Call it again whenever the armature or size changes.
- *
- * Supported so far: hooks with one, two or three points. Tubes throw until
- * stage 3 of backlog task 2 lands.
  */
 export function buildArmature(armature: Armature, size: string, shape: HookShape = HOOK_SHAPE_PLACEHOLDERS): ArmatureGeometry {
   if (armature.kind === "tube") {
-    throw new Error("tube armatures are not supported yet: they arrive with stage 3 of backlog task 2");
+    const { paths, tyingZone, crossSection, boreRadius_mm } = buildTube(armature, size);
+    const bareRadius_mm = agreeWithSchema(armature, size, paths, tyingZone);
+    return { kind: "tube", crossSection, paths, tyingZone, bareRadius_mm, boreRadius_mm };
   }
   const { paths, tyingZone } = buildHook(armature, size, shape);
+  const bareRadius_mm = agreeWithSchema(armature, size, paths, tyingZone);
+  return { kind: "hook", crossSection: "round", paths, tyingZone, bareRadius_mm };
+}
+
+/**
+ * Checks that what was drawn agrees with the two numbers the schema owns, the
+ * tying length and the bare radius, and returns the bare radius. Geometry must
+ * agree with the schema, not redefine it.
+ */
+function agreeWithSchema(armature: Armature, size: string, paths: readonly Path[], tyingZone: TyingZone): number {
   const path = paths[tyingZone.path]!;
-  // The schema owns these two numbers. Geometry must agree with it, not redefine them.
   const length_mm = tyingLength_mm(armature, size);
   if (tyingZone.length_mm !== length_mm) {
     throw new Error(`tying zone is ${tyingZone.length_mm} mm but the schema says ${length_mm} mm`);
@@ -37,7 +47,7 @@ export function buildArmature(armature: Armature, size: string, shape: HookShape
       throw new Error(`the tying zone is drawn with radius ${drawn} mm at station ${station} but the schema says ${bareRadius_mm} mm`);
     }
   }
-  return { kind: "hook", crossSection: "round", paths, tyingZone, bareRadius_mm };
+  return bareRadius_mm;
 }
 
 /**

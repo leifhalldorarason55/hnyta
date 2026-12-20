@@ -105,7 +105,7 @@ describe("armature mesh", () => {
     }
   });
 
-  it.each(cases)("$name: each path's tube is closed: after welding, every edge belongs to exactly two triangles", ({ hook, size }) => {
+  it.each(cases)("$name: each path's wire is closed: after welding, every edge belongs to exactly two triangles", ({ hook, size }) => {
     const mesh = armatureMesh(buildArmature(hook, size));
     for (const group of mesh.groups) {
       // Weld vertices that share a position (cap rims, shoulder rims, the tip), then count how often each edge is used.
@@ -136,7 +136,7 @@ describe("armature mesh", () => {
     const mesh = armatureMesh(g, { radialSegments: sides });
     const layout = layoutOf(g, sides);
     // Layout per path: start cap (hub + rim), one ring per sample, two more per shoulder, and no end cap
-    // because the point closes the tube.
+    // because the point closes the wire.
     expect(mesh.vertexCount).toBe(layout[layout.length - 1]!.end);
     for (const { samples, rings, shoulders, first } of layout) {
       expect(dist(vec(mesh.positions, first), vec(samples.positions, 0))).toBeLessThan(1e-6);
@@ -165,7 +165,7 @@ describe("armature mesh", () => {
     }
   });
 
-  it.each(cases)("$name: the wire and the shank are as thick as the hook says, and each tube encloses the volume of its wire", ({ hook, size }) => {
+  it.each(cases)("$name: the wire and the shank are as thick as the hook says, and each path's mesh encloses the volume of its wire", ({ hook, size }) => {
     const g = buildArmature(hook, size);
     const sides = 12;
     const mesh = armatureMesh(g);
@@ -303,11 +303,11 @@ describe("armature mesh", () => {
   it("leans each ring beside a step by the slope of its own side, never by the step", () => {
     // Straight along +X: a taper from radius 1 to 2 over 4 mm, a step down to 1, then a taper from 1 to 0.5 over 6 mm,
     // a step up to 1.5 and 5 mm straight. The lean on each side of a step comes from that side's taper.
-    const a = line({ position: [0, 0, 0], heading: [1, 0, 0] }, "tube", 4);
-    const b = line(a.pen, "tube", 6);
-    const c = line(b.pen, "tube", 5);
+    const a = line({ position: [0, 0, 0], heading: [1, 0, 0] }, "shank", 4);
+    const b = line(a.pen, "shank", 6);
+    const c = line(b.pen, "shank", 5);
     const path = makePath([a.segment, b.segment, c.segment], { segment: 0, normal: [0, 1, 0] }, [[0, 1], [4, 2], [4, 1], [10, 0.5], [10, 1.5], [15, 1.5]]);
-    const g: ArmatureGeometry = { kind: "tube", crossSection: "round", paths: [path], tyingZone: { path: 0, start_mm: 0, length_mm: 15 }, bareRadius_mm: 1 };
+    const g: ArmatureGeometry = { kind: "hook", crossSection: "round", paths: [path], tyingZone: { path: 0, start_mm: 0, length_mm: 15 }, bareRadius_mm: 1 };
     const sides = 12;
     const mesh = armatureMesh(g);
     const [{ samples, rings, shoulders }] = layoutOf(g, sides) as [Layout];
@@ -335,19 +335,19 @@ describe("armature mesh", () => {
     );
   });
 
-  it("draws a step on a hand-made path as a flat shoulder, up or down, and keeps the tube closed", () => {
+  it("draws a step on a hand-made path as a flat shoulder, up or down, and keeps the wire closed", () => {
     // Straight along +X: 4 mm at radius 1, 6 mm at radius 2, 5 mm at radius 1.5. Blunt at both ends.
-    const a = line({ position: [0, 0, 0], heading: [1, 0, 0] }, "tube", 4);
-    const b = line(a.pen, "tube", 6);
-    const c = line(b.pen, "tube", 5);
+    const a = line({ position: [0, 0, 0], heading: [1, 0, 0] }, "shank", 4);
+    const b = line(a.pen, "shank", 6);
+    const c = line(b.pen, "shank", 5);
     const path = makePath([a.segment, b.segment, c.segment], { segment: 0, normal: [0, 1, 0] }, [[0, 1], [4, 1], [4, 2], [10, 2], [10, 1.5], [15, 1.5]]);
-    const stepped: ArmatureGeometry = { kind: "tube", crossSection: "round", paths: [path], tyingZone: { path: 0, start_mm: 0, length_mm: 15 }, bareRadius_mm: 1 };
+    const stepped: ArmatureGeometry = { kind: "hook", crossSection: "round", paths: [path], tyingZone: { path: 0, start_mm: 0, length_mm: 15 }, bareRadius_mm: 1 };
     const sides = 12;
     const mesh = armatureMesh(stepped);
     // Four joints and two of them doubled: six rings. Two shoulders of two rims each. Two caps.
     expect(samplePath(path).count).toBe(6);
     expect(mesh.vertexCount).toBe(6 * sides + 4 * sides + 2 * (1 + sides));
-    // Three stretches of tube, two shoulders and two caps.
+    // Three stretches of wire, two shoulders and two caps.
     expect(mesh.indices.length / 3).toBe(3 * 2 * sides + 2 * 2 * sides + 2 * sides);
     expect(signedVolume(mesh)).toBeCloseTo(polygonArea(sides, 1) * 4 + polygonArea(sides, 2) * 6 + polygonArea(sides, 1.5) * 5, 3);
 
@@ -367,10 +367,11 @@ describe("armature mesh", () => {
   });
 
   it("closes a path that does not taper with a cap facing forward along it", () => {
-    // No single hook ends blunt, so this path is made by hand: 11.5 mm straight, radius 1.5 throughout.
-    const { segment } = line({ position: [0, 0, 0], heading: [1, 0, 0] }, "tube", 11.5);
+    // No hook ends blunt, so this path is made by hand and swept as a hook's wire is: 11.5 mm straight, radius 1.5
+    // throughout. A tube is drawn hollow instead; see tube.test.ts.
+    const { segment } = line({ position: [0, 0, 0], heading: [1, 0, 0] }, "shank", 11.5);
     const path = makePath([segment], { segment: 0, normal: [0, 1, 0] }, [[0, 1.5]]);
-    const blunt: ArmatureGeometry = { kind: "tube", crossSection: "round", paths: [path], tyingZone: { path: 0, start_mm: 0, length_mm: 11.5 }, bareRadius_mm: 1.5 };
+    const blunt: ArmatureGeometry = { kind: "hook", crossSection: "round", paths: [path], tyingZone: { path: 0, start_mm: 0, length_mm: 11.5 }, bareRadius_mm: 1.5 };
     const sides = 12;
     const mesh = armatureMesh(blunt);
     // Start cap, two rings, end cap.

@@ -56,6 +56,7 @@
  */
 import type { Armature } from "@hnyta/schema";
 import { arc, line, makePath, reverse, type Pen } from "./path";
+import { shown } from "./shown";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { Path, Segment, TyingZone } from "./types";
 import { cross, scale, type Vec3 } from "./vec3";
@@ -135,26 +136,6 @@ function orPlaceholder(given: number | undefined, field: string, placeholder: st
 /** A double's spread, from pointSpread_deg or the placeholder. */
 function spreadOf(armature: HookArmature, shape: HookShape): { value: number; name: string } {
   return orPlaceholder(armature.pointSpread_deg, "pointSpread_deg", "HookShape.defaultPointSpread_deg", shape.defaultPointSpread_deg);
-}
-
-/**
- * An unparsed value as an error shows it, never as one of the values it is refused for: a string in quotes, so "2"
- * does not read as 2, a bigint with its n, an object as JSON where JSON can write it out and by its kind where not,
- * and anything else as String gives it.
- */
-function shown(value: unknown): string {
-  if (typeof value === "string") return JSON.stringify(value);
-  if (typeof value === "bigint") return `${value}n`;
-  if (typeof value === "object" && value !== null) {
-    let json: string | undefined;
-    try {
-      json = JSON.stringify(value);
-    } catch {
-      json = undefined;
-    }
-    return json ?? Object.prototype.toString.call(value);
-  }
-  return String(value);
 }
 
 /**

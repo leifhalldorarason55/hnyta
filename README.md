@@ -2,7 +2,7 @@
 
 A fly-tying learning and design app for iOS, Android and the web. A fly is described once, as a pattern document, and that document drives both the step-by-step 3D player and the designer.
 
-**Status:** pre-prototype. The pattern schema, the workspace tooling and the first geometry generator (hooks with one, two or three points) exist. The other generators and the app do not yet. See `docs/BACKLOG.md`.
+**Status:** pre-prototype. The pattern schema, the workspace tooling and the armature generator (hooks with one, two or three points, and tubes) exist. The other generators and the app do not yet. See `docs/BACKLOG.md`.
 
 ## Layout
 
@@ -29,7 +29,7 @@ pnpm typecheck
 pnpm test
 ```
 
-`pnpm test` runs every package's tests. The schema tests check `content/`: the libraries and both patterns must validate, and the deliberately broken variants must be rejected. The same checks also run as a script with `pnpm check-examples`. The geometry tests check the hook generator against the acceptance lines in `docs/BACKLOG.md`.
+`pnpm test` runs every package's tests. The schema tests check `content/`: the libraries and both patterns must validate, and the deliberately broken variants must be rejected. The same checks also run as a script with `pnpm check-examples`. The geometry tests check the armature generator, hooks and tubes, against the acceptance lines in `docs/BACKLOG.md`.
 
 ## Caveats
 

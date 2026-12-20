@@ -1,5 +1,5 @@
 /**
- * Fingerprints of everything the package makes for each test hook: every
+ * Fingerprints of everything the package makes for each test armature: every
  * buffer, every number and every name, byte for byte. The other tests say what
  * the output must be like. This one says it has not changed since it was
  * recorded, not even in the sign of a zero, which is what "the same
@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { armatureMesh, bareRadiusProfile, buildArmature, samplePath, type ArmatureGeometry } from "../src/index";
-import { cases, nymph } from "./fixtures";
+import { armatureCases, nymph } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -36,6 +36,8 @@ function fingerprint(g: ArmatureGeometry): string {
 
   // Every number of the geometry itself, written out as doubles so that a zero's sign counts too.
   const numbers: number[] = [g.tyingZone.path, g.tyingZone.start_mm, g.tyingZone.length_mm, g.bareRadius_mm, g.paths.length, mesh.vertexCount];
+  // Only a tube has a bore, so a hook's numbers are the ones recorded before there were tubes.
+  if (g.kind === "tube") numbers.push(g.boreRadius_mm);
   for (const group of mesh.groups) numbers.push(group.path, group.start, group.count);
   for (const path of g.paths) {
     numbers.push(path.length_mm, path.parent ? path.parent.path : -1, path.parent ? path.parent.s_mm : -1);
@@ -76,18 +78,33 @@ const STAGE_2: Record<string, string> = {
   "treble_limerick_up size 8": "eea47501fa7dfb81",
 };
 
-const RECORDED: Record<string, string> = { ...STAGE_1, ...STAGE_2 };
+/** Recorded when stage 3 added them: round and hexagonal tubes. */
+const STAGE_3: Record<string, string> = {
+  "tube_tungsten_hex size 6mm": "9746f4f467eab84d",
+  "tube_tungsten_hex size 10mm": "f5f8e915ed19fec7",
+  "tube_plastic_3mm size 15mm": "e38cef3d659b2b88",
+  "tube_plastic_3mm size 25mm": "f34a18418be454d8",
+  "brass_round_named size 12mm": "0be22b3dc705df5f",
+  "aluminium_thin_wall size 20mm": "912a1b6b3ef674a6",
+  "copper_hex_thin_flats size 8mm": "da9277a7c2a1b4fb",
+  "brass_hex_long size 30mm": "8610c77a422eecaa",
+  "brass_hex_long size 16mm": "68fb86bf744c1464",
+};
+
+const RECORDED: Record<string, string> = { ...STAGE_1, ...STAGE_2, ...STAGE_3 };
 
 describe("recorded output", () => {
-  it.each(cases)("$name: every buffer and every number is bit for bit what was recorded", ({ name, hook, size }) => {
-    expect(fingerprint(buildArmature(hook, size))).toBe(RECORDED[name]);
+  it.each(armatureCases)("$name: every buffer and every number is bit for bit what was recorded", ({ name, armature, size }) => {
+    expect(fingerprint(buildArmature(armature, size))).toBe(RECORDED[name]);
   });
 
-  it("has a recorded fingerprint for every test hook, and none left over", () => {
-    expect(Object.keys(RECORDED).sort()).toEqual(cases.map(({ name }) => name).sort());
+  it("has a recorded fingerprint for every test armature, and none left over", () => {
+    expect(Object.keys(RECORDED).sort()).toEqual(armatureCases.map(({ name }) => name).sort());
+    // No hook entry was added or removed when tubes came. Their values are checked one by one above.
     expect(Object.keys(STAGE_1)).toHaveLength(9);
-    // No two hooks share one: the fingerprint tells them all apart.
-    expect(new Set(Object.values(RECORDED)).size).toBe(cases.length);
+    expect(Object.keys(STAGE_2)).toHaveLength(9);
+    // No two armatures share one: the fingerprint tells them all apart.
+    expect(new Set(Object.values(RECORDED)).size).toBe(armatureCases.length);
   });
 
   it("notices a zero whose sign alone has changed, so such a change still differs from what was recorded", () => {

@@ -1,15 +1,17 @@
 /**
- * Hooks for the tests: every hook in `content/armatures.json`, and a few
- * made-up ones that cover what the content does not: the other bend and eye
- * types, shanks thicker and thinner than their wire, and doubles and trebles
- * with and without the optional fields.
+ * Armatures for the tests: every hook and tube in `content/armatures.json`,
+ * and a few made-up ones that cover what the content does not. For hooks: the
+ * other bend and eye types, shanks thicker and thinner than their wire, and
+ * doubles and trebles with and without the optional fields. For tubes: a
+ * cross-section given by name, thin walls, and other sizes and materials.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ArmatureLibraryFile, HookArmature, type Armature } from "@hnyta/schema";
+import { ArmatureLibraryFile, HookArmature, TubeArmature, type Armature } from "@hnyta/schema";
 import type { Vec3 } from "../src/index";
 
 export type Hook = Extract<Armature, { kind: "hook" }>;
+export type Tube = Extract<Armature, { kind: "tube" }>;
 
 const contentFile = fileURLToPath(new URL("../../../content/armatures.json", import.meta.url));
 export const library = ArmatureLibraryFile.parse(JSON.parse(readFileSync(contentFile, "utf8"))).armatures;
@@ -126,6 +128,59 @@ const casesOf = (hooks: Record<string, Armature>): Case[] =>
 /** Every hook and size the tests run over: one, two and three points. */
 export const cases: readonly Case[] = [...casesOf(library), ...casesOf(made)];
 
+/** Tubes the library does not have, parsed through the schema like the hooks above. */
+const madeTubes: Record<string, Tube> = {
+  // A thick-walled round tube that names its cross-section instead of leaving it to the default.
+  brass_round_named: TubeArmature.parse({
+    kind: "tube",
+    label: { en: "Test tube, round by name, thick wall" },
+    tubeMaterial: "brass",
+    crossSection: "round",
+    sizes: { "12mm": { length_mm: 12, od_mm: 4, bore_mm: 1.2 } },
+  }),
+  // A round tube whose wall is a twentieth of a millimetre thick.
+  aluminium_thin_wall: TubeArmature.parse({
+    kind: "tube",
+    label: { en: "Test tube, round, thin wall" },
+    tubeMaterial: "aluminium",
+    sizes: { "20mm": { length_mm: 20, od_mm: 2, bore_mm: 1.9 } },
+  }),
+  // A hex tube whose bore leaves about 0.03 mm of wall at the middle of each flat.
+  copper_hex_thin_flats: TubeArmature.parse({
+    kind: "tube",
+    label: { en: "Test tube, hexagonal, thin at the flats" },
+    tubeMaterial: "copper",
+    crossSection: "hex",
+    sizes: { "8mm": { length_mm: 8, od_mm: 4, bore_mm: 3.4 } },
+  }),
+  // A long hex tube with a narrow bore, in two sizes.
+  brass_hex_long: TubeArmature.parse({
+    kind: "tube",
+    label: { en: "Test tube, hexagonal, long with a narrow bore" },
+    tubeMaterial: "brass",
+    crossSection: "hex",
+    sizes: { "30mm": { length_mm: 30, od_mm: 5, bore_mm: 0.8 }, "16mm": { length_mm: 16, od_mm: 3.5, bore_mm: 1 } },
+  }),
+};
+
+export interface TubeCase {
+  readonly name: string;
+  readonly tube: Tube;
+  readonly size: string;
+}
+
+const tubeCasesOf = (armatures: Record<string, Armature>): TubeCase[] =>
+  Object.entries(armatures).flatMap(([id, tube]) => (tube.kind === "tube" ? Object.keys(tube.sizes).map((size) => ({ name: `${id} size ${size}`, tube, size })) : []));
+
+/** Every tube and size the tests run over, round and hexagonal. */
+export const tubeCases: readonly TubeCase[] = [...tubeCasesOf(library), ...tubeCasesOf(madeTubes)];
+
+/** Every armature and size the tests run over: the hooks, then the tubes. */
+export const armatureCases: readonly { readonly name: string; readonly armature: Armature; readonly size: string }[] = [
+  ...cases.map(({ name, hook, size }) => ({ name, armature: hook, size })),
+  ...tubeCases.map(({ name, tube, size }) => ({ name, armature: tube, size })),
+];
+
 /** The cases with more than one point. */
 export const branched: readonly Case[] = cases.filter(({ hook }) => hook.points > 1);
 
@@ -151,6 +206,11 @@ export function turn(v: Vec3, deg: number): Vec3 {
 }
 
 export const nymph = library.nymph_2xl_2xh as Hook;
+export const hexTube = library.tube_tungsten_hex as Tube;
+export const plasticTube = library.tube_plastic_3mm as Tube;
+
+/** A tube with some fields replaced, parsed through the schema. */
+export const tubeWith = (tube: Tube, changes: Record<string, unknown>): Tube => TubeArmature.parse({ ...tube, ...changes });
 
 /** The nymph hook with some fields replaced, parsed through the schema like every other fixture. */
 export const nymphWith = (changes: Record<string, unknown>): Hook => HookArmature.parse({ ...nymph, ...changes });
