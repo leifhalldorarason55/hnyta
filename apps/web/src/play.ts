@@ -114,7 +114,9 @@ export function frameGap_s(now_ms: number, last_ms: number | null): number {
 /**
  * Frames counted for the frame rate. Frames are counted in spans from one
  * frame that comes just after the clock has moved on to the next such frame,
- * so a browser whose clock moves in coarse steps still gives the true rate.
+ * so a clock that moves in even steps gives the true rate. A clock whose steps
+ * come at uneven times, as Firefox keeps it when it resists fingerprinting,
+ * makes a reading wobble by up to a step's share of a second.
  */
 export interface FrameCount {
   /** Frames counted towards the next reading. */

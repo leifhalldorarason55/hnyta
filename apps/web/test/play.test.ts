@@ -109,15 +109,23 @@ describe("the end of the hold, timed by a clock while no frames are drawn", () =
 });
 
 describe("the frame rate", () => {
-  /** Plays runs of moving frames at `hz`, each run `moving_ms` long and followed by a gap with no frames, on a clock that moves in steps of `tick_ms`. */
-  function readingsOf(hz: number, tick_ms: number, runs: readonly (readonly [moving_ms: number, gap_ms: number])[]): number[] {
+  /**
+   * Plays runs of moving frames at `hz`, each run `moving_ms` long and followed by a gap with no frames, on a clock that
+   * moves in even steps of `tick_ms`, or on the clock given.
+   */
+  function readingsOf(
+    hz: number,
+    tick_ms: number,
+    runs: readonly (readonly [moving_ms: number, gap_ms: number])[],
+    clock = (t: number) => Math.floor(t / tick_ms) * tick_ms,
+  ): number[] {
     let count = NO_FRAMES;
     let t = 3.3;
     const readings: number[] = [];
     for (const [moving_ms, gap_ms] of runs) {
       let last: number | null = null;
       for (const end = t + moving_ms; t < end; t += 1000 / hz) {
-        const now = Math.floor(t / tick_ms) * tick_ms;
+        const now = clock(t);
         const next = countFrame(count, now, last);
         count = next.count;
         last = now;
@@ -166,13 +174,26 @@ describe("the frame rate", () => {
     expect(countFrame(waiting.count, 1100, 1000)).toEqual({ count: { frames: 5, ms: 250, from_ms: 1100, pending: 0 }, fps: null });
   });
 
-  it("reads the true rate on a clock that moves in steps of 100 ms, as some privacy-minded browsers keep it, across pauses and holds", () => {
+  it("reads the true rate on a clock that moves in even steps of 100 ms, across pauses and holds", () => {
     expect(readingsOf(60, 100, [[5000, 0]])).toEqual([60, 60, 60, 60]);
     for (const hz of [60, 90, 144]) {
       const readings = readingsOf(hz, 100, RUNS);
       expect(readings.length).toBeGreaterThan(10);
       for (const fps of readings) expect(Math.abs(fps - hz), `${hz} Hz read as ${fps}`).toBeLessThan(1.5);
     }
+  });
+
+  it("reads within a frame a second of the true rate on a clock that moves every 1/60 s at uneven times, across pauses and holds", () => {
+    // Firefox, resisting fingerprinting, rounds the clock to steps of 1/60 s and moves each step at an uneven point
+    // inside it. Here each point is fixed by the golden ratio, so the test is the same every time.
+    const step = 1000 / 60;
+    const clock = (t: number) => {
+      const k = Math.floor(t / step);
+      return (t >= (k + ((k * 0.6180339887498949) % 1)) * step ? k + 1 : k) * step;
+    };
+    const readings = readingsOf(60, step, RUNS, clock);
+    expect(readings.length).toBeGreaterThan(10);
+    for (const fps of readings) expect(Math.abs(fps - 60), `read as ${fps}`).toBeLessThanOrEqual(1);
   });
 
   it("reads the true rate on a fine clock, across pauses and holds", () => {
