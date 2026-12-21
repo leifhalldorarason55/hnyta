@@ -103,12 +103,33 @@ export function holdLeft_s(state: PlayState): number | null {
 
 /**
  * Seconds between this frame and the last, at most MAX_FRAME_GAP_MS. With no
- * last frame, as just after Play or after the page was hidden, none: the
- * thread does not move on the first frame.
+ * last frame, as just after Play or after the hold, none: the thread does not
+ * move on the first frame.
  */
 export function frameGap_s(now_ms: number, last_ms: number | null): number {
   if (last_ms === null || !(now_ms > last_ms)) return 0;
   return Math.min(now_ms - last_ms, MAX_FRAME_GAP_MS) / 1000;
+}
+
+/** Frames counted for the frame rate, and the milliseconds they took. */
+export interface FrameCount {
+  readonly frames: number;
+  readonly ms: number;
+}
+
+export const NO_FRAMES: FrameCount = { frames: 0, ms: 0 };
+
+/**
+ * Counts one frame of the moving thread for the frame rate, and gives a
+ * reading, in frames a second, once a second or more has been counted. A
+ * frame with no last frame before it, as the first after Play or after the
+ * hold, is not counted: the time before it was not spent drawing.
+ */
+export function countFrame(count: FrameCount, now_ms: number, last_ms: number | null): { readonly count: FrameCount; readonly fps: number | null } {
+  if (last_ms === null || !(now_ms > last_ms)) return { count, fps: null };
+  const frames = count.frames + 1;
+  const ms = count.ms + (now_ms - last_ms);
+  return ms >= 1000 ? { count: NO_FRAMES, fps: (frames * 1000) / ms } : { count: { frames, ms }, fps: null };
 }
 
 /**

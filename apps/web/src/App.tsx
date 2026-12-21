@@ -62,7 +62,7 @@ export function App() {
   /** Mirrors player.state.playing, which changes only when the tier or the system acts, for the button's label. */
   const [playing, setPlaying] = useState(player.current.state.playing);
   const progressInput = useRef<HTMLInputElement>(null);
-  const fpsText = useRef<HTMLParagraphElement>(null);
+  const fpsText = useRef<HTMLParagraphElement | null>(null);
   /** The last frame rate counted, kept so a change of language can write it again. */
   const lastFps = useRef<number | null>(null);
 
@@ -153,16 +153,29 @@ export function App() {
   }, [showProgress, turns]);
 
   /** The frame rate, written straight into its line about once a second. It is not a live region: nothing reads it out. */
-  const showFps = useCallback(
-    (fps: number | null) => {
-      lastFps.current = fps;
-      if (fpsText.current) fpsText.current.textContent = fps === null ? t("fps.waiting") : t("fps.value", { fps: numbers0.format(fps) });
-    },
+  const fpsLine = useCallback(
+    (fps: number | null) => (fps === null ? t("fps.waiting") : t("fps.value", { fps: numbers0.format(fps) })),
     [numbers0, t],
+  );
+  const showFps = useCallback(
+    (fps: number) => {
+      lastFps.current = fps;
+      if (fpsText.current) fpsText.current.textContent = fpsLine(fps);
+    },
+    [fpsLine],
+  );
+  /** Fills the line whenever it is put on the page, and again in a new language: a view drawn afresh starts with its words. */
+  const fpsRef = useCallback(
+    (element: HTMLParagraphElement | null) => {
+      fpsText.current = element;
+      if (element) element.textContent = fpsLine(lastFps.current);
+    },
+    [fpsLine],
   );
   useEffect(() => {
     player.current.showFps = fpsAsked ? showFps : null;
-    if (fpsAsked) showFps(lastFps.current);
+    // Asked for again later, the line starts afresh rather than with an old reading.
+    if (!fpsAsked) lastFps.current = null;
   }, [fpsAsked, showFps]);
 
   const seek = (input: HTMLInputElement) => send({ type: "seek", progress: turns > 0 ? Number(input.value) / turns : 1 });
@@ -231,8 +244,8 @@ export function App() {
                 keyTarget={viewElement}
               />
             </SceneBoundary>
-            {/* Its words are written by showFps, not by React. */}
-            {fpsAsked && <p className="fps" ref={fpsText} />}
+            {/* Its words are written by fpsRef and showFps, not by React. */}
+            {fpsAsked && <p className="fps" ref={fpsRef} />}
           </div>
         ) : (
           <div className="view">

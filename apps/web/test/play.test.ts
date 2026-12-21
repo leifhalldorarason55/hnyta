@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import {
+  countFrame,
   frameGap_s,
   HOLD_S,
   holdLeft_s,
@@ -11,6 +12,7 @@ import {
   isMoving,
   MAX_FRAME_GAP_MS,
   nextPlay,
+  NO_FRAMES,
   revealOf,
   segmentsFor,
   turnOf,
@@ -103,6 +105,37 @@ describe("the end of the hold, timed by a clock while no frames are drawn", () =
     expect(nextPlay(playing(1, 0.3), { type: "holdEnded" })).toEqual(playing(0));
     expect(nextPlay(playing(1), { type: "holdEnded" })).toEqual(playing(0));
     for (const state of [playing(0.5), paused(1), paused(0.2)]) expect(nextPlay(state, { type: "holdEnded" })).toBe(state);
+  });
+});
+
+describe("the frame rate", () => {
+  it("counts each frame by the time since the last, and reads out once a second has been counted", () => {
+    let count = NO_FRAMES;
+    let now = 1000;
+    const readings: number[] = [];
+    for (let i = 0; i < 120; i++) {
+      const next = countFrame(count, now + 16, now);
+      count = next.count;
+      now += 16;
+      if (next.fps !== null) readings.push(next.fps);
+    }
+    // 63 frames of 16 ms make the first 1008 ms; the 57 left make 912 ms, short of a second.
+    expect(readings).toEqual([62.5]);
+    expect(count).toEqual({ frames: 57, ms: 912 });
+  });
+
+  it("does not count a frame with no last frame, as after Play or the hold, so the time before it is left out", () => {
+    const count = { frames: 59, ms: 990 };
+    expect(countFrame(count, 2500, null)).toEqual({ count, fps: null });
+    // The frame after it counts as usual.
+    expect(countFrame(count, 2516, 2500)).toEqual({ count: NO_FRAMES, fps: 60000 / 1006 });
+  });
+
+  it("does not count a frame that is not after the last", () => {
+    const count = { frames: 3, ms: 50 };
+    expect(countFrame(count, 1000, 1000)).toEqual({ count, fps: null });
+    expect(countFrame(count, 900, 1000)).toEqual({ count, fps: null });
+    expect(countFrame(count, Number.NaN, 1000)).toEqual({ count, fps: null });
   });
 });
 
@@ -237,10 +270,7 @@ describe("the segments drawn", () => {
   const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
   const materials = MaterialLibraryFile.parse(materialsJson).materials;
   const g = buildArmature(armatures["nymph_2xl_2xh"]!, "14");
-  const nymphBase = threadWrap({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15 }, g, bareRadiusProfile(g), 0, materials);
-  const wrap = nymphBase.geometry;
-  const tube = buildArmature(armatures["tube_tungsten_hex"]!, "10mm");
-  const tubeBase = threadWrap({ material: "thread_8_0_red", from: 0.5, to: 1 }, tube, bareRadiusProfile(tube), 0, materials);
+  const { geometry: wrap } = threadWrap({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15 }, g, bareRadiusProfile(g), 0, materials);
 
   it("are none at 0 and all at 1", () => {
     expect(segmentsFor(wrap.u, wrap.sectionCount, 0)).toBe(0);
@@ -272,10 +302,11 @@ describe("the segments drawn", () => {
     const last = wrap.u[2 * (wrap.segmentCount - 1)]!;
     expect(last).toBeLessThan(1);
     expect(segmentsFor(wrap.u, wrap.sectionCount, (last + 1) / 2)).toBe(wrap.segmentCount);
-    // The library's two threads one after another: at the end, the second one's share comes out a hair under 1.
-    const share = revealOf(1, [nymphBase.totalTurns, tubeBase.totalTurns]);
-    expect(share[1]).toBeLessThan(1);
-    expect(segmentsFor(tubeBase.geometry.u, tubeBase.geometry.sectionCount, share[1]!)).toBe(tubeBase.geometry.segmentCount);
+    // Two wraps one after another: at the end, rounding can leave the second one's share a hair under 1. With 7 turns and
+    // then 0.3, (7.3 - 7) / 0.3 is 0.9999999999999994.
+    const share = revealOf(1, [7, 0.3])[1]!;
+    expect(share).toBeLessThan(1);
+    expect(segmentsFor(wrap.u, wrap.sectionCount, share)).toBe(wrap.segmentCount);
   });
 
   it("are none for a wrap with fewer than two cross-sections", () => {

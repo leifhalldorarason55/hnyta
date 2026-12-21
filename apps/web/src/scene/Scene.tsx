@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { frameGap_s, holdLeft_s, isMoving, nextPlay, revealOf, type PlayState } from "../play";
+import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, NO_FRAMES, revealOf, type FrameCount, type PlayState } from "../play";
 import { ArmatureMesh } from "./ArmatureMesh";
 import {
   approach,
@@ -403,8 +403,8 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
   const handles = useMemo(() => threads.map(makeThread), [threads]);
   const turns = useMemo(() => threads.map((thread) => thread.totalTurns), [threads]);
   const totalTurns = useMemo(() => turns.reduce((sum, n) => sum + n, 0), [turns]);
-  /** Frames counted for the frame rate, and the time they took, only while the thread moves. */
-  const counted = useRef<{ frames: number; ms: number; last_ms: number | null }>({ frames: 0, ms: 0, last_ms: null });
+  /** Frames counted for the frame rate, and the time they took: only frames that follow another frame of the moving thread. */
+  const counted = useRef<FrameCount>(NO_FRAMES);
   /** The timer that ends the hold, and the held state it was set for. */
   const hold = useRef<{ readonly state: PlayState; readonly timer: ReturnType<typeof setTimeout> } | null>(null);
   useEffect(
@@ -427,28 +427,24 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
     let state = player.state;
     const now = performance.now();
     if (isMoving(state) && totalTurns > 0) {
-      state = nextPlay(state, { type: "tick", dt_s: frameGap_s(now, player.last_ms), totalTurns });
+      // The time since the last frame that moved the thread. After a pause, the hold or a new start there is none: that time
+      // was not spent drawing frames, so it neither moves the thread on nor counts towards the frame rate.
+      const since = player.last_ms;
+      state = nextPlay(state, { type: "tick", dt_s: frameGap_s(now, since), totalTurns });
       player.last_ms = now;
       player.state = state;
-      const fps = counted.current;
       if (player.showFps) {
-        if (fps.last_ms !== null) {
-          fps.frames += 1;
-          fps.ms += now - fps.last_ms;
-        }
-        fps.last_ms = now;
-        if (fps.ms >= 1000) {
-          player.showFps((fps.frames * 1000) / fps.ms);
-          fps.frames = 0;
-          fps.ms = 0;
-        }
+        const { count, fps } = countFrame(counted.current, now, since);
+        counted.current = count;
+        if (fps !== null) player.showFps(fps);
       }
       // Moving, the next frame moves it on. At the end it holds: that frame shows it finished, and the timer below takes over.
       if (isMoving(state)) invalidate();
     } else {
       player.last_ms = null;
-      counted.current.last_ms = null;
     }
+    // With the frame rate not asked for, nothing counted before is kept for when it is asked for again.
+    if (!player.showFps) counted.current = NO_FRAMES;
     // One timer for each hold, set on the first frame that shows it, whatever drew that frame. Any change to the state, as a
     // pause, makes a timer set before it do nothing.
     const left_s = holdLeft_s(state);
