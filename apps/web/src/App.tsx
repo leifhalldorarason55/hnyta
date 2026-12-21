@@ -62,7 +62,9 @@ export function App() {
   /** Mirrors player.state.playing, which changes only when the tier or the system acts, for the button's label. */
   const [playing, setPlaying] = useState(player.current.state.playing);
   const progressInput = useRef<HTMLInputElement>(null);
-  const fpsOutput = useRef<HTMLOutputElement>(null);
+  const fpsText = useRef<HTMLParagraphElement>(null);
+  /** The last frame rate counted, kept so a change of language can write it again. */
+  const lastFps = useRef<number | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -150,14 +152,17 @@ export function App() {
     showProgress(player.current.state.progress);
   }, [showProgress, turns]);
 
+  /** The frame rate, written straight into its line about once a second. It is not a live region: nothing reads it out. */
   const showFps = useCallback(
-    (fps: number) => {
-      if (fpsOutput.current) fpsOutput.current.textContent = numbers0.format(fps);
+    (fps: number | null) => {
+      lastFps.current = fps;
+      if (fpsText.current) fpsText.current.textContent = fps === null ? t("fps.waiting") : t("fps.value", { fps: numbers0.format(fps) });
     },
-    [numbers0],
+    [numbers0, t],
   );
   useEffect(() => {
     player.current.showFps = fpsAsked ? showFps : null;
+    if (fpsAsked) showFps(lastFps.current);
   }, [fpsAsked, showFps]);
 
   const seek = (input: HTMLInputElement) => send({ type: "seek", progress: turns > 0 ? Number(input.value) / turns : 1 });
@@ -226,11 +231,8 @@ export function App() {
                 keyTarget={viewElement}
               />
             </SceneBoundary>
-            {fpsAsked && (
-              <p className="fps">
-                {t("fps.label")}: <output ref={fpsOutput}>–</output>
-              </p>
-            )}
+            {/* Its words are written by showFps, not by React. */}
+            {fpsAsked && <p className="fps" ref={fpsText} />}
           </div>
         ) : (
           <div className="view">
@@ -307,8 +309,13 @@ export function App() {
               </button>
               <p className="hint">{t(kind === "tube" ? "station.hint.tube" : "station.hint.hook")}</p>
               <details className="steps">
-                <summary>{t("steps.summary", { drawn: numbers0.format(counts.drawn), total: numbers0.format(counts.total) })}</summary>
-                <ol>
+                <summary>
+                  {/* The triangle is drawn by the style sheet, and hidden from screen readers, which say open or closed already. */}
+                  <span className="marker" aria-hidden="true" />
+                  {t("steps.summary", { drawn: numbers0.format(counts.drawn), total: numbers0.format(counts.total) })}
+                </summary>
+                {/* A list taller than its box scrolls, so it takes focus: keyboards can scroll it in every browser. */}
+                <ol tabIndex={0} aria-label={t("steps.list")}>
                   {steps.map((outcome, i) => {
                     const material = materialOf(outcome.step, CONTENT.materials);
                     return (

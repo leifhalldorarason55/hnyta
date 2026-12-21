@@ -6,6 +6,7 @@ import materialsJson from "../../../content/materials.json";
 import {
   frameGap_s,
   HOLD_S,
+  holdLeft_s,
   initialPlay,
   isMoving,
   MAX_FRAME_GAP_MS,
@@ -60,6 +61,18 @@ describe("the pace", () => {
     expect(loop.progress).toBeCloseTo(5 / 70, 1);
   });
 
+  it("reaches the end exactly when the time given is exactly the time left", () => {
+    for (const from of [0.018, 0.02, 0.022]) {
+      expect(nextPlay(playing(from), { type: "tick", dt_s: ((1 - from) * 70) / TURNS_PER_SECOND, totalTurns: 70 })).toEqual(playing(1));
+    }
+  });
+
+  it("starts again just as the hold is over, and never goes past the end", () => {
+    expect(nextPlay(playing(1, 1), { type: "tick", dt_s: 0.5, totalTurns: 5 })).toEqual(playing(0));
+    // More time left over than a whole play still stops at the end.
+    expect(nextPlay(playing(1, 1.4), { type: "tick", dt_s: 3, totalTurns: 5 })).toEqual(playing(1));
+  });
+
   it("does nothing paused, with no thread, or with no time passed", () => {
     const still = paused(0.3);
     expect(nextPlay(still, { type: "tick", dt_s: 1, totalTurns: 70 })).toBe(still);
@@ -76,6 +89,23 @@ describe("the pace", () => {
   });
 });
 
+describe("the end of the hold, timed by a clock while no frames are drawn", () => {
+  it("says how long the finished thread has still to hold, and nothing when it is not holding", () => {
+    expect(holdLeft_s(playing(1))).toBe(HOLD_S);
+    expect(holdLeft_s(playing(1, 0.4))).toBeCloseTo(1.1, 12);
+    expect(holdLeft_s(playing(1, 2))).toBe(0);
+    expect(holdLeft_s(playing(0.5))).toBeNull();
+    expect(holdLeft_s(paused(1))).toBeNull();
+    expect(holdLeft_s(paused(0.5))).toBeNull();
+  });
+
+  it("starts the thread again when the hold has ended, and leaves any other state as it is", () => {
+    expect(nextPlay(playing(1, 0.3), { type: "holdEnded" })).toEqual(playing(0));
+    expect(nextPlay(playing(1), { type: "holdEnded" })).toEqual(playing(0));
+    for (const state of [playing(0.5), paused(1), paused(0.2)]) expect(nextPlay(state, { type: "holdEnded" })).toBe(state);
+  });
+});
+
 describe("time between frames", () => {
   it("counts in full up to 100 ms, and caps a longer gap there", () => {
     expect(frameGap_s(1016, 1000)).toBeCloseTo(0.016, 12);
@@ -87,6 +117,11 @@ describe("time between frames", () => {
     expect(frameGap_s(5000, null)).toBe(0);
     expect(frameGap_s(1000, 1000)).toBe(0);
     expect(frameGap_s(900, 1000)).toBe(0);
+  });
+
+  it("is none for a time that is not a number", () => {
+    expect(frameGap_s(Number.NaN, 1000)).toBe(0);
+    expect(frameGap_s(1000, Number.NaN)).toBe(0);
   });
 });
 
@@ -114,6 +149,8 @@ describe("the play rules", () => {
     expect(nextPlay(playing(0.2), { type: "seek", progress: -1 })).toEqual(paused(0));
     expect(nextPlay(playing(0.2), { type: "seek", progress: 7 })).toEqual(paused(1));
     expect(nextPlay(playing(0.2), { type: "seek", progress: Number.NaN })).toEqual(paused(0));
+    // Never -0, which a number format can show as "-0".
+    expect(Object.is(nextPlay(playing(0.2), { type: "seek", progress: -0 }).progress, 0)).toBe(true);
   });
 
   it("pause when reduced motion is switched on, and leave a paused thread as it is", () => {
@@ -143,6 +180,14 @@ describe("how far on each wrap is", () => {
   it("keeps each wrap from 0 to 1, whatever the progress", () => {
     expect(revealOf(-0.2, [3, 4])).toEqual([0, 0]);
     expect(revealOf(1.5, [3, 4])).toEqual([1, 1]);
+    expect(revealOf(-0, [3, 4]).every((share) => Object.is(share, 0))).toBe(true);
+  });
+
+  it("shows a wrap with no turns once the thread before it is on", () => {
+    expect(revealOf(0.25, [2, 0, 2])).toEqual([0.5, 0, 0]);
+    expect(revealOf(0.5, [2, 0, 2])).toEqual([1, 1, 0]);
+    expect(revealOf(0, [0, 3])).toEqual([1, 0]);
+    expect(revealOf(-0.2, [0, 3])).toEqual([1, 0]);
   });
 
   it("shows nothing or everything when no wrap has turns", () => {
@@ -167,8 +212,17 @@ describe("the turn the slider speaks", () => {
     expect(turnOf(0.5, 10)).toEqual({ turn: 5, turns: 10 });
   });
 
+  it("does not count a turn more where the slider's step, multiplied back, rounds up", () => {
+    // 0.07 times 100 is 7.000000000000001.
+    expect(turnOf(0.07, 100)).toEqual({ turn: 7, turns: 100 });
+  });
+
+  it("is 0 for a progress that is not a number", () => {
+    expect(turnOf(Number.NaN, 10)).toEqual({ turn: 0, turns: 10 });
+  });
+
   it("gives back the slider's own step: a value k of turns stands for turn k", () => {
-    for (const total of [69.733, 40.667, 23, 2000.5]) {
+    for (const total of [69.733, 40.667, 23, 100, 2000.5]) {
       const { turns } = turnOf(1, total);
       for (let k = 0; k <= turns; k++) expect(turnOf(k / turns, total).turn).toBe(k);
     }
@@ -183,7 +237,10 @@ describe("the segments drawn", () => {
   const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
   const materials = MaterialLibraryFile.parse(materialsJson).materials;
   const g = buildArmature(armatures["nymph_2xl_2xh"]!, "14");
-  const { geometry: wrap } = threadWrap({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15 }, g, bareRadiusProfile(g), 0, materials);
+  const nymphBase = threadWrap({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15 }, g, bareRadiusProfile(g), 0, materials);
+  const wrap = nymphBase.geometry;
+  const tube = buildArmature(armatures["tube_tungsten_hex"]!, "10mm");
+  const tubeBase = threadWrap({ material: "thread_8_0_red", from: 0.5, to: 1 }, tube, bareRadiusProfile(tube), 0, materials);
 
   it("are none at 0 and all at 1", () => {
     expect(segmentsFor(wrap.u, wrap.sectionCount, 0)).toBe(0);
@@ -205,6 +262,20 @@ describe("the segments drawn", () => {
   it("stop at a cross-section that is exactly at p", () => {
     const at = 2 * 500;
     expect(segmentsFor(wrap.u, wrap.sectionCount, wrap.u[at]!)).toBe(500);
+  });
+
+  it("are all of them at 1, though the last values of u repeat 1", () => {
+    expect(segmentsFor(Float32Array.from([0, 0, 0.5, 0.5, 1, 1, 1, 1]), 4, 1)).toBe(3);
+  });
+
+  it("are all of them for a p inside the last segment, as the second of two wraps gets at the end", () => {
+    const last = wrap.u[2 * (wrap.segmentCount - 1)]!;
+    expect(last).toBeLessThan(1);
+    expect(segmentsFor(wrap.u, wrap.sectionCount, (last + 1) / 2)).toBe(wrap.segmentCount);
+    // The library's two threads one after another: at the end, the second one's share comes out a hair under 1.
+    const share = revealOf(1, [nymphBase.totalTurns, tubeBase.totalTurns]);
+    expect(share[1]).toBeLessThan(1);
+    expect(segmentsFor(tubeBase.geometry.u, tubeBase.geometry.sectionCount, share[1]!)).toBe(tubeBase.geometry.segmentCount);
   });
 
   it("are none for a wrap with fewer than two cross-sections", () => {

@@ -2,7 +2,7 @@
 
 This file records what is settled for Hnýta and who settled it. Threads treat **Decided** items as fixed, may propose changes to **Provisional** items, and must not pick an answer to an **Open** item on their own.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-21.
 
 ## Product brief (decided by the owner, 2026-12-19)
 

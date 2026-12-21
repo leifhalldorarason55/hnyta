@@ -43,4 +43,13 @@ describe("the count of steps drawn", () => {
     expect(drawnCount(outcomes)).toEqual({ drawn: 0, total: 3 });
     expect(drawnCount([])).toEqual({ drawn: 0, total: 0 });
   });
+
+  it("counts each built step once, wherever it stands", () => {
+    const step: Step = { id: "s", op: "whip_finish", params: { station: 0.1 } };
+    const built = { status: "built", step, wrap: {} } as unknown as StepOutcome;
+    const notBuilt = { status: "not_built", step } as StepOutcome;
+    const refused = { status: "refused", step, reason: "r" } as StepOutcome;
+    expect(drawnCount([built])).toEqual({ drawn: 1, total: 1 });
+    expect(drawnCount([notBuilt, built, refused, built, notBuilt])).toEqual({ drawn: 2, total: 5 });
+  });
 });

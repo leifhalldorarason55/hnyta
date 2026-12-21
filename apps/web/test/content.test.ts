@@ -82,8 +82,12 @@ describe("scenePatternOf", () => {
       expect(threads).toHaveLength(1);
       expect(threads[0]!.color).toBe(thread.color);
       expect(threads[0]!.key).toBe(`${entry.file}|${base.id}`);
-      expect(threads[0]!.totalTurns).toBeGreaterThan(1);
       expect(threads[0]!.wrap.segmentCount).toBeGreaterThan(0);
+      // The thread drawn is the runner's own wrap, with the turns the player paces it by.
+      const built = steps.find((outcome) => outcome.step === base);
+      if (built?.status !== "built") throw new Error("the thread base is built");
+      expect(threads[0]!.wrap).toBe(built.wrap.geometry);
+      expect(threads[0]!.totalTurns).toBe(built.wrap.totalTurns);
     });
   }
 });

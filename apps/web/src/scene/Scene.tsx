@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { frameGap_s, isMoving, nextPlay, revealOf, type PlayState } from "../play";
+import { frameGap_s, holdLeft_s, isMoving, nextPlay, revealOf, type PlayState } from "../play";
 import { ArmatureMesh } from "./ArmatureMesh";
 import {
   approach,
@@ -393,9 +393,10 @@ function CameraRig({
 }
 
 /**
- * The drawn wraps, and the clock that plays them. While the thread plays,
- * every frame moves it on and asks for the next frame; paused, frames are
- * drawn only when something changes.
+ * The drawn wraps, and the clock that plays them. While the thread moves,
+ * every frame moves it on and asks for the next frame. Holding at the end, and
+ * paused, frames are drawn only when something changes, and a timer ends the
+ * hold.
  */
 function Threads({ threads, player }: { threads: readonly SceneThread[]; player: PlayerLink }) {
   const invalidate = useThree((s) => s.invalidate);
@@ -404,6 +405,15 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
   const totalTurns = useMemo(() => turns.reduce((sum, n) => sum + n, 0), [turns]);
   /** Frames counted for the frame rate, and the time they took, only while the thread moves. */
   const counted = useRef<{ frames: number; ms: number; last_ms: number | null }>({ frames: 0, ms: 0, last_ms: null });
+  /** The timer that ends the hold, and the held state it was set for. */
+  const hold = useRef<{ readonly state: PlayState; readonly timer: ReturnType<typeof setTimeout> } | null>(null);
+  useEffect(
+    () => () => {
+      if (hold.current) clearTimeout(hold.current.timer);
+      hold.current = null;
+    },
+    [],
+  );
 
   useEffect(() => {
     player.redraw = invalidate;
@@ -416,13 +426,12 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
   useFrame(() => {
     let state = player.state;
     const now = performance.now();
-    if (state.playing && totalTurns > 0) {
-      const moving = isMoving(state);
+    if (isMoving(state) && totalTurns > 0) {
       state = nextPlay(state, { type: "tick", dt_s: frameGap_s(now, player.last_ms), totalTurns });
       player.last_ms = now;
       player.state = state;
       const fps = counted.current;
-      if (moving && player.showFps) {
+      if (player.showFps) {
         if (fps.last_ms !== null) {
           fps.frames += 1;
           fps.ms += now - fps.last_ms;
@@ -433,13 +442,30 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
           fps.frames = 0;
           fps.ms = 0;
         }
-      } else {
-        fps.last_ms = null;
       }
-      invalidate();
+      // Moving, the next frame moves it on. At the end it holds: that frame shows it finished, and the timer below takes over.
+      if (isMoving(state)) invalidate();
     } else {
       player.last_ms = null;
       counted.current.last_ms = null;
+    }
+    // One timer for each hold, set on the first frame that shows it, whatever drew that frame. Any change to the state, as a
+    // pause, makes a timer set before it do nothing.
+    const left_s = holdLeft_s(state);
+    if (hold.current && hold.current.state !== state) {
+      clearTimeout(hold.current.timer);
+      hold.current = null;
+    }
+    if (left_s !== null && totalTurns > 0 && !hold.current) {
+      const holding = state;
+      const timer = setTimeout(() => {
+        hold.current = null;
+        if (player.state !== holding) return;
+        player.state = nextPlay(holding, { type: "holdEnded" });
+        player.last_ms = null;
+        invalidate();
+      }, left_s * 1000);
+      hold.current = { state: holding, timer };
     }
     const reveals = revealOf(state.progress, turns);
     handles.forEach((handle, i) => handle.reveal(reveals[i] ?? 1));

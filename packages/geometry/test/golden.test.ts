@@ -161,13 +161,15 @@ function wrapFingerprint(result: ThreadWrapResult): string {
 }
 
 /**
- * Recorded from the thread wrap of task 3, part 2: each library pattern's
- * thread_wrap step laid on the bare armature it is tied on. The armature
- * fingerprints above did not change when the thread came.
+ * Each library pattern's thread_wrap step laid on the bare armature it is
+ * tied on. The armature fingerprints above did not change when the thread
+ * came. First recorded in task 3, part 2, and recorded again in part 3, when
+ * u came to count turns rather than length: positions, normals, indices and
+ * the surface after were checked bit for bit unchanged, so u alone differs.
  */
 const WRAPS: Record<string, string> = {
-  "pheasant-tail-nymph-bh base": "8c7400bab9f34bc7",
-  "red-frances-tube base": "d66c51e1322d2c6b",
+  "pheasant-tail-nymph-bh base": "264ebd86e15e8129",
+  "red-frances-tube base": "e3887d2d25471393",
 };
 
 describe("recorded thread", () => {
@@ -214,10 +216,10 @@ const UNEVEN: readonly { name: string; armature: Armature; size: string; under: 
   },
 ];
 
-/** Recorded with the thread wrap of task 3, part 2. */
+/** First recorded in task 3, part 2, and again in part 3 when u came to count turns; nothing else in them changed. */
 const UNEVEN_WRAPS: Record<string, string> = {
-  "3 layers on a hex tube, a round body on its front half and a rounded hex on its rear half": "087a838af1e98b29",
-  "2 layers on the size 14 hook, back from a bead-like rise to the thread's from": "699592e15e10529e",
+  "3 layers on a hex tube, a round body on its front half and a rounded hex on its rear half": "2237bf0ec8161928",
+  "2 layers on the size 14 hook, back from a bead-like rise to the thread's from": "be4e7a13b56d4efe",
 };
 
 describe("recorded thread on surfaces that change along the armature", () => {

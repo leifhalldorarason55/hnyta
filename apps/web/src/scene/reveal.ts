@@ -4,7 +4,7 @@
  * thread's end would jump a segment at a time; with these lines it moves
  * smoothly.
  *
- * Each vertex carries `u`, how far along the thread it is, from 0 to 1, and
+ * Each vertex carries `u`, how far along the thread it is in turns, from 0 to 1, and
  * the fragment shader discards every fragment past the uniform `p`. They are
  * added to three.js's own standard material shaders, at the chunks named
  * below, which three.js has had for many releases. A test runs them on the

@@ -248,7 +248,7 @@ describe("thread wrap on the library's patterns", () => {
     }
   });
 
-  it.each(wrapCases)("$name: u runs from 0 to 1 by length along the thread, normals point out of it, and every triangle faces out", (c) => {
+  it.each(wrapCases)("$name: u runs from 0 to 1 by the turns the thread has gone round, normals point out of it, and every triangle faces out", (c) => {
     const { g, result } = libraryWrap(c);
     const { positions, normals, u, indices, vertexCount, sectionCount, segmentCount } = result.geometry;
     expect(vertexCount).toBe(2 * sectionCount);
@@ -259,14 +259,11 @@ describe("thread wrap on the library's patterns", () => {
     expect(indices).toHaveLength(6 * segmentCount);
     expect(u[0]).toBe(0);
     expect(u[vertexCount - 1]).toBe(1);
-    // u is the length along the middle of the thread so far, over the whole, and rises at every section.
-    const at = middles(result);
-    let gone = 0;
-    const lengths = [0];
-    for (let k = 1; k < sectionCount; k++) lengths.push((gone += norm(sub(at[k]!, at[k - 1]!))));
+    // u is the turns the thread has gone round by each section, over all its turns, and rises at every section.
+    const round = turnsRoundAt(g, result);
     for (let k = 0; k < sectionCount; k++) {
       expect(u[2 * k]).toBe(u[2 * k + 1]);
-      expect(Math.abs(u[2 * k]! - lengths[k]! / gone)).toBeLessThan(1e-6);
+      expect(Math.abs(u[2 * k]! * result.totalTurns - round[k]!)).toBeLessThan(0.01);
       if (k > 0) expect(u[2 * k]!).toBeGreaterThan(u[2 * k - 2]!);
     }
     for (let i = 0; i < vertexCount; i++) {
@@ -1515,7 +1512,9 @@ describe("with a thread far thinner than the corners it turns round", () => {
 });
 
 /** How many times the middle of the thread goes round the axis, from the angle each cross-section turns through after the one before. */
-function turnsGoneRound(g: ArmatureGeometry, result: ThreadWrapResult): number {
+/** For each cross-section, how many times the thread has gone round the armature's axis by then, from the direction of its middle. */
+function turnsRoundAt(g: ArmatureGeometry, result: ThreadWrapResult): number[] {
+  const round = [0];
   let total = 0;
   let previous: number | undefined;
   for (const p of middles(result)) {
@@ -1527,10 +1526,16 @@ function turnsGoneRound(g: ArmatureGeometry, result: ThreadWrapResult): number {
       if (step > Math.PI) step -= 2 * Math.PI;
       if (step < -Math.PI) step += 2 * Math.PI;
       total += step;
+      round.push(total / (2 * Math.PI));
     }
     previous = angle;
   }
-  return total / (2 * Math.PI);
+  return round;
+}
+
+/** How many times the thread goes round the armature's axis in all. */
+function turnsGoneRound(g: ArmatureGeometry, result: ThreadWrapResult): number {
+  return turnsRoundAt(g, result).at(-1)!;
 }
 
 describe("how many times the thread goes round", () => {
@@ -1560,8 +1565,37 @@ describe("how many times the thread goes round", () => {
     expect(two.totalTurns).toBeCloseTo(2 * one.totalTurns + 1, 12);
     expect(turnsGoneRound(g, two)).toBeCloseTo(two.totalTurns, 6);
     const three = wrap({ turns: 7, layers: 3 }, hexTube, "10mm");
-    expect(three.result.totalTurns).toBeCloseTo(3 * 7 + 2, 12);
+    // A step that gives its turns makes exactly that many, even where the pitch they make, divided back into the travel, does not
+    // give them back: from 0.12 to 0.82 on the hook that gives 6.999999999999999.
+    expect(three.result.totalTurns).toBe(3 * 7 + 2);
+    expect(wrap({ from: 0.12, to: 0.82, turns: 7 }).result.totalTurns).toBe(7);
+    expect(wrap({ from: 0.12, to: 0.82, turns: 7, layers: 3 }).result.totalTurns).toBe(23);
     expect(turnsGoneRound(three.g, three.result)).toBeCloseTo(23, 6);
+  });
+
+  it("counts turns in u on every pass, though an outer pass's turns are longer than an inner one's", () => {
+    const steps: readonly { name: string; params: Partial<ThreadWrapParams>; armature?: Armature; size?: string }[] = [
+      { name: "3 layers on the size 14 hook", params: { from: 0.08, to: 1, layers: 3 } },
+      { name: "2 layers back along the hook", params: { from: 0.9, to: 0.2, pitch_mm: 0.25, layers: 2 } },
+      { name: "2 layers on the hex tube", params: { material: "thread_8_0_red", from: 0.5, to: 1, layers: 2 }, armature: hexTube, size: "10mm" },
+      { name: "3 layers of 7 turns on the plastic tube", params: { from: 0.2, to: 0.8, turns: 7, layers: 3 }, armature: plasticTube, size: "25mm" },
+    ];
+    for (const { name, params, armature, size } of steps) {
+      const { g, result } = wrap(params, armature, size);
+      const { u, sectionCount } = result.geometry;
+      const round = turnsRoundAt(g, result);
+      let byLength = 0;
+      let length = 0;
+      const lengths = [0];
+      const at = middles(result);
+      for (let k = 1; k < sectionCount; k++) lengths.push((length += norm(sub(at[k]!, at[k - 1]!))));
+      for (let k = 0; k < sectionCount; k++) {
+        expect(Math.abs(u[2 * k]! * result.totalTurns - round[k]!), `${name}, section ${k}`).toBeLessThan(0.01);
+        byLength = Math.max(byLength, Math.abs((lengths[k]! / length) * result.totalTurns - round[k]!));
+      }
+      // Measured by length along the thread instead, the turns would be out by ten times what this allows somewhere: the test can tell.
+      expect(byLength, name).toBeGreaterThan(0.1);
+    }
   });
 });
 
@@ -1640,6 +1674,12 @@ describe("refusals, each beside a step that is built", () => {
     expect(() => wrap({ layers: 21 })).not.toThrow();
     // 27 passes of 75.67 turns, and 26 turns in place between them.
     expect(refusal(() => wrap({ layers: 27 }))).toMatch(new RegExp(`this step makes 2069 turns, more than the ${MAX_WRAP_TURNS} one step may make`));
+    // Exactly at the cap: 23 passes of 86 turns and 22 between them make 2000, and so do 667 passes of 2. The turn cap allows
+    // them, so it is the segments they would have that are refused. 1001 passes of 1 make 2001, and the turn cap refuses them.
+    // From station 0 to 1 the pitch, divided back into the travel, gives 86.00000000000001 turns: the step's own 86 are used.
+    expect(refusal(() => wrap({ from: 0, to: 1, turns: 86, layers: 23 }))).toMatch(new RegExp(`more than the ${MAX_WRAP_SEGMENTS} segments one step may have`));
+    expect(refusal(() => wrap({ from: 0.08, to: 1, turns: 2, layers: 667 }))).toMatch(new RegExp(`more than the ${MAX_WRAP_SEGMENTS} segments one step may have`));
+    expect(refusal(() => wrap({ from: 0.08, to: 1, turns: 1, layers: 1001 }))).toMatch(new RegExp(`this step makes 2001 turns, more than the ${MAX_WRAP_TURNS} one step may make`));
   });
 
   it("caps the segments of one step, counted from the step's own cross-sections before anything is made", () => {

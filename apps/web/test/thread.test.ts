@@ -55,6 +55,27 @@ describe("the reveal's shader lines", () => {
     const twice = standard();
     twice.vertexShader += `\n${REVEAL_CHUNKS.vertexBegin}`;
     expect(() => addReveal(twice, { value: 0 })).toThrow(/exactly once/);
+    // The message names the chunk that is missing: here the fragment shader's first.
+    expect(() => addReveal({ ...standard(), fragmentShader: "void main() {}" }, { value: 0 })).toThrow(
+      "the shader should hold #include <common> exactly once",
+    );
+  });
+
+  it("take a chunk that opens the shader", () => {
+    const shaders = standard();
+    shaders.vertexShader = shaders.vertexShader.slice(shaders.vertexShader.indexOf(REVEAL_CHUNKS.vertexCommon));
+    expect(shaders.vertexShader.startsWith(REVEAL_CHUNKS.vertexCommon)).toBe(true);
+    expect(() => addReveal(shaders, { value: 0 })).not.toThrow();
+    expect(shaders.vertexShader.startsWith(`${REVEAL_CHUNKS.vertexCommon}\nattribute float u;`)).toBe(true);
+  });
+
+  it("are the chunks three.js names them by", () => {
+    expect(REVEAL_CHUNKS).toEqual({
+      vertexCommon: "#include <common>",
+      vertexBegin: "#include <begin_vertex>",
+      fragmentCommon: "#include <common>",
+      fragmentClip: "#include <clipping_planes_fragment>",
+    });
   });
 });
 

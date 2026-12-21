@@ -39,7 +39,9 @@ export type PlayEvent =
   /** Another pattern was chosen. */
   | { readonly type: "patternChanged" }
   /** Time passed: `dt_s` seconds, with `totalTurns` turns of thread drawn in all. */
-  | { readonly type: "tick"; readonly dt_s: number; readonly totalTurns: number };
+  | { readonly type: "tick"; readonly dt_s: number; readonly totalTurns: number }
+  /** The finished thread has held for as long as holdLeft_s said, timed by the clock while no frames were drawn. */
+  | { readonly type: "holdEnded" };
 
 /** Where playing starts: moving from the beginning, or, with reduced motion, still and finished. */
 export function initialPlay(reducedMotion: boolean): PlayState {
@@ -63,6 +65,8 @@ export function nextPlay(state: PlayState, event: PlayEvent): PlayState {
       return state.playing ? { playing: true, progress: 0, held_s: 0 } : { playing: false, progress: 1, held_s: 0 };
     case "tick":
       return tick(state, event.dt_s, event.totalTurns);
+    case "holdEnded":
+      return holdLeft_s(state) === null ? state : { playing: true, progress: 0, held_s: 0 };
   }
 }
 
@@ -87,6 +91,15 @@ function held(state: PlayState, dt_s: number, totalTurns: number): PlayState {
 
 /** True while the thread is moving on screen: playing, and not holding at the end. */
 export const isMoving = (state: PlayState): boolean => state.playing && state.progress < 1;
+
+/**
+ * While the finished thread holds, the seconds it has still to hold; null when
+ * it is not holding. Nothing moves during the hold, so the scene draws no
+ * frames then, and a timer of this length ends it.
+ */
+export function holdLeft_s(state: PlayState): number | null {
+  return state.playing && state.progress >= 1 ? Math.max(0, HOLD_S - state.held_s) : null;
+}
 
 /**
  * Seconds between this frame and the last, at most MAX_FRAME_GAP_MS. With no
