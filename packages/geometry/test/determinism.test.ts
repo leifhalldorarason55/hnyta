@@ -30,6 +30,7 @@ describe("determinism", () => {
       expect(bytes(path.startNormals).equals(bytes(first.paths[k]!.startNormals))).toBe(true);
     });
     expect(bytes(bareRadiusProfile(second).radii_mm).equals(bytes(bareRadiusProfile(first).radii_mm))).toBe(true);
+    expect(bytes(bareRadiusProfile(second).cornerRadii_mm).equals(bytes(bareRadiusProfile(first).cornerRadii_mm))).toBe(true);
   });
 
   it("returns fresh arrays, so a caller that edits one cannot corrupt the next build", () => {

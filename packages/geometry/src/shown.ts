@@ -17,3 +17,12 @@ export function shown(value: unknown): string {
   }
   return String(value);
 }
+
+/**
+ * How an error shows a number the builder worked out, rather than one it was
+ * given: to six significant figures, so a turn count of 0.72 does not read as
+ * 0.7200000000000001.
+ */
+export function figure(value: number): string {
+  return String(Number(value.toPrecision(6)));
+}

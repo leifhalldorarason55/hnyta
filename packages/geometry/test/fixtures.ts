@@ -5,9 +5,9 @@
  * doubles and trebles with and without the optional fields. For tubes: a
  * cross-section given by name, thin walls, and other sizes and materials.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ArmatureLibraryFile, HookArmature, TubeArmature, type Armature } from "@hnyta/schema";
+import { ArmatureLibraryFile, HookArmature, MaterialLibraryFile, Pattern, TubeArmature, type Armature, type Step } from "@hnyta/schema";
 import type { Vec3 } from "../src/index";
 
 export type Hook = Extract<Armature, { kind: "hook" }>;
@@ -15,6 +15,36 @@ export type Tube = Extract<Armature, { kind: "tube" }>;
 
 const contentFile = fileURLToPath(new URL("../../../content/armatures.json", import.meta.url));
 export const library = ArmatureLibraryFile.parse(JSON.parse(readFileSync(contentFile, "utf8"))).armatures;
+
+const materialsFile = fileURLToPath(new URL("../../../content/materials.json", import.meta.url));
+/** Every material in `content/materials.json`. */
+export const materials = MaterialLibraryFile.parse(JSON.parse(readFileSync(materialsFile, "utf8"))).materials;
+
+const patternsDir = fileURLToPath(new URL("../../../content/patterns/", import.meta.url));
+/** Every pattern in `content/patterns`, in file name order. */
+export const patterns: readonly Pattern[] = readdirSync(patternsDir)
+  .filter((name) => name.endsWith(".json"))
+  .sort()
+  .map((name) => Pattern.parse(JSON.parse(readFileSync(patternsDir + name, "utf8"))));
+
+export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
+
+export interface WrapCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: ThreadWrapStep;
+  readonly seed: number;
+}
+
+/** Every thread_wrap step of every pattern, with the armature it is tied on. */
+export const wrapCases: readonly WrapCase[] = patterns.flatMap((pattern) =>
+  pattern.steps.flatMap((step) =>
+    step.op === "thread_wrap"
+      ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step, seed: pattern.seed }]
+      : [],
+  ),
+);
 
 const sizes = {
   "10": { shankLength_mm: 13.5, gap_mm: 5.6, wire_mm: 0.6, eyeOD_mm: 2.0 },

@@ -1,19 +1,36 @@
 /**
  * Fingerprints of everything the package makes for each test armature: every
- * buffer, every number and every name, byte for byte. The other tests say what
+ * buffer, every number and every name, byte for byte, with one exception below. The other tests say what
  * the output must be like. This one says it has not changed since it was
  * recorded, not even in the sign of a zero, which is what "the same
  * input gives identical buffers" has to mean across refactors, Node versions
  * and machines. The values below were recorded on Node 22 at a time when CI
  * ran Node 26, so a pass there was two engine versions agreeing on every bit.
  *
+ * One part is checked elsewhere: the bare profile's corner radii, which came
+ * after these fingerprints were recorded, are checked by value in
+ * tube.test.ts and centerline.test.ts, so the armature fingerprints below
+ * stayed as they were.
+ *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { armatureMesh, bareRadiusProfile, buildArmature, samplePath, type ArmatureGeometry } from "../src/index";
-import { armatureCases, nymph } from "./fixtures";
+import type { Armature } from "@hnyta/schema";
+import {
+  armatureMesh,
+  bareRadiusProfile,
+  buildArmature,
+  PROFILE_SAMPLES,
+  samplePath,
+  threadWrap,
+  type ArmatureGeometry,
+  type RadiusProfile,
+  type ThreadWrapParams,
+  type ThreadWrapResult,
+} from "../src/index";
+import { armatureCases, hexTube, materials, nymph, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -125,5 +142,82 @@ describe("recorded output", () => {
     if (!shank) throw new Error("a hook has a shank");
     (shank as { part: string }).part = "bend";
     expect(fingerprint(g)).not.toBe(before);
+  });
+});
+
+/** A fingerprint of a thread wrap: 16 hex digits over every buffer, count and name it returns. */
+function wrapFingerprint(result: ThreadWrapResult): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify(result.material));
+  const add = (array: Float64Array | Float32Array | Uint32Array) => hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  const { geometry, over } = result;
+  for (const array of [geometry.positions, geometry.normals, geometry.u, geometry.indices, over.radii_mm, over.cornerRadii_mm]) add(array);
+  add(Float64Array.of(geometry.vertexCount, geometry.sectionCount, geometry.segmentCount));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/**
+ * Recorded from the thread wrap of task 3, part 2: each library pattern's
+ * thread_wrap step laid on the bare armature it is tied on. The armature
+ * fingerprints above did not change when the thread came.
+ */
+const WRAPS: Record<string, string> = {
+  "pheasant-tail-nymph-bh base": "8c7400bab9f34bc7",
+  "red-frances-tube base": "d66c51e1322d2c6b",
+};
+
+describe("recorded thread", () => {
+  it.each(wrapCases)("$name: the thread on the bare armature is bit for bit what was recorded", ({ name, armature, size, step, seed }) => {
+    const g = buildArmature(armature, size);
+    expect(wrapFingerprint(threadWrap(step.params, g, bareRadiusProfile(g), seed, materials))).toBe(WRAPS[name]);
+  });
+
+  it("has a recorded fingerprint for every library thread step, and none left over", () => {
+    expect(Object.keys(WRAPS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
+    expect(new Set(Object.values(WRAPS)).size).toBe(wrapCases.length);
+  });
+});
+
+/** A profile of PROFILE_SAMPLES samples, its radius and corner radius given at each station. */
+function profileOf(radius: (station: number) => number, corner: (station: number) => number): RadiusProfile {
+  const last = PROFILE_SAMPLES - 1;
+  return {
+    radii_mm: Float64Array.from({ length: PROFILE_SAMPLES }, (_, i) => radius(i / last)),
+    cornerRadii_mm: Float64Array.from({ length: PROFILE_SAMPLES }, (_, i) => corner(i / last)),
+  };
+}
+
+/**
+ * Thread on surfaces that change along the armature, where it rests on what
+ * is near each cross-section, takes its places round the armature from the
+ * step's shape, and has cross-sections added where it needs them. The other
+ * tests say what such a thread must be like; these say it has not changed.
+ */
+const UNEVEN: readonly { name: string; armature: Armature; size: string; under: RadiusProfile; params: ThreadWrapParams }[] = [
+  {
+    name: "3 layers on a hex tube, a round body on its front half and a rounded hex on its rear half",
+    armature: hexTube,
+    size: "10mm",
+    under: profileOf((s) => (s < 0.5 ? 1.9 : 2.0), (s) => (s < 0.5 ? 1.9 : 0.3)),
+    params: { material: "thread_8_0_black", from: 0.1, to: 0.9, layers: 3 },
+  },
+  {
+    name: "2 layers on the size 14 hook, back from a bead-like rise to the thread's from",
+    armature: nymph,
+    size: "14",
+    under: profileOf((s) => (s > 0.85 ? 1.5 : 0.24), (s) => (s > 0.85 ? 1.5 : 0.24)),
+    params: { material: "thread_8_0_black", from: 0.9, to: 0.2, layers: 2 },
+  },
+];
+
+/** Recorded with the thread wrap of task 3, part 2. */
+const UNEVEN_WRAPS: Record<string, string> = {
+  "3 layers on a hex tube, a round body on its front half and a rounded hex on its rear half": "087a838af1e98b29",
+  "2 layers on the size 14 hook, back from a bead-like rise to the thread's from": "699592e15e10529e",
+};
+
+describe("recorded thread on surfaces that change along the armature", () => {
+  it.each(UNEVEN)("$name: bit for bit what was recorded", ({ name, armature, size, under, params }) => {
+    expect(wrapFingerprint(threadWrap(params, buildArmature(armature, size), under, 0, materials))).toBe(UNEVEN_WRAPS[name]);
   });
 });

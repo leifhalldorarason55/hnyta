@@ -19,10 +19,11 @@
  *   length), normal N and binormal B = T x N. The frame is rotation-minimizing
  *   (parallel transport), anchored with N = +Y on the tying zone. A path that
  *   branches off another starts with the frame its parent has at that place.
- * - A point on a surface of radius R around the path is
- *   P + R * (cos(a) * N + sin(a) * B). On the tying zone, increasing `a` goes
- *   over the top and away from the tier, which is the schema's "standard"
- *   wrap sense.
+ * - A point on a round surface of radius R around the path is
+ *   P + R * (cos(a) * N + sin(a) * B); on a hex tube, or on thread laid on
+ *   one, the surface is a rounded hexagon instead (RadiusProfile). On the
+ *   tying zone, increasing `a` goes over the top and away from the tier,
+ *   which is the schema's "standard" wrap sense.
  */
 import type { Vec3 } from "./vec3";
 
@@ -162,12 +163,27 @@ export interface PathSamples {
 }
 
 /**
- * Radius of a surface around the tying zone, sampled at evenly spaced stations:
- * entry i is at station i / (radii_mm.length - 1). This is the height field
- * that layers stack on (docs/ARCHITECTURE.md, section 5).
+ * The surface around the tying zone that layers stack on, sampled at evenly
+ * spaced stations: entry i of each array is at station i / (length - 1). This
+ * is the height field of docs/ARCHITECTURE.md, section 5.
+ *
+ * Every cross-section is a regular hexagon with rounded corners and one flat
+ * on top (+Y): the points within `f` of a sharp hexagon whose corners are at
+ * `R - f` from the axis, where `R` is `radii_mm[i]` and `f` is
+ * `cornerRadii_mm[i]`, with 0 <= f <= R.
+ * - A round surface (a hook, a round tube, a dubbed body) has f = R: the
+ *   hexagon shrinks to a point and the section is a circle of radius R.
+ * - A bare hex tube has f = 0: a sharp hexagon with its corners at R.
+ * - A thread layer of thickness t adds t to both, which gives exactly the
+ *   points within t of the surface below it. So thread follows a hex tube's
+ *   flats, and its corners round off a little more with each layer.
+ * Its flats lie at (R - f) * sqrt(3) / 2 + f from the axis and are R - f long.
  */
 export interface RadiusProfile {
+  /** Distance from the axis to the farthest point of the section: a hex's corners, or a circle's radius. */
   readonly radii_mm: Float64Array;
+  /** Radius of the rounding of the section's six corners. Equal to `radii_mm` where the section is round. */
+  readonly cornerRadii_mm: Float64Array;
 }
 
 /**
@@ -190,4 +206,33 @@ export interface Mesh {
    * run through each other where they leave the shank.
    */
   readonly groups: readonly { readonly path: number; readonly start: number; readonly count: number }[];
+}
+
+/**
+ * A ribbon of thread, ready to hand to any renderer: one sheet of triangles on
+ * the outer face of the thread (wrap.ts). The buffers are Float32, as a mesh's
+ * are.
+ *
+ * It is cut into cross-sections, in the order the thread goes on. Section k is
+ * vertices 2k and 2k + 1: the edge toward station 0, then the edge toward
+ * station 1, at the same point round the armature, with the same normal and
+ * the same `u`. Segment k joins section k to section k + 1 with two triangles,
+ * indices 6k to 6k + 5, and uses no other vertices. So the first 6k indices
+ * draw the thread as far as section k. Section k's `u` is `u[2k]`, which
+ * never falls as k rises: a search over it finds the segment where the thread
+ * has got to, and `u` lets a renderer stop partway along that segment.
+ */
+export interface WrapGeometry {
+  readonly vertexCount: number;
+  /** 3 per vertex, millimetres, in the armature's coordinates. */
+  readonly positions: Float32Array;
+  /** 3 per vertex, unit length, pointing out of the thread. */
+  readonly normals: Float32Array;
+  /** 1 per vertex: how far along the thread, 0 at the first section and 1 at the last, by length along its middle. Never decreases. */
+  readonly u: Float32Array;
+  /** Triangles, counter-clockwise when seen from outside. */
+  readonly indices: Uint32Array;
+  readonly sectionCount: number;
+  /** One less than sectionCount. */
+  readonly segmentCount: number;
 }

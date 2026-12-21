@@ -15,8 +15,9 @@
  * - od_mm: on a round tube, the outside diameter. On a hex tube, the width
  *   across the corners. The schema takes od_mm / 2 as the bare radius of the
  *   tying zone, and on a hex tube that is the corners: the farthest the bare
- *   tube reaches from its axis, where a wrap around it rests. Across the flats
- *   a hex tube is od_mm * sqrt(3) / 2 wide.
+ *   tube reaches from its axis. Across the flats a hex tube is
+ *   od_mm * sqrt(3) / 2 wide. Thread wrapped on the bare tube lies on the
+ *   flats and bends round the corners (wrap.ts).
  * - bore_mm: diameter of the round hole along the tube's axis, whatever shape
  *   the outside is.
  * - crossSection: "round" when absent, as the schema says. A hex tube has one

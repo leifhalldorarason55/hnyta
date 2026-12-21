@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design intent for Hnýta. `packages/schema`, `content/`, the first part of `packages/geometry` (the armatures: hooks with one, two or three points, and tubes) and the first part of `apps/web` (a pattern's armature in 3D) exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
+This is the design intent for Hnýta. `packages/schema`, `content/`, the first part of `packages/geometry` (the armatures: hooks with one, two or three points, and tubes; and the first operation, `thread_wrap`) and the first part of `apps/web` (a pattern's armature in 3D) exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
 
 ## 1. One document, two consumers
 
@@ -43,7 +43,7 @@ An armature is what the fly is tied on: a hook or a tube.
 - **Frames.** Cross-sections and wraps are oriented with rotation-minimizing (parallel-transport) frames, not Frenet frames. Frenet frames flip where curvature changes sign, and a wrap needs a stable "up" around the bend. The frame is anchored with its normal on +Y in the tying zone and carried both ways from there, so "up" on the shank is the same for every armature whatever its eye.
 - **Hooks with two or three points.** One shank, with the bends arranged around its axis: two bends separated by `pointSpread_deg` on a double, three at 120 degrees on a treble. Every bend is the same curve turned about the shank, so `gap_mm` holds in each bend's own plane. The first path carries the eye, the shank and one bend. Each further bend is a path of its own that leaves the first at station 1 and starts with the shank's frame, so the tying zone and the station mapping are those of a one-point hook.
 - **Shank thickness.** The shank is drawn at `shankDia_mm` on any hook that gives one, and at `wire_mm` otherwise. Where the two differ, the radius steps at stations 0 and 1 and the mesh closes each step with a flat shoulder. The bare radius profile is the radius the shank is drawn with.
-- **Tube.** A straight axis `length_mm` long, `od_mm` outside and `bore_mm` inside, with a round or hexagonal cross-section. The whole tube is the tying zone, with station 0 at its front end. The mesh is hollow: an outside, a round bore and a flat ring at each end. A hex tube has one flat facing +Y, and its `od_mm` is read across the corners, so the bare radius `od_mm / 2` is where a wrap on the bare tube rests. A trailing hook can be drawn behind it. The hook is for display and takes no steps, and the geometry package does not draw it yet.
+- **Tube.** A straight axis `length_mm` long, `od_mm` outside and `bore_mm` inside, with a round or hexagonal cross-section. The whole tube is the tying zone, with station 0 at its front end. The mesh is hollow: an outside, a round bore and a flat ring at each end. A hex tube has one flat facing +Y, and its `od_mm` is read across the corners, so the bare radius `od_mm / 2` is the radius of its corners. Thread laid on the bare tube lies on the flats and turns round the corners (section 5). A trailing hook can be drawn behind it. The hook is for display and takes no steps, and the geometry package does not draw it yet.
 - The bare armature's radius is the first radius profile (section 5).
 
 ## 4. Operations
@@ -51,20 +51,30 @@ An armature is what the fly is tied on: a hook or a tube.
 Each step names one operation. An operation is a pure function:
 
 ```text
-generate(params, armature, under, seed) -> { geometry, material, over }
+generate(params, armature, under, seed, materials) -> { geometry, material, over }
 
 under     radius profile of the surface this layer is built on
+materials the materials library, where the step's material is looked up
 geometry  typed arrays, including a per-vertex progress coordinate u in 0..1
 material  id into the materials library
 over      radius profile after this layer
 ```
+
+**`thread_wrap` is the first operation built,** in `packages/geometry/src/wrap.ts`. Like the armature fields, the schema does not say how all of a thread wrap's fields are read, and the header of that file lists the readings the generator uses, as working assumptions awaiting the owner's confirmation:
+
+- `from` and `to` are where the thread's edges stop, so a pass makes (span − width) / pitch turns.
+- `pitch_mm` is how far the thread moves along the axis in one turn. `turns` is the number of turns in each pass. With neither, turns touch, and turns closer than the thread's width are refused.
+- Turns go round in the standard sense whichever way the thread travels, and the first turn starts on top.
+- With more than one layer, the passes go back and forth, the first from `from` to `to`, and the thread makes one turn in place between two passes.
+- The thread is a flat ribbon `flatWidth_mm` wide, lying one `thickness_mm` out from the surface below. Only its outer face is drawn.
+- The seed is not used, because nothing in a thread base is random.
 
 **Animation comes from the same parameters.** Every generator writes `u` in the order the material goes on. The player animates one number, `p`, and the renderer shows the vertices with `u <= p` (by draw range or in the shader). Looping a step cycles `p`, slow motion scales time, and scrubbing maps a slider to `p`.
 
 | Operation | What the generator builds | How progress reveals it |
 |---|---|---|
 | `bead` | A lathed bead with its bore, placed at a station | It slides along the armature to its station |
-| `thread_wrap` | A flat ribbon swept along a helix on the surface below, one pass per layer | The draw range follows the helix |
+| `thread_wrap` | A flat ribbon wound in turns on the surface below (a helix on a round one), one pass per layer | The draw range follows the turns |
 | `tail_tie_in` | Seeded fiber curves leaving the tie-in station, and the turns that pin them | Fibers move from a held pose to the tied pose, then the pinning turns appear |
 | `tie_in` | The material's tag end bound along the armature up to `tagTo` | The material arrives, then the binding turns appear |
 | `fiber_wrap`, `herl_wrap`, `dubbing_body` | A body shell whose outer radius follows `profile`, with fiber detail on top | A front travels from `from` to `to` and the shell grows behind it |
@@ -73,17 +83,21 @@ over      radius profile after this layer
 | `wing_case` | A ribbon of the tied-in fibers folded over the span | It folds from rear-pointing to forward, then the tie-down turns appear |
 | `whip_finish` | A few tight turns and a small head | The draw range follows the turns |
 
-A wrap operation implies its own tie-in unless an earlier `tie_in` step for the same material sits at its `from` station.
+A wrap operation implies its own tie-in unless an earlier `tie_in` step for the same material sits at its `from` station. `thread_wrap` does not draw that tie-in yet: it comes with the full Pheasant Tail Nymph.
 
 ## 5. Radial stacking
 
 Layers stack through a one-dimensional height field: the radius profile `R(s)`, sampled at a fixed number of stations along the tying zone (256 is the starting point).
 
+Each sample records the shape of the surface as well as its size. The surface is a regular hexagon with rounded corners, one flat facing +Y: the profile holds the radius to its corners and the radius its corners are rounded with. A round surface is rounded all the way, its corner radius equal to its radius. A bare hex tube is not rounded at all. A layer of thread adds its thickness to both, so thread on a hex tube lies on the flats and the layers above it round the corners off.
+
 1. An operation reads the profile below it.
 2. It places its geometry on that surface.
-3. It returns the profile above it, which is never lower than the one below.
+3. It returns the profile above it, which holds everything it placed and is never inside the one below, at its corners or at its flats.
 
-Profile radii in a pattern are outer radii measured from the axis, and the generator floors them at the surface below. Tie-ins add small bumps. Profiles are cached per step, so editing step k regenerates only steps k to n. This is what lets the designer swap a bead or a hook size and have every later layer re-seat itself.
+Where the surface changes along the armature, `thread_wrap` rests each part of the thread on what lies under it and a little either side, never past its own `from` and `to`, where no thread lies.
+
+Profile radii in a pattern are outer radii measured from the axis, and the generator floors them at the surface below. On a hex tube, that floor is the shape below, its corners and its flats. Tie-ins add small bumps. Profiles are cached per step, so editing step k regenerates only steps k to n. This is what lets the designer swap a bead or a hook size and have every later layer re-seat itself.
 
 ## 6. Determinism
 
@@ -124,7 +138,7 @@ Voice, touch, keyboard and Bluetooth page-turners all send these same events, an
 ## 10. Testing
 
 - **Schema:** `packages/schema/test/examples.test.ts` runs 29 checks with Vitest, 18 of them inputs that must be rejected. `check-examples.ts` runs the same checks as a script.
-- **Geometry:** `packages/geometry/test` holds unit tests on the pure functions, including a scan of the sources for rendering imports, clocks and engine-dependent math. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it. The same seed gives identical buffers, and recorded fingerprints of the armature buffers show any change in them, down to the sign of a zero. A hook or tube regenerates in under 50 ms and a designer edit in under 200 ms.
+- **Geometry:** `packages/geometry/test` holds unit tests on the pure functions, including a scan of the sources for rendering imports, clocks and engine-dependent math. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it, and it holds every part of the thread, checked along every edge and against a slow sample-by-sample reckoning. The thread lies one thickness out from the surface below, on hooks, round tubes and hex tubes, and on surfaces that change along the armature. The same seed gives identical buffers, and recorded fingerprints of the armature buffers and of the library patterns' thread show any change in them, down to the sign of a zero. A hook or tube regenerates in under 50 ms, and so does each library pattern's thread wrap. A designer edit is to take under 200 ms.
 - **App:** `apps/web/test` runs with the same Vitest on the app's pure helpers: the catalog, content loading, colour contrast, camera framing, and telling a tap from a drag. The 3D view itself is checked by hand in a browser.
 - **Visual:** screenshot tests are not set up yet. They need a browser in CI, which is a change to CI.
 
