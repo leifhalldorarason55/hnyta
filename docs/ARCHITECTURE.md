@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design intent for Hnýta. `packages/schema`, `content/`, the first part of `packages/geometry` (the armatures: hooks with one, two or three points, and tubes; and the first operation, `thread_wrap`) and the first part of `apps/web` (a pattern's armature in 3D) exist today. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
+This is the design intent for Hnýta. `packages/schema`, `content/`, the first part of `packages/geometry` (the armatures: hooks with one, two or three points, and tubes; and the first operation, `thread_wrap`) and the first part of `apps/web` (a pattern's armature in 3D, with its thread wrap playing on it) exist today. So does the first part of the layer stack, a runner that builds a pattern's thread wraps one on another. Everything else here is a plan drawn from the research report and revised for the armature schema, so treat numbers as targets until the code proves them.
 
 ## 1. One document, two consumers
 
@@ -69,7 +69,20 @@ over      radius profile after this layer
 - The thread is a flat ribbon `flatWidth_mm` wide, lying one `thickness_mm` out from the surface below. Only its outer face is drawn.
 - The seed is not used, because nothing in a thread base is random.
 
+The generator also returns `totalTurns`: every pass's turns, and the one turn in place between each pass and the next. The player paces the thread by it.
+
 **Animation comes from the same parameters.** Every generator writes `u` in the order the material goes on. The player animates one number, `p`, and the renderer shows the vertices with `u <= p` (by draw range or in the shader). Looping a step cycles `p`, slow motion scales time, and scrubbing maps a slider to `p`.
+
+The app does this for the thread today, in `apps/web/src/scene`. The draw range stops at the first section at or past `p`, and the shader cuts the ribbon where `u` passes `p`, so the thread's end moves smoothly within a turn rather than a section at a time. The thread is drawn matte, pulled a little towards the camera so it does not flicker against the surface it lies on. The rules for playing are pure functions in `apps/web/src/play.ts`:
+
+- The thread goes on at five turns a second, the finished wrap stays for a second and a half, and then it starts again.
+- Pause and Play stop and start it. Play on a finished wrap starts it again.
+- A progress slider runs from the front of the thread to its end, one step per turn. Moving it pauses the thread where it is put.
+- With reduced motion asked for, the thread starts paused and finished.
+- Choosing another pattern restarts a playing thread and shows a paused one finished.
+- A long gap between frames, such as a tab left in the background, counts as a tenth of a second at most.
+
+Only the pattern's built steps are drawn. If there is more than one, they go on one after another as a single run, each taking time by its turns. Each library pattern has one so far. Stepping from one step to the next when the tier asks comes with the player's state machine (section 8).
 
 | Operation | What the generator builds | How progress reveals it |
 |---|---|---|
@@ -97,11 +110,13 @@ Each sample records the shape of the surface as well as its size. The surface is
 
 Where the surface changes along the armature, `thread_wrap` rests each part of the thread on what lies under it and a little either side, never past its own `from` and `to`, where no thread lies.
 
-Profile radii in a pattern are outer radii measured from the axis, and the generator floors them at the surface below. On a hex tube, that floor is the shape below, its corners and its flats. Tie-ins add small bumps. Profiles are cached per step, so editing step k regenerates only steps k to n. This is what lets the designer swap a bead or a hook size and have every later layer re-seat itself.
+Profile radii in a pattern are outer radii measured from the axis, and the generator floors them at the surface below. On a hex tube, that floor is the shape below, its corners and its flats. Tie-ins add small bumps. `stackSteps`, in `packages/geometry/src/stack.ts`, builds the stack today. It starts from the bare armature's profile and builds each step on the surface the steps before it left. Only `thread_wrap` has a generator yet. Every other step is listed as not built and leaves the surface as it was, and so does a step the generator refuses, listed with the reason. The app shows that list under the view.
+
+Profiles are to be cached per step, so editing step k regenerates only steps k to n. This is what lets the designer swap a bead or a hook size and have every later layer re-seat itself. Nothing is cached yet: the runner builds every step each time.
 
 ## 6. Determinism
 
-- A pattern has one `seed`. Each step derives its own from the pattern seed and the step id, and feeds a small pseudo-random generator.
+- A pattern has one `seed`. Each step derives its own from the pattern seed and the step id, and feeds a small pseudo-random generator. The runner passes the pattern's seed through unchanged for now: deriving a step's own waits for the first operation that reads one, and `thread_wrap` does not.
 - No `Math.random()` and no clock in generators.
 - JavaScript only guarantees the same bits on every engine for `+ - * /` and `Math.sqrt`. `Math.sin`, `Math.cos` and their relatives may differ in the last bit. `packages/geometry` therefore has its own `sinCos`, and a test reads its sources and fails on any use of `Math` outside the few members that are exact. CI runs one engine, so identity across engines holds by construction and has not been measured.
 - The same pattern produces identical buffers on every device, and editing one step does not reshuffle fibers in another.
@@ -138,8 +153,8 @@ Voice, touch, keyboard and Bluetooth page-turners all send these same events, an
 ## 10. Testing
 
 - **Schema:** `packages/schema/test/examples.test.ts` runs 29 checks with Vitest, 18 of them inputs that must be rejected. `check-examples.ts` runs the same checks as a script.
-- **Geometry:** `packages/geometry/test` holds unit tests on the pure functions, including a scan of the sources for rendering imports, clocks and engine-dependent math. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it, and it holds every part of the thread, checked along every edge and against a slow sample-by-sample reckoning. The thread lies one thickness out from the surface below, on hooks, round tubes and hex tubes, and on surfaces that change along the armature. The same seed gives identical buffers, and recorded fingerprints of the armature buffers and of the library patterns' thread show any change in them, down to the sign of a zero. A hook or tube regenerates in under 50 ms, and so does each library pattern's thread wrap. A designer edit is to take under 200 ms.
-- **App:** `apps/web/test` runs with the same Vitest on the app's pure helpers: the catalog, content loading, colour contrast, camera framing, and telling a tap from a drag. The 3D view itself is checked by hand in a browser.
+- **Geometry:** `packages/geometry/test` holds unit tests on the pure functions, the step runner among them, including a scan of the sources for rendering imports, clocks and engine-dependent math. Arc-length mapping error under 1 percent of the tying length. Frames stay continuous around the bend. A layer's profile is never below the one under it, and it holds every part of the thread, checked along every edge and against a slow sample-by-sample reckoning. The thread lies one thickness out from the surface below, on hooks, round tubes and hex tubes, and on surfaces that change along the armature. A wrap's `totalTurns` matches the turns the thread actually goes round. The runner builds steps in order, each on the surface the last built step left, passes the pattern's seed through, and reports steps it cannot build and steps the generator refuses. The same seed gives identical buffers, and recorded fingerprints of the armature buffers and of the library patterns' thread show any change in them, down to the sign of a zero. A hook or tube regenerates in under 50 ms, and so does each library pattern's thread wrap. A designer edit is to take under 200 ms.
+- **App:** `apps/web/test` runs with the same Vitest on the app's pure helpers: the catalog, content loading, colour contrast, camera framing, telling a tap from a drag, the rules for playing the thread, the step list, and the thread mesh with its shader cut, checked against three.js's own shaders. The 3D view itself, and the thread playing in it, are checked by hand in a browser.
 - **Visual:** screenshot tests are not set up yet. They need a browser in CI, which is a change to CI.
 
 ## 11. Not designed yet

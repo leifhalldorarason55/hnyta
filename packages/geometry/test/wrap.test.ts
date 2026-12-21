@@ -1514,6 +1514,57 @@ describe("with a thread far thinner than the corners it turns round", () => {
   });
 });
 
+/** How many times the middle of the thread goes round the axis, from the angle each cross-section turns through after the one before. */
+function turnsGoneRound(g: ArmatureGeometry, result: ThreadWrapResult): number {
+  let total = 0;
+  let previous: number | undefined;
+  for (const p of middles(result)) {
+    const { n, b } = placeOf(g, p);
+    const angle = Math.atan2(b, n);
+    if (previous !== undefined) {
+      let step = angle - previous;
+      // No two cross-sections are as much as half a turn apart, so the step is the short way round.
+      if (step > Math.PI) step -= 2 * Math.PI;
+      if (step < -Math.PI) step += 2 * Math.PI;
+      total += step;
+    }
+    previous = angle;
+  }
+  return total / (2 * Math.PI);
+}
+
+describe("how many times the thread goes round", () => {
+  it.each(wrapCases)("$name: the step's passes, worked out from the schema alone, and the thread goes round as often", (c) => {
+    const { g, result } = libraryWrap(c);
+    const { params } = c.step;
+    const zone = g.tyingZone.length_mm;
+    // Library patterns give a pitch or nothing, which is touching turns.
+    expect(params.turns).toBeUndefined();
+    expect(params.layers ?? 1).toBe(1);
+    const expected = ((Math.abs(params.to - params.from) * zone - width) / (params.pitch_mm ?? width));
+    expect(result.totalTurns).toBeCloseTo(expected, 12);
+    expect(turnsGoneRound(g, result)).toBeCloseTo(result.totalTurns, 6);
+  });
+
+  it("is about 69.7 turns for the Pheasant Tail Nymph's thread base and about 40.7 for the Red Frances'", () => {
+    const [nymphBase, tubeBase] = wrapCases.map((c) => libraryWrap(c).result.totalTurns);
+    expect(nymphBase).toBeCloseTo((0.92 * 11.5 - 0.12) / 0.15, 9);
+    expect(nymphBase).toBeCloseTo(69.733, 3);
+    expect(tubeBase).toBeCloseTo((0.5 * 10 - 0.12) / 0.12, 9);
+    expect(tubeBase).toBeCloseTo(40.667, 3);
+  });
+
+  it("counts every pass and the one turn in place between each pass and the next", () => {
+    const one = wrap({ pitch_mm: 0.3 }).result;
+    const { g, result: two } = wrap({ pitch_mm: 0.3, layers: 2 });
+    expect(two.totalTurns).toBeCloseTo(2 * one.totalTurns + 1, 12);
+    expect(turnsGoneRound(g, two)).toBeCloseTo(two.totalTurns, 6);
+    const three = wrap({ turns: 7, layers: 3 }, hexTube, "10mm");
+    expect(three.result.totalTurns).toBeCloseTo(3 * 7 + 2, 12);
+    expect(turnsGoneRound(three.g, three.result)).toBeCloseTo(23, 6);
+  });
+});
+
 describe("refusals, each beside a step that is built", () => {
   it("looks the thread up in the materials library, and lays only thread", () => {
     expect(() => wrap({ material: "thread_8_0_red" })).not.toThrow();

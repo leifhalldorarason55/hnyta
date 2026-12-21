@@ -69,7 +69,8 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
  * The panel is a row that wraps. Each control is at least as wide as its own content needs, so a
  * longer language, a wider font or larger text moves a control onto a new line instead of
  * squeezing the slider or running text into its neighbour. Upright: the pattern and armature on
- * one line, the station and "Whole fly" on the next, then the hint and the language picker.
+ * one line, Pause and the thread's progress on the next, then the station and "Whole fly", the
+ * hint, and the steps and the language picker.
  */
 .panel {
   display: flex;
@@ -104,39 +105,105 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .slider span:first-child { grid-area: rear; }
 .slider span:last-child { grid-area: front; }
 .reset { flex: none; }
-/*
- * The hint shares the last line with the language picker, and gives it up when the line is too short for both.
- * Its basis is nearly the whole line, so it never fits beside the station and "Whole fly".
- */
-.hint { flex: 1 1 calc(100% - 10rem); min-width: min(8rem, 100%); margin: 0; font-size: 13px; color: var(--soft); }
+
+/* Pause or Play, then the thread's progress: a row of its own, right under the pattern line. */
+.play { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; }
+.play label { font-size: 14px; color: var(--soft); }
+.play input { flex: 1; min-width: 6.5rem; min-height: 44px; accent-color: var(--accent); margin: 0; }
+/* Both labels share one cell, the one not shown kept invisible, so the button keeps one width as its label changes. */
+.toggle { flex: none; display: inline-grid; align-items: center; }
+.toggle > span { grid-area: 1 / 1; }
+.toggle > .off { visibility: hidden; }
+
+/* The steps, closed until asked for, on the language picker's line. Open, the list scrolls rather than the page. */
+.steps { flex: 0 1 auto; font-size: 14px; }
+.steps summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  cursor: pointer;
+  list-style-position: inside;
+}
+.steps summary::-webkit-details-marker { display: none; }
+.steps summary::before { content: "▸"; font-size: 12px; color: var(--soft); }
+.steps[open] summary::before { content: "▾"; }
+.steps summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.steps ol { margin: 6px 0 0; padding: 0 0 0 2.2em; max-height: min(40dvh, 20rem); overflow-y: auto; }
+.steps li { padding: 2px 0; }
+.steps li .op { font-weight: 600; }
+.steps li .material { display: block; color: var(--soft); font-size: 13px; }
+.steps li .state { display: block; font-size: 13px; }
+.steps li.built .state { color: var(--ink); }
+.steps li.not_built .state, .steps li.refused .state { color: var(--soft); }
+.steps[open] { flex-basis: 100%; }
+
+/* The frame rate, when the address asks for it with #fps: in the view's corner. */
+.fps { position: absolute; left: 8px; bottom: 8px; margin: 0; padding: 2px 6px; font-size: 12px; background: var(--field); color: var(--ink); border-radius: 4px; pointer-events: none; }
+.fps output { font-variant-numeric: tabular-nums; font-weight: 600; }
+/* The hint has a line of its own, so it never fits beside the station and "Whole fly". */
+.hint { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--soft); }
 .locale { flex: none; margin-inline-start: auto; }
 
-/* Side by side, the station slider gets two thirds of what the buttons leave, and the hint a line of its own. */
-@media (min-width: 760px) {
-  .what { flex: 1 1 0; flex-direction: column; min-width: min-content; }
-  .station { flex-grow: 2; }
-  .hint { order: 1; flex: 1 0 100%; }
+/*
+ * Wide, or a phone held sideways: the controls in a grid. The first row has the pattern, then Pause and the
+ * thread's progress, then the steps; the second the station slider, "Whole fly" and the language; the third
+ * the hint. Open, the steps hang over the view rather than push it down.
+ */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .panel {
+    display: grid;
+    grid-template-columns: minmax(min-content, 16rem) minmax(0, 1fr) auto auto;
+    grid-template-areas: "what play play steps" "station station reset locale" "hint hint hint hint";
+    align-items: center;
+    gap: 6px 16px;
+  }
+  .what { grid-area: what; flex-direction: column; }
+  .play { grid-area: play; }
+  .station { grid-area: station; }
+  .reset { grid-area: reset; }
+  .hint { grid-area: hint; }
+  .steps { grid-area: steps; position: relative; }
+  .locale { grid-area: locale; margin: 0; }
+  /* The station's name and value sit beside its slider when there is room. */
+  .slider { flex: 1 0 14rem; }
+  .steps ol {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+    z-index: 1;
+    width: max-content;
+    max-width: min(24rem, 80vw);
+    max-height: 60dvh;
+    margin: 0;
+    padding: 8px 12px 8px 2.4em;
+    background: var(--field);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
 }
 
 /*
- * Phones held sideways: one row of controls, so the view keeps most of the height. The pattern's
- * name is in the header already, so the row shows the hook or tube, cut short if need be, and its
- * size in full. Narrower than a phone held sideways, as on a desktop zoomed far in, the controls
- * stack as they do upright and the page scrolls.
+ * Phones held sideways: the same grid, tighter, so the view keeps most of the height. The pattern's name
+ * is in the header already, so the first row shows the hook or tube, cut short if need be, and its size
+ * in full, and the hint is left out. Narrower than a phone held sideways, as on a desktop zoomed far in,
+ * the controls stack as they do upright and the page scrolls.
  */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
   .bar { padding-block: 4px; flex-wrap: nowrap; }
-  .panel { padding-block: 4px 6px; }
-  /* The armature is never narrower than its size, whatever the language and font. */
-  .what { flex: 1 1 0; min-width: min-content; display: block; font-size: 13px; line-height: 1.25; }
-  .station { flex-grow: 3; }
+  .panel { grid-template-columns: minmax(min-content, 9rem) minmax(0, 1fr) auto auto; gap: 4px 12px; padding-block: 4px 6px; }
+  .what { display: block; font-size: 13px; line-height: 1.25; }
   .what strong { display: none; }
   .what span { font-size: 13px; }
   .what .armature { display: flex; flex-direction: column; }
   /* contain keeps the label's length out of the armature's width, so a long label is cut short instead. */
   .what .label { contain: inline-size; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .what .sep { display: none; }
-  .station label, .slider span { font-size: 12px; }
+  .station label, .slider span, .play label { font-size: 12px; }
   /* Here height is short and width is not: the ends' names go back beside the slider. */
   .slider { display: flex; align-items: center; gap: 8px; }
   .slider input { flex: 1; min-height: 44px; }

@@ -108,6 +108,12 @@ export interface ThreadWrapResult {
   readonly material: string;
   /** The surface after this step: `under`, raised where the thread lies, for the next step to stack on. */
   readonly over: RadiusProfile;
+  /**
+   * How many times the thread goes round: every pass's turns, and the one
+   * turn in place between each pass and the next. A player paces the thread
+   * by it.
+   */
+  readonly totalTurns: number;
 }
 
 /** The most turns one step may make, its passes and the turns between them together. */
@@ -758,6 +764,7 @@ export function threadWrap(
   return {
     geometry: { vertexCount: 2 * sectionCount, positions, normals, u, indices, sectionCount, segmentCount },
     material: id,
+    totalTurns,
     over: raise(under, lowest, highest, (layers * width + segmentAdvance_mm + longestAdvance_mm) / zone_mm, layers * thickness),
   };
 }

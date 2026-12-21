@@ -5,7 +5,7 @@ import materials from "../../../content/materials.json";
 import ptn from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import frances from "../../../content/patterns/red-frances-tube.json";
 import { loadContent, type PatternEntry } from "../src/content";
-import { sceneArmatureOf } from "../src/scene/sceneArmature";
+import { scenePatternOf } from "../src/scene/sceneArmature";
 
 const PATTERNS = { "red-frances-tube.json": frances, "pheasant-tail-nymph-bh.json": ptn };
 
@@ -57,17 +57,33 @@ describe("loadContent", () => {
   });
 });
 
-describe("sceneArmatureOf", () => {
+describe("scenePatternOf", () => {
   const content = loadContent(armatures, materials, PATTERNS);
   for (const entry of content.patterns) {
     it(`builds the armature of ${entry.file} with the schema's tying length and radius`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
-      const scene = sceneArmatureOf(entry);
+      const scene = scenePatternOf(entry, content.materials).armature;
       const { model, size } = entry.pattern.armature;
       expect(scene.tyingLength_mm).toBe(tyingLength_mm(entry.armature, size));
       expect(scene.bareRadius_mm).toBe(armatureRadius_mm(entry.armature, size));
       expect(scene.key).toBe(`${entry.file}|${model}|${size}`);
       expect(scene.mesh.indices.length).toBeGreaterThan(0);
+    });
+
+    it(`builds the steps of ${entry.file}, its one thread drawn in the library's colour`, () => {
+      if (!entry.ok) throw new Error("expected the pattern to load");
+      const { threads, steps } = scenePatternOf(entry, content.materials);
+      expect(steps.map((outcome) => outcome.step)).toEqual(entry.pattern.steps);
+      expect(steps.map((outcome) => outcome.status)).toEqual(entry.pattern.steps.map((step) => (step.op === "thread_wrap" ? "built" : "not_built")));
+      const base = entry.pattern.steps.find((step) => step.op === "thread_wrap");
+      if (base?.op !== "thread_wrap") throw new Error("each library pattern has a thread base");
+      const thread = content.materials[base.params.material];
+      if (thread?.kind !== "thread") throw new Error("a thread base is laid in thread");
+      expect(threads).toHaveLength(1);
+      expect(threads[0]!.color).toBe(thread.color);
+      expect(threads[0]!.key).toBe(`${entry.file}|${base.id}`);
+      expect(threads[0]!.totalTurns).toBeGreaterThan(1);
+      expect(threads[0]!.wrap.segmentCount).toBeGreaterThan(0);
     });
   }
 });

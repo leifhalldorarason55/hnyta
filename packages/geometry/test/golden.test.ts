@@ -145,7 +145,11 @@ describe("recorded output", () => {
   });
 });
 
-/** A fingerprint of a thread wrap: 16 hex digits over every buffer, count and name it returns. */
+/**
+ * A fingerprint of a thread wrap: 16 hex digits over every buffer and count
+ * it returns and its material's name. Its totalTurns came after these were
+ * recorded and is left out, so they stay as they were; wrap.test.ts checks it.
+ */
 function wrapFingerprint(result: ThreadWrapResult): string {
   const hash = createHash("sha256");
   hash.update(JSON.stringify(result.material));
