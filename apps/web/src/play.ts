@@ -111,27 +111,44 @@ export function frameGap_s(now_ms: number, last_ms: number | null): number {
   return Math.min(now_ms - last_ms, MAX_FRAME_GAP_MS) / 1000;
 }
 
-/** Frames counted for the frame rate, and the milliseconds they took. */
+/**
+ * Frames counted for the frame rate. Frames are counted in spans from one
+ * frame that comes just after the clock has moved on to the next such frame,
+ * so a browser whose clock moves in coarse steps still gives the true rate.
+ */
 export interface FrameCount {
+  /** Frames counted towards the next reading. */
   readonly frames: number;
+  /** The milliseconds they took. */
   readonly ms: number;
+  /** The clock at the last frame of this run that came just after it moved on, or null before there is one. */
+  readonly from_ms: number | null;
+  /** Frames drawn since that frame, not yet counted. */
+  readonly pending: number;
 }
 
-export const NO_FRAMES: FrameCount = { frames: 0, ms: 0 };
+export const NO_FRAMES: FrameCount = { frames: 0, ms: 0, from_ms: null, pending: 0 };
 
 /**
  * Counts one frame of the moving thread for the frame rate, and gives a
- * reading, in frames a second, once a second or more has been counted. A
- * frame with no last frame before it, as the first after Play or after the
- * hold, is not counted: the time before it was not spent drawing. A frame
- * stamped at the same time as the last still counts, as on a browser whose
- * clock moves in coarse steps; one stamped before it, or at no time, does not.
+ * reading, in frames a second, once a second or more has been counted.
+ * `last_ms` is the clock at the frame before, or null if this frame starts a
+ * run, as the first after Play or after the hold. A run's frames are counted
+ * only from its first frame that comes just after the clock has moved on, and
+ * frames since the clock last moved are dropped when the run ends: in neither
+ * case does the clock say how long they took. A clock that goes back, or gives
+ * no time, starts the run again.
  */
 export function countFrame(count: FrameCount, now_ms: number, last_ms: number | null): { readonly count: FrameCount; readonly fps: number | null } {
-  if (last_ms === null || !(now_ms >= last_ms)) return { count, fps: null };
-  const frames = count.frames + 1;
-  const ms = count.ms + (now_ms - last_ms);
-  return ms >= 1000 ? { count: NO_FRAMES, fps: (frames * 1000) / ms } : { count: { frames, ms }, fps: null };
+  if (last_ms === null || !(now_ms >= last_ms)) return { count: { ...count, from_ms: null, pending: 0 }, fps: null };
+  const pending = count.pending + 1;
+  // The clock has not moved on since the last frame: this frame waits to be counted with the time it next moves.
+  if (now_ms === last_ms) return { count: { ...count, pending }, fps: null };
+  if (count.from_ms === null) return { count: { ...count, from_ms: now_ms, pending: 0 }, fps: null };
+  const frames = count.frames + pending;
+  const ms = count.ms + (now_ms - count.from_ms);
+  if (ms >= 1000) return { count: { frames: 0, ms: 0, from_ms: now_ms, pending: 0 }, fps: (frames * 1000) / ms };
+  return { count: { frames, ms, from_ms: now_ms, pending: 0 }, fps: null };
 }
 
 /**

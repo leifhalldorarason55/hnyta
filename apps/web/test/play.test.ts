@@ -109,48 +109,83 @@ describe("the end of the hold, timed by a clock while no frames are drawn", () =
 });
 
 describe("the frame rate", () => {
-  it("counts each frame by the time since the last, and reads out once a second has been counted", () => {
+  /** Plays runs of moving frames at `hz`, each run `moving_ms` long and followed by a gap with no frames, on a clock that moves in steps of `tick_ms`. */
+  function readingsOf(hz: number, tick_ms: number, runs: readonly (readonly [moving_ms: number, gap_ms: number])[]): number[] {
     let count = NO_FRAMES;
-    let now = 1000;
+    let t = 3.3;
+    const readings: number[] = [];
+    for (const [moving_ms, gap_ms] of runs) {
+      let last: number | null = null;
+      for (const end = t + moving_ms; t < end; t += 1000 / hz) {
+        const now = Math.floor(t / tick_ms) * tick_ms;
+        const next = countFrame(count, now, last);
+        count = next.count;
+        last = now;
+        if (next.fps !== null) readings.push(next.fps);
+      }
+      t += gap_ms;
+    }
+    return readings;
+  }
+  const RUNS: readonly (readonly [number, number])[] = [
+    [2300, 410],
+    [730, 1500],
+    [1290, 170],
+    [450, 950],
+    [3100, 1500],
+    [880, 260],
+    [1710, 620],
+    [2050, 1500],
+  ];
+
+  it("counts the frames from one to the next, and reads out once a second has been counted", () => {
+    let count = NO_FRAMES;
     const readings: number[] = [];
     for (let i = 0; i < 120; i++) {
-      const next = countFrame(count, now + 16, now);
+      const next = countFrame(count, 1000 + 16 * i, i === 0 ? null : 1000 + 16 * (i - 1));
       count = next.count;
-      now += 16;
       if (next.fps !== null) readings.push(next.fps);
     }
-    // 63 frames of 16 ms make the first 1008 ms; the 57 left make 912 ms, short of a second.
+    // The first frame starts the run and the second starts the count. 63 frames of 16 ms then make 1008 ms; the 55 left make 880 ms.
     expect(readings).toEqual([62.5]);
-    expect(count).toEqual({ frames: 57, ms: 912 });
+    expect(count).toEqual({ frames: 55, ms: 880, from_ms: 1000 + 16 * 119, pending: 0 });
   });
 
-  it("does not count a frame with no last frame, as after Play or the hold, so the time before it is left out", () => {
-    const count = { frames: 59, ms: 990 };
-    expect(countFrame(count, 2500, null)).toEqual({ count, fps: null });
-    // The frame after it counts as usual.
-    expect(countFrame(count, 2516, 2500)).toEqual({ count: NO_FRAMES, fps: 60000 / 1006 });
+  it("leaves out the time before a run, as after Play or the hold, and the frames the clock has not yet timed when one ends", () => {
+    const count = { frames: 59, ms: 990, from_ms: 2400, pending: 3 };
+    const started = countFrame(count, 2500, null);
+    expect(started).toEqual({ count: { frames: 59, ms: 990, from_ms: null, pending: 0 }, fps: null });
+    const second = countFrame(started.count, 2516, 2500);
+    expect(second).toEqual({ count: { frames: 59, ms: 990, from_ms: 2516, pending: 0 }, fps: null });
+    expect(countFrame(second.count, 2532, 2516)).toEqual({ count: { frames: 0, ms: 0, from_ms: 2532, pending: 0 }, fps: 60000 / 1006 });
   });
 
-  it("counts a frame stamped at the same time as the last, so a coarse clock still reads the true rate", () => {
-    expect(countFrame({ frames: 3, ms: 50 }, 1000, 1000)).toEqual({ count: { frames: 4, ms: 50 }, fps: null });
-    // 60 frames a second on a clock that moves in steps of 100 ms, as some privacy-minded browsers keep it.
-    let count = NO_FRAMES;
-    let last: number | null = null;
-    const readings: number[] = [];
-    for (let i = 0; i < 300; i++) {
-      const now = Math.floor((i * 1000) / 60 / 100) * 100;
-      const next = countFrame(count, now, last);
-      count = next.count;
-      last = now;
-      if (next.fps !== null) readings.push(next.fps);
+  it("counts frames stamped at the same time as the last with the time the clock next moves on", () => {
+    const waiting = countFrame({ frames: 3, ms: 50, from_ms: 900, pending: 0 }, 1000, 1000);
+    expect(waiting).toEqual({ count: { frames: 3, ms: 50, from_ms: 900, pending: 1 }, fps: null });
+    expect(countFrame(waiting.count, 1100, 1000)).toEqual({ count: { frames: 5, ms: 250, from_ms: 1100, pending: 0 }, fps: null });
+  });
+
+  it("reads the true rate on a clock that moves in steps of 100 ms, as some privacy-minded browsers keep it, across pauses and holds", () => {
+    expect(readingsOf(60, 100, [[5000, 0]])).toEqual([60, 60, 60, 60]);
+    for (const hz of [60, 90, 144]) {
+      const readings = readingsOf(hz, 100, RUNS);
+      expect(readings.length).toBeGreaterThan(10);
+      for (const fps of readings) expect(Math.abs(fps - hz), `${hz} Hz read as ${fps}`).toBeLessThan(1.5);
     }
-    expect(readings).toEqual([60, 60, 60, 60]);
   });
 
-  it("does not count a frame stamped before the last, or at no time", () => {
-    const count = { frames: 3, ms: 50 };
-    expect(countFrame(count, 900, 1000)).toEqual({ count, fps: null });
-    expect(countFrame(count, Number.NaN, 1000)).toEqual({ count, fps: null });
+  it("reads the true rate on a fine clock, across pauses and holds", () => {
+    for (const hz of [60, 144]) {
+      for (const fps of readingsOf(hz, 0.005, RUNS)) expect(fps).toBeCloseTo(hz, 1);
+    }
+  });
+
+  it("starts the run again on a clock that goes back or gives no time", () => {
+    const count = { frames: 3, ms: 50, from_ms: 900, pending: 2 };
+    const restarted = { count: { frames: 3, ms: 50, from_ms: null, pending: 0 }, fps: null };
+    expect(countFrame(count, 800, 1000)).toEqual(restarted);
+    expect(countFrame(count, Number.NaN, 1000)).toEqual(restarted);
   });
 });
 
