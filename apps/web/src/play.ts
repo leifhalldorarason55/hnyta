@@ -123,10 +123,12 @@ export const NO_FRAMES: FrameCount = { frames: 0, ms: 0 };
  * Counts one frame of the moving thread for the frame rate, and gives a
  * reading, in frames a second, once a second or more has been counted. A
  * frame with no last frame before it, as the first after Play or after the
- * hold, is not counted: the time before it was not spent drawing.
+ * hold, is not counted: the time before it was not spent drawing. A frame
+ * stamped at the same time as the last still counts, as on a browser whose
+ * clock moves in coarse steps; one stamped before it, or at no time, does not.
  */
 export function countFrame(count: FrameCount, now_ms: number, last_ms: number | null): { readonly count: FrameCount; readonly fps: number | null } {
-  if (last_ms === null || !(now_ms > last_ms)) return { count, fps: null };
+  if (last_ms === null || !(now_ms >= last_ms)) return { count, fps: null };
   const frames = count.frames + 1;
   const ms = count.ms + (now_ms - last_ms);
   return ms >= 1000 ? { count: NO_FRAMES, fps: (frames * 1000) / ms } : { count: { frames, ms }, fps: null };

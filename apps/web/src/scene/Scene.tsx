@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, NO_FRAMES, revealOf, type FrameCount, type PlayState } from "../play";
+import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, revealOf, type FrameCount, type PlayState } from "../play";
 import { ArmatureMesh } from "./ArmatureMesh";
 import {
   approach,
@@ -56,6 +56,8 @@ export interface PlayerLink {
   show: ((progress: number) => void) | null;
   /** Shows the frames drawn each second while the thread moves, about once a second. Set by the app if it shows them. */
   showFps: ((fps: number) => void) | null;
+  /** The frames counted towards the next frame-rate reading. The app sets it back to none whenever the frame rate is asked for afresh. */
+  fpsCount: FrameCount;
 }
 
 /** A request to focus on a station. A new id refocuses even on the same station. */
@@ -403,8 +405,6 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
   const handles = useMemo(() => threads.map(makeThread), [threads]);
   const turns = useMemo(() => threads.map((thread) => thread.totalTurns), [threads]);
   const totalTurns = useMemo(() => turns.reduce((sum, n) => sum + n, 0), [turns]);
-  /** Frames counted for the frame rate, and the time they took: only frames that follow another frame of the moving thread. */
-  const counted = useRef<FrameCount>(NO_FRAMES);
   /** The timer that ends the hold, and the held state it was set for. */
   const hold = useRef<{ readonly state: PlayState; readonly timer: ReturnType<typeof setTimeout> } | null>(null);
   useEffect(
@@ -434,8 +434,8 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
       player.last_ms = now;
       player.state = state;
       if (player.showFps) {
-        const { count, fps } = countFrame(counted.current, now, since);
-        counted.current = count;
+        const { count, fps } = countFrame(player.fpsCount, now, since);
+        player.fpsCount = count;
         if (fps !== null) player.showFps(fps);
       }
       // Moving, the next frame moves it on. At the end it holds: that frame shows it finished, and the timer below takes over.
@@ -443,8 +443,6 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
     } else {
       player.last_ms = null;
     }
-    // With the frame rate not asked for, nothing counted before is kept for when it is asked for again.
-    if (!player.showFps) counted.current = NO_FRAMES;
     // One timer for each hold, set on the first frame that shows it, whatever drew that frame. Any change to the state, as a
     // pause, makes a timer set before it do nothing.
     const left_s = holdLeft_s(state);

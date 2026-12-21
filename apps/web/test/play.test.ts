@@ -131,9 +131,24 @@ describe("the frame rate", () => {
     expect(countFrame(count, 2516, 2500)).toEqual({ count: NO_FRAMES, fps: 60000 / 1006 });
   });
 
-  it("does not count a frame that is not after the last", () => {
+  it("counts a frame stamped at the same time as the last, so a coarse clock still reads the true rate", () => {
+    expect(countFrame({ frames: 3, ms: 50 }, 1000, 1000)).toEqual({ count: { frames: 4, ms: 50 }, fps: null });
+    // 60 frames a second on a clock that moves in steps of 100 ms, as some privacy-minded browsers keep it.
+    let count = NO_FRAMES;
+    let last: number | null = null;
+    const readings: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      const now = Math.floor((i * 1000) / 60 / 100) * 100;
+      const next = countFrame(count, now, last);
+      count = next.count;
+      last = now;
+      if (next.fps !== null) readings.push(next.fps);
+    }
+    expect(readings).toEqual([60, 60, 60, 60]);
+  });
+
+  it("does not count a frame stamped before the last, or at no time", () => {
     const count = { frames: 3, ms: 50 };
-    expect(countFrame(count, 1000, 1000)).toEqual({ count, fps: null });
     expect(countFrame(count, 900, 1000)).toEqual({ count, fps: null });
     expect(countFrame(count, Number.NaN, 1000)).toEqual({ count, fps: null });
   });

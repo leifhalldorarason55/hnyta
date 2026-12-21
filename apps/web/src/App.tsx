@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PatternEntry } from "./content";
 import { CONTENT } from "./content-files";
 import { CATALOGS, DEFAULT_LOCALE, LOCALES, pickLocale, translator, type Locale } from "./i18n/catalog";
-import { initialPlay, nextPlay, turnOf, type PlayEvent } from "./play";
+import { initialPlay, nextPlay, NO_FRAMES, turnOf, type PlayEvent } from "./play";
 import { Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
 import { scenePatternOf, type ScenePattern } from "./scene/sceneArmature";
 import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
@@ -58,7 +58,7 @@ export function App() {
   const hasWebgl = useMemo(webglAvailable, []);
   const t = useMemo(() => translator(locale), [locale]);
   const fpsAsked = useFpsAsked();
-  const player = useRef<PlayerLink>({ state: initialPlay(reducedMotion), last_ms: null, redraw: null, show: null, showFps: null });
+  const player = useRef<PlayerLink>({ state: initialPlay(reducedMotion), last_ms: null, redraw: null, show: null, showFps: null, fpsCount: NO_FRAMES });
   /** Mirrors player.state.playing, which changes only when the tier or the system acts, for the button's label. */
   const [playing, setPlaying] = useState(player.current.state.playing);
   const progressInput = useRef<HTMLInputElement>(null);
@@ -174,9 +174,12 @@ export function App() {
   );
   useEffect(() => {
     player.current.showFps = fpsAsked ? showFps : null;
-    // Asked for again later, the line starts afresh rather than with an old reading.
-    if (!fpsAsked) lastFps.current = null;
   }, [fpsAsked, showFps]);
+  // Asked for or put away, the frame rate starts afresh: no frames counted before, and no old reading on the line.
+  useEffect(() => {
+    player.current.fpsCount = NO_FRAMES;
+    lastFps.current = null;
+  }, [fpsAsked]);
 
   const seek = (input: HTMLInputElement) => send({ type: "seek", progress: turns > 0 ? Number(input.value) / turns : 1 });
 
