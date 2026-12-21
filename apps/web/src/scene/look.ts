@@ -35,6 +35,12 @@ export function lookOf(armature: Armature): Look {
   return armature.kind === "hook" ? HOOK : TUBE[armature.tubeMaterial];
 }
 
+/**
+ * How thread is drawn. Its colour is the material's own, from the library;
+ * this is only its finish. Thread is matte: a shine would hide its turns.
+ */
+export const THREAD_FINISH = { metalness: 0, roughness: 0.8 } as const;
+
 /** The colour of the ring that marks the focused station. */
 export const FOCUS_RING_COLOR = "#b8350f";
 

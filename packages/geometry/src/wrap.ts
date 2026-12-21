@@ -83,6 +83,10 @@
  * pace. A pass ends where its turns run out, and has a cross-section there
  * too. Where the surface is not the same all along, cross-sections are added
  * between these, as above.
+ * Each cross-section's u is the turns the thread has made before it over all
+ * the step's turns, totalTurns. A player that moves its progress evenly then
+ * lays the same number of turns each second on every pass and on each turn
+ * between passes, though an outer pass's turns are longer than an inner one's.
  *
  * WHAT IT DOES NOT DO YET
  * It does not draw the tie-in, the turns that trap the tag end where a thread
@@ -108,6 +112,12 @@ export interface ThreadWrapResult {
   readonly material: string;
   /** The surface after this step: `under`, raised where the thread lies, for the next step to stack on. */
   readonly over: RadiusProfile;
+  /**
+   * How many times the thread goes round: every pass's turns, and the one
+   * turn in place between each pass and the next. A player paces the thread
+   * by it.
+   */
+  readonly totalTurns: number;
 }
 
 /** The most turns one step may make, its passes and the turns between them together. */
@@ -524,7 +534,8 @@ export function threadWrap(
   if (pitch < width * (1 - PITCH_TOLERANCE)) {
     throw new Error(`turns ${figure(pitch)} mm apart would lie over each other, the thread being ${width} mm wide; use a pitch of at least the width, or fewer turns`);
   }
-  const turns = travel / pitch;
+  // A step that gives its turns makes exactly that many, not what dividing by the pitch made of them gives back.
+  const turns = params.turns ?? travel / pitch;
   const totalTurns = layers * turns + (layers - 1);
   if (totalTurns > MAX_WRAP_TURNS) throw new Error(`this step makes ${figure(totalTurns)} turns, more than the ${MAX_WRAP_TURNS} one step may make`);
 
@@ -714,13 +725,11 @@ export function threadWrap(
   const sectionCount = cuts.length;
   const positions = new Float32Array(6 * sectionCount);
   const normals = new Float32Array(6 * sectionCount);
-  const middles = new Float64Array(3 * sectionCount);
   cuts.forEach(({ along_mm, at, normal }, k) => {
     const { position: p, tangent: t, normal: nn, binormal: bb } = frameAtStation(geometry, along_mm / zone_mm);
     for (let i = 0; i < 3; i++) {
       const middle = p[i]! + at[0] * nn[i]! + at[1] * bb[i]!;
       const out = normal[0] * nn[i]! + normal[1] * bb[i]!;
-      middles[3 * k + i] = middle;
       // The front edge (toward station 0), then the rear edge.
       positions[6 * k + i] = middle - half * t[i]!;
       positions[6 * k + 3 + i] = middle + half * t[i]!;
@@ -729,20 +738,17 @@ export function threadWrap(
     }
   });
 
+  // u counts turns: the turns made before a cross-section, over all the step's turns. A player that moves its
+  // progress evenly then lays the same number of turns every second, on every pass, however long each turn is.
+  const before = new Float64Array(runs.length + 1);
+  for (let r = 0; r < runs.length; r++) before[r + 1] = before[r]! + runs[r]!.count;
+  const total = before[runs.length]!;
   const u = new Float32Array(2 * sectionCount);
-  const gone = new Float64Array(sectionCount);
-  for (let i = 1; i < sectionCount; i++) {
-    const dx = middles[3 * i]! - middles[3 * i - 3]!;
-    const dy = middles[3 * i + 1]! - middles[3 * i - 2]!;
-    const dz = middles[3 * i + 2]! - middles[3 * i - 1]!;
-    gone[i] = gone[i - 1]! + Math.sqrt(dx * dx + dy * dy + dz * dz);
-  }
-  const total = gone[sectionCount - 1]!;
-  for (let i = 0; i < sectionCount; i++) {
-    const value = i === sectionCount - 1 ? 1 : gone[i]! / total;
+  cuts.forEach(({ mark }, i) => {
+    const value = i === sectionCount - 1 ? 1 : (before[mark.run]! + mark.gone) / total;
     u[2 * i] = value;
     u[2 * i + 1] = value;
-  }
+  });
 
   const segmentCount = sectionCount - 1;
   // The most a segment moves along the axis: a sixth of the pitch, and the margin a pass's end may add on the innermost sheet.
@@ -758,6 +764,7 @@ export function threadWrap(
   return {
     geometry: { vertexCount: 2 * sectionCount, positions, normals, u, indices, sectionCount, segmentCount },
     material: id,
+    totalTurns,
     over: raise(under, lowest, highest, (layers * width + segmentAdvance_mm + longestAdvance_mm) / zone_mm, layers * thickness),
   };
 }

@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, revealOf, type FrameCount, type PlayState } from "../play";
 import { ArmatureMesh } from "./ArmatureMesh";
 import {
   approach,
@@ -22,6 +23,7 @@ import {
 } from "./framing";
 import { FOCUS_RING_COLOR, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
+import { makeThread, ThreadMesh, type SceneThread } from "./ThreadMesh";
 
 /** Vertical field of view of the camera, in degrees. */
 export const FOV_DEG = 35;
@@ -38,6 +40,26 @@ export interface SceneArmature {
   readonly bareRadius_mm: number;
 }
 
+/**
+ * What the app and the scene share to play the thread. It is read and moved
+ * on in every frame, so it is kept out of React's state: a frame changes it
+ * without rendering the page again.
+ */
+export interface PlayerLink {
+  /** The play state. While it plays, each frame moves it on. */
+  state: PlayState;
+  /** When the last frame that moved the thread was drawn, or null to start time afresh. */
+  last_ms: number | null;
+  /** Draws a frame. Set by the scene. */
+  redraw: (() => void) | null;
+  /** Shows the progress outside the scene, as on a slider. Set by the app, and called every frame. */
+  show: ((progress: number) => void) | null;
+  /** Shows the frames drawn each second while the thread moves, about once a second. Set by the app if it shows them. */
+  showFps: ((fps: number) => void) | null;
+  /** The frames counted towards the next frame-rate reading. The app sets it back to none whenever the frame rate is asked for afresh. */
+  fpsCount: FrameCount;
+}
+
 /** A request to focus on a station. A new id refocuses even on the same station. */
 export interface FocusRequest {
   readonly station: number;
@@ -46,6 +68,9 @@ export interface FocusRequest {
 
 export interface SceneProps {
   readonly armature: SceneArmature;
+  /** The wraps to draw, in the order the thread goes on. */
+  readonly threads: readonly SceneThread[];
+  readonly player: PlayerLink;
   readonly focus: FocusRequest | null;
   /** Changing it frames the whole armature again, in side view. */
   readonly resetId: number;
@@ -369,6 +394,87 @@ function CameraRig({
   return <directionalLight ref={headlight} intensity={1.1} />;
 }
 
+/**
+ * The drawn wraps, and the clock that plays them. While the thread moves,
+ * every frame moves it on and asks for the next frame. Holding at the end, and
+ * paused, frames are drawn only when something changes, and a timer ends the
+ * hold.
+ */
+function Threads({ threads, player }: { threads: readonly SceneThread[]; player: PlayerLink }) {
+  const invalidate = useThree((s) => s.invalidate);
+  const handles = useMemo(() => threads.map(makeThread), [threads]);
+  const turns = useMemo(() => threads.map((thread) => thread.totalTurns), [threads]);
+  const totalTurns = useMemo(() => turns.reduce((sum, n) => sum + n, 0), [turns]);
+  /** The timer that ends the hold, and the held state it was set for. */
+  const hold = useRef<{ readonly state: PlayState; readonly timer: ReturnType<typeof setTimeout> } | null>(null);
+  useEffect(
+    () => () => {
+      if (hold.current) clearTimeout(hold.current.timer);
+      hold.current = null;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    player.redraw = invalidate;
+    invalidate();
+    return () => {
+      if (player.redraw === invalidate) player.redraw = null;
+    };
+  }, [invalidate, player]);
+
+  useFrame(() => {
+    let state = player.state;
+    const now = performance.now();
+    if (isMoving(state) && totalTurns > 0) {
+      // The time since the last frame that moved the thread. After a pause, the hold or a new start there is none: that time
+      // was not spent drawing frames, so it neither moves the thread on nor counts towards the frame rate.
+      const since = player.last_ms;
+      state = nextPlay(state, { type: "tick", dt_s: frameGap_s(now, since), totalTurns });
+      player.last_ms = now;
+      player.state = state;
+      if (player.showFps) {
+        const { count, fps } = countFrame(player.fpsCount, now, since);
+        player.fpsCount = count;
+        if (fps !== null) player.showFps(fps);
+      }
+      // Moving, the next frame moves it on. At the end it holds: that frame shows it finished, and the timer below takes over.
+      if (isMoving(state)) invalidate();
+    } else {
+      player.last_ms = null;
+    }
+    // One timer for each hold, set on the first frame that shows it, whatever drew that frame. Any change to the state, as a
+    // pause, makes a timer set before it do nothing.
+    const left_s = holdLeft_s(state);
+    if (hold.current && hold.current.state !== state) {
+      clearTimeout(hold.current.timer);
+      hold.current = null;
+    }
+    if (left_s !== null && totalTurns > 0 && !hold.current) {
+      const holding = state;
+      const timer = setTimeout(() => {
+        hold.current = null;
+        if (player.state !== holding) return;
+        player.state = nextPlay(holding, { type: "holdEnded" });
+        player.last_ms = null;
+        invalidate();
+      }, left_s * 1000);
+      hold.current = { state: holding, timer };
+    }
+    const reveals = revealOf(state.progress, turns);
+    handles.forEach((handle, i) => handle.reveal(reveals[i] ?? 1));
+    player.show?.(state.progress);
+  });
+
+  return (
+    <>
+      {handles.map((handle, i) => (
+        <ThreadMesh key={threads[i]!.key} handle={handle} />
+      ))}
+    </>
+  );
+}
+
 function FocusRing({ station, armature }: { station: number; armature: SceneArmature }) {
   const ring = focusRing(armature.bareRadius_mm);
   return (
@@ -381,7 +487,7 @@ function FocusRing({ station, armature }: { station: number; armature: SceneArma
   );
 }
 
-export function Scene({ armature, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
+export function Scene({ armature, threads, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
   const box = useMemo(() => boundsOf(armature.mesh.positions), [armature.mesh]);
   const gestures = useRef<GestureLog>({ count: 0, tapped: false });
   /** The last tap on the armature, and which gesture it was. */
@@ -415,6 +521,7 @@ export function Scene({ armature, focus, resetId, reducedMotion, onFocus, keyTar
       <directionalLight position={[-20, 30, -40]} intensity={1.6} />
       <directionalLight position={[30, -10, 30]} intensity={0.6} />
       <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onArmatureClick} />
+      <Threads threads={threads} player={player} />
       {focus && <FocusRing station={focus.station} armature={armature} />}
       <CameraRig box={box} armature={armature} focus={focus} resetId={resetId} reducedMotion={reducedMotion} keyTarget={keyTarget} gestures={gestures} />
     </Canvas>

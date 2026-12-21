@@ -2,7 +2,7 @@
 
 This file records what is settled for Hnýta and who settled it. Threads treat **Decided** items as fixed, may propose changes to **Provisional** items, and must not pick an answer to an **Open** item on their own.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-21.
 
 ## Product brief (decided by the owner, 2026-12-19)
 
@@ -102,3 +102,4 @@ Collected on 2026-12-19 from the research report and follow-up searches. This is
 
 - 2026-12-19: File created. T1 and the name confirmed by the owner. Schema revised for tubes and locale-keyed text.
 - 2026-12-20: The owner approved task 3 in three pull requests. The surface that layers stack on records its cross-section, so a thread follows a hex tube's flats.
+- 2026-12-21: The owner approved part 3 of task 3, including a Pause/Play button. Under reduced motion the thread starts paused and finished. A pattern change keeps a paused thread paused and shows it finished, and restarts a playing one. Play at the end starts over.

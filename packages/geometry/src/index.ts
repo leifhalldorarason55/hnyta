@@ -1,6 +1,7 @@
 /**
  * @hnyta/geometry: armature centerlines, frames, radius profiles and meshes,
- * and the thread wrapped on them.
+ * the thread wrapped on them, and a runner that builds a pattern's steps one
+ * on another.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -10,6 +11,7 @@ export { arcLengthToStation, bareRadiusProfile, buildArmature, cornerRadiusAt, f
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
+export { stackSteps, type SteppedPattern, type StepOutcome } from "./stack";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";
 export { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, threadWrap, type ThreadWrapParams, type ThreadWrapResult } from "./wrap";

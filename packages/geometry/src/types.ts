@@ -228,7 +228,13 @@ export interface WrapGeometry {
   readonly positions: Float32Array;
   /** 3 per vertex, unit length, pointing out of the thread. */
   readonly normals: Float32Array;
-  /** 1 per vertex: how far along the thread, 0 at the first section and 1 at the last, by length along its middle. Never decreases. */
+  /**
+   * 1 per vertex: how far along the thread, 0 at the first section and 1 at
+   * the last, by turns: the turns the thread has made before the section,
+   * over all the step's turns (the wrap's totalTurns). Within a turn it goes
+   * with the distance round the surface. Both edges of a section have the
+   * same u. Never decreases.
+   */
   readonly u: Float32Array;
   /** Triangles, counter-clockwise when seen from outside. */
   readonly indices: Uint32Array;
