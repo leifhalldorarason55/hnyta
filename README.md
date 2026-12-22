@@ -11,7 +11,7 @@ A fly-tying learning and design app for iOS, Android and the web. A fly is descr
 | `CLAUDE.md` | Rules for Claude threads working in this repository |
 | `docs/DECISIONS.md` | What is decided, provisional and open |
 | `docs/ARCHITECTURE.md` | How schema, geometry, layers and the state machine fit together |
-| `docs/BACKLOG.md` | The first batch of tasks and the outline after it |
+| `docs/BACKLOG.md` | The first two batches of tasks and the outline after them |
 | `docs/PROJECT-INSTRUCTIONS.md` | The text pasted into the Claude project settings |
 | `docs/reference/` | The original research report, kept as a historical record |
 | `packages/schema/` | Pattern schema (Zod), cross-reference checks and their Vitest tests |
