@@ -28,11 +28,65 @@ Build the quickest honest test of fiber rendering: a hackle collar, a dubbed bod
 
 Done when: it runs on the owner's phone and the owner has recorded the result in `docs/DECISIONS.md` under the fiber spike checkpoint.
 
-## After the first batch
+## Second batch: the Pheasant Tail Nymph
+
+The first line of the outline below is split into tasks here. Tasks 5 to 11 do not depend on how fibers are drawn, so they can be built while the fiber spike checkpoint in `docs/DECISIONS.md` is open. Task 7 draws its shells in a stand-in look until that checkpoint is settled. Tasks 12 and 13 wait for its result. The tasks follow the order of the pattern's steps where they can. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+
+### 5. Bead
+
+Add the `bead` operation to `packages/geometry`: a lathed bead with its bore, placed at a station, and the surface it leaves. Nothing is wound on a bead, so the step runner seats a later thread wrap against it and reports the move. Deliver it in two parts: the bead in the stack and drawn in its place, then the bead sliding on in the player.
+
+Done when: the Pheasant Tail Nymph shows its bead with the thread starting behind it, a smaller bead in a test moves the thread's start forward, the bead slides on before the thread plays, the Red Frances is unchanged, and neither the schema nor the content changes.
+
+### 6. Wire tie-in
+
+Add `tie_in` for wire and tinsel: the tag end laid along the armature from `station` to `tagTo`, the turns that bind it, and the surface they leave. A tie-in of a material kind that has no generator yet is reported as not built. Settle how a single `station` is read, and how it is seated against a bead: on the side the thread is on.
+
+Done when: the nymph's copper wire is tied in under the abdomen and raises the surface there, and the operation has one example that builds and one that is refused.
+
+### 7. Body shells
+
+Give `fiber_wrap` and `herl_wrap` their shell: a closed surface whose outer radius follows the step's `profile` and never goes below the surface under it, with a front that travels from `from` to `to` as progress runs, and the surface it leaves for the next step. Working assumption: the profile is the shell's surface and the surface later steps stack on, and fibers and flue stand beyond it. The shell is drawn in a stand-in colour taken from the material until the fiber spike checkpoint is settled. The same shell serves `dubbing_body` when the Red Frances line is reached.
+
+Done when: the nymph's abdomen and thorax show as plain shells that sit on the layers below them, and each operation has one example that builds and one that is refused.
+
+### 8. Rib
+
+Add `rib_helix`: a wire or tinsel on a helix over the current surface, sunk in by `embed`, wound in either sense.
+
+Done when: the nymph's copper rib counter-wraps the abdomen in five even turns and sits on it, and a rib over a surface that changes along its length never sinks below that surface.
+
+### 9. Thread start and whip finish
+
+Add the thread's own tie-in at the start of a pattern's first wrap, and `whip_finish`: a few tight turns and a small head at a station. Settle how the whip finish's `station` is read and seated: beside a bead it lies behind the bead, and it keeps clear of a body that ends at the same station.
+
+Done when: the nymph's whip finish sits right behind the bead, the Red Frances's sits at its own station, and the turns are revealed in order.
+
+### 10. Per-step seeds
+
+Derive each step's seed from the pattern's seed and the step's id, with whole-number arithmetic only, and hand it to the step's generator.
+
+Done when: the same pattern gives the same seeds, editing one step does not change another step's seed, and a test shows that each generator receives its own.
+
+### 11. Cached surfaces
+
+Keep each step's result and the surface it left, so that changing step k rebuilds only steps k to n.
+
+Done when: changing the bead or the abdomen profile re-seats every later layer, an unchanged earlier step is not rebuilt, and a pattern rebuilt this way is identical to one built from nothing.
+
+### 12. Fibers (waits for the fiber spike checkpoint)
+
+The fiber detail: `tail_tie_in`, `tie_in` for fiber bundles, the fibers of `fiber_wrap`, the flue of `herl_wrap`, and `wing_case` with its legs. How they are drawn follows the checkpoint's result.
+
+### 13. The whole fly (waits for task 12)
+
+Done when: the Pheasant Tail Nymph renders from its JSON with no hand-made assets, and the same seed gives the same image.
+
+## After the second batch
 
 Outline only. Turn each line into tasks when you reach it.
 
-- **Full Pheasant Tail Nymph from JSON.** The remaining operations (`bead`, `tail_tie_in`, `tie_in`, `fiber_wrap`, `rib_helix`, `herl_wrap`, `wing_case`, `whip_finish`), the seeded generator, and layer stacking with cached profiles. Done when the fly renders with no hand-made assets, changing the abdomen profile or bead re-seats every later layer, and the same seed gives the same image.
+- **Full Pheasant Tail Nymph from JSON.** Split into tasks 5 to 13 above. The remaining operations (`bead`, `tail_tie_in`, `tie_in`, `fiber_wrap`, `rib_helix`, `herl_wrap`, `wing_case`, `whip_finish`), the seeded generator, and layer stacking with cached profiles. Done when the fly renders with no hand-made assets, changing the abdomen profile or bead re-seats every later layer, and the same seed gives the same image.
 - **Player.** The statechart, step playback with looping, next, back, repeat, pause, speed and scrub, the step text panel, X-ray, the capped cutaway, and keyboard or page-turner control. Done when all ten steps play and advance, and X-ray and cutaway toggle without disturbing playback.
 - **Red Frances on a tube.** `dubbing_body` and `hackle_palmer`, and the trailing hook drawn behind the tube.
 - **Voice.** On-device keyword spotting wired to the same events as the buttons, with a listening toggle and a confirmation sound. The report's target: at least 90 percent of 50 spoken commands recognized at about one metre in kitchen noise, and fewer than two false triggers in ten minutes of background talk.
