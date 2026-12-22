@@ -1,16 +1,28 @@
 /**
  * @hnyta/geometry: armature centerlines, frames, radius profiles and meshes,
- * the thread wrapped on them, and a runner that builds a pattern's steps one
- * on another.
+ * the bead placed and the thread wrapped on them, and a runner that builds a
+ * pattern's steps one on another and seats the later ones against a bead.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
  * package. See types.ts for the coordinate system.
  */
 export { arcLengthToStation, bareRadiusProfile, buildArmature, cornerRadiusAt, frameAtStation, profileRadiusAt, PROFILE_SAMPLES, stationToArcLength } from "./armature";
+export {
+  bead,
+  BEAD_SEGMENTS,
+  COUNTERSINK_DEPTH,
+  COUNTERSINK_MAX_OF_OD,
+  COUNTERSINK_MOUTH,
+  type BeadGeometry,
+  type BeadParams,
+  type BeadResult,
+  type KeepOutEdges,
+} from "./bead";
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
+export { seatSpan, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 export { stackSteps, type SteppedPattern, type StepOutcome } from "./stack";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";

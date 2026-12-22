@@ -516,7 +516,7 @@ export function threadWrap(
   for (const [name, value] of [["from", params.from], ["to", params.to]] as const) {
     if (!(typeof value === "number" && value >= 0 && value <= 1)) throw new Error(`${name} is a station from 0 to 1, got ${shown(value)}`);
   }
-  if (params.from === params.to) throw new Error(`from and to are the same station (${params.from}), so there is nothing to wrap`);
+  if (params.from === params.to) throw new Error(`from and to are the same station (${figure(params.from)}), so there is nothing to wrap`);
   const layers = params.layers ?? 1;
   if (!(typeof layers === "number" && Number.isInteger(layers) && layers >= 1)) throw new Error(`layers is a whole number from 1 up, got ${shown(layers)}`);
   if (params.pitch_mm !== undefined && params.turns !== undefined) throw new Error("give pitch_mm or turns, not both");
@@ -527,7 +527,7 @@ export function threadWrap(
   const zone_mm = geometry.tyingZone.length_mm;
   const span = Math.abs(params.to - params.from) * zone_mm;
   if (!(span > width)) {
-    throw new Error(`from ${params.from} to ${params.to} is ${figure(span)} mm, which leaves no room for a thread ${width} mm wide to travel`);
+    throw new Error(`from ${figure(params.from)} to ${figure(params.to)} is ${figure(span)} mm, which leaves no room for a thread ${width} mm wide to travel`);
   }
   const travel = span - width;
   const pitch = params.pitch_mm ?? (params.turns !== undefined ? travel / params.turns : width);

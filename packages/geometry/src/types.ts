@@ -203,7 +203,9 @@ export interface Mesh {
   /**
    * One contiguous range of `indices` per path, in path order. Each range is a
    * closed surface on its own. The surfaces of a double's or treble's paths
-   * run through each other where they leave the shank.
+   * run through each other where they leave the shank. A bead's mesh is one
+   * closed surface in one group, whose `path` is the path the bead is seated
+   * on (bead.ts).
    */
   readonly groups: readonly { readonly path: number; readonly start: number; readonly count: number }[];
 }

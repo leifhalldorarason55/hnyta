@@ -1,10 +1,11 @@
-import type { Mesh } from "@hnyta/geometry";
+import { profileRadiusAt, type Mesh, type RadiusProfile } from "@hnyta/geometry";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, revealOf, type FrameCount, type PlayState } from "../play";
 import { ArmatureMesh } from "./ArmatureMesh";
+import { Beads, type SceneBead } from "./BeadMesh";
 import {
   approach,
   boundsOf,
@@ -17,11 +18,14 @@ import {
   SIDE_VIEW,
   stationAtX,
   stationPoint,
+  surfaceReach,
+  wholeBox,
+  withinLimits,
   type Box,
   type Tap,
   type V3,
 } from "./framing";
-import { FOCUS_RING_COLOR, type Look } from "./look";
+import { FOCUS_RING_COLOR, HEMISPHERE, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
 import { makeThread, ThreadMesh, type SceneThread } from "./ThreadMesh";
 
@@ -70,9 +74,13 @@ export interface SceneProps {
   readonly armature: SceneArmature;
   /** The wraps to draw, in the order the thread goes on. */
   readonly threads: readonly SceneThread[];
+  /** The beads to draw, each in its place. */
+  readonly beads: readonly SceneBead[];
+  /** The surface after the pattern's last step. The view is framed by it: the whole fly, a focused station and the closest zoom. */
+  readonly surface: RadiusProfile;
   readonly player: PlayerLink;
   readonly focus: FocusRequest | null;
-  /** Changing it frames the whole armature again, in side view. */
+  /** Changing it frames the whole fly again, in side view. */
   readonly resetId: number;
   readonly reducedMotion: boolean;
   readonly onFocus: (station: number) => void;
@@ -105,14 +113,20 @@ export interface GestureLog {
 function CameraRig({
   box,
   armature,
+  surface,
+  largest_mm,
   focus,
   resetId,
   reducedMotion,
   keyTarget,
   gestures,
 }: {
+  /** The whole fly's box. */
   box: Box;
   armature: SceneArmature;
+  surface: RadiusProfile;
+  /** The surface's largest radius. */
+  largest_mm: number;
   focus: FocusRequest | null;
   resetId: number;
   reducedMotion: boolean;
@@ -128,7 +142,7 @@ function CameraRig({
   const headlight = useRef<DirectionalLight>(null);
   const goal = useRef<Goal | null>(null);
   const lastFrame_ms = useRef<number | null>(null);
-  /** True while the view is the whole-armature fit and nobody has moved it, so a resize refits it. */
+  /** True while the view is the whole-fly fit and nobody has moved it, so a resize refits it. */
   const fitted = useRef(true);
   /** The focused station while nobody has moved the view since, so a resize refocuses it. */
   const focusedOn = useRef<number | null>(null);
@@ -261,23 +275,28 @@ function CameraRig({
   }, [camera, gestures, gl, invalidate, keyTarget, updateControls]);
 
   const aspect = width > 0 && height > 0 ? width / height : 0;
+  /** The surface's radius at the focused station, which the ring goes round, or null when no station is focused. */
+  const focusedRadius_mm = focus ? profileRadiusAt(surface, focus.station) : null;
 
-  /** Sets the zoom range and clipping planes for the current armature and window. */
+  /** Sets the zoom range and clipping planes for the current fly, window and focused station. */
   const applyLimits = useCallback(() => {
     const controls = controlsRef.current;
     if (!controls || aspect <= 0) return;
-    const limits = cameraLimits(box, armature.bareRadius_mm, FOV_DEG, aspect);
+    const limits = cameraLimits(box, armature.bareRadius_mm, largest_mm, focusedRadius_mm, FOV_DEG, aspect);
     controls.minDistance = limits.minDistance;
     controls.maxDistance = limits.maxDistance;
     camera.near = limits.near;
     camera.far = limits.far;
     camera.updateProjectionMatrix();
-  }, [armature.bareRadius_mm, aspect, box, camera]);
+  }, [armature.bareRadius_mm, aspect, box, camera, focusedRadius_mm, largest_mm]);
 
+  /** Moves the camera to a goal, at once or smoothly. The zoom range must be set for the goal first (applyLimits). */
   const moveTo = useCallback(
-    (next: Goal, animate: boolean) => {
+    (asked: Goal, animate: boolean) => {
       const controls = controlsRef.current;
       if (!controls) return;
+      // The controls hold the camera inside the zoom range, so a goal outside it would never be reached.
+      const next: Goal = { ...asked, distance: withinLimits(asked.distance, controls) };
       if (animate) {
         goal.current = next;
         lastFrame_ms.current = null;
@@ -308,7 +327,7 @@ function CameraRig({
   // they use read the latest props, and must not refire them when, say, a resize
   // gives fitWhole a new identity.
 
-  // A new armature: frame it at once, in side view.
+  // A new pattern, armature or size: frame the whole fly at once, in side view.
   useEffect(() => fitWhole(false), [armature.key]);
 
   // "Whole fly": frame it again, moving there smoothly.
@@ -325,12 +344,13 @@ function CameraRig({
       const direction = goal.current?.direction.clone() ?? camera.position.clone().sub(controls.target);
       if (direction.lengthSq() === 0) direction.copy(SIDE_DIRECTION);
       direction.normalize();
-      const distance = focusDistance(box, armature.tyingLength_mm, armature.bareRadius_mm, FOV_DEG, aspect);
+      // The camera stands off the surface at the station: the bare armature's, or what is tied on there.
+      const distance = focusDistance(box, armature.tyingLength_mm, profileRadiusAt(surface, station), FOV_DEG, aspect);
       moveTo({ target: v3(stationPoint(station, armature.tyingLength_mm)), direction, distance }, animate);
       fitted.current = false;
       focusedOn.current = station;
     },
-    [armature.bareRadius_mm, armature.tyingLength_mm, aspect, box, camera, moveTo],
+    [armature.tyingLength_mm, aspect, box, camera, moveTo, surface],
   );
 
   // The window changed size: new zoom limits, with the camera brought inside them. A view nobody has
@@ -348,8 +368,9 @@ function CameraRig({
     }
   }, [width, height]);
 
-  // Focus on a station.
+  // Focus on a station, or none any more. The ring sets how close the view may zoom, so the zoom range comes first.
   useEffect(() => {
+    applyLimits();
     if (focus) focusAt(focus.station, !reducedMotion);
   }, [focus?.id]);
 
@@ -475,10 +496,11 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
   );
 }
 
-function FocusRing({ station, armature }: { station: number; armature: SceneArmature }) {
-  const ring = focusRing(armature.bareRadius_mm);
+function FocusRing({ station, armature, surface }: { station: number; armature: SceneArmature; surface: RadiusProfile }) {
+  // The ring goes round the surface at the station, so on a bead it goes round the bead.
+  const ring = focusRing(profileRadiusAt(surface, station));
   return (
-    // Drawn over the armature, so the ring still marks the station when the armature hides it, as
+    // Drawn over the fly, so the ring still marks the station when the fly hides it, as
     // when looking along a tube.
     <mesh position={stationPoint(station, armature.tyingLength_mm)} rotation={[0, Math.PI / 2, 0]} renderOrder={1}>
       <torusGeometry args={[ring.radius_mm, ring.thickness_mm, 10, 64]} />
@@ -487,13 +509,16 @@ function FocusRing({ station, armature }: { station: number; armature: SceneArma
   );
 }
 
-export function Scene({ armature, threads, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
-  const box = useMemo(() => boundsOf(armature.mesh.positions), [armature.mesh]);
+export function Scene({ armature, threads, beads, surface, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
+  const reach = useMemo(() => surfaceReach(surface), [surface]);
+  // The whole fly: the armature, and everything tied on its tying zone.
+  const box = useMemo(() => wholeBox(boundsOf(armature.mesh.positions), armature.tyingLength_mm, reach), [armature.mesh, armature.tyingLength_mm, reach]);
   const gestures = useRef<GestureLog>({ count: 0, tapped: false });
-  /** The last tap on the armature, and which gesture it was. */
+  /** The last tap on the armature or a bead, and which gesture it was. */
   const lastTap = useRef<{ readonly tap: Tap; readonly gesture: number } | null>(null);
 
-  const onArmatureClick = useCallback(
+  /** A tap on the armature or on a bead: the second of two focuses on the station under it. */
+  const onFlyClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
       // The click that ends a drag is not a tap.
       const ended = gestures.current;
@@ -517,13 +542,24 @@ export function Scene({ armature, threads, player, focus, resetId, reducedMotion
 
   return (
     <Canvas frameloop="demand" dpr={[1, 2]} gl={{ alpha: true, antialias: true }} camera={{ fov: FOV_DEG, near: 0.02, far: 2000, position: [0, 0, -60] }}>
-      <hemisphereLight args={["#ffffff", "#8a8070", 1.2]} />
+      <hemisphereLight args={[HEMISPHERE.sky, HEMISPHERE.ground, HEMISPHERE.intensity]} />
       <directionalLight position={[-20, 30, -40]} intensity={1.6} />
       <directionalLight position={[30, -10, 30]} intensity={0.6} />
-      <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onArmatureClick} />
+      <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onFlyClick} />
+      <Beads beads={beads} onClick={onFlyClick} />
       <Threads threads={threads} player={player} />
-      {focus && <FocusRing station={focus.station} armature={armature} />}
-      <CameraRig box={box} armature={armature} focus={focus} resetId={resetId} reducedMotion={reducedMotion} keyTarget={keyTarget} gestures={gestures} />
+      {focus && <FocusRing station={focus.station} armature={armature} surface={surface} />}
+      <CameraRig
+        box={box}
+        armature={armature}
+        surface={surface}
+        largest_mm={reach.largest_mm}
+        focus={focus}
+        resetId={resetId}
+        reducedMotion={reducedMotion}
+        keyTarget={keyTarget}
+        gestures={gestures}
+      />
     </Canvas>
   );
 }

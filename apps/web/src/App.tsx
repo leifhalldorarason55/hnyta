@@ -7,7 +7,7 @@ import { initialPlay, nextPlay, NO_FRAMES, turnOf, type PlayEvent } from "./play
 import { Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
 import { scenePatternOf, type ScenePattern } from "./scene/sceneArmature";
 import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
-import { drawnCount, materialOf, OP_NAME, STATE_TEXT } from "./steps";
+import { drawnCount, materialOf, OP_NAME, seatedLines, STATE_TEXT } from "./steps";
 
 const isLocale = (value: string): value is Locale => (LOCALES as readonly string[]).includes(value);
 
@@ -239,6 +239,8 @@ export function App() {
               <Scene
                 armature={built.scene.armature}
                 threads={threads}
+                beads={built.scene.beads}
+                surface={built.scene.surface}
                 player={player.current}
                 focus={focus}
                 resetId={resetId}
@@ -347,6 +349,12 @@ export function App() {
                           <span className="sr-only">: </span>
                           {t(STATE_TEXT[outcome.status])}
                         </span>
+                        {seatedLines(outcome).map((key) => (
+                          <span key={key} className="seated">
+                            <span className="sr-only">. </span>
+                            {t(key)}
+                          </span>
+                        ))}
                       </li>
                     );
                   })}

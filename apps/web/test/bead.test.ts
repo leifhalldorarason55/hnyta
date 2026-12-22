@@ -1,0 +1,179 @@
+import { buildArmature, stackSteps, type Frame } from "@hnyta/geometry";
+import { ArmatureLibraryFile, MaterialLibraryFile, Pattern } from "@hnyta/schema";
+import { DataTexture, EquirectangularReflectionMapping, LinearFilter, MeshStandardMaterial, SRGBColorSpace, Vector3 } from "three";
+import { describe, expect, it } from "vitest";
+import armaturesJson from "../../../content/armatures.json";
+import materialsJson from "../../../content/materials.json";
+import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
+import { isMetal, makeBead, makeSky, seatMatrix, sharedSky, skyFor, type SceneBead } from "../src/scene/BeadMesh";
+import { beadLook, SKY, skyPixels } from "../src/scene/look";
+
+const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
+const materials = MaterialLibraryFile.parse(materialsJson).materials;
+const nymph = Pattern.parse(nymphJson);
+const hook = buildArmature(armatures[nymph.armature.model]!, nymph.armature.size);
+const placed = stackSteps(nymph, hook, materials).steps[0]!;
+if (placed.status !== "built" || placed.kind !== "bead") throw new Error("the nymph's first step places its bead");
+const material = materials[placed.bead.material];
+if (material?.kind !== "bead") throw new Error("a bead step places a bead");
+
+/** The nymph's bead, as the scene gets it. */
+const bead: SceneBead = { key: "k", mesh: placed.bead.geometry.mesh, seat: placed.bead.seat.frame, look: beadLook(material.pbr) };
+
+describe("a bead's seat", () => {
+  /** A frame nowhere near the axes, as on a hook's bend: three unit vectors at right angles, binormal = tangent x normal. */
+  const turned: Frame = { position: [3, -2, 0.5], tangent: [0.6, -0.8, 0], normal: [0.8, 0.6, 0], binormal: [0, 0, 1] };
+
+  it("carries a point of the bead's own frame to the seat's position + x * tangent + y * normal + z * binormal", () => {
+    const m = seatMatrix(turned);
+    const at = (x: number, y: number, z: number) => new Vector3(x, y, z).applyMatrix4(m).toArray();
+    expect(at(0, 0, 0)).toEqual([3, -2, 0.5]);
+    expect(at(1, 0, 0)).toEqual([3 + 0.6, -2 - 0.8, 0.5]);
+    expect(at(0, 1, 0)).toEqual([3 + 0.8, -2 + 0.6, 0.5]);
+    expect(at(0, 0, 1)).toEqual([3, -2, 1.5]);
+    const [x, y, z] = at(2, -3, 0.25);
+    expect(x).toBeCloseTo(3 + 2 * 0.6 - 3 * 0.8, 12);
+    expect(y).toBeCloseTo(-2 - 2 * 0.8 - 3 * 0.6, 12);
+    expect(z).toBeCloseTo(0.75, 12);
+  });
+
+  it("turns a normal the same way, and stretches nothing", () => {
+    const m = seatMatrix(turned);
+    expect(new Vector3(1, 0, 0).transformDirection(m).toArray()).toEqual([0.6, -0.8, 0]);
+    expect(new Vector3(0, 1, 0).transformDirection(m).toArray()).toEqual([0.8, 0.6, 0]);
+    // A turn and a move: the matrix's determinant is 1, so the bead keeps its size and is not mirrored.
+    expect(m.determinant()).toBeCloseTo(1, 12);
+  });
+
+  it("on the nymph's shank only moves the bead: rearward by where its sphere's centre sits", () => {
+    const { position, tangent, normal, binormal } = bead.seat;
+    expect([tangent, normal, binormal]).toEqual([
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ]);
+    const m = seatMatrix(bead.seat);
+    expect(new Vector3(0, 0, 0).applyMatrix4(m).toArray()).toEqual([...position]);
+    expect(position[0]).toBeGreaterThan(1.39);
+    expect(position[0]).toBeLessThan(1.4);
+    expect([position[1], position[2]]).toEqual([0, 0]);
+    // The front rim, the bead's frontmost ring, lands on station 0, and nothing of the bead is in front of it.
+    const xs: number[] = [];
+    for (let i = 0; i < bead.mesh.positions.length; i += 3) xs.push(new Vector3(bead.mesh.positions[i], bead.mesh.positions[i + 1], bead.mesh.positions[i + 2]).applyMatrix4(m).x);
+    expect(Math.min(...xs)).toBeCloseTo(0, 6);
+    expect(Math.max(...xs)).toBeCloseTo(placed.bead.geometry.length_mm, 6);
+  });
+});
+
+describe("the sky's texture", () => {
+  it("is the sky's pixels, read as a whole sky round the scene", () => {
+    const sky = makeSky();
+    expect(sky).toBeInstanceOf(DataTexture);
+    expect(sky.image.width).toBe(SKY.width);
+    expect(sky.image.height).toBe(SKY.height);
+    expect(sky.image.data).toEqual(skyPixels());
+    expect(sky.mapping).toBe(EquirectangularReflectionMapping);
+    expect(sky.colorSpace).toBe(SRGBColorSpace);
+    expect(sky.magFilter).toBe(LinearFilter);
+    expect(sky.minFilter).toBe(LinearFilter);
+    // A data texture is drawn with its first row lowest, which is where the ground's colour is.
+    expect(sky.flipY).toBe(false);
+    expect(sky.version).toBeGreaterThan(0);
+  });
+});
+
+describe("the page's one sky", () => {
+  const copper = { look: { color: "#c46a32", metalness: 1, roughness: 0.35 } };
+  const glass = { look: { color: "#2255aa", metalness: 0, roughness: 0.1 } };
+
+  it("is the same texture every time it is asked for, so three.js filters it once and not again for each pattern", () => {
+    const sky = sharedSky();
+    expect(sky).toBeInstanceOf(DataTexture);
+    expect(sharedSky()).toBe(sky);
+    expect(sky.image.data).toEqual(skyPixels());
+    expect(sky.mapping).toBe(EquirectangularReflectionMapping);
+    // Asking again does not mark it changed either, which would have it sent to the graphics card and filtered again.
+    const version = sky.version;
+    sharedSky();
+    expect(sky.version).toBe(version);
+  });
+
+  it("is what a pattern's beads reflect if any of them is metal, whichever pattern it is", () => {
+    expect(skyFor([copper])).toBe(sharedSky());
+    expect(skyFor([glass, copper])).toBe(sharedSky());
+    // Another pattern's bead, another list: still the one sky.
+    expect(skyFor([{ look: { ...copper.look, color: "#d4af37" } }])).toBe(sharedSky());
+  });
+
+  it("is not handed to a pattern with no metal bead, or with no bead", () => {
+    expect(skyFor([])).toBeNull();
+    expect(skyFor([glass])).toBeNull();
+  });
+
+  it("outlives the beads that reflect it: disposing of a bead leaves it as it was", () => {
+    const sky = sharedSky();
+    let disposed = 0;
+    const count = () => disposed++;
+    sky.addEventListener("dispose", count);
+    const handle = makeBead(bead, sky);
+    let freed = 0;
+    handle.geometry.addEventListener("dispose", () => freed++);
+    handle.material.addEventListener("dispose", () => freed++);
+    handle.dispose();
+    sky.removeEventListener("dispose", count);
+    // The bead's own geometry and material go, and the sky stays for the next bead.
+    expect(freed).toBe(2);
+    expect(disposed).toBe(0);
+    expect(makeBead(bead, skyFor([bead])).material.envMap).toBe(sky);
+  });
+});
+
+describe("a bead made ready to draw", () => {
+  const sky = makeSky();
+
+  it("shares the mesh's buffers", () => {
+    const handle = makeBead(bead, sky);
+    expect(handle.geometry.getAttribute("position").array).toBe(bead.mesh.positions);
+    expect(handle.geometry.getAttribute("normal").array).toBe(bead.mesh.normals);
+    expect(handle.geometry.getIndex()!.array).toBe(bead.mesh.indices);
+    // Its bounding sphere, which three.js needs to tell whether the bead is in view and under a tap, holds every vertex.
+    const sphere = handle.geometry.boundingSphere;
+    if (!sphere) throw new Error("the geometry has its bounding sphere");
+    const at = bead.mesh.positions;
+    for (let i = 0; i < at.length; i += 3) expect(sphere.center.distanceTo(new Vector3(at[i], at[i + 1], at[i + 2]))).toBeLessThanOrEqual(sphere.radius + 1e-6);
+    expect(sphere.radius).toBeLessThan(2);
+  });
+
+  it("is carried to its seat by the seat's matrix", () => {
+    expect(makeBead(bead, sky).matrix.elements).toEqual(seatMatrix(bead.seat).elements);
+  });
+
+  it("is drawn in the library's copper at the library's full metalness, reflecting the sky", () => {
+    const { material: drawn } = makeBead(bead, sky);
+    expect(drawn).toBeInstanceOf(MeshStandardMaterial);
+    expect(drawn.color.getHexString()).toBe("c46a32");
+    expect(drawn.metalness).toBe(1);
+    expect(drawn.roughness).toBe(0.35);
+    expect(isMetal(bead.look)).toBe(true);
+    expect(drawn.envMap).toBe(sky);
+  });
+
+  it("takes no sky when it is not metal, so it is lit by the lamps alone", () => {
+    const glass: SceneBead = { ...bead, look: { color: "#2255aa", metalness: 0, roughness: 0.1 } };
+    expect(isMetal(glass.look)).toBe(false);
+    const { material: drawn } = makeBead(glass, sky);
+    expect(drawn.envMap).toBeNull();
+    expect(drawn.metalness).toBe(0);
+    expect(drawn.roughness).toBe(0.1);
+    expect(drawn.color.getHexString()).toBe("2255aa");
+  });
+
+  it("counts any metalness above none as metal", () => {
+    expect(isMetal({ color: "#000000", metalness: 0.01, roughness: 0.5 })).toBe(true);
+    expect(makeBead({ ...bead, look: { ...bead.look, metalness: 0.5 } }, sky).material.envMap).toBe(sky);
+  });
+
+  it("draws without a sky if there is none to give it", () => {
+    expect(makeBead(bead, null).material.envMap).toBeNull();
+  });
+});

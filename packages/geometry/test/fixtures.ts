@@ -4,10 +4,24 @@
  * other bend and eye types, shanks thicker and thinner than their wire, and
  * doubles and trebles with and without the optional fields. For tubes: a
  * cross-section given by name, thin walls, and other sizes and materials.
+ * Also the materials and patterns in `content`, made-up beads, and patterns
+ * put through the schema's own checks.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ArmatureLibraryFile, HookArmature, MaterialLibraryFile, Pattern, TubeArmature, type Armature, type Step } from "@hnyta/schema";
+import {
+  ArmatureLibrary,
+  ArmatureLibraryFile,
+  HookArmature,
+  MaterialLibrary,
+  MaterialLibraryFile,
+  Pattern,
+  TubeArmature,
+  validatePattern,
+  type Armature,
+  type Issue,
+  type Step,
+} from "@hnyta/schema";
 import type { Vec3 } from "../src/index";
 
 export type Hook = Extract<Armature, { kind: "hook" }>;
@@ -28,6 +42,54 @@ export const patterns: readonly Pattern[] = readdirSync(patternsDir)
   .map((name) => Pattern.parse(JSON.parse(readFileSync(patternsDir + name, "utf8"))));
 
 export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
+export type BeadStep = Extract<Step, { op: "bead" }>;
+
+/** The library's one bead: 3.0 mm across, a 1.1 mm bore, countersunk. */
+export const LIBRARY_BEAD = "tungsten_bead_copper_3_0";
+
+/** The sizes of a made-up bead. */
+export interface BeadSizes {
+  readonly od_mm: number;
+  readonly bore_mm: number;
+  readonly boreStyle?: "plain" | "countersunk" | "slotted";
+}
+
+/** The library's materials and some made-up beads, parsed through the schema like every other fixture. */
+export const withBeads = (beads: Record<string, BeadSizes>): MaterialLibrary =>
+  MaterialLibrary.parse({
+    ...materials,
+    ...Object.fromEntries(Object.entries(beads).map(([id, sizes]) => [id, { kind: "bead", label: { en: `Test bead ${id}` }, pbr: { color: "#888888" }, ...sizes }])),
+  });
+
+/** The library's armatures and some made-up ones, parsed through the schema. */
+export const withArmatures = (armatures: Record<string, Armature>): ArmatureLibrary => ArmatureLibrary.parse({ ...library, ...armatures });
+
+/** What the schema's own checks make of a pattern with these steps: parsed, then checked against the libraries. */
+export function checked(
+  armature: { readonly model: string; readonly size: string },
+  steps: readonly Step[],
+  materialLibrary: MaterialLibrary = materials,
+  armatureLibrary: ArmatureLibrary = library,
+): { readonly pattern: Pattern | undefined; readonly issues: readonly Issue[] } {
+  const result = validatePattern({ schemaVersion: "1.0.0", id: "test", defaultLocale: "en", name: { en: "Test" }, armature, seed: 7, steps }, armatureLibrary, materialLibrary);
+  return { pattern: result.ok ? result.pattern : undefined, issues: result.issues };
+}
+
+/**
+ * A pattern with these steps that the schema's own checks accept, so what the
+ * test then does with it is what the app would do with a stored pattern. It
+ * fails the test if they find an error. Warnings pass, as they do in the app.
+ */
+export function accepted(
+  armature: { readonly model: string; readonly size: string },
+  steps: readonly Step[],
+  materialLibrary: MaterialLibrary = materials,
+  armatureLibrary: ArmatureLibrary = library,
+): Pattern {
+  const { pattern, issues } = checked(armature, steps, materialLibrary, armatureLibrary);
+  if (!pattern) throw new Error(`the schema's checks refuse this pattern: ${issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`);
+  return pattern;
+}
 
 export interface WrapCase {
   readonly name: string;
@@ -43,6 +105,21 @@ export const wrapCases: readonly WrapCase[] = patterns.flatMap((pattern) =>
     step.op === "thread_wrap"
       ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step, seed: pattern.seed }]
       : [],
+  ),
+);
+
+export interface BeadCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: BeadStep;
+  readonly seed: number;
+}
+
+/** Every bead step of every pattern, with the armature it is put on. */
+export const beadCases: readonly BeadCase[] = patterns.flatMap((pattern) =>
+  pattern.steps.flatMap((step) =>
+    step.op === "bead" ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step, seed: pattern.seed }] : [],
   ),
 );
 

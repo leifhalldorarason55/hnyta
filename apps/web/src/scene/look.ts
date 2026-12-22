@@ -6,8 +6,13 @@
  * behind a vise, because hooks and most tubes are dark metal. Every look is
  * dark enough to stand out from both plates, and a test holds each colour here
  * to at least 3:1 against them (WCAG 1.4.11 for graphical objects).
+ *
+ * What is tied on the armature takes its colour from the materials library.
+ * That is pattern data, so the 3:1 test does not hold it. Only its finish is
+ * chosen here: THREAD_FINISH for thread, and for a bead what the library
+ * leaves out (BEAD_FINISH) and the sky a metal bead reflects (SKY).
  */
-import type { Armature } from "@hnyta/schema";
+import type { Armature, Material } from "@hnyta/schema";
 
 export interface Look {
   readonly color: string;
@@ -41,15 +46,87 @@ export function lookOf(armature: Armature): Look {
  */
 export const THREAD_FINISH = { metalness: 0, roughness: 0.8 } as const;
 
+/**
+ * The hemisphere light: the colour of the light from above, the colour from
+ * below, and how strong it is. The scene's light and the sky a metal bead
+ * reflects (SKY) are both made from these, so the two cannot drift apart.
+ */
+export const HEMISPHERE = { sky: "#ffffff", ground: "#8a8070", intensity: 1.2 } as const;
+
+/** The `pbr` of a bead in the materials library. */
+export type BeadPbr = Extract<Material, { kind: "bead" }>["pbr"];
+
+/**
+ * What a bead's finish is where the library does not give it. With no
+ * `metalness` a bead is taken not to be metal, as three.js takes a material
+ * to be. With no `roughness` it is as smooth as the library's own copper wire,
+ * 0.35: smooth enough to shine, rough enough that the two lamps show on it as
+ * soft spots and not as mirror images.
+ */
+export const BEAD_FINISH = { metalness: 0, roughness: 0.35 } as const;
+
+/** How a bead is drawn: the colour, metalness and roughness of its own `pbr`, with BEAD_FINISH for what that leaves out. */
+export function beadLook(pbr: BeadPbr): Look {
+  return { color: pbr.color, metalness: pbr.metalness ?? BEAD_FINISH.metalness, roughness: pbr.roughness ?? BEAD_FINISH.roughness };
+}
+
+/**
+ * The sky a metal bead reflects. A metal has no colour of its own to scatter
+ * light with: all it shows is what it reflects. The scene's lamps are points
+ * with nothing round them, so a bead at the library's metalness of 1 would
+ * draw black with two bright spots. The sky gives it something to reflect: a
+ * small picture of the hemisphere light's two colours, the ground's below the
+ * horizon and the sky's above it. It is set on the bead's own material and
+ * not on the scene, so the armature looks as it did without it.
+ *
+ * The picture is `width` by `height` pixels, with the lowest row first. It is
+ * the same all the way round, so its width carries nothing. three.js reckons
+ * the size of its own filtered copy from a quarter of the width, and makes it
+ * no smaller than 256 pixels a side: 4 is the narrowest picture whose quarter
+ * is a whole pixel. `horizon` is the share of the height, centred on the
+ * horizon, over which the ground's colour turns into the sky's: 0.2 is 36
+ * degrees, a soft line across the bead and not a hard one. 64 rows put 12 or
+ * 13 of them across that turn, so no step shows in it. three.js filters each
+ * sky texture it is handed, a new one afresh, so the app makes one and keeps
+ * it for the life of the page (BeadMesh.tsx, sharedSky): the picture is
+ * filtered once, when the first metal bead is drawn.
+ */
+export const SKY = { width: 4, height: 64, horizon: 0.2 } as const;
+
+/** The sky's pixels: red, green, blue and alpha for each, row by row from the lowest row up. */
+export function skyPixels(): Uint8Array {
+  const { width, height, horizon } = SKY;
+  const ground = rgbOf(HEMISPHERE.ground);
+  const sky = rgbOf(HEMISPHERE.sky);
+  const pixels = new Uint8Array(4 * width * height);
+  for (let row = 0; row < height; row++) {
+    // How high the middle of the row is, from 0 straight down to 1 straight up, and how far the colour has turned by then.
+    const up = (row + 0.5) / height;
+    const t = Math.min(1, Math.max(0, (up - 0.5) / horizon + 0.5));
+    const k = t * t * (3 - 2 * t);
+    for (let column = 0; column < width; column++) {
+      const at = 4 * (row * width + column);
+      for (let c = 0; c < 3; c++) pixels[at + c] = Math.round(ground[c]! + (sky[c]! - ground[c]!) * k);
+      pixels[at + 3] = 255;
+    }
+  }
+  return pixels;
+}
+
 /** The colour of the ring that marks the focused station. */
 export const FOCUS_RING_COLOR = "#b8350f";
 
-/** Relative luminance of a #rrggbb colour, as WCAG 2 defines it. */
-export function luminance(hex: string): number {
+/** The red, green and blue of a #rrggbb colour, each from 0 to 255. */
+export function rgbOf(hex: string): readonly [number, number, number] {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
   if (!m) throw new Error(`expected a #rrggbb colour, got ${hex}`);
-  const [r, g, b] = [m[1], m[2], m[3]].map((h) => {
-    const c = parseInt(h ?? "0", 16) / 255;
+  return [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)];
+}
+
+/** Relative luminance of a #rrggbb colour, as WCAG 2 defines it. */
+export function luminance(hex: string): number {
+  const [r, g, b] = rgbOf(hex).map((byte) => {
+    const c = byte / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
