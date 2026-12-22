@@ -4,22 +4,30 @@
  *
  * Each step that an operation generator exists for is built on the surface
  * the steps before it left, and the surface it leaves is what the next step
- * is built on. Three operations have a generator so far: bead, thread_wrap
- * and wire_wrap. Every other step is reported as not built yet and leaves the
- * surface as it was, so a step after it lies where it would without it. A
- * step its generator refuses is reported with the generator's reason and also
- * leaves the surface as it was.
+ * is built on. Five operations have a generator so far: bead, thread_wrap,
+ * wire_wrap, fiber_wrap and herl_wrap. Every other step is reported as not
+ * built yet and leaves the surface as it was, so a step after it lies where
+ * it would without it. A step its generator refuses is reported with the
+ * generator's reason and also leaves the surface as it was.
  *
  * A bead is rigid, and nothing is wound on it. So the runner keeps what each
- * built bead reports as its keep-out, and seats every later thread_wrap
- * against them before it calls the generator: an end of the wrap that lies
- * under a bead is moved to rest against it, and a wrap that lies wholly under
- * a bead or runs across one is refused (seating.ts has the rule, bead.ts the
- * reading behind it). The generator is then called with the moved stations,
- * and does not know about beads. A step that is not moved is handed its own
- * params object, and a moved one a copy. What was moved is listed on the
- * step's outcome, whether it was then built or refused. A refused bead leaves
- * the surface and the keep-outs as they were, like a refused thread.
+ * built bead reports as its keep-out, and seats every later thread_wrap,
+ * fiber_wrap and herl_wrap against them before it calls the generator: an end
+ * of the wrap that lies under a bead is moved to rest against it, and a wrap
+ * that lies wholly under a bead or runs across one is refused (seating.ts has
+ * the rule, bead.ts the reading behind it). The generator is then called with
+ * the moved stations, and does not know about beads. A step that is not moved
+ * is handed its own params object, and a moved one a copy. What was moved is
+ * listed on the step's outcome, whether it was then built or refused. A
+ * refused bead leaves the surface and the keep-outs as they were, like a
+ * refused thread.
+ *
+ * A fiber_wrap and a herl_wrap both make a body shell (shell.ts), and are one
+ * kind of outcome. A shell is built on the current surface, so it lies on the
+ * coil or the thread where they are, and what comes after it lies on the
+ * shell. On the Pheasant Tail Nymph the abdomen is clear of the bead and is
+ * not moved. The thorax ends at station 0.1, under the bead, and is moved to
+ * end behind it.
  *
  * A wire_wrap is a coil that is slid along the armature after it is wound, so
  * it meets a bead in another way: it goes into the bead's bore as far as it
@@ -63,6 +71,7 @@ import type { MaterialLibrary, Pattern, Step } from "@hnyta/schema";
 import { bareRadiusProfile } from "./armature";
 import { bead, type BeadResult } from "./bead";
 import { pushOf, seatedShown, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
+import { fiberWrap, herlWrap, type ShellResult } from "./shell";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { wireWrap, type WireWrapParams, type WireWrapResult } from "./wire";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
@@ -93,6 +102,12 @@ export type StepOutcome =
       readonly push_mm: number;
       readonly seated?: readonly Seated[];
     }
+  /**
+   * Built, a fiber_wrap or a herl_wrap step: the shell it grew. `seated` lists
+   * what was moved to rest the step against a bead, and is absent when nothing
+   * was.
+   */
+  | { readonly status: "built"; readonly kind: "shell"; readonly step: Step; readonly shell: ShellResult; readonly seated?: readonly Seated[] }
   /** No generator exists for the step's operation yet. */
   | { readonly status: "not_built"; readonly step: Step }
   /**
@@ -120,6 +135,14 @@ interface BuiltBead extends BeadRoom {
 }
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * What seating adds to a step's outcome, and to its reason if it is refused.
+ * An unmoved step's outcome has no `seated` at all, and its reason is the
+ * generator's own, word for word.
+ */
+const movesOf = (seated: readonly Seated[]): { readonly moved: { readonly seated?: readonly Seated[] }; readonly afterSeating: string } =>
+  seated.length > 0 ? { moved: { seated }, afterSeating: ` (the step was seated first: ${seatedShown(seated)})` } : { moved: {}, afterSeating: "" };
 
 /**
  * A copy of a surface with the samples each bead wrote taken from another
@@ -181,9 +204,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
     }
     if (step.op === "thread_wrap") {
       const { params, seated, refused } = seatSpan(step.params, keepOuts);
-      // An unmoved step's outcome has no `seated` at all, and its reason is the generator's own, word for word.
-      const moved = seated.length > 0 ? { seated } : {};
-      const afterSeating = seated.length > 0 ? ` (the step was seated first: ${seatedShown(seated)})` : "";
+      const { moved, afterSeating } = movesOf(seated);
       if (refused !== undefined) {
         steps.push({ status: "refused", step, reason: refused + afterSeating, ...moved });
         continue;
@@ -199,6 +220,25 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
       surface = wrap.over;
       continue;
     }
+    if (step.op === "fiber_wrap" || step.op === "herl_wrap") {
+      const { params, seated, refused } = seatSpan(step.params, keepOuts);
+      const { moved, afterSeating } = movesOf(seated);
+      if (refused !== undefined) {
+        steps.push({ status: "refused", step, reason: refused + afterSeating, ...moved });
+        continue;
+      }
+      let shell: ShellResult;
+      try {
+        const grow = step.op === "fiber_wrap" ? fiberWrap : herlWrap;
+        shell = grow(params, geometry, surface, pattern.seed, materials);
+      } catch (error) {
+        steps.push({ status: "refused", step, reason: reasonOf(error) + afterSeating, ...moved });
+        continue;
+      }
+      steps.push({ status: "built", kind: "shell", step, shell, ...moved });
+      surface = shell.over;
+      continue;
+    }
     if (step.op === "wire_wrap") {
       // The surface inside the beads: where a bead is, what the bead was put on.
       const before = surface;
@@ -206,8 +246,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
       const diameter_mm = wireDiameterOf(step.params, materials);
       const unseated: SeatedSpan<WireWrapParams> = { params: step.params, seated: [] };
       const { params, seated, refused } = diameter_mm === undefined ? unseated : seatSlidSpan(step.params, beads, inside, diameter_mm, geometry.tyingZone.length_mm);
-      const moved = seated.length > 0 ? { seated } : {};
-      const afterSeating = seated.length > 0 ? ` (the step was seated first: ${seatedShown(seated)})` : "";
+      const { moved, afterSeating } = movesOf(seated);
       if (refused !== undefined) {
         steps.push({ status: "refused", step, reason: refused + afterSeating, ...moved });
         continue;

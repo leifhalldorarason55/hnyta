@@ -239,16 +239,18 @@ export const CLOSEST_ZOOM_RING_THICKNESSES = 20;
  * with it, whichever station it looks at. So does one that looks at a
  * station under the bead's middle, from any side, because the ring there
  * holds it further back still. It does not stay outside a bead beside the
- * point looked at once the view is turned towards that bead: focused at
- * either end of the nymph's bead, the camera at its closest is inside the
- * bead from a turn of about 34 degrees, and the bead is drawn cut open or not
- * at all. The same was true before there were beads, of the wire and the
- * thread seen nearly end on, and it is true of a coil of wire, which is
- * thicker: focused on the nymph's lead, the camera at its closest is inside
- * the coil from a turn of about 70 degrees. Keeping the camera's own place
- * out of what is tied on, and not only its distance from the point it looks
- * at, is not built: it has to hold the goal of a camera move out as well as
- * the camera, or the move never comes to rest.
+ * point looked at once the view is turned towards that bead: focused at the
+ * front end of the nymph's bead, the camera at its closest is inside the bead
+ * from a turn of about 36 degrees, and just behind the bead from about 40,
+ * and the bead is drawn cut open or not at all. Nor does it stay outside a
+ * body seen nearly end on: focused on the nymph's abdomen, it is inside the
+ * body from a turn of about 56 degrees near the front and 73 at the rear end,
+ * and then the body is not drawn and the thread and the lead under it show.
+ * The same was true before there were beads, of the wire and the thread, and
+ * it is true of a coil of wire that no body covers. Keeping the camera's own
+ * place out of what is tied on, and not only its distance from the point it
+ * looks at, is not built: it has to hold the goal of a camera move out as
+ * well as the camera, or the move never comes to rest.
  *
  * `focusedRadius_mm` is the surface's radius at the focused station, or null
  * when no station is focused. While one is, the closest zoom also stays clear

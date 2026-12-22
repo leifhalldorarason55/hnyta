@@ -4,7 +4,9 @@ import {
   bareRadiusProfile,
   bead,
   buildArmature,
+  fiberWrap,
   frameAtStation,
+  herlWrap,
   MAX_WRAP_SEGMENTS,
   samplePath,
   sinCos,
@@ -13,10 +15,12 @@ import {
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type FiberWrapParams,
+  type ShellResult,
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, hexTube, library, LIBRARY_BEAD, LIBRARY_LEAD, materials, nymph, patterns, plasticTube, wireCases, withBeads, type Hook } from "./fixtures";
+import { armatureCases, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, materials, nymph, patterns, plasticTube, wireCases, withBeads, type Hook } from "./fixtures";
 
 const bytes = (array: Float64Array | Float32Array | Uint32Array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
 
@@ -301,6 +305,92 @@ describe("determinism of the wire", () => {
   });
 });
 
+/** Shells of each profile type, on hooks and on the round tube, growing both ways, with ends on samples and between them. */
+const shellTypes: readonly { name: string; armature: Hook | typeof plasticTube; size: string; params: FiberWrapParams }[] = [
+  { name: "the nymph's taper on the size 14 hook", armature: nymph, size: "14", params: { material: LIBRARY_FIBERS, from: 1, to: 0.4, turns: 6, profile: { type: "linear", r0_mm: 0.45, r1_mm: 0.8 } } },
+  { name: "a bulb on the size 16 hook", armature: nymph, size: "16", params: { material: LIBRARY_FIBERS, from: 0.31, to: 0.62, turns: 3, profile: { type: "bulb", rMax_mm: 0.9 } } },
+  {
+    name: "a spline on the size 14 hook",
+    armature: nymph,
+    size: "14",
+    params: { material: LIBRARY_FIBERS, from: 0.9, to: 0.123, turns: 8, profile: { type: "spline", points: [[0, 0.4], [0.3, 0.8], [0.7, 0.5], [1, 0.6]] } },
+  },
+  { name: "a cigar on the whole 25 mm round tube", armature: plasticTube, size: "25mm", params: { material: LIBRARY_FIBERS, from: 0, to: 1, turns: 20, profile: { type: "cigar", rMax_mm: 3 } } },
+];
+
+describe("determinism of the body shells", () => {
+  const sameBytes = (a: ShellResult, b: ShellResult) => {
+    for (const key of ["positions", "normals", "u", "indices"] as const) expect(bytes(b.geometry[key]).equals(bytes(a.geometry[key]))).toBe(true);
+    for (const key of ["stations", "radii_mm"] as const) expect(bytes(b.geometry.rings[key]).equals(bytes(a.geometry.rings[key]))).toBe(true);
+    for (const key of ["radii_mm", "cornerRadii_mm"] as const) expect(bytes(b.over[key]).equals(bytes(a.over[key]))).toBe(true);
+  };
+
+  it.each(shellTypes)("$name: the same input gives byte-identical buffers and the same numbers, whatever was built in between", ({ armature, size, params }) => {
+    const g = buildArmature(armature, size);
+    const first = fiberWrap(params, g, bareRadiusProfile(g), 0, materials);
+    // Build other things in between, to catch state leaking from one call to the next.
+    const other = buildArmature(nymph, size === "14" ? "16" : "14");
+    herlWrap({ material: LIBRARY_HERL, from: 0.2, to: 0.9, turns: 5, profile: { type: "bulb", rMax_mm: 1.2 } }, other, bareRadiusProfile(other), 9, materials);
+    wireWrap({ material: LIBRARY_LEAD, from: 0.9, to: 0.2 }, other, bareRadiusProfile(other), 9, materials);
+    bead({ material: LIBRARY_BEAD, station: 0.1 }, other, bareRadiusProfile(other), 2, materials);
+    // A fresh geometry and a fresh surface, built from the same input.
+    const again = buildArmature(armature, size);
+    const second = fiberWrap(params, again, bareRadiusProfile(again), 0, materials);
+
+    sameBytes(first, second);
+    expect(second).toEqual(first);
+    const numbers = ({ geometry, span, totalTurns }: ShellResult) => Float64Array.of(geometry.vertexCount, geometry.ringCount, geometry.sides, span.from, span.to, totalTurns);
+    expect(bytes(numbers(second)).equals(bytes(numbers(first)))).toBe(true);
+  });
+
+  it("the nymph's two shells as the step runner builds them are byte for byte the same from one run to the next, and each run builds its own", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const shellsOf = () => stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials).steps.flatMap((outcome) => (outcome.status === "built" && outcome.kind === "shell" ? [outcome] : []));
+    const first = shellsOf();
+    const second = shellsOf();
+    expect(first).toHaveLength(2);
+    first.forEach((outcome, i) => {
+      sameBytes(outcome.shell, second[i]!.shell);
+      expect(second[i]!.shell).toEqual(outcome.shell);
+      expect(second[i]!.seated).toEqual(outcome.seated);
+      expect(second[i]!.shell.geometry.positions).not.toBe(outcome.shell.geometry.positions);
+    });
+  });
+
+  it("returns fresh arrays, so a caller that edits one shell cannot corrupt the next, the surface it was given or the armature", () => {
+    const g = buildArmature(nymph, "14");
+    const untouched = structuredClone(g);
+    const under = bareRadiusProfile(g);
+    const before = structuredClone(under);
+    const { params } = shellTypes[0]!;
+    const reference = structuredClone(fiberWrap(params, g, under, 0, materials));
+    const { geometry, over } = fiberWrap(params, g, under, 0, materials);
+    for (const array of [geometry.positions, geometry.normals, geometry.u, geometry.indices, geometry.rings.stations, geometry.rings.radii_mm, over.radii_mm, over.cornerRadii_mm]) array.fill(7);
+    expect(under).toEqual(before);
+    expect(g).toEqual(untouched);
+    expect(fiberWrap(params, g, under, 0, materials)).toEqual(reference);
+  });
+
+  it("does not write to its params, the surface, the armature or the materials library", () => {
+    // Frozen all the way down, it still builds: nothing it is given is written to, even in passing.
+    const freeze = <T>(value: T): T => {
+      if (value !== null && typeof value === "object" && !ArrayBuffer.isView(value)) {
+        Object.freeze(value);
+        for (const inner of Object.values(value)) freeze(inner);
+      }
+      return value;
+    };
+    for (const { armature, size, params } of shellTypes) {
+      const g = buildArmature(armature, size);
+      const under = bareRadiusProfile(g);
+      const before = structuredClone({ g, params, under, materials });
+      const made = fiberWrap(params, g, under, 0, materials);
+      expect({ g, params, under, materials }).toEqual(before);
+      expect(fiberWrap(freeze(structuredClone(params)), freeze(structuredClone(g)), under, 0, freeze(structuredClone(materials)))).toEqual(made);
+    }
+  });
+});
+
 describe("sinCos", () => {
   it("stays within an absolute error of 2e-16 of Math.sin and Math.cos, out to a million radians", () => {
     let worst = 0;
@@ -426,7 +516,32 @@ describe("speed", () => {
     expect(times[15]!).toBeLessThan(50);
   });
 
-  it("builds the nymph's bead, coil and thread, as the step runner does, in under 50 ms", () => {
+  it.each(shellTypes)("grows $name in well under 50 ms", ({ armature, size, params }) => {
+    const g = buildArmature(armature, size);
+    const under = bareRadiusProfile(g);
+    const build = () => fiberWrap(params, g, under, 0, materials);
+    for (let i = 0; i < 20; i++) build();
+
+    // The median of 31 builds, as for the armatures: one stall on a shared CI machine cannot fail it, but a slow generator will.
+    const times: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      const started = performance.now();
+      build();
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    expect(times[15]!).toBeLessThan(20);
+  });
+
+  it("a shell on a surface the package makes has at most 256 rings of 48: 12384 vertices and 24572 triangles", () => {
+    for (const { armature, size, params } of shellTypes) {
+      const g = buildArmature(armature, size);
+      const { geometry } = fiberWrap({ ...params, from: 0, to: 1 }, g, bareRadiusProfile(g), 0, materials);
+      expect([geometry.ringCount, geometry.vertexCount, geometry.indices.length / 3]).toEqual([256, 12384, 24572]);
+    }
+  });
+
+  it("builds the nymph's bead, coil, thread and two shells, as the step runner does, in under 50 ms", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const build = () => stackSteps(pattern, g, materials);

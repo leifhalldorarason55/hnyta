@@ -9,8 +9,9 @@
  *
  * What is tied on the armature takes its colour from the materials library.
  * That is pattern data, so the 3:1 test does not hold it. Only its finish is
- * chosen here: THREAD_FINISH for thread, and for a bead or a wire what the
- * library leaves out (BEAD_FINISH) and the sky a metal one reflects (SKY).
+ * chosen here: THREAD_FINISH for thread, SHELL_FINISH for a body shell, and
+ * for a bead or a wire what the library leaves out (BEAD_FINISH) and the sky a
+ * metal one reflects (SKY).
  */
 import type { Armature, Material } from "@hnyta/schema";
 
@@ -45,6 +46,26 @@ export function lookOf(armature: Armature): Look {
  * this is only its finish. Thread is matte: a shine would hide its turns.
  */
 export const THREAD_FINISH = { metalness: 0, roughness: 0.8 } as const;
+
+/**
+ * How a body shell is drawn: the plain shape that stands in for wound fibers
+ * or herl until those are drawn themselves (docs/BACKLOG.md, task 12). Nothing
+ * on it shines: fibers scatter the light every way, and a highlight on so
+ * smooth a shape would make it look like plastic.
+ */
+export const SHELL_FINISH = { metalness: 0, roughness: 1 } as const;
+
+/** The colours of a fiber_bundle, a herl or any other material with a colour ramp in the materials library. */
+export type ColorRamp = Extract<Material, { kind: "fiber_bundle" }>["colorRamp"];
+
+/**
+ * How a body shell in such a material is drawn: SHELL_FINISH, in one colour
+ * that stands in for the whole ramp. That is the colour in the ramp's middle,
+ * and of an even number the later of the two there.
+ */
+export function shellLook(ramp: ColorRamp): Look {
+  return { color: ramp[Math.floor(ramp.length / 2)]!, ...SHELL_FINISH };
+}
 
 /**
  * The hemisphere light: the colour of the light from above, the colour from

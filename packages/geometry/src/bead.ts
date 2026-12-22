@@ -6,9 +6,9 @@
  * things a thread wrap does not: where the bead sits (`seat`), how it gets
  * there (`slide`), the part of the tying zone it keeps later steps out of
  * (`keepOut`), and the room inside it (`bore`). The step runner uses the last
- * two to seat the steps that come after it (seating.ts): a thread wrap rests
- * against the bead, and a wire wrap, which is slid along the armature, goes
- * into its bore as far as it fits. A player uses `slide`.
+ * two to seat the steps that come after it (seating.ts): a thread wrap or a
+ * body rests against the bead, and a wire wrap, which is slid along the
+ * armature, goes into its bore as far as it fits. A player uses `slide`.
  *
  * HOW THE STEP AND THE MATERIAL ARE READ (working assumptions, like the hook
  * readings: the schema names these fields but does not say how they are
@@ -81,7 +81,8 @@
  * write, and of the first one behind it. Between the two, the tying zone is
  * under the bead. The runner moves an end of a later thread wrap that lies
  * under a bead out to one of those stations, and refuses a wrap that lies
- * wholly under a bead or runs across one (seating.ts has the cases). An end
+ * wholly under a bead or runs across one (seating.ts has the cases). A body
+ * shell, a fiber_wrap or a herl_wrap, is seated as a thread wrap is. An end
  * of a later wire wrap is taken into the bore instead, where it fits (THE
  * ROOM INSIDE IT, below).
  * - A station keeps its meaning: a place along the tying zone. Where a later
@@ -101,13 +102,13 @@
  *   the armature the bare stretch between the rim and the thread widens by
  *   one turn's pitch: to about 0.16 mm on the size 14 hook for turns 0.15 mm
  *   apart.
- * - Two operations are seated so far, the two built after a bead: the `from`
- *   and `to` of a thread_wrap, against these edges, and the `from` and `to`
- *   of a wire_wrap, into the bore where it fits and against these edges where
- *   it does not. Bead steps are not seated. Single stations (`station`,
- *   `tagTo`) are not read yet: each later task that builds an operation with
- *   one settles how that operation reads it, and seats it on the side the
- *   thread is on (docs/BACKLOG.md).
+ * - Four operations are seated so far, those built after a bead: the `from`
+ *   and `to` of a thread_wrap, a fiber_wrap and a herl_wrap, against these
+ *   edges, and the `from` and `to` of a wire_wrap, into the bore where it fits
+ *   and against these edges where it does not. Bead steps are not seated.
+ *   Single stations (`station`, `tagTo`) are not read yet: each later task
+ *   that builds an operation with one settles how that operation reads it,
+ *   and seats it on the side the thread is on (docs/BACKLOG.md).
  * - A limit worth knowing: a step is seated because one of its ends lies
  *   under the bead, as the `from` of the nymph's lead wire does. A bead far
  *   enough back that both `from` and `to` are clear of it, one either side,
@@ -185,6 +186,7 @@ import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { profileRadiusAt, stationToArcLength } from "./armature";
 import { frameAt, frameBeyond, radiusAlongPath } from "./path";
 import { figure, shown } from "./shown";
+import { checkSampleCounts, materialNamed, positive } from "./surface";
 import { sinCos } from "./trig";
 import type { ArmatureGeometry, Frame, Mesh, Path, RadiusProfile } from "./types";
 import { addScaled, cross, distance, length, normalize, orthonormalize, sub } from "./vec3";
@@ -391,8 +393,7 @@ export function bead(params: BeadParams, geometry: ArmatureGeometry, under: Radi
   void seed;
   // X1: the material.
   const id = params.material;
-  const material = Object.prototype.hasOwnProperty.call(materials, id) ? materials[id] : undefined;
-  if (!material) throw new Error(`the step's material ${shown(id)} is not in the materials library`);
+  const material = materialNamed(id, materials);
   if (material.kind !== "bead") throw new Error(`bead places a bead, but ${shown(id)} is a material of kind ${shown(material.kind)}`);
   // X2: its sizes.
   const { od_mm, bore_mm, boreStyle } = material;
@@ -405,7 +406,7 @@ export function bead(params: BeadParams, geometry: ArmatureGeometry, under: Radi
   }
   const station = params.station;
   if (!(typeof station === "number" && station >= 0 && station <= 1)) throw new Error(`station is a station from 0 to 1, got ${shown(station)}`);
-  checkProfile(under);
+  checkNumbers(under);
 
   const outline = outlineOf(od_mm, bore_mm, boreStyle === "countersunk" || boreStyle === "slotted");
   const { R, b, h, length_mm } = outline;
@@ -565,17 +566,14 @@ function highestBetween(profile: RadiusProfile, from: number, to: number): { rea
   return { radius_mm, station };
 }
 
-function positive(value: unknown, name: string): void {
-  if (!(typeof value === "number" && Number.isFinite(value) && value > 0)) throw new Error(`${name} must be a number more than 0, got ${shown(value)}`);
-}
-
-/** A surface to seat a bead on: at least two samples, as many corner radii as radii, and every one of them a number. */
-function checkProfile(profile: RadiusProfile): void {
+/**
+ * A surface to seat a bead on: at least two samples, as many corner radii as
+ * radii, and every one of them a number. A bead is not laid on it, so it need
+ * not be a surface the armature could have (surface.ts, checkProfile).
+ */
+function checkNumbers(profile: RadiusProfile): void {
+  checkSampleCounts(profile);
   const { radii_mm, cornerRadii_mm } = profile;
-  if (radii_mm.length < 2) throw new Error(`a profile needs at least 2 samples, got ${radii_mm.length}`);
-  if (cornerRadii_mm.length !== radii_mm.length) {
-    throw new Error(`a profile needs as many corner radii as radii, got ${cornerRadii_mm.length} and ${radii_mm.length}`);
-  }
   for (let i = 0; i < radii_mm.length; i++) {
     if (!(Number.isFinite(radii_mm[i]) && Number.isFinite(cornerRadii_mm[i]))) {
       throw new Error(`a profile's radii are numbers; sample ${i} has radius ${radii_mm[i]} and corner radius ${cornerRadii_mm[i]}`);

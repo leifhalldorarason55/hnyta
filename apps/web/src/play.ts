@@ -11,7 +11,8 @@
  * - a bead slides on;
  * - a coil of wire is wound, and is then pushed into its bead if it was wound
  *   away from its place (the geometry package's push_mm);
- * - thread is wound.
+ * - thread is wound;
+ * - a body shell grows, from the end it is wound from to the other.
  * Between two parts nothing moves for PAUSE_S, so each reads as a step of its
  * own. A step that is not drawn has no part and takes no time.
  *
@@ -19,12 +20,14 @@
  * - winding goes by turns, because the tier counts turns, at an even pace, 5
  *   turns a second for thread and 3 for wire: wire is thicker, so at the
  *   thread's pace its turns would run together, and there are fewer of them;
+ * - a body shell grows slower still, 0.6 s for each turn of its fibers or its
+ *   herl: it has only a few turns, and its shape is what there is to see;
  * - a slide takes 2 s, long enough to follow the bead round the bend;
  * - a push takes 0.8 s, for a move of a millimetre;
  * - a slide and a push start and stop gently, as a hand does.
- * The Pheasant Tail Nymph takes 14.4 s: the bead 2 s, the lead 3.7 s and its
- * push 0.8 s, the thread 6.7 s, and two pauses. A thread alone takes the time
- * it always has.
+ * The Pheasant Tail Nymph takes 21.6 s: the bead 2 s, the lead 3.7 s and its
+ * push 0.8 s, the thread 6.7 s, the abdomen 3.6 s, the thorax 2.4 s, and four
+ * pauses. A thread alone takes the time it always has.
  *
  * PROGRESS
  * Progress is the share of the whole time, pauses included, from 0, nothing
@@ -36,16 +39,16 @@
  * on. Times that differ by rounding alone count as the same, so a progress
  * worked out for the start or the end of a part lands on it.
  *
- * HOW A NEW OPERATION JOINS (a body shell, a tail, a rib)
+ * HOW A NEW OPERATION JOINS (a tail, a rib)
  * Give it a plan in planOf, which does not compile until every kind of built
  * step has one: a list of stretches, each with its duration. If it goes on in
- * a way that is not here yet, add a word for it to Move, as "grow" for a body
- * shell. Its reveal then has that word, from 0 to 1, and whatever draws the
- * step reads it: revealAt(...)[part].grow. A step wound by turns gives its
- * turns, and the slider counts them. What the slider says of a new kind of
- * move is a message in the catalog, which steps.ts does not compile without.
- * The order, the pauses, the slider's notches, Back and Next and the step list
- * come with it. No other rule here changes.
+ * a way that is not here yet, add a word for it to Move, as "grow" is there
+ * for a body shell. Its reveal then has that word, from 0 to 1, and whatever
+ * draws the step reads it: revealAt(...)[part].grow. A step wound by turns
+ * gives its turns, and the slider counts them. What the slider says of a new
+ * kind of move is a message in the catalog, which steps.ts does not compile
+ * without. The order, the pauses, the slider's notches, Back and Next and the
+ * step list come with it. No other rule here changes.
  *
  * THE CONTROLS
  * - Next goes to the start of the next step. Back goes to the start of this
@@ -72,6 +75,9 @@ export const THREAD_TURNS_PER_SECOND = 5;
 
 /** How fast wire is wound, in turns a second. */
 export const WIRE_TURNS_PER_SECOND = 3;
+
+/** How long a body shell takes to grow by one turn of what it is wound from, in seconds. */
+export const GROW_S_PER_TURN = 0.6;
 
 /** How long something takes to slide onto the armature, in seconds, whatever the way. */
 export const SLIDE_S = 2;
@@ -112,8 +118,8 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
 /* The timeline                                                        */
 /* ------------------------------------------------------------------ */
 
-/** The ways something goes on: slid along the armature, wound round it, or pushed along it into its place. */
-export type Move = "slide" | "wind" | "push";
+/** The ways something goes on: slid along the armature, wound round it, pushed along it into its place, or grown along it as a body is. */
+export type Move = "slide" | "wind" | "push" | "grow";
 
 /** One movement of a part, from start to finish. */
 export interface Stretch {
@@ -156,6 +162,9 @@ export const windOn = (turns: number, turnsPerSecond: number): Stretch => ({ mov
 /** Something pushed along the armature into its place. */
 export const pushIn = (): Stretch => ({ move: "push", duration_s: PUSH_S, eased: true, turns: 0 });
 
+/** A body grown along the armature, by so many turns of what it is wound from. */
+export const growOn = (turns: number): Stretch => ({ move: "grow", duration_s: turns * GROW_S_PER_TURN, eased: false, turns });
+
 /** How a step goes on, or null for a step that is not drawn. */
 function planOf(outcome: StepOutcome, step: number): PartPlan | null {
   if (outcome.status !== "built") return null;
@@ -168,6 +177,8 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
     }
     case "thread":
       return { step, stretches: [windOn(outcome.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
+    case "shell":
+      return { step, stretches: [growOn(outcome.shell.totalTurns)] };
     default:
       // A new kind of built step does not compile until it has a plan.
       return outcome satisfies never;
@@ -595,9 +606,9 @@ export function countFrame(count: FrameCount, now_ms: number, last_ms: number | 
  * is drawn: the segments before the first cross-section whose u reaches `p`.
  * `u` holds `perSection` values for each cross-section, all alike and never
  * decreasing from one section to the next, as the geometry package writes
- * them: two for a ribbon of thread, one for each edge, and a coil's `sides`
- * for a wire. The last segment drawn may run past `p`, and the shader cuts it
- * there.
+ * them: two for a ribbon of thread, one for each edge, a coil's `sides` for a
+ * wire, and a shell's `sides` for each of its rings. The last segment drawn
+ * may run past `p`, and the shader cuts it there.
  */
 export function segmentsFor(u: ArrayLike<number>, sectionCount: number, p: number, perSection = 2): number {
   const segments = sectionCount - 1;
@@ -611,4 +622,23 @@ export function segmentsFor(u: ArrayLike<number>, sectionCount: number, p: numbe
     else lo = mid + 1;
   }
   return lo;
+}
+
+/** A place between two cross-sections of a wrap. */
+export interface Cut {
+  /** The cross-section before it. */
+  readonly section: number;
+  /** How far it is from there to the next one, from 0 to 1. */
+  readonly along: number;
+}
+
+/**
+ * Where the shader cuts a wrap that is on as far as `p`: in the last segment
+ * segmentsFor draws, as far along it as `u` says. `u` and `perSection` are
+ * segmentsFor's, and the wrap has at least two cross-sections.
+ */
+export function cutAt(u: ArrayLike<number>, sectionCount: number, p: number, perSection: number): Cut {
+  const section = Math.max(1, segmentsFor(u, sectionCount, p, perSection)) - 1;
+  const [from, to] = [u[perSection * section]!, u[perSection * (section + 1)]!];
+  return { section, along: to > from ? clamp01((p - from) / (to - from)) : 1 };
 }

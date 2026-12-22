@@ -3,8 +3,8 @@
  * names are checked by the compiler and the rest by tests.
  *
  * - The step list: each step's operation name, its material, whether it is
- *   drawn, and whether it was moved to rest against something or pushed into
- *   it.
+ *   drawn, whether what is drawn is only a plain shape for now, and whether it
+ *   was moved to rest against something or pushed into it.
  * - The step being tied: its place in the pattern, its operation, and the
  *   pattern's own text for it (stepLines).
  * - What a screen reader is told when a button moves the tying (arrivalWords).
@@ -54,6 +54,16 @@ export const SEATED_TEXT: { readonly [Against in Seated["against"]]: MessageKey 
 export function seatedLines(outcome: StepOutcome): readonly MessageKey[] {
   const seated = "seated" in outcome ? (outcome.seated ?? []) : [];
   return [...new Set(seated.map((move) => SEATED_TEXT[move.against]))];
+}
+
+/**
+ * Everything the list says of a step under its state: that it is drawn as a
+ * plain shape for now, as a body shell is until its fibers are drawn, and then
+ * the lines for a move (seatedLines).
+ */
+export function noteLines(outcome: StepOutcome): readonly MessageKey[] {
+  const plain = outcome.status === "built" && outcome.kind === "shell";
+  return [...(plain ? (["step.plainShape"] as const) : []), ...seatedLines(outcome)];
 }
 
 /** The id of the material a step names, if it names one that is in the library. A whip finish may name none, and a wing case folds another step's. */
@@ -141,9 +151,10 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   slide: "play.at.slide",
   wind: "play.at.wind",
   push: "play.at.push",
+  grow: "play.at.grow",
 };
 
-/** The progress slider's spoken value: the step going on, and how far it is, in turns for what is wound and as a share for what slides. */
+/** The progress slider's spoken value: the step going on, and how far it is, in turns for what is wound or grown and as a share for what slides or is pushed. */
 export function progressWords(where: Where, steps: readonly Step[], { t, whole, percent }: Words): string {
   return t(MOVE_TEXT[where.move], {
     step: whole.format(where.step + 1),

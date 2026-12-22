@@ -38,9 +38,11 @@ export function makeThread(thread: SceneThread): Drawn {
     color: thread.color,
     ...THREAD_FINISH,
     // The thread lies a thread's thickness out from what it is wound on. WebGL promises only 16 bits of depth,
-    // and at that the two can come out at one depth, so the armature shows through. This pulls the thread forward.
+    // and at that the two can come out at one depth, so the armature shows through. This pulls the thread forward,
+    // by the smallest step in depth there is. The factor stays 0: it pulls a triangle by its slope, and one that is
+    // all but edge on by so much that it shows through a body wound over the thread.
     polygonOffset: true,
-    polygonOffsetFactor: -1,
+    polygonOffsetFactor: 0,
     polygonOffsetUnits: -1,
   });
   material.onBeforeCompile = (shaders) => addReveal(shaders, p);

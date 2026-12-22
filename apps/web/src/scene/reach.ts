@@ -13,7 +13,7 @@ export interface WoundSpans {
   readonly greatest: Float32Array;
 }
 
-/** The spans of a wrap whose cross-sections are `perSection` vertices each, in the order they are wound: two for a ribbon of thread, a coil's `sides` for a wire. */
+/** The spans of a wrap whose cross-sections are `perSection` vertices each, in the order they are wound: two for a ribbon of thread, a coil's `sides` for a wire, a shell's `sides` for its rings. */
 export function woundSpans(positions: ArrayLike<number>, sectionCount: number, perSection: number): WoundSpans {
   const least = new Float32Array(sectionCount);
   const greatest = new Float32Array(sectionCount);

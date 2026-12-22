@@ -4,7 +4,7 @@ import type { LoadedPattern } from "../content";
 import { timelineOf, type Timeline } from "../play";
 import { stationAtX } from "./framing";
 import type { SceneLayer } from "./layers";
-import { beadLook, lookOf, wireLook } from "./look";
+import { beadLook, lookOf, shellLook, wireLook } from "./look";
 import type { SceneArmature } from "./Scene";
 
 /** What the scene draws for a pattern, and what became of each of its steps. */
@@ -35,7 +35,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
   steps.forEach((outcome, step) => {
     if (outcome.status !== "built") return;
     const key = `${entry.file}|${outcome.step.id}`;
-    // Each generator makes one kind of material, so the kinds below always match; the checks keep the types honest.
+    // Each generator refuses every other kind of material, so the kinds below always match; the checks keep the types honest.
     switch (outcome.kind) {
       case "thread": {
         const material = materials[outcome.wrap.material];
@@ -53,6 +53,12 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
       case "wire": {
         const material = materials[outcome.wrap.material];
         if (material?.kind === "wire") layers.push({ kind: "wire", key, step, wrap: outcome.wrap.geometry, push_mm: outcome.push_mm, radiusAt: radiusOf(outcome.wrap.over), look: wireLook(material.pbr) });
+        break;
+      }
+      case "shell": {
+        const { shell } = outcome;
+        const material = materials[shell.material];
+        if (material?.kind === "fiber_bundle" || material?.kind === "herl") layers.push({ kind: "shell", key, step, shell: shell.geometry, radiusAt: radiusOf(shell.over), level: shell.level, look: shellLook(material.colorRamp) });
         break;
       }
       default:

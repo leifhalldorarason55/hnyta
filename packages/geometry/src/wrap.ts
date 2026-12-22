@@ -97,6 +97,7 @@
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { cornerRadiusAt, frameAtStation, profileRadiusAt } from "./armature";
 import { figure, shown } from "./shown";
+import { checkEnds, checkProfile, materialNamed, positive } from "./surface";
 import { sinCos } from "./trig";
 import { HEX_FLATS_PER_CORNERS } from "./tube";
 import type { ArmatureGeometry, RadiusProfile, WrapGeometry } from "./types";
@@ -141,9 +142,6 @@ const MIN_STEP_MM = 1e-3;
 
 /** A pitch this much under the thread's width, as a fraction of it, still counts as touching turns: rounding, not overlap. */
 const PITCH_TOLERANCE = 1e-9;
-
-/** How far, in millimetres, a profile may lie inside the bare armature before it counts as inside it: rounding only. */
-const INSIDE_TOLERANCE_MM = 1e-9;
 
 const H = HEX_FLATS_PER_CORNERS;
 const ARC = Math.PI / 3;
@@ -506,16 +504,13 @@ export function threadWrap(
 ): ThreadWrapResult {
   void seed;
   const id = params.material;
-  const material = Object.prototype.hasOwnProperty.call(materials, id) ? materials[id] : undefined;
-  if (!material) throw new Error(`the step's material ${shown(id)} is not in the materials library`);
+  const material = materialNamed(id, materials);
   if (material.kind !== "thread") throw new Error(`thread_wrap lays thread, but ${shown(id)} is a material of kind ${shown(material.kind)}`);
   const width = material.flatWidth_mm;
   const thickness = material.thickness_mm;
   positive(width, `${shown(id)}'s flatWidth_mm`);
   positive(thickness, `${shown(id)}'s thickness_mm`);
-  for (const [name, value] of [["from", params.from], ["to", params.to]] as const) {
-    if (!(typeof value === "number" && value >= 0 && value <= 1)) throw new Error(`${name} is a station from 0 to 1, got ${shown(value)}`);
-  }
+  checkEnds(params);
   if (params.from === params.to) throw new Error(`from and to are the same station (${figure(params.from)}), so there is nothing to wrap`);
   const layers = params.layers ?? 1;
   if (!(typeof layers === "number" && Number.isInteger(layers) && layers >= 1)) throw new Error(`layers is a whole number from 1 up, got ${shown(layers)}`);
@@ -801,36 +796,4 @@ function raise(under: RadiusProfile, lowest: number, highest: number, reach: num
     cornerRadii_mm[i] = after.corner;
   }
   return { radii_mm, cornerRadii_mm };
-}
-
-function positive(value: unknown, name: string): void {
-  if (!(typeof value === "number" && Number.isFinite(value) && value > 0)) throw new Error(`${name} must be a number more than 0, got ${shown(value)}`);
-}
-
-/**
- * A surface to lay thread on: at least two samples, as many corner radii as
- * radii, corners rounded by no more than the radius, and nowhere inside the
- * bare armature, at its corners or at its flats.
- */
-function checkProfile(profile: RadiusProfile, geometry: ArmatureGeometry): void {
-  const { radii_mm, cornerRadii_mm } = profile;
-  if (radii_mm.length < 2) throw new Error(`a profile needs at least 2 samples, got ${radii_mm.length}`);
-  if (cornerRadii_mm.length !== radii_mm.length) {
-    throw new Error(`a profile needs as many corner radii as radii, got ${cornerRadii_mm.length} and ${radii_mm.length}`);
-  }
-  const bare = sectionOf(geometry.bareRadius_mm, geometry.crossSection === "hex" ? 0 : geometry.bareRadius_mm);
-  for (let i = 0; i < radii_mm.length; i++) {
-    const radius = radii_mm[i]!;
-    const corner = cornerRadii_mm[i]!;
-    if (!(Number.isFinite(radius) && Number.isFinite(corner) && corner >= 0 && corner <= radius)) {
-      throw new Error(`a profile's corner radius must be from 0 up to its radius; sample ${i} has radius ${radius} and corner radius ${corner}`);
-    }
-    const section = sectionOf(radius, corner);
-    if (section.radius < bare.radius - INSIDE_TOLERANCE_MM || section.flat < bare.flat - INSIDE_TOLERANCE_MM) {
-      throw new Error(
-        `sample ${i} of the profile lies inside the bare ${geometry.kind}: it reaches ${section.radius} mm at its corners and ${section.flat} mm at its flats, ` +
-          `and the ${geometry.kind} reaches ${bare.radius} mm and ${bare.flat} mm`,
-      );
-    }
-  }
 }

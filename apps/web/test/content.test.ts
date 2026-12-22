@@ -88,13 +88,13 @@ describe("scenePatternOf", () => {
       expect(scene.mesh.indices.length).toBeGreaterThan(0);
     });
 
-    it(`builds the steps of ${entry.file}: its beads, wire wraps and thread wraps are built, each as its own kind, and nothing else yet`, () => {
+    it(`builds the steps of ${entry.file}: its beads, wire wraps, thread wraps, fiber wraps and herl wraps are built, each as its own kind, and nothing else yet`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { steps } = scenePatternOf(entry, content.materials);
       expect(steps.map((outcome) => outcome.step)).toEqual(entry.pattern.steps);
-      // What became of each step, by its operation: the three operations with a generator are built, the rest wait for theirs.
+      // What became of each step, by its operation: the five operations with a generator are built, the rest wait for theirs.
       const became = (outcome: StepOutcome) => (outcome.status === "built" ? `built ${outcome.kind}` : outcome.status);
-      const kinds: Partial<Record<Step["op"], string>> = { bead: "built bead", wire_wrap: "built wire", thread_wrap: "built thread" };
+      const kinds: Partial<Record<Step["op"], string>> = { bead: "built bead", wire_wrap: "built wire", thread_wrap: "built thread", fiber_wrap: "built shell", herl_wrap: "built shell" };
       const expected = (step: Step) => kinds[step.op] ?? "not_built";
       expect(steps.map(became)).toEqual(entry.pattern.steps.map(expected));
     });
@@ -120,7 +120,7 @@ describe("scenePatternOf", () => {
       expect(part.stretches).toEqual([{ move: "wind", duration_s: built.wrap.totalTurns / 5, eased: false, turns: built.wrap.totalTurns }]);
     });
 
-    it(`draws a layer for each built step of ${entry.file} and no other, in the pattern's order, each with its own part of the timeline`, () => {
+    it(`draws a layer for each built step of ${entry.file}, and no other, in the pattern's order, each with its own part of the timeline`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { layers, timeline, steps } = scenePatternOf(entry, content.materials);
       const built = steps.flatMap((outcome, i) => (outcome.status === "built" ? [{ kind: outcome.kind, step: i, key: `${entry.file}|${outcome.step.id}` }] : []));
@@ -191,8 +191,11 @@ describe("scenePatternOf", () => {
     expect(timeline.parts[layers.indexOf(drawn)]!.stretches.map(({ move }) => move)).toEqual(["wind", "push"]);
     // It is a wire and not a thread: the only thread is the base.
     expect(threads.map((thread) => thread.key)).toEqual([`${entry.file}|base`]);
-    // The surface the view is framed by holds it: a wire's thickness out from the shank, half way along it.
-    expect(profileRadiusAt(surface, 0.4)).toBeCloseTo(0.24 + 0.38, 12);
+    // It lies a wire's thickness out from the shank, half way along it, and the surface the view is framed by holds all of
+    // it: the bead over its front end and the body over the rest stand further out.
+    expect(drawn.radiusAt(0.4 * tyingLength_mm(entry.armature, entry.pattern.armature.size))).toBeCloseTo(0.24 + 0.38, 12);
+    built.wrap.over.radii_mm.forEach((radius, i) => expect(surface.radii_mm[i]!, `sample ${i}`).toBeGreaterThanOrEqual(radius - 1e-12));
+    expect(profileRadiusAt(surface, 0.45)).toBeGreaterThan(0.24 + 0.38 + 0.1);
     // Ten to twelve touching turns, with the front end inside the bead.
     expect(built.wrap.totalTurns).toBeGreaterThan(10);
     expect(built.wrap.totalTurns).toBeLessThan(12);
@@ -200,6 +203,38 @@ describe("scenePatternOf", () => {
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the bead is built, as a bead");
     expect(built.wrap.span.from).toBeLessThan(bead.bead.span.to);
     expect(built.seated).toEqual([{ field: "from", asked: 0.08, at: built.wrap.span.from, against: "bore", by: "bead" }]);
+  });
+
+  it("draws the nymph's abdomen and thorax as the runner built them, each in the middle colour of its material's ramp, and grows them on by their turns", () => {
+    const entry = loaded("pheasant-tail-nymph-bh.json");
+    const { layers, timeline, steps, surface } = scenePatternOf(entry, content.materials);
+    const shells = layersOf(layers, "shell");
+    expect(shells.map(({ key }) => key)).toEqual([`${entry.file}|abdomen`, `${entry.file}|thorax`]);
+    const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
+    const expected = [
+      { step: 5, color: "#8a5a2b", turns: 6 },
+      { step: 8, color: "#2e6b4f", turns: 4 },
+    ];
+    expected.forEach(({ step, color, turns }, i) => {
+      const drawn = shells[i]!;
+      const built = steps[step]!;
+      if (built.status !== "built" || built.kind !== "shell") throw new Error("a body wrap is built, as a shell");
+      const material = content.materials[built.shell.material];
+      if (material?.kind !== "fiber_bundle" && material?.kind !== "herl") throw new Error("a body is wound from fibers or herl");
+      expect(drawn.step).toBe(step);
+      expect(drawn.shell).toBe(built.shell.geometry);
+      expect(drawn.look).toEqual({ color, metalness: 0, roughness: 1 });
+      expect(material.colorRamp).toContain(color);
+      expect(drawn.level).toBe(built.shell.level);
+      const part = timeline.parts[layers.indexOf(drawn)]!;
+      expect(part.stretches).toEqual([{ move: "grow", duration_s: turns * 0.6, eased: false, turns }]);
+      // It says how far out the surface is that it leaves, for the ring that marks a station.
+      const middle = (built.shell.span.from + built.shell.span.to) / 2;
+      expect(drawn.radiusAt(middle * L)).toBe(profileRadiusAt(built.shell.over, middle));
+    });
+    // The thorax stands out from the abdomen, and the finished fly is framed by both.
+    expect(profileRadiusAt(surface, 0.7)).toBeCloseTo(0.625, 6);
+    expect(profileRadiusAt(surface, 0.31)).toBeCloseTo(1.1, 2);
   });
 
   it("starts the nymph's thread behind its lead, on the bare shank, where the pattern asks for it", () => {
@@ -231,7 +266,7 @@ describe("scenePatternOf", () => {
     const entry = only(without.patterns, "old-nymph.json");
     if (!entry.ok) throw new Error("expected the pattern to load");
     const { steps, layers } = scenePatternOf(entry, without.materials);
-    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread"]);
+    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "shell", "shell"]);
     const bead = steps[0]!;
     const base = steps[1]!;
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the bead is built, as a bead");

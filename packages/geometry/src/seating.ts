@@ -14,12 +14,16 @@
  * list of moves come out. Generators do not know about beads.
  *
  * WHAT IS SEATED
- * A span: a `from` and a `to`. The runner seats the spans of the two
- * operations built after a bead so far: a thread_wrap with `seatSpan`, and a
- * wire_wrap with `seatSlidSpan`. Bead steps are not seated. Single stations
- * (`station`, `tagTo`) are not read yet: each later task that builds an
- * operation with one settles how that operation reads it, and seats it on the
- * side the thread is on.
+ * A span: a `from` and a `to`. The runner seats the spans of the four
+ * operations built after a bead so far: a thread_wrap, a fiber_wrap and a
+ * herl_wrap with `seatSpan`, and a wire_wrap with `seatSlidSpan`. The span's
+ * two stations are all that is moved. A body shell's profile goes over the
+ * span as seated (shell.ts, S2), so the Pheasant Tail Nymph's thorax, which
+ * the pattern ends at station 0.1, under the bead, keeps its whole shape
+ * between station 0.4 and the keep-out's edge at 0.2157. Bead steps are not
+ * seated. Single stations (`station`, `tagTo`) are not read yet: each later
+ * task that builds an operation with one settles how that operation reads it,
+ * and seats it on the side the thread is on.
  *
  * THE CASES OF seatSpan, for each keep-out in the order the beads were built
  * A station x is under a bead when it lies strictly between the keep-out's

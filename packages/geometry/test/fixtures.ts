@@ -47,12 +47,18 @@ export const patterns: readonly Pattern[] = readdirSync(patternsDir)
 export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
 export type BeadStep = Extract<Step, { op: "bead" }>;
 export type WireWrapStep = Extract<Step, { op: "wire_wrap" }>;
+export type FiberWrapStep = Extract<Step, { op: "fiber_wrap" }>;
+export type HerlWrapStep = Extract<Step, { op: "herl_wrap" }>;
 
 /** The library's one bead: 3.0 mm across, a 1.1 mm bore, countersunk. */
 export const LIBRARY_BEAD = "tungsten_bead_copper_3_0";
 
 /** The library's lead wire: 0.38 mm across. */
 export const LIBRARY_LEAD = "lead_wire_0_38";
+
+/** The library's natural pheasant tail fibers, and its peacock herl. */
+export const LIBRARY_FIBERS = "pt_fibers_natural";
+export const LIBRARY_HERL = "peacock_herl";
 
 /** The sizes of a made-up bead. */
 export interface BeadSizes {
@@ -168,6 +174,23 @@ export interface WireCase {
 export const wireCases: readonly WireCase[] = patterns.flatMap((pattern) =>
   pattern.steps.flatMap((step) =>
     step.op === "wire_wrap" ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step, seed: pattern.seed }] : [],
+  ),
+);
+
+export interface ShellCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: FiberWrapStep | HerlWrapStep;
+  readonly seed: number;
+}
+
+/** Every fiber_wrap and herl_wrap step of every pattern in `content`, with the armature it is wrapped on. */
+export const shellCases: readonly ShellCase[] = patterns.flatMap((pattern) =>
+  pattern.steps.flatMap((step) =>
+    step.op === "fiber_wrap" || step.op === "herl_wrap"
+      ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step, seed: pattern.seed }]
+      : [],
   ),
 );
 

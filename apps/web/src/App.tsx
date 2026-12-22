@@ -20,8 +20,8 @@ import {
 import { Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
 import { scenePatternOf, type ScenePattern } from "./scene/sceneArmature";
 import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
-import { listAfter, type ListEvent } from "./stepList";
-import { arrivalWords, drawnCount, materialOf, OP_NAME, progressWords, seatedLines, STATE_TEXT, stepLines, stillSaid, wordsOf, type Said } from "./steps";
+import { listAfter, scrollOnOpen, type ListEvent } from "./stepList";
+import { arrivalWords, drawnCount, materialOf, noteLines, OP_NAME, progressWords, STATE_TEXT, stepLines, stillSaid, wordsOf, type Said } from "./steps";
 
 const isLocale = (value: string): value is Locale => (LOCALES as readonly string[]).includes(value);
 
@@ -302,6 +302,13 @@ export function App() {
     list.open = false;
     if (after.focusButton) list.querySelector("summary")?.focus();
   }, []);
+  /** Has the list show the step being tied as it opens (stepList.ts). Only the list scrolls: the page stays where it is. */
+  const showCurrentStep = () => {
+    const list = stepList.current?.open ? stepList.current.querySelector("ol") : null;
+    const current = list?.querySelector<HTMLElement>('[aria-current="step"]');
+    // The list is positioned, so a step's offset is from the list's own top.
+    if (list && current) list.scrollTop = scrollOnOpen({ height: list.clientHeight, content: list.scrollHeight }, { top: current.offsetTop, height: current.offsetHeight });
+  };
   // On the window and before anything else, so what is pressed cannot keep the press to itself, as the 3D view might.
   useEffect(() => {
     const onPress = (event: PointerEvent) => tellList({ type: "press", inside: event.target instanceof Node && !!stepList.current?.contains(event.target) });
@@ -467,6 +474,7 @@ export function App() {
               <details
                 ref={stepList}
                 className="steps"
+                onToggle={showCurrentStep}
                 onKeyDown={(e) => tellList({ type: "key", key: e.key })}
                 onBlur={(e) => e.relatedTarget && tellList({ type: "focus", inside: e.currentTarget.contains(e.relatedTarget) })}
               >
@@ -492,8 +500,8 @@ export function App() {
                           <span className="sr-only">: </span>
                           {t(STATE_TEXT[outcome.status])}
                         </span>
-                        {seatedLines(outcome).map((key) => (
-                          <span key={key} className="seated">
+                        {noteLines(outcome).map((key) => (
+                          <span key={key} className="note">
                             <span className="sr-only">. </span>
                             {t(key)}
                           </span>
