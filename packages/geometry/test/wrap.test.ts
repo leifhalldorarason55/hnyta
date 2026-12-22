@@ -1623,6 +1623,8 @@ describe("refusals, each beside a step that is built", () => {
     expect(refusal(() => wrap({ from: 0.1, to: 1.2 }))).toMatch(/to is a station from 0 to 1, got 1.2/);
     expect(refusal(() => wrap({ from: Number.NaN, to: 0.5 }))).toMatch(/from is a station from 0 to 1, got NaN/);
     expect(refusal(() => wrap({ from: 0.4, to: 0.4 }))).toMatch(/from and to are the same station \(0.4\)/);
+    // A station the step runner worked out, such as a profile sample's, is shown to six figures.
+    expect(refusal(() => wrap({ from: 55 / 255, to: 55 / 255 }))).toBe("from and to are the same station (0.215686), so there is nothing to wrap");
   });
 
   it("takes layers as a whole number from 1 up", () => {
@@ -1646,6 +1648,9 @@ describe("refusals, each beside a step that is built", () => {
     // The hex tube's tying zone is 10 mm: 0.012 of it is exactly the thread's width.
     expect(() => wrap({ from: 0.5, to: 0.53 }, hexTube, "10mm")).not.toThrow();
     expect(refusal(() => wrap({ from: 0, to: 0.012 }, hexTube, "10mm"))).toMatch(/leaves no room for a thread 0.12 mm wide to travel/);
+    // The stations are shown to six figures, like the span: one of them may be a profile sample the step runner moved an end to.
+    expect(refusal(() => wrap({ from: 55 / 255, to: 0.22 }))).toBe("from 0.215686 to 0.22 is 0.0496078 mm, which leaves no room for a thread 0.12 mm wide to travel");
+    expect(refusal(() => wrap({ from: 0.22, to: 55 / 255 }))).toBe("from 0.22 to 0.215686 is 0.0496078 mm, which leaves no room for a thread 0.12 mm wide to travel");
   });
 
   it("will not lay turns closer than the thread is wide", () => {

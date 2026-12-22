@@ -12,6 +12,10 @@
  * tube.test.ts and centerline.test.ts, so the armature fingerprints below
  * stayed as they were.
  *
+ * After the armatures come the thread, on the bare armature and on surfaces
+ * that change along it, the bead, and the thread as the step runner builds it
+ * behind a bead.
+ *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
  */
@@ -21,16 +25,19 @@ import type { Armature } from "@hnyta/schema";
 import {
   armatureMesh,
   bareRadiusProfile,
+  bead,
   buildArmature,
   PROFILE_SAMPLES,
   samplePath,
+  stackSteps,
   threadWrap,
   type ArmatureGeometry,
+  type BeadResult,
   type RadiusProfile,
   type ThreadWrapParams,
   type ThreadWrapResult,
 } from "../src/index";
-import { armatureCases, hexTube, materials, nymph, wrapCases } from "./fixtures";
+import { armatureCases, beadCases, hexTube, library, materials, nymph, patterns, plasticTube, withBeads, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -166,6 +173,9 @@ function wrapFingerprint(result: ThreadWrapResult): string {
  * came. First recorded in task 3, part 2, and recorded again in part 3, when
  * u came to count turns rather than length: positions, normals, indices and
  * the surface after were checked bit for bit unchanged, so u alone differs.
+ * They did not change when the bead came either. The step runner no longer
+ * builds the nymph's thread this way, from the station the pattern gives: it
+ * seats it behind the bead, and that thread is recorded further down.
  */
 const WRAPS: Record<string, string> = {
   "pheasant-tail-nymph-bh base": "264ebd86e15e8129",
@@ -225,5 +235,96 @@ const UNEVEN_WRAPS: Record<string, string> = {
 describe("recorded thread on surfaces that change along the armature", () => {
   it.each(UNEVEN)("$name: bit for bit what was recorded", ({ name, armature, size, under, params }) => {
     expect(wrapFingerprint(threadWrap(params, buildArmature(armature, size), under, 0, materials))).toBe(UNEVEN_WRAPS[name]);
+  });
+});
+
+/**
+ * A fingerprint of a bead: 16 hex digits over its mesh, the surface after
+ * it, every number it returns and the names it carries.
+ */
+function beadFingerprint(result: BeadResult): string {
+  const hash = createHash("sha256");
+  const { geometry, seat, span, keepOut, over } = result;
+  // An edge that is not there is null, which a double cannot say, so the keep-out goes in with the names.
+  hash.update(JSON.stringify([result.material, geometry.mesh.groups, keepOut]));
+  const add = (array: Float64Array | Float32Array | Uint32Array) => hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  for (const array of [geometry.mesh.positions, geometry.mesh.normals, geometry.mesh.indices, over.radii_mm, over.cornerRadii_mm]) add(array);
+  const { position, tangent, normal, binormal } = seat.frame;
+  add(Float64Array.of(geometry.mesh.vertexCount, geometry.length_mm, geometry.od_mm, geometry.bore_mm, seat.path, seat.s_mm, ...position, ...tangent, ...normal, ...binormal, span.from, span.to));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** Each library pattern's bead step on the bare armature it is put on. Recorded in task 5, part 1, when the bead came. */
+const BEADS: Record<string, string> = {
+  "pheasant-tail-nymph-bh bead": "322947449066eb1f",
+};
+
+/** Made-up beads, for what the library's one does not have: a plain bore, a seat away from the front end, a tube under it. */
+const madeBeads = withBeads({
+  plain_3_0: { od_mm: 3.0, bore_mm: 1.1, boreStyle: "plain" },
+  tube_bead: { od_mm: 5.0, bore_mm: 3.2, boreStyle: "countersunk" },
+});
+const MADE_BEADS: readonly { name: string; armature: Armature; size: string; material: string; station: number }[] = [
+  { name: "a plain 3.0 / 1.1 bead at station 0.4 of the size 14 hook", armature: nymph, size: "14", material: "plain_3_0", station: 0.4 },
+  { name: "a countersunk 5.0 / 3.2 bead at station 0.2 of the 10 mm hex tube", armature: hexTube, size: "10mm", material: "tube_bead", station: 0.2 },
+  { name: "a countersunk 5.0 / 3.2 bead at station 0.5 of the 25 mm round tube", armature: plasticTube, size: "25mm", material: "tube_bead", station: 0.5 },
+];
+const MADE_BEAD_PRINTS: Record<string, string> = {
+  "a plain 3.0 / 1.1 bead at station 0.4 of the size 14 hook": "3fdc13f783899318",
+  "a countersunk 5.0 / 3.2 bead at station 0.2 of the 10 mm hex tube": "6210ee3991b710e0",
+  "a countersunk 5.0 / 3.2 bead at station 0.5 of the 25 mm round tube": "af53324964475aa9",
+};
+
+describe("recorded bead", () => {
+  it.each(beadCases)("$name: the bead on the bare armature, its mesh and the surface after it, is bit for bit what was recorded", ({ name, armature, size, step, seed }) => {
+    const g = buildArmature(armature, size);
+    expect(beadFingerprint(bead(step.params, g, bareRadiusProfile(g), seed, materials))).toBe(BEADS[name]);
+  });
+
+  it("has a recorded fingerprint for every library bead step, and none left over", () => {
+    expect(Object.keys(BEADS).sort()).toEqual(beadCases.map(({ name }) => name).sort());
+    expect(new Set(Object.values(BEADS)).size).toBe(beadCases.length);
+  });
+
+  it.each(MADE_BEADS)("$name: bit for bit what was recorded", ({ name, armature, size, material, station }) => {
+    const g = buildArmature(armature, size);
+    expect(beadFingerprint(bead({ material, station }, g, bareRadiusProfile(g), 0, madeBeads))).toBe(MADE_BEAD_PRINTS[name]);
+  });
+
+  it("notices a keep-out edge that has gone, though no buffer changed", () => {
+    const g = buildArmature(nymph, "14");
+    const result = bead(beadCases[0]!.step.params, g, bareRadiusProfile(g), 0, materials);
+    expect(beadFingerprint({ ...result, keepOut: { front: null, rear: null } })).not.toBe(beadFingerprint(result));
+    expect(beadFingerprint({ ...result })).toBe(beadFingerprint(result));
+  });
+});
+
+/**
+ * Each library pattern's thread_wrap step as the step runner builds it: on
+ * the surface the steps before it left, seated against the beads built
+ * before it. The surface after the thread is part of the fingerprint, so the
+ * nymph's differs from the one above twice over: its thread starts behind
+ * the bead, and the surface keeps the bead. The Red Frances has no bead, and
+ * its value is the one above. Recorded in task 5, part 1.
+ */
+const STACKED_WRAPS: Record<string, string> = {
+  "pheasant-tail-nymph-bh base": "e125a74b6a33e842",
+  "red-frances-tube base": "e3887d2d25471393",
+};
+
+describe("recorded thread, as the step runner builds it", () => {
+  it.each(wrapCases)("$name: bit for bit what was recorded", ({ name, armature, size, step }) => {
+    const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
+    expect(library[pattern.armature.model]).toBe(armature);
+    const { steps } = stackSteps(pattern, buildArmature(armature, size), materials);
+    const outcome = steps.find((candidate) => candidate.step === step);
+    if (outcome?.status !== "built" || outcome.kind !== "thread") throw new Error(`${name} should be built`);
+    expect(wrapFingerprint(outcome.wrap)).toBe(STACKED_WRAPS[name]);
+  });
+
+  it("has a recorded fingerprint for every library thread step, and none left over; a thread with no bead before it has the value recorded on the bare armature", () => {
+    expect(Object.keys(STACKED_WRAPS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
+    expect(STACKED_WRAPS["red-frances-tube base"]).toBe(WRAPS["red-frances-tube base"]);
+    expect(STACKED_WRAPS["pheasant-tail-nymph-bh base"]).not.toBe(WRAPS["pheasant-tail-nymph-bh base"]);
   });
 });

@@ -143,6 +143,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .steps li .op { font-weight: 600; }
 .steps li .material { display: block; color: var(--soft); font-size: 13px; }
 .steps li .state { display: block; font-size: 13px; }
+.steps li .seated { display: block; font-size: 13px; color: var(--soft); }
 .steps li.built .state { color: var(--ink); }
 .steps li.not_built .state, .steps li.refused .state { color: var(--soft); }
 .steps[open] { flex-basis: 100%; }

@@ -3,6 +3,14 @@
  * renderer. Millimetres, in the geometry package's coordinates: +X runs
  * rearward along the tying zone, +Y points away from the hook point, and a
  * right-handed tier looks from -Z, so the side view puts the eye on the right.
+ *
+ * What is tied on the armature is framed by the surface it leaves: the radius
+ * profile after the pattern's last step (the step runner's `surface`). The
+ * whole fly's box holds that surface, the ring and the camera at a focused
+ * station stand off it, and the closest zoom is set by its largest radius
+ * (cameraLimits says what that does and does not keep the camera out of),
+ * and stays clear of the ring while a station is focused. On a bare armature
+ * that surface is the armature's own.
  */
 
 export type V3 = readonly [number, number, number];
@@ -58,6 +66,55 @@ export function centerOf(box: Box): V3 {
   return [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
 }
 
+/**
+ * How far a surface reaches from the armature's axis. The surface is the
+ * geometry package's radius profile: at each sample a regular hexagon with
+ * rounded corners and one flat on top, `radii_mm` to its corners and
+ * `cornerRadii_mm` the radius they are rounded with. Where the two are equal
+ * the surface is round.
+ */
+export interface SurfaceReach {
+  /** The surface's largest radius. It reaches this far along Z, towards the tier and away, round or hexagonal. */
+  readonly largest_mm: number;
+  /** How far it reaches along Y, up and down: as far as its radius where it is round, and to its flats where it is hexagonal. */
+  readonly upDown_mm: number;
+}
+
+/** A hexagon's flats lie this share of the way out to its corners: cos 30 degrees. */
+const HEX_FLAT = Math.sqrt(3) / 2;
+
+export function surfaceReach(surface: { readonly radii_mm: ArrayLike<number>; readonly cornerRadii_mm: ArrayLike<number> }): SurfaceReach {
+  const { radii_mm, cornerRadii_mm } = surface;
+  if (radii_mm.length === 0 || cornerRadii_mm.length !== radii_mm.length) {
+    throw new Error(`a surface has at least one radius and as many corner radii, got ${radii_mm.length} and ${cornerRadii_mm.length}`);
+  }
+  let largest_mm = 0;
+  let upDown_mm = 0;
+  for (let i = 0; i < radii_mm.length; i++) {
+    const radius = radii_mm[i]!;
+    const corner = cornerRadii_mm[i]!;
+    largest_mm = Math.max(largest_mm, radius);
+    upDown_mm = Math.max(upDown_mm, (radius - corner) * HEX_FLAT + corner);
+  }
+  return { largest_mm, upDown_mm };
+}
+
+/**
+ * The box round the whole fly: the armature's own box, grown to hold the
+ * surface of what is tied on it. The tying zone runs from the origin along
+ * +X, and the surface reaches `reach` from it, so the box grows to hold that.
+ * A bare armature's box holds its own surface already, and comes back as it
+ * was but for the rounding of its mesh.
+ */
+export function wholeBox(armature: Box, tyingLength_mm: number, reach: SurfaceReach): Box {
+  if (!(tyingLength_mm > 0)) throw new Error(`a tying length must be positive, got ${tyingLength_mm}`);
+  const { largest_mm: z, upDown_mm: y } = reach;
+  return {
+    min: [Math.min(armature.min[0], 0), Math.min(armature.min[1], -y), Math.min(armature.min[2], -z)],
+    max: [Math.max(armature.max[0], tyingLength_mm), Math.max(armature.max[1], y), Math.max(armature.max[2], z)],
+  };
+}
+
 /** Half the vertical and horizontal fields of view, in radians, for a vertical fov in degrees and a width / height aspect. */
 export function halfFov(fovDeg: number, aspect: number): { vertical: number; horizontal: number } {
   if (!(fovDeg > 0 && fovDeg < 180)) throw new Error(`a field of view runs between 0 and 180 degrees, got ${fovDeg}`);
@@ -100,10 +157,64 @@ export interface Limits {
   readonly far: number;
 }
 
-export function cameraLimits(box: Box, bareRadius_mm: number, fovDeg: number, aspect: number): Limits {
+/** The closest zoom is never nearer the point looked at than this many of the surface's largest radii. */
+export const CLOSEST_ZOOM_RADII = 1.2;
+
+/**
+ * While a station is focused, the closest zoom keeps the camera this many of
+ * the ring's thicknesses from the ring.
+ *
+ * The ring is as thick as it must be to show from the focus distance, and it
+ * is drawn over the fly. From much nearer it covers the view: 1.2 radii from
+ * the axis of a 3 mm bead is two of its thicknesses from the ring round the
+ * bead, and the whole screen turns the ring's colour. From twenty thicknesses
+ * the ring is a line under six degrees wide. Twenty is also no nearer than the
+ * closest zoom already comes to the ring on any bare armature in the library,
+ * so it changes none of them.
+ */
+export const CLOSEST_ZOOM_RING_THICKNESSES = 20;
+
+/**
+ * `box` is the whole fly's. The closest zoom is a few of the bare armature's
+ * radii from the point the camera looks at, and never nearer that point than
+ * CLOSEST_ZOOM_RADII of the largest radius of anything tied on.
+ *
+ * That is a distance from the point looked at, not a place the camera is
+ * kept out of. With that point on the axis, as after a focus, a camera that
+ * looks square on to the armature stays outside a bead, and its near plane
+ * with it, whichever station it looks at. So does one that looks at a
+ * station under the bead's middle, from any side, because the ring there
+ * holds it further back still. It does not stay outside a bead beside the
+ * point looked at once the view is turned towards that bead: focused at
+ * either end of the nymph's bead, the camera at its closest is inside the
+ * bead from a turn of about 34 degrees, and the bead is drawn cut open or not
+ * at all. The same was true before there were beads, of the wire and the
+ * thread seen nearly end on. Keeping the camera's own place out of what is
+ * tied on, and not only its distance from the point it looks at, is not
+ * built: it has to hold the goal of a camera move out as well as the camera,
+ * or the move never comes to rest.
+ *
+ * `focusedRadius_mm` is the surface's radius at the focused station, or null
+ * when no station is focused. While one is, the closest zoom also stays clear
+ * of its ring (CLOSEST_ZOOM_RING_THICKNESSES).
+ */
+export function cameraLimits(box: Box, bareRadius_mm: number, largestRadius_mm: number, focusedRadius_mm: number | null, fovDeg: number, aspect: number): Limits {
   const fit = fitDistance(box, SIDE_VIEW, fovDeg, aspect);
-  const minDistance = Math.max(3 * bareRadius_mm, fit / 40);
+  const clearOfRing = focusedRadius_mm === null ? 0 : focusRingClearance_mm(focusedRadius_mm);
+  const minDistance = Math.max(3 * bareRadius_mm, fit / 40, CLOSEST_ZOOM_RADII * largestRadius_mm, clearOfRing);
   return { minDistance, maxDistance: fit * 4, near: Math.max(0.01, minDistance / 20), far: fit * 20 };
+}
+
+/**
+ * A distance the camera is asked to stand at, brought inside the zoom range.
+ * The controls hold the camera inside that range whatever it is asked, so a
+ * move to a distance outside it would never arrive. The closest zoom can lie
+ * further out than a focus asks for: in a very wide window a focus on a thin
+ * station stands close, and a bead elsewhere on the fly keeps the closest
+ * zoom outside itself.
+ */
+export function withinLimits(distance: number, limits: Pick<Limits, "minDistance" | "maxDistance">): number {
+  return Math.min(Math.max(distance, limits.minDistance), limits.maxDistance);
 }
 
 /** The station under a point, clamped to the tying zone: station u sits at x = u * tying length. */
@@ -119,9 +230,13 @@ export function stationPoint(station: number, tyingLength_mm: number): V3 {
 }
 
 /**
- * The ring that marks a focused station. It hugs the armature with a small
- * gap: on a thin wire the gap is most of the ring, so it still reads, and on a
- * thick tube it stays close, so it never towers over the tube.
+ * The ring that marks a focused station. It hugs the surface there with a
+ * small gap: on a thin wire the gap is most of the ring, so it still reads,
+ * and on a thick tube or a bead it stays close, so it never towers over it.
+ *
+ * `surfaceRadius_mm`, here and in the functions below, is the radius of the
+ * surface at the focused station: the bare armature's, or that of whatever is
+ * tied on there.
  */
 export interface FocusRing {
   /** Radius of the ring's centre line, from the armature's axis. */
@@ -130,51 +245,68 @@ export interface FocusRing {
   readonly thickness_mm: number;
 }
 
-export function focusRing(bareRadius_mm: number): FocusRing {
-  if (!(bareRadius_mm > 0)) throw new Error(`a bare radius must be positive, got ${bareRadius_mm}`);
-  const gap = Math.min(0.7 * bareRadius_mm, 0.12);
-  const thickness = Math.min(Math.max(0.07 * bareRadius_mm, 0.012), 0.06);
-  return { radius_mm: bareRadius_mm + gap, thickness_mm: thickness };
+export function focusRing(surfaceRadius_mm: number): FocusRing {
+  if (!(surfaceRadius_mm > 0)) throw new Error(`the surface's radius must be positive, got ${surfaceRadius_mm}`);
+  const gap = Math.min(0.7 * surfaceRadius_mm, 0.12);
+  const thickness = Math.min(Math.max(0.07 * surfaceRadius_mm, 0.012), 0.06);
+  return { radius_mm: surfaceRadius_mm + gap, thickness_mm: thickness };
 }
 
 /** How far the ring reaches from the armature's axis, its thickness included. */
-export function focusRingReach_mm(bareRadius_mm: number): number {
-  const ring = focusRing(bareRadius_mm);
+export function focusRingReach_mm(surfaceRadius_mm: number): number {
+  const ring = focusRing(surfaceRadius_mm);
   return ring.radius_mm + ring.thickness_mm;
+}
+
+/**
+ * How far from the armature's axis the camera stays, at the closest zoom on a
+ * focused station, for the ring there to stay a line across the screen:
+ * CLOSEST_ZOOM_RING_THICKNESSES of the ring's thicknesses out from its centre
+ * line. A camera that looks at the station from the side is nearest the ring,
+ * so from every other side the ring is narrower still.
+ */
+export function focusRingClearance_mm(surfaceRadius_mm: number): number {
+  const ring = focusRing(surfaceRadius_mm);
+  return ring.radius_mm + CLOSEST_ZOOM_RING_THICKNESSES * ring.thickness_mm;
 }
 
 /**
  * How much of the armature's length a focus on one station shows across the
  * screen: a third of the tying zone, but never less than two and a half radii.
  */
-export function focusSpan_mm(tyingLength_mm: number, bareRadius_mm: number): number {
-  return Math.max(tyingLength_mm / 3, 2.5 * bareRadius_mm);
+export function focusSpan_mm(tyingLength_mm: number, surfaceRadius_mm: number): number {
+  return Math.max(tyingLength_mm / 3, 2.5 * surfaceRadius_mm);
 }
 
 /**
  * How far from a station the camera stands to focus on it.
  *
  * The span runs across the horizontal field of view, as the tying zone does in
- * side view. That distance is capped at the whole-armature fit, so on a short
+ * side view. That distance is capped at the whole-fly fit, so on a short
  * tube the camera moves to the station without zooming out. The whole ring must
  * always be in view, from whatever direction the tier is looking, so the
  * camera never comes closer than the ring needs: a sphere of the ring's reach
  * fits both fields of view at that distance. On a short, thick tube in a wide
  * window that is a little further back than the whole fit.
+ *
+ * The ring is as wide as the surface at the station, so a focus on a bead
+ * stands back far enough to show the bead there. What stands taller than the
+ * ring beside the station can still reach past the screen's edge, as the bend
+ * does at station 1.
  */
 export function focusDistance(
   box: Box,
   tyingLength_mm: number,
-  bareRadius_mm: number,
+  surfaceRadius_mm: number,
   fovDeg: number,
   aspect: number,
   margin = FIT_MARGIN,
 ): number {
   const { vertical, horizontal } = halfFov(fovDeg, aspect);
-  const across = ((focusSpan_mm(tyingLength_mm, bareRadius_mm) / 2) * margin) / Math.tan(horizontal) + bareRadius_mm;
+  const across = ((focusSpan_mm(tyingLength_mm, surfaceRadius_mm) / 2) * margin) / Math.tan(horizontal) + surfaceRadius_mm;
   // A sphere of radius R seen from distance d spans R / sqrt(d^2 - R^2) in tangent units, so it fits
   // inside the narrower field of view with the margin when d = R * sqrt(1 + (margin / tan)^2).
-  const reach = focusRingReach_mm(bareRadius_mm);
+  const reach = focusRingReach_mm(surfaceRadius_mm);
   const ring = reach * Math.hypot(1, margin / Math.tan(Math.min(vertical, horizontal)));
   return Math.max(ring, Math.min(across, fitDistance(box, SIDE_VIEW, fovDeg, aspect, margin)));
 }

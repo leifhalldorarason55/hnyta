@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { armatureMesh, bareRadiusProfile, buildArmature, frameAtStation, samplePath, sinCos, type ArmatureGeometry } from "../src/index";
-import { armatureCases, hexTube, library, nymph, plasticTube, type Hook } from "./fixtures";
+import { armatureMesh, bareRadiusProfile, bead, buildArmature, frameAtStation, samplePath, sinCos, threadWrap, type ArmatureGeometry, type BeadResult } from "../src/index";
+import { armatureCases, hexTube, library, LIBRARY_BEAD, materials, nymph, plasticTube, withBeads, type Hook } from "./fixtures";
 
 const bytes = (array: Float64Array | Float32Array | Uint32Array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
+
+/** Made-up beads beside the library's: one with a plain bore, and one wide enough for the library's tubes. */
+const beads = withBeads({ plain_3_0: { od_mm: 3.0, bore_mm: 1.1, boreStyle: "plain" }, tube_bead: { od_mm: 5.0, bore_mm: 3.2, boreStyle: "countersunk" } });
+const beadCases = [
+  { name: "the library's bead at station 0 of the size 14 hook", armature: nymph, size: "14", material: LIBRARY_BEAD, station: 0 },
+  { name: "a plain bead at station 0.4 of the size 16 hook", armature: nymph, size: "16", material: "plain_3_0", station: 0.4 },
+  { name: "a wide bead at station 0.2 of the hex tube", armature: hexTube, size: "10mm", material: "tube_bead", station: 0.2 },
+  { name: "a wide bead at station 0.5 of the round tube", armature: plasticTube, size: "25mm", material: "tube_bead", station: 0.5 },
+] as const;
 
 describe("determinism", () => {
   it.each(armatureCases)("$name: the same input gives byte-identical buffers, whatever was built in between", ({ armature, size }) => {
@@ -113,6 +122,77 @@ describe("determinism", () => {
   });
 });
 
+describe("determinism of the bead", () => {
+  const sameBytes = (a: BeadResult, b: BeadResult) => {
+    for (const key of ["positions", "normals", "indices"] as const) expect(bytes(b.geometry.mesh[key]).equals(bytes(a.geometry.mesh[key]))).toBe(true);
+    for (const key of ["radii_mm", "cornerRadii_mm"] as const) expect(bytes(b.over[key]).equals(bytes(a.over[key]))).toBe(true);
+  };
+
+  it.each(beadCases)("$name: the same input gives byte-identical buffers and the same numbers, whatever was built in between", ({ armature, size, material, station }) => {
+    const g = buildArmature(armature, size);
+    const first = bead({ material, station }, g, bareRadiusProfile(g), 0, beads);
+    // Build other things in between, to catch state leaking from one call to the next.
+    const other = buildArmature(nymph, size === "14" ? "16" : "14");
+    bead({ material: "plain_3_0", station: 0.1 }, other, bareRadiusProfile(other), 9, beads);
+    const tube = buildArmature(plasticTube, "15mm");
+    bead({ material: "tube_bead", station: 0.3 }, tube, bareRadiusProfile(tube), 3, beads);
+    threadWrap({ material: "thread_8_0_black", from: 0.9, to: 0.3 }, other, bareRadiusProfile(other), 1, materials);
+    // A fresh geometry and a fresh surface, built from the same input.
+    const again = buildArmature(armature, size);
+    const second = bead({ material, station }, again, bareRadiusProfile(again), 0, beads);
+
+    sameBytes(first, second);
+    expect(second).toEqual(first);
+    expect(second.geometry.mesh.groups).toEqual(first.geometry.mesh.groups);
+    // Every number is the same to the last bit, the sign of a zero included.
+    const numbers = ({ geometry, seat, span }: BeadResult) => {
+      const { position, tangent, normal, binormal } = seat.frame;
+      return Float64Array.of(geometry.length_mm, geometry.od_mm, geometry.bore_mm, geometry.mesh.vertexCount, seat.path, seat.s_mm, ...position, ...tangent, ...normal, ...binormal, span.from, span.to);
+    };
+    expect(bytes(numbers(second)).equals(bytes(numbers(first)))).toBe(true);
+    expect(second.keepOut).toEqual(first.keepOut);
+  });
+
+  it("returns fresh arrays and a fresh frame, so a caller that edits one bead cannot corrupt the next, the surface it was given or the armature", () => {
+    const g = buildArmature(nymph, "14");
+    const untouched = structuredClone(g);
+    const under = bareRadiusProfile(g);
+    const before = structuredClone(under);
+    const reference = structuredClone(bead({ material: LIBRARY_BEAD, station: 0 }, g, under, 0, beads));
+    const a = bead({ material: LIBRARY_BEAD, station: 0 }, g, under, 0, beads);
+    // The types say readonly, so this takes a cast. Plain JavaScript and in-place vector libraries need none.
+    const writable = (v: readonly number[]) => v as number[];
+    a.geometry.mesh.positions.fill(7);
+    a.geometry.mesh.normals.fill(7);
+    a.geometry.mesh.indices.fill(7);
+    a.over.radii_mm.fill(7);
+    a.over.cornerRadii_mm.fill(7);
+    for (const v of [a.seat.frame.position, a.seat.frame.tangent, a.seat.frame.normal, a.seat.frame.binormal]) writable(v).fill(7);
+    expect(under).toEqual(before);
+    expect(g).toEqual(untouched);
+    expect(bead({ material: LIBRARY_BEAD, station: 0 }, g, under, 0, beads)).toEqual(reference);
+  });
+
+  it("does not write to its params, the surface, the armature or the materials library", () => {
+    const g = buildArmature(hexTube, "10mm");
+    const params = { material: "tube_bead", station: 0.2 };
+    const under = bareRadiusProfile(g);
+    const before = structuredClone({ g, params, under, beads });
+    bead(params, g, under, 0, beads);
+    expect({ g, params, under, beads }).toEqual(before);
+    // Frozen all the way down, it still builds: nothing it is given is written to, even in passing.
+    const freeze = <T>(value: T): T => {
+      if (value !== null && typeof value === "object" && !ArrayBuffer.isView(value)) {
+        Object.freeze(value);
+        for (const inner of Object.values(value)) freeze(inner);
+      }
+      return value;
+    };
+    const frozen = bead(freeze({ ...params }), freeze(structuredClone(g)), under, 0, freeze(structuredClone(beads)));
+    expect(frozen).toEqual(bead(params, g, under, 0, beads));
+  });
+});
+
 describe("sinCos", () => {
   it("stays within an absolute error of 2e-16 of Math.sin and Math.cos, out to a million radians", () => {
     let worst = 0;
@@ -195,5 +275,49 @@ describe("speed", () => {
     const mesh = armatureMesh(buildArmature(armature, size));
     expect(mesh.vertexCount).toBeLessThanOrEqual(2000);
     expect(mesh.indices.length / 3).toBeLessThanOrEqual(4000);
+  });
+
+  it.each(beadCases)("builds $name in well under 50 ms", ({ armature, size, material, station }) => {
+    const g = buildArmature(armature, size);
+    const under = bareRadiusProfile(g);
+    const build = () => bead({ material, station }, g, under, 0, beads);
+    for (let i = 0; i < 20; i++) build();
+
+    // The median of 31 builds, as for the armatures: one stall on a shared CI machine cannot fail it, but a slow generator will.
+    const times: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      const started = performance.now();
+      build();
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    expect(times[15]!).toBeLessThan(10);
+  });
+
+  it.each(beadCases)("$name: the bead's mesh stays small, which does not depend on the machine's clock", ({ armature, size, material, station }) => {
+    const g = buildArmature(armature, size);
+    const { mesh } = bead({ material, station }, g, bareRadiusProfile(g), 0, beads).geometry;
+    expect(mesh.vertexCount).toBeLessThanOrEqual(1392);
+    expect(mesh.indices.length / 3).toBeLessThanOrEqual(2496);
+  });
+
+  it("no bead, however small its bore or thin its wall, has more than 29 rings and 26 bands of 48: 1392 vertices and 2496 triangles", () => {
+    // The sphere's arc has at most 11 steps of 7.5 degrees either side of the equator: a twelfth would be the pole. With
+    // the equator and the two rims that is 25 rings and 24 bands, and a cone and a bore add 4 rings and 2 bands.
+    const extremes = withBeads({
+      most: { od_mm: 8.0, bore_mm: 0.5, boreStyle: "slotted" },
+      most_plain: { od_mm: 4.0, bore_mm: 0.5 },
+      pinhole: { od_mm: 3.0, bore_mm: 0.5, boreStyle: "countersunk" },
+      pinhole_plain: { od_mm: 3.0, bore_mm: 0.5 },
+      ring: { od_mm: 3.0, bore_mm: 2.9 },
+    });
+    const g = buildArmature(nymph, "14");
+    const counts = Object.fromEntries(
+      ["most", "most_plain", "pinhole", "pinhole_plain", "ring"].map((material) => {
+        const { mesh } = bead({ material, station: 0 }, g, bareRadiusProfile(g), 0, extremes).geometry;
+        return [material, [mesh.vertexCount / 48, mesh.indices.length / 3 / 96]];
+      }),
+    );
+    expect(counts).toEqual({ most: [29, 26], most_plain: [27, 25], pinhole: [26, 23], pinhole_plain: [25, 23], ring: [7, 5] });
   });
 });

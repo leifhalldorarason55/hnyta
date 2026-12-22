@@ -1,7 +1,8 @@
-import { armatureMesh, buildArmature, stackSteps, type StepOutcome } from "@hnyta/geometry";
+import { armatureMesh, buildArmature, stackSteps, type RadiusProfile, type StepOutcome } from "@hnyta/geometry";
 import type { MaterialLibrary } from "@hnyta/schema";
 import type { LoadedPattern } from "../content";
-import { lookOf } from "./look";
+import type { SceneBead } from "./BeadMesh";
+import { beadLook, lookOf } from "./look";
 import type { SceneArmature } from "./Scene";
 import type { SceneThread } from "./ThreadMesh";
 
@@ -10,6 +11,10 @@ export interface ScenePattern {
   readonly armature: SceneArmature;
   /** Every wrap drawn, in the order of the steps. */
   readonly threads: readonly SceneThread[];
+  /** Every bead drawn, in the order of the steps. */
+  readonly beads: readonly SceneBead[];
+  /** The surface after the last step: what the view is framed by. */
+  readonly surface: RadiusProfile;
   /** One outcome for each of the pattern's steps, in its order. */
   readonly steps: readonly StepOutcome[];
 }
@@ -22,14 +27,29 @@ export interface ScenePattern {
 export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary): ScenePattern {
   const { model, size } = entry.pattern.armature;
   const geometry = buildArmature(entry.armature, size);
-  const { steps } = stackSteps(entry.pattern, geometry, materials);
-  const threads = steps.flatMap((outcome): SceneThread[] => {
-    if (outcome.status !== "built") return [];
-    const material = materials[outcome.wrap.material];
-    // The generator lays only thread, so the material is always a thread; this keeps the types honest.
-    if (material?.kind !== "thread") return [];
-    return [{ key: `${entry.file}|${outcome.step.id}`, wrap: outcome.wrap.geometry, color: material.color, totalTurns: outcome.wrap.totalTurns }];
-  });
+  const { steps, surface } = stackSteps(entry.pattern, geometry, materials);
+  const threads: SceneThread[] = [];
+  const beads: SceneBead[] = [];
+  for (const outcome of steps) {
+    if (outcome.status !== "built") continue;
+    const key = `${entry.file}|${outcome.step.id}`;
+    // Each generator makes one kind of material, so the kinds below always match; the checks keep the types honest.
+    switch (outcome.kind) {
+      case "thread": {
+        const material = materials[outcome.wrap.material];
+        if (material?.kind === "thread") threads.push({ key, wrap: outcome.wrap.geometry, color: material.color, totalTurns: outcome.wrap.totalTurns });
+        break;
+      }
+      case "bead": {
+        const material = materials[outcome.bead.material];
+        if (material?.kind === "bead") beads.push({ key, mesh: outcome.bead.geometry.mesh, seat: outcome.bead.seat.frame, look: beadLook(material.pbr) });
+        break;
+      }
+      default:
+        // A new kind of built step does not compile until the scene draws it.
+        outcome satisfies never;
+    }
+  }
   return {
     armature: {
       key: `${entry.file}|${model}|${size}`,
@@ -39,6 +59,8 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
       bareRadius_mm: geometry.bareRadius_mm,
     },
     threads,
+    beads,
+    surface,
     steps,
   };
 }
