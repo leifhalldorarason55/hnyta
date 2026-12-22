@@ -231,6 +231,20 @@ export function frameAt(path: Path, s_mm: number): Frame {
   return frameOnSegment(path, index, s - path.starts_mm[index]!);
 }
 
+/**
+ * The frame at arc length `s_mm` along a path that is taken to run straight on
+ * past both its ends: outside the path, the end's own frame moved along the
+ * end's tangent by the distance past it. On the path it is `frameAt`, bit for
+ * bit. This is how something is followed before it is on the armature, as a
+ * bead is on its way to a hook's point (bead.ts, `slide`).
+ */
+export function frameBeyond(path: Path, s_mm: number): Frame {
+  if (!Number.isFinite(s_mm)) throw new Error(`frameBeyond needs a finite number for the arc length, got ${s_mm}`);
+  const frame = frameAt(path, s_mm);
+  const past_mm = s_mm < 0 ? s_mm : s_mm > path.length_mm ? s_mm - path.length_mm : 0;
+  return past_mm === 0 ? frame : { ...frame, position: addScaled(frame.position, frame.tangent, past_mm) };
+}
+
 /** Which of a step's two radii to read: the one just short of it, or the one just past it. */
 export type RadiusSide = "before" | "after";
 

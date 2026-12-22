@@ -1,6 +1,6 @@
 /**
- * The bead generator: the bead's shape and its mesh, where it sits, what it
- * keeps later steps out of, the room inside it, the surface it leaves, and
+ * The bead generator: the bead's shape and its mesh, where it sits, how it
+ * gets there, what it keeps later steps out of, the room inside it, the surface it leaves, and
  * what it refuses.
  *
  * The bead's outline is written out here on its own, from the readings in the
@@ -12,21 +12,26 @@ import {
   bareRadiusProfile,
   bead,
   BEAD_SEGMENTS,
+  beadFrameAt,
   buildArmature,
   COUNTERSINK_DEPTH,
   COUNTERSINK_MAX_OF_OD,
   COUNTERSINK_MOUTH,
   frameAt,
+  frameBeyond,
   PROFILE_SAMPLES,
+  radiusAlongPath,
   stackSteps,
   stationToArcLength,
   threadWrap,
   type ArmatureGeometry,
   type BeadParams,
   type BeadResult,
+  type Frame,
   type Mesh,
   type RadiusProfile,
   type StepOutcome,
+  type Vec3,
 } from "../src/index";
 import {
   accepted,
@@ -543,6 +548,196 @@ describe("where the bead sits", () => {
   });
 });
 
+/** Where a renderer puts each vertex of a bead's mesh, for a frame of the bead. */
+const placedAt = (mesh: Mesh, frame: Frame): Vec3[] =>
+  Array.from({ length: mesh.vertexCount }, (_, i) => {
+    const [x, y, z] = vec(mesh.positions, i);
+    return [0, 1, 2].map((c) => frame.position[c]! + x * frame.tangent[c]! + y * frame.normal[c]! + z * frame.binormal[c]!) as [number, number, number];
+  });
+
+describe("how the bead gets there", () => {
+  it("on the size 14 hook the library's bead slides 22.63 mm: from 3 mm beyond the tip of the point, its own width, to its seat", () => {
+    const { seat, slide } = place(LIBRARY_BEAD);
+    const path = g.paths[seat.path]!;
+    expect(slide.from_mm).toBe(path.length_mm + 3);
+    expect(slide.to_mm).toBe(seat.s_mm);
+    expect(slide.from_mm - slide.to_mm).toBeCloseTo(22.63, 2);
+  });
+
+  it("it starts straight out from the point, clear of the hook, and ends in its seat's own frame", () => {
+    const placed = place(LIBRARY_BEAD, 0.2);
+    const path = g.paths[placed.seat.path]!;
+    const tip = frameAt(path, path.length_mm);
+    const start = beadFrameAt(g, placed, 0);
+    expect(start.tangent).toEqual(tip.tangent);
+    expect(start.normal).toEqual(tip.normal);
+    expect(norm(sub(start.position, tip.position))).toBeCloseTo(3, 12);
+    expect(dot(sub(start.position, tip.position), tip.tangent)).toBeCloseTo(3, 12);
+    // The rim nearest the hook is the small hole's, half a bead's width or more from the tip: here 3 mm less the 1.396 from the centre to the rim.
+    const nearest = Math.min(...placedAt(placed.geometry.mesh, start).map((v) => dot(sub(v, tip.position), tip.tangent)));
+    expect(nearest).toBeCloseTo(3 - Math.sqrt(1.5 * 1.5 - 0.55 * 0.55), 5);
+    // Bit for bit the seat, so a bead that has slid on is drawn where one that never moved is.
+    expect(beadFrameAt(g, placed, 1)).toEqual(placed.seat.frame);
+  });
+
+  it("the way is by length: half of it is halfway, and a share outside 0 to 1 stops at the nearer end", () => {
+    const placed = place(LIBRARY_BEAD);
+    const path = g.paths[placed.seat.path]!;
+    const { from_mm, to_mm } = placed.slide;
+    // Before the point, and on the shank: where the armature is straight under all of the bead, its centre is on the axis.
+    for (const share of [0.05, 0.7, 0.9]) expect(beadFrameAt(g, placed, share)).toEqual(frameBeyond(path, from_mm + (to_mm - from_mm) * share));
+    // Halfway it is in the bend, where its middle is halfway between the places its rims have come to.
+    const { h, length: long } = outlineOf(sizesOf(LIBRARY_BEAD));
+    const front_mm = (from_mm + to_mm) / 2 - h;
+    expect(front_mm + long).toBeGreaterThan(g.tyingZone.start_mm + zone_mm);
+    const half = beadFrameAt(g, placed, 0.5);
+    const between = [frameAt(path, front_mm).position, frameAt(path, front_mm + long).position] as const;
+    for (const k of [0, 1, 2] as const) expect(half.position[k] + (long / 2 - h) * half.tangent[k]).toBeCloseTo((between[0][k] + between[1][k]) / 2, 12);
+    expect(beadFrameAt(g, placed, -0.1)).toEqual(beadFrameAt(g, placed, 0));
+    expect(beadFrameAt(g, placed, 1.1)).toEqual(placed.seat.frame);
+    expect(() => beadFrameAt(g, placed, Number.NaN)).toThrow(/share of the slide/);
+    expect(() => beadFrameAt({ ...g, paths: [] }, placed, 0.5)).toThrow(/a path that does not exist/);
+  });
+
+  /** The bead's own direction of travel at each of `steps` places on its way: a unit step of its centre, read along its own axis, +1 toward its rear rim. */
+  const headings = (geometry: ArmatureGeometry, placed: BeadResult, steps = 400): number[] =>
+    Array.from({ length: steps }, (_, i) => {
+      const here = beadFrameAt(geometry, placed, i / steps);
+      const step = sub(beadFrameAt(geometry, placed, (i + 1) / steps).position, here.position);
+      return dot(step, here.tangent) / norm(step);
+    });
+
+  it("on a hook the small hole leads all the way: over the point, round the bend and along the shank", () => {
+    const placed = place(LIBRARY_BEAD);
+    // The small hole is the bead's front rim, toward its own -X.
+    const { mesh } = placed.geometry;
+    const widest = (atRear: boolean) => {
+      const xs = Array.from({ length: mesh.vertexCount }, (_, i) => xr(mesh, i));
+      const end = atRear ? Math.max(...xs.map(({ x }) => x)) : Math.min(...xs.map(({ x }) => x));
+      return Math.max(...xs.filter(({ x }) => Math.abs(x - end) < EPS).map(({ r }) => r));
+    };
+    expect(widest(false)).toBeCloseTo(0.55, 6);
+    expect(widest(true)).toBeCloseTo(1.05, 6);
+    // Within ten degrees of straight ahead, also where it goes into the bend and out of it.
+    for (const heading of headings(g, placed)) expect(heading).toBeLessThan(-0.985);
+  });
+
+  it("round the bend it is held by its rims: the wire goes through the middle of both holes and never comes out through its side", () => {
+    for (const size of ["14", "16"]) {
+      const geometry = buildArmature(nymph, size);
+      const placed = place(LIBRARY_BEAD, 0, geometry);
+      const path = geometry.paths[placed.seat.path]!;
+      const { R, b, h, rearX } = outlineOf(sizesOf(LIBRARY_BEAD));
+      let through = 0;
+      let bent = 0;
+      for (let i = 0; i <= 400; i++) {
+        const frame = beadFrameAt(geometry, placed, i / 400);
+        const centre_mm = placed.slide.from_mm + ((placed.slide.to_mm - placed.slide.from_mm) * i) / 400;
+        if (norm(sub(frame.position, frameBeyond(path, centre_mm).position)) > 0.1) bent++;
+        for (let k = 0; k <= 400; k++) {
+          const s_mm = centre_mm - 2 + (4 * k) / 400;
+          if (s_mm < 0 || s_mm > path.length_mm) continue;
+          // The wire's middle there, in the bead's own frame: how far along its axis, and how far from it.
+          const at = sub(frameAt(path, s_mm).position, frame.position);
+          const x = dot(at, frame.tangent);
+          const off = Math.sqrt(Math.max(0, dot(at, at) - x * x));
+          const reach = off + radiusAlongPath(path, s_mm);
+          if (x < -h || x > rearX) continue;
+          through++;
+          expect(reach, `size ${size}, ${i}/400, x ${x}`).toBeLessThan(Math.sqrt(R * R - x * x));
+          // At the holes, the only places it is seen, it is within 0.065 mm of the middle, and well inside the bore. That is
+          // the bend's own figure: on the size 16, of radius about 1.95 mm, the bead's 2.467 mm stands 0.08 mm past its chord
+          // at each end, where the wire leaves the chord at 36 degrees, so it is 0.06 mm off the middle there.
+          if (x > -h + 0.02 && x < rearX - 0.02) continue;
+          expect(off, `size ${size}, ${i}/400, x ${x}`).toBeLessThan(0.065);
+          expect(reach).toBeLessThan(b - 0.2);
+        }
+      }
+      expect(through).toBeGreaterThan(50_000);
+      // It is in the bend, its centre more than a tenth of a millimetre off the wire's, for a good part of the way.
+      expect(bent).toBeGreaterThan(80);
+    }
+  });
+
+  it("it moves smoothly and turns with the armature: no place on its way jumps, and its frame stays three unit vectors at right angles", () => {
+    for (const [armature, size] of [[nymph, "14"], [nymph, "16"], [hexTube, "10mm"]] as const) {
+      const geometry = buildArmature(armature, size);
+      const placed = place(armature === hexTube ? "tube_bead" : LIBRARY_BEAD, 0, geometry);
+      const long = Math.abs(placed.slide.from_mm - placed.slide.to_mm);
+      let before = beadFrameAt(geometry, placed, 0);
+      for (let i = 1; i <= 2000; i++) {
+        const now = beadFrameAt(geometry, placed, i / 2000);
+        expect(norm(sub(now.position, before.position)), `${size}, ${i}/2000`).toBeLessThan((1.2 * long) / 2000);
+        for (const axis of ["tangent", "normal", "binormal"] as const) {
+          expect(norm(now[axis])).toBeCloseTo(1, 12);
+          expect(norm(sub(now[axis], before[axis])), `${size}, ${i}/2000, ${axis}`).toBeLessThan(0.01);
+        }
+        const [t, n, b] = [now.tangent, now.normal, now.binormal];
+        expect(dot(t, n)).toBeCloseTo(0, 12);
+        cross(t, n).forEach((v, k) => expect(v).toBeCloseTo(b[k]!, 12));
+        before = now;
+      }
+    }
+  });
+
+  it("where a bend turns back inside the bead's own length, no line joins its rims, and it goes by its centre", () => {
+    // A gap a fifth of the bead's length: the bead's ends would be on the shank and on the point at once.
+    const tight = buildArmature(nymph14With({ gap_mm: 0.5 }), "14");
+    const placed = place(LIBRARY_BEAD, 0, tight);
+    const path = tight.paths[placed.seat.path]!;
+    const { from_mm, to_mm } = placed.slide;
+    let byCentre = 0;
+    for (let i = 0; i <= 400; i++) {
+      const frame = beadFrameAt(tight, placed, i / 400);
+      const s_mm = from_mm + (to_mm - from_mm) * (i / 400);
+      for (const v of [...frame.position, ...frame.tangent, ...frame.normal]) expect(Number.isFinite(v)).toBe(true);
+      // On the bend itself, where the path's own frame and the bead's agree though the armature is anything but straight.
+      if (s_mm > tight.tyingZone.start_mm + tight.tyingZone.length_mm && s_mm < tight.tyingZone.start_mm + tight.tyingZone.length_mm + 0.7) {
+        expect(frame).toEqual(frameAt(path, s_mm));
+        byCentre++;
+      }
+    }
+    expect(byCentre).toBeGreaterThan(5);
+  });
+
+  it("on a tube it comes over the front end, from one bead's width in front of it, facing as it will sit: so the countersink leads", () => {
+    for (const [armature, size] of [[hexTube, "10mm"], [plasticTube, "25mm"]] as const) {
+      const geometry = buildArmature(armature, size);
+      const placed = place("tube_bead", 0.2, geometry);
+      expect(placed.slide).toEqual({ from_mm: -5, to_mm: placed.seat.s_mm });
+      const start = beadFrameAt(geometry, placed, 0);
+      expect(start.position).toEqual([-5, 0, 0]);
+      expect(Math.max(...placedAt(placed.geometry.mesh, start).map(([x]) => x))).toBeLessThan(-2.5);
+      expect(beadFrameAt(geometry, placed, 1)).toEqual(placed.seat.frame);
+      for (const heading of headings(geometry, placed)) expect(heading).toBeCloseTo(1, 12);
+    }
+  });
+
+  const singles = cases.filter(({ hook }) => hook.points === 1).map(({ name, hook, size }) => ({ name, hook, size }));
+  it.each(singles)("$name: by the rule of X4, the bore clears the bare hook at every place on the way, the bend too", ({ hook, size }) => {
+    // A bead whose bore is a hundredth of a millimetre wider than the thickest the hook gets between the point and station 0.2.
+    const geometry = buildArmature(hook, size);
+    const dims = hook.sizes[size]!;
+    const thickest = Math.max(dims.wire_mm, dims.shankDia_mm ?? dims.wire_mm);
+    const fitting = withBeads({ fitting: { od_mm: 3, bore_mm: thickest + 0.01, boreStyle: "plain" } });
+    const placed = place("fitting", 0.2, geometry, undefined, fitting);
+    const path = geometry.paths[placed.seat.path]!;
+    const h = placed.geometry.length_mm / 2;
+    let onHook = 0;
+    for (let i = 0; i <= 300; i++) {
+      const centre_mm = placed.slide.from_mm + ((placed.slide.to_mm - placed.slide.from_mm) * i) / 300;
+      for (let k = 0; k <= 20; k++) {
+        const s_mm = centre_mm - h + (2 * h * k) / 20;
+        // Off the point there is no hook under the bead.
+        if (s_mm > path.length_mm) continue;
+        onHook++;
+        expect(radiusAlongPath(path, s_mm)).toBeLessThan(placed.geometry.bore_mm / 2);
+      }
+    }
+    expect(onHook).toBeGreaterThan(4000);
+  });
+});
+
 describe("the surface after a bead", () => {
   const surface = (profile: RadiusProfile) => ({ radii: Array.from(profile.radii_mm), corners: Array.from(profile.cornerRadii_mm) });
 
@@ -765,8 +960,9 @@ describe("the room inside the bead", () => {
   });
 
   it("came after the bead's other results, and changes none of them", () => {
-    // What a bead step made before it reported its room: everything but `bore`. golden.test.ts has the recorded fingerprints.
-    const { bore, ...rest } = place(LIBRARY_BEAD);
+    // What a bead step made before it reported its room and then its slide: everything but `bore` and `slide`. golden.test.ts has the recorded fingerprints.
+    const { bore, slide, ...rest } = place(LIBRARY_BEAD);
+    expect(slide.to_mm).toBe(rest.seat.s_mm);
     expect(Object.keys(rest).sort()).toEqual(["geometry", "keepOut", "material", "over", "seat", "span"]);
     expect(rest.keepOut).toEqual({ front: null, rear: 55 / 255 });
     expect(bore[0]).toEqual({ station: 0, radius_mm: 0.55 });

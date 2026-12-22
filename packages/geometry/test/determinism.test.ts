@@ -161,9 +161,9 @@ describe("determinism of the bead", () => {
     expect(second).toEqual(first);
     expect(second.geometry.mesh.groups).toEqual(first.geometry.mesh.groups);
     // Every number is the same to the last bit, the sign of a zero included.
-    const numbers = ({ geometry, seat, span }: BeadResult) => {
+    const numbers = ({ geometry, seat, slide, span }: BeadResult) => {
       const { position, tangent, normal, binormal } = seat.frame;
-      return Float64Array.of(geometry.length_mm, geometry.od_mm, geometry.bore_mm, geometry.mesh.vertexCount, seat.path, seat.s_mm, ...position, ...tangent, ...normal, ...binormal, span.from, span.to);
+      return Float64Array.of(geometry.length_mm, geometry.od_mm, geometry.bore_mm, geometry.mesh.vertexCount, seat.path, seat.s_mm, ...position, ...tangent, ...normal, ...binormal, slide.from_mm, slide.to_mm, span.from, span.to);
     };
     expect(bytes(numbers(second)).equals(bytes(numbers(first)))).toBe(true);
     expect(second.keepOut).toEqual(first.keepOut);

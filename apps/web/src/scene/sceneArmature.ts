@@ -1,21 +1,19 @@
-import { armatureMesh, buildArmature, stackSteps, type RadiusProfile, type StepOutcome } from "@hnyta/geometry";
+import { armatureMesh, beadFrameAt, buildArmature, profileRadiusAt, stackSteps, type RadiusProfile, type StepOutcome } from "@hnyta/geometry";
 import type { MaterialLibrary } from "@hnyta/schema";
 import type { LoadedPattern } from "../content";
-import type { SceneBead } from "./BeadMesh";
+import { timelineOf, type Timeline } from "../play";
+import { stationAtX } from "./framing";
+import type { SceneLayer } from "./layers";
 import { beadLook, lookOf, wireLook } from "./look";
 import type { SceneArmature } from "./Scene";
-import type { SceneThread } from "./ThreadMesh";
-import type { SceneWire } from "./WireMesh";
 
 /** What the scene draws for a pattern, and what became of each of its steps. */
 export interface ScenePattern {
   readonly armature: SceneArmature;
-  /** Every thread wrap drawn, in the order of the steps. */
-  readonly threads: readonly SceneThread[];
-  /** Every bead drawn, in the order of the steps. */
-  readonly beads: readonly SceneBead[];
-  /** Every coil of wire drawn, in the order of the steps. */
-  readonly wires: readonly SceneWire[];
+  /** Every built step as it is drawn, in the order of the steps. */
+  readonly layers: readonly SceneLayer[];
+  /** When each of them goes on: one part for each layer, in the same order. */
+  readonly timeline: Timeline;
   /** The surface after the last step: what the view is framed by. */
   readonly surface: RadiusProfile;
   /** One outcome for each of the pattern's steps, in its order. */
@@ -31,34 +29,37 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
   const { model, size } = entry.pattern.armature;
   const geometry = buildArmature(entry.armature, size);
   const { steps, surface } = stackSteps(entry.pattern, geometry, materials);
-  const threads: SceneThread[] = [];
-  const beads: SceneBead[] = [];
-  const wires: SceneWire[] = [];
-  for (const outcome of steps) {
-    if (outcome.status !== "built") continue;
+  const layers: SceneLayer[] = [];
+  /** How far from the axis a surface is at a place along the armature. */
+  const radiusOf = (surface: RadiusProfile) => (x_mm: number) => profileRadiusAt(surface, stationAtX(x_mm, geometry.tyingZone.length_mm));
+  steps.forEach((outcome, step) => {
+    if (outcome.status !== "built") return;
     const key = `${entry.file}|${outcome.step.id}`;
     // Each generator makes one kind of material, so the kinds below always match; the checks keep the types honest.
     switch (outcome.kind) {
       case "thread": {
         const material = materials[outcome.wrap.material];
-        if (material?.kind === "thread") threads.push({ key, wrap: outcome.wrap.geometry, color: material.color, totalTurns: outcome.wrap.totalTurns });
+        if (material?.kind === "thread") layers.push({ kind: "thread", key, step, wrap: outcome.wrap.geometry, radiusAt: radiusOf(outcome.wrap.over), color: material.color });
         break;
       }
       case "bead": {
-        const material = materials[outcome.bead.material];
-        if (material?.kind === "bead") beads.push({ key, mesh: outcome.bead.geometry.mesh, seat: outcome.bead.seat.frame, look: beadLook(material.pbr) });
+        const { bead } = outcome;
+        const material = materials[bead.material];
+        if (material?.kind !== "bead") break;
+        const frameAt = (share: number) => beadFrameAt(geometry, bead, share);
+        layers.push({ kind: "bead", key, step, mesh: bead.geometry.mesh, radius_mm: bead.geometry.od_mm / 2, frameAt, look: beadLook(material.pbr) });
         break;
       }
       case "wire": {
         const material = materials[outcome.wrap.material];
-        if (material?.kind === "wire") wires.push({ key, wrap: outcome.wrap.geometry, look: wireLook(material.pbr) });
+        if (material?.kind === "wire") layers.push({ kind: "wire", key, step, wrap: outcome.wrap.geometry, push_mm: outcome.push_mm, radiusAt: radiusOf(outcome.wrap.over), look: wireLook(material.pbr) });
         break;
       }
       default:
         // A new kind of built step does not compile until the scene draws it.
         outcome satisfies never;
     }
-  }
+  });
   return {
     armature: {
       key: `${entry.file}|${model}|${size}`,
@@ -67,9 +68,8 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
       tyingLength_mm: geometry.tyingZone.length_mm,
       bareRadius_mm: geometry.bareRadius_mm,
     },
-    threads,
-    beads,
-    wires,
+    layers,
+    timeline: timelineOf(steps),
     surface,
     steps,
   };

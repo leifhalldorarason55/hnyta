@@ -2,13 +2,13 @@
  * The bead operation: a bead on the armature, with its front rim at a station.
  *
  * A bead is rigid. Thread lies on whatever is under it, but a bead keeps its
- * own shape, and nothing is wound on it. So this generator returns three
- * things a thread wrap does not: where the bead sits (`seat`), the part of
- * the tying zone it keeps later steps out of (`keepOut`), and the room inside
- * it (`bore`). The step runner uses the last two to seat the steps that come
- * after it (seating.ts): a thread wrap rests against the bead, and a wire
- * wrap, which is slid along the armature, goes into its bore as far as it
- * fits.
+ * own shape, and nothing is wound on it. So this generator returns four
+ * things a thread wrap does not: where the bead sits (`seat`), how it gets
+ * there (`slide`), the part of the tying zone it keeps later steps out of
+ * (`keepOut`), and the room inside it (`bore`). The step runner uses the last
+ * two to seat the steps that come after it (seating.ts): a thread wrap rests
+ * against the bead, and a wire wrap, which is slid along the armature, goes
+ * into its bore as far as it fits. A player uses `slide`.
  *
  * HOW THE STEP AND THE MATERIAL ARE READ (working assumptions, like the hook
  * readings: the schema names these fields but does not say how they are
@@ -39,13 +39,41 @@
  *   across and is 2.467 mm long, 0.2145 of the size 14 hook's tying zone.
  * - B4. Which way it faces. The small hole faces the front (the pattern's
  *   text says "small hole first"). A countersink opens to the rear.
- * - B5. It is centred on the armature's axis. A real bead hangs on the wire
- *   with play, which is not modelled. Nor is the bead checked as a rigid body
- *   on its way round a hook's bend: only radii are compared (see X4 below).
+ * - B5. In its place it is centred on the armature's axis. A real bead hangs
+ *   on the wire with play, which is not modelled. Nor is the bead checked as
+ *   a rigid body on its way round a hook's bend: only radii are compared (see
+ *   X4 below).
  * - B6. Nothing is wound on a bead. See SEATING. A coil that was wound
  *   behind it can be slid into its bore: see THE ROOM INSIDE IT.
  * - B7. How it gets there. On a hook it goes on over the point and round the
- *   bend. On a tube it goes on over the front end.
+ *   bend. On a tube it goes on over the front end. `slide` gives the way as
+ *   two arc lengths on the path the bead is seated on: where the sphere's
+ *   centre starts and where it stops, which is the seat.
+ *   - It starts one bead's width (`od_mm`) off the armature: that far beyond
+ *     the tip of the hook's point, or in front of the tube's front end. So it
+ *     starts clear of the armature, with a gap of between half a bead's width
+ *     and a whole one to the rim that goes on first. Nothing in the pattern
+ *     says where a bead comes from. This is a reading, chosen so that the bead
+ *     is seen whole before it goes on, and the owner's to change.
+ *   - Off the armature it moves straight along the line the armature ends in
+ *     (frameBeyond, in path.ts), and on a straight stretch of it the sphere's
+ *     centre follows the armature's axis.
+ *   - In a hook's bend a bead is a straight thing on a bent wire. It is held
+ *     by its two rims: the wire's middle goes through the middle of each, or
+ *     within a few hundredths of a millimetre of it, and the bead lies along
+ *     the straight line between them. So its centre passes inside the bend.
+ *     Held by its centre instead, the library's bead would have the wire come
+ *     out through its side, up to 0.15 mm past the edge of the small hole on
+ *     the size 14 hook. Held by its rims it has the wire well inside both
+ *     holes. Between them, where the wire bows furthest from the bead's axis
+ *     and nobody sees it, the two can still overlap: by 0.013 mm on that hook
+ *     and 0.042 mm on the size 16.
+ *   - It turns with the armature's frame, so it does not roll about its axis.
+ *   - It faces the same way all along (B4). So on a hook the small hole leads,
+ *     as the nymph's own text says, and on a tube, where the bead comes from
+ *     the other end, the countersink does.
+ *   On the size 14 hook the library's bead slides 22.63 mm to station 0.
+ *   How fast it goes is the player's business.
  *
  * SEATING (a working assumption for the owner to confirm or replace)
  * A built bead reports the stations either side of it where a later step may
@@ -150,17 +178,16 @@
  * the other generators do: a station outside 0 to 1, a bore style the schema
  * does not have, or a profile that is not one.
  *
- * WHAT IT DOES NOT DO YET
- * The bead is built in its place. Its slide onto the armature comes with the
- * second part of the bead task. The seed is accepted because every operation
- * takes one (docs/ARCHITECTURE.md, section 4), and a bead uses no randomness.
+ * The seed is accepted because every operation takes one
+ * (docs/ARCHITECTURE.md, section 4), and a bead uses no randomness.
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { profileRadiusAt, stationToArcLength } from "./armature";
-import { frameAt, radiusAlongPath } from "./path";
+import { frameAt, frameBeyond, radiusAlongPath } from "./path";
 import { figure, shown } from "./shown";
 import { sinCos } from "./trig";
 import type { ArmatureGeometry, Frame, Mesh, Path, RadiusProfile } from "./types";
+import { addScaled, cross, distance, length, normalize, orthonormalize, sub } from "./vec3";
 
 /** The parameters of a bead step, as the schema defines them. */
 export type BeadParams = Extract<Step, { op: "bead" }>["params"];
@@ -218,6 +245,13 @@ export interface BeadResult {
   readonly material: string;
   /** Where the sphere's centre sits, and the armature's frame there, so a renderer needs no path. */
   readonly seat: { readonly path: number; readonly s_mm: number; readonly frame: Frame };
+  /**
+   * How it gets to its seat (B7): the arc lengths, on the seat's path, that the sphere's centre starts from and
+   * stops at. `from_mm` lies off the path, one bead's width beyond the end the bead comes over: more than the
+   * path's length on a hook and less than 0 on a tube. `to_mm` is the seat's `s_mm`. `beadFrameAt` reads the
+   * frame part of the way along.
+   */
+  readonly slide: { readonly from_mm: number; readonly to_mm: number };
   /** The stations of its front rim and its rear rim, as built. */
   readonly span: { readonly from: number; readonly to: number };
   /** Where a later step may be seated. The step runner adds the step's id to these (seating.ts, KeepOut). */
@@ -448,11 +482,55 @@ export function bead(params: BeadParams, geometry: ArmatureGeometry, under: Radi
     geometry: { mesh: lathe(outline, zone.path), length_mm, od_mm, bore_mm },
     material: id,
     seat: { path: zone.path, s_mm, frame: frameAt(path, s_mm) },
+    // On a hook the bead comes over the path's end, the tip of the point, and on a tube over its start.
+    slide: { from_mm: onHook ? path.length_mm + od_mm : -od_mm, to_mm: s_mm },
     span,
     keepOut: { front, rear },
     bore,
     over: { radii_mm, cornerRadii_mm },
   };
+}
+
+/** How far apart, in millimetres or as a share of a unit vector, two frames may be and count as the same: rounding only. */
+const SAME_FRAME = 1e-12;
+
+/**
+ * The frame of a bead that is `share` of the way along its slide, by length:
+ * at 0 where it starts, off the armature, and at 1 its seat's frame, bit for
+ * bit. A renderer places the mesh with it as with the seat's (BeadGeometry).
+ * A share outside 0 to 1 is taken to the nearer of the two. `geometry` is the
+ * armature the bead was built on.
+ */
+export function beadFrameAt(geometry: ArmatureGeometry, placed: Pick<BeadResult, "geometry" | "seat" | "slide">, share: number): Frame {
+  if (Number.isNaN(share)) throw new Error("beadFrameAt needs a number for the share of the slide");
+  const path = geometry.paths[placed.seat.path];
+  if (!path) throw new Error("the bead's seat names a path that does not exist");
+  const { from_mm, to_mm } = placed.slide;
+  if (share >= 1) return frameBeyond(path, to_mm);
+  const s_mm = from_mm + (to_mm - from_mm) * Math.max(0, share);
+  return heldByRims(path, s_mm, placed.geometry);
+}
+
+/**
+ * A bead's frame at `s_mm` on its way (B7). The places on the path where its
+ * two rims would be if the path were straight give the line the bead lies
+ * along. Round a bend those places are nearer to each other than the rims are,
+ * so the rims stand past them by the same little at each end.
+ */
+function heldByRims(path: Path, s_mm: number, { length_mm, od_mm, bore_mm }: BeadGeometry): Frame {
+  const centre = frameBeyond(path, s_mm);
+  // From the sphere's centre to the front rim.
+  const h = Math.sqrt(od_mm * od_mm - bore_mm * bore_mm) / 2;
+  const front = frameBeyond(path, s_mm - h).position;
+  const between = sub(frameBeyond(path, s_mm - h + length_mm).position, front);
+  // A path that turns back on itself inside the bead has no such line, and no bead would go round it.
+  if (length(between) < length_mm / 2) return centre;
+  const tangent = normalize(between);
+  const position = addScaled(addScaled(front, between, 0.5), tangent, h - length_mm / 2);
+  // Straight all the way under the bead: the path's own frame, without the rounding above.
+  if (distance(position, centre.position) <= SAME_FRAME && distance(tangent, centre.tangent) <= SAME_FRAME) return centre;
+  const normal = orthonormalize(centre.normal, tangent);
+  return { position, tangent, normal, binormal: cross(tangent, normal) };
 }
 
 /**

@@ -1,32 +1,31 @@
 import type { WrapGeometry } from "@hnyta/geometry";
-import { useEffect } from "react";
 import { BufferAttribute, BufferGeometry, MeshStandardMaterial } from "three";
-import { segmentsFor } from "../play";
+import { isOn, segmentsFor } from "../play";
+import { layerMesh, type Drawn } from "./drawn";
 import { THREAD_FINISH } from "./look";
+import { isWound, woundSpans } from "./reach";
 import { addReveal, type RevealUniform } from "./reveal";
 
 /** One drawn wrap, as the scene gets it. */
 export interface SceneThread {
+  readonly kind: "thread";
   /** Changes whenever the wrap changes. */
   readonly key: string;
+  /** The index of its step, in the pattern's steps. */
+  readonly step: number;
   readonly wrap: WrapGeometry;
+  /** How far from the armature's axis the surface is that the wrap leaves, at a place along it. */
+  readonly radiusAt: (x_mm: number) => number;
   /** The thread's colour, from the materials library. */
   readonly color: string;
-  /** How many times it goes round, which paces it. */
-  readonly totalTurns: number;
 }
 
-/** A wrap made ready to draw, and the one call that sets how far it is drawn. */
-export interface ThreadHandle {
-  readonly geometry: BufferGeometry;
-  readonly material: MeshStandardMaterial;
-  /** Draws the wrap from its start up to `p`, from 0 to 1. */
-  readonly reveal: (p: number) => void;
-  readonly dispose: () => void;
-}
-
-/** Makes a wrap ready to draw. The typed arrays are shared with the geometry package, not copied. */
-export function makeThread(thread: SceneThread): ThreadHandle {
+/**
+ * Makes a wrap ready to draw. The typed arrays are shared with the geometry
+ * package, not copied. The thread goes on by winding: it is drawn from its
+ * start as far as it has been wound.
+ */
+export function makeThread(thread: SceneThread): Drawn {
   const { wrap } = thread;
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(wrap.positions, 3));
@@ -45,21 +44,20 @@ export function makeThread(thread: SceneThread): ThreadHandle {
     polygonOffsetUnits: -1,
   });
   material.onBeforeCompile = (shaders) => addReveal(shaders, p);
+  const mesh = layerMesh(geometry, material);
+  const spans = woundSpans(wrap.positions, wrap.sectionCount, 2);
   return {
-    geometry,
-    material,
-    reveal: (value: number) => {
-      p.value = value;
-      geometry.setDrawRange(0, 6 * segmentsFor(wrap.u, wrap.sectionCount, value));
+    mesh,
+    show: (reveal) => {
+      const wound = reveal.wind ?? 1;
+      mesh.visible = isOn(reveal);
+      p.value = wound;
+      geometry.setDrawRange(0, 6 * segmentsFor(wrap.u, wrap.sectionCount, wound));
     },
+    reachAt: (x_mm, reveal) => (isWound(spans, segmentsFor(wrap.u, wrap.sectionCount, reveal.wind ?? 1), x_mm) ? thread.radiusAt(x_mm) : 0),
     dispose: () => {
       geometry.dispose();
       material.dispose();
     },
   };
-}
-
-export function ThreadMesh({ handle }: { handle: ThreadHandle }) {
-  useEffect(() => () => handle.dispose(), [handle]);
-  return <mesh geometry={handle.geometry} material={handle.material} />;
 }

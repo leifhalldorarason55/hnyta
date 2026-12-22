@@ -36,8 +36,8 @@ export function sharedSky(): DataTexture {
 }
 
 /**
- * The sky the scene hands to what it draws of a pattern, its beads and its
- * wires together: the page's one sky if any of them is metal, and none if
+ * The sky the scene hands to the layers it draws of a pattern, its beads and
+ * its wires together: the page's one sky if any of them is metal, and none if
  * none is, so a page that never shows metal never makes one.
  */
 export function skyFor(drawn: readonly { readonly look: Look }[]): DataTexture | null {

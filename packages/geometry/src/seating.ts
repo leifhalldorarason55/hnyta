@@ -96,8 +96,32 @@
  * - A coil that clears the bore at the rim by any margin goes in. One that
  *   is as wide as the rim, or wider, rests at the keep-out's edge instead,
  *   up to one profile sample outside the bead.
+ *
+ * WHERE A COIL WAS WOUND: pushOf (a working assumption, like the rest)
+ * A coil that lies in a bore cannot have been wound there. The tier winds it
+ * clear of the bead and then pushes it in. `pushOf` says how far away from
+ * its place it was wound, for a player to show it.
+ * - It is the least that puts the coil clear of the bead: the end that goes
+ *   in is then on the keep-out's edge on that side, where a thread would rest
+ *   too. On the Pheasant Tail Nymph that is 0.862 mm, and the coil's rear end
+ *   then reaches station 0.6150. A tier may well wind it further back.
+ * - It is a distance toward the rear: more than 0 for a coil wound behind the
+ *   bead and pushed forward, less than 0 for one wound in front of it and
+ *   pushed back.
+ * - The coil is moved as one rigid piece, the wire exactly as it lies in its
+ *   place. That is only right where what it lies on is level. So the push is
+ *   0, and the coil is taken to be wound in its place, where
+ *   - it did not go into a bore, so nothing pushed it;
+ *   - the surface it lies on is not level, in its radius or in its corner
+ *     radius, all the way from its place to where it would be wound: a coil
+ *     wound on thread that starts behind the bead, say;
+ *   - it would be wound past an end of the tying zone;
+ *   - it would be wound under or across another bead, as a coil that has gone
+ *     into a bead at each end would.
+ *   A coil that did go into a bore and has a push of 0 is wound where it
+ *   lies, through the bead. That end of it is out of sight inside the bead.
  */
-import { profileRadiusAt } from "./armature";
+import { cornerRadiusAt, profileRadiusAt } from "./armature";
 import type { BeadResult, KeepOutEdges } from "./bead";
 import { figure, shown } from "./shown";
 import type { RadiusProfile } from "./types";
@@ -290,6 +314,55 @@ export function seatSlidSpan<P extends { readonly from: number; readonly to: num
     }
   }
   return { params: built(), seated };
+}
+
+/** How far, in millimetres, two places or two heights may differ and count as the same in `pushOf`: rounding only. */
+const SAME_MM = 1e-9;
+
+/** Whether a surface has the same section everywhere between two stations. It runs straight between its samples, so its ends and the samples between them say so. */
+function isLevel(profile: RadiusProfile, from: number, to: number): boolean {
+  const last = profile.radii_mm.length - 1;
+  const radius_mm = profileRadiusAt(profile, from);
+  const corner_mm = cornerRadiusAt(profile, from);
+  const same = (radius: number, corner: number): boolean => Math.abs(radius - radius_mm) <= SAME_MM && Math.abs(corner - corner_mm) <= SAME_MM;
+  for (let i = Math.ceil(from * last); i <= Math.floor(to * last); i++) if (!same(profile.radii_mm[i]!, profile.cornerRadii_mm[i]!)) return false;
+  return same(profileRadiusAt(profile, to), cornerRadiusAt(profile, to));
+}
+
+/**
+ * How far from its place a coil was wound, in millimetres toward the rear,
+ * before it was pushed into the bead it lies in; 0 for a coil wound in its
+ * place (the header has the cases). `span` is the coil's two ends as built,
+ * front first, `seated` the moves seatSlidSpan made, `rooms` the beads it was
+ * given, and `inside` the surface the coil was built on.
+ */
+export function pushOf(
+  span: { readonly from: number; readonly to: number },
+  seated: readonly Seated[],
+  rooms: readonly BeadRoom[],
+  inside: RadiusProfile,
+  tyingLength_mm: number,
+): number {
+  const entered = new Set(seated.filter((move) => move.against === "bore").map((move) => move.by));
+  if (entered.size === 0) return 0;
+  const same = SAME_MM / tyingLength_mm;
+
+  // The places clear of every bead it went into: its front end at or behind `behind`, or its rear end at or in front of `ahead`.
+  let behind: number | null = null;
+  let ahead: number | null = null;
+  for (const { by, keepOut } of rooms) {
+    if (!entered.has(by)) continue;
+    if (keepOut.rear !== null && span.to >= keepOut.rear) behind = Math.max(behind ?? 0, keepOut.rear);
+    else if (keepOut.front !== null) ahead = Math.min(ahead ?? 1, keepOut.front);
+  }
+  const long = span.to - span.from;
+  const wound = behind !== null ? { from: behind, to: behind + long } : ahead !== null ? { from: ahead - long, to: ahead } : null;
+  if (wound === null || wound.from < -same || wound.to > 1 + same) return 0;
+  // A coil with an end in each of two beads fails here: clear of the one, it is further into the other.
+  const clear = rooms.every(({ keepOut: { front, rear } }) => (rear !== null && wound.from >= rear - same) || (front !== null && wound.to <= front + same));
+  if (!clear) return 0;
+  if (!isLevel(inside, Math.max(0, Math.min(span.from, wound.from)), Math.min(1, Math.max(span.to, wound.to)))) return 0;
+  return (wound.from - span.from) * tyingLength_mm;
 }
 
 /** What was moved, in English for the console: the line a refused step that was moved first carries after its reason. */

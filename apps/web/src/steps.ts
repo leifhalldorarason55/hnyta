@@ -1,11 +1,19 @@
 /**
- * The step list: each step's operation name, its material, whether it is
- * drawn, and whether it was moved to rest against something or pushed into
- * it. Pure, so the names are checked by the compiler and the rest by tests.
+ * What the app says of a pattern's steps, in the chosen language. Pure, so the
+ * names are checked by the compiler and the rest by tests.
+ *
+ * - The step list: each step's operation name, its material, whether it is
+ *   drawn, and whether it was moved to rest against something or pushed into
+ *   it.
+ * - The step being tied: its place in the pattern, its operation, and the
+ *   pattern's own text for it (stepLines).
+ * - What a screen reader is told when a button moves the tying (arrivalWords).
+ * - The progress slider's spoken value (progressWords).
  */
 import type { Seated, StepOutcome } from "@hnyta/geometry";
-import type { MaterialLibrary, Step } from "@hnyta/schema";
-import type { MessageKey } from "./i18n/catalog";
+import { resolveText, type Armature, type MaterialLibrary, type Pattern, type Step } from "@hnyta/schema";
+import { translator, type Locale, type MessageKey, type Translate } from "./i18n/catalog";
+import { whereAt, type Move, type PlayState, type Timeline, type Where } from "./play";
 
 /** Every operation's name in the catalog. A new operation in the schema fails to compile until it has one. */
 export const OP_NAME: { readonly [Op in Step["op"]]: MessageKey } = {
@@ -57,4 +65,92 @@ export function materialOf(step: Step, materials: MaterialLibrary): string | und
 /** How many of the steps are drawn, and how many there are. */
 export function drawnCount(outcomes: readonly StepOutcome[]): { readonly drawn: number; readonly total: number } {
   return { drawn: outcomes.filter((outcome) => outcome.status === "built").length, total: outcomes.length };
+}
+
+/** One language's messages and ways of writing numbers, made once and kept: making a number format is slow, and the slider's words are written many times a second. */
+export interface Words {
+  readonly locale: Locale;
+  readonly t: Translate;
+  /** A whole number, such as a step's place. */
+  readonly whole: Intl.NumberFormat;
+  /** A share from 0 to 1, in whole percent. */
+  readonly percent: Intl.NumberFormat;
+}
+
+export function wordsOf(locale: Locale): Words {
+  return {
+    locale,
+    t: translator(locale),
+    whole: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
+    percent: new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }),
+  };
+}
+
+/** What the app shows of a step while it is the one being tied. */
+export interface StepLines {
+  /** The step's index in the pattern's steps. */
+  readonly step: number;
+  /** Its place in the pattern and its operation, as "Step 2 of 11: Wire wrap". The place counts every step of the pattern, drawn or not. */
+  readonly place: string;
+  /** The pattern's own instruction, or null for a step that has none, which then shows its place alone. */
+  readonly text: string | null;
+}
+
+/** The lines of every step that can be the one being tied, in the timeline's order: a step that is not drawn never is. */
+export function stepLines(pattern: Pick<Pattern, "defaultLocale" | "steps">, timeline: Timeline, { locale, t, whole }: Words): readonly StepLines[] {
+  return timeline.parts.map(({ step }) => {
+    const { op, text } = pattern.steps[step]!;
+    const place = t("step.place", { step: whole.format(step + 1), steps: whole.format(pattern.steps.length), operation: t(OP_NAME[op]) });
+    return { step, place, text: text === undefined ? null : resolveText(text, locale, pattern.defaultLocale) };
+  });
+}
+
+/**
+ * What a screen reader is told once Back, Next or a step chosen in the list has
+ * moved the tying to `state`: the step's place and its text, or, when it has
+ * come to rest with nothing on, that the armature is bare. The first step is
+ * the current one there too, so its own words would say again what they said
+ * when it was finished. Null with nothing to play. `lines` is stepLines' for
+ * the same timeline.
+ */
+export function arrivalWords(state: PlayState, timeline: Timeline, lines: readonly StepLines[], kind: Armature["kind"], { t }: Words): string | null {
+  const where = whereAt(timeline, state.progress);
+  if (!where) return null;
+  if (!state.playing && state.progress <= 0) return t(kind === "tube" ? "step.bare.tube" : "step.bare.hook");
+  const { place, text } = lines[where.part]!;
+  return text === null ? place : `${place}. ${text}`;
+}
+
+/** Something said to a screen reader, and the language it was said in. */
+export interface Said {
+  /** Counts what has been said, so the same words said again are new. */
+  readonly id: number;
+  readonly words: Words;
+  readonly text: string;
+}
+
+/**
+ * What was said, for as long as the page is in the language it was said in.
+ * After that it is gone, and not said again in the new one: the tier has moved
+ * nothing, and the old words would be read with the new language's sounds.
+ */
+export const stillSaid = (said: Said | null, words: Words): Said | null => (said?.words === words ? said : null);
+
+/** What the progress slider says of each way a step goes on. A new move fails to compile until it has a message. */
+export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
+  slide: "play.at.slide",
+  wind: "play.at.wind",
+  push: "play.at.push",
+};
+
+/** The progress slider's spoken value: the step going on, and how far it is, in turns for what is wound and as a share for what slides. */
+export function progressWords(where: Where, steps: readonly Step[], { t, whole, percent }: Words): string {
+  return t(MOVE_TEXT[where.move], {
+    step: whole.format(where.step + 1),
+    steps: whole.format(steps.length),
+    operation: t(OP_NAME[steps[where.step]!.op]),
+    turn: whole.format(where.turn),
+    turns: whole.format(where.turns),
+    share: percent.format(where.moved),
+  });
 }

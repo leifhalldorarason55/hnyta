@@ -30,25 +30,23 @@ Done when: it runs on the owner's phone and the owner has recorded the result in
 
 ## Second batch: the Pheasant Tail Nymph
 
-The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 draws its shells in a stand-in look until task 12 gives them their fibers. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it. The tasks follow the order of the pattern's steps where they can, but what makes the fly show on screen comes first: the second part of task 5, the bead sliding on, waits until the fly's body and tail are drawn, and winding the lead wire on and sliding it into the bead come with it. Task 14 was added after the others were numbered, and stands where it belongs in the order. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 draws its shells in a stand-in look until task 12 gives them their fibers. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it.
 
-### 5. Bead
+The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7), then the seeds and the fibers of the pheasant tail (tasks 10 and 12), then the wire tie-in and the copper rib (tasks 6 and 8), then the thread's start and the whip finish (task 9). Tasks 11 and 13 come last. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+
+### 5. Bead (built)
 
 Add the `bead` operation to `packages/geometry`: a lathed bead with its bore, placed at a station, and the surface it leaves. Nothing is wound on a bead, so the step runner seats a later thread wrap against it and reports the move. Deliver it in two parts: the bead in the stack and drawn in its place, then the bead sliding on in the player.
 
+The owner widened the second part on 2026-12-22, looking at the first on a phone: "Can you add the steps? So first the bead and than the lead or whatever comes first according to the science of tieing a fly". So every drawn step goes on in the pattern's own order, one after another: the bead slides on, the lead is wound behind it and pushed into it, and the thread is wound. The step being tied is named on screen with its instruction, Back and Next move between the steps, and the step list goes to a step.
+
 Done when: the Pheasant Tail Nymph shows its bead with the thread starting behind it, a smaller bead in a test moves the thread's start forward, the bead slides on before the thread plays, the Red Frances is unchanged, and neither the schema nor the content changes.
 
-### 14. Wire wrap: the lead underbody (built after part 1 of task 5)
+### 14. Wire wrap: the lead underbody (built)
 
-Add the `wire_wrap` operation: a round wire wound in close turns, and the surface it leaves. A wire wrap is slid on after it is wound, so the step runner seats it into a bead's bore as far as it fits. The owner asked for the lead wire of the reference tying video on 2026-12-22. It adds an operation to the schema (version 1.1.0), a lead wire to the materials, and a step to the Pheasant Tail Nymph, whose thread then starts behind the lead. The coil is drawn in its place; winding it on and sliding it into the bead come with the second part of task 5.
+Add the `wire_wrap` operation: a round wire wound in close turns, and the surface it leaves. A wire wrap is slid on after it is wound, so the step runner seats it into a bead's bore as far as it fits. The owner asked for the lead wire of the reference tying video on 2026-12-22. It adds an operation to the schema (version 1.1.0), a lead wire to the materials, and a step to the Pheasant Tail Nymph, whose thread then starts behind the lead. Winding it on and pushing it into the bead came with the second part of task 5.
 
 Done when: the nymph shows 10 to 12 touching turns of lead behind its bead with the coil's front end inside the countersink, its thread starts behind the coil, the Red Frances is unchanged, and the operation has one example that builds and one that is refused.
-
-### 6. Wire tie-in
-
-Add `tie_in` for wire and tinsel: the tag end laid along the armature from `station` to `tagTo`, the turns that bind it, and the surface they leave. A tie-in of a material kind that has no generator yet is reported as not built. Settle how a single `station` is read, and how it is seated against a bead: on the side the thread is on.
-
-Done when: the nymph's copper wire is tied in under the abdomen and raises the surface there, and the operation has one example that builds and one that is refused.
 
 ### 7. Body shells
 
@@ -57,6 +55,22 @@ Give `fiber_wrap` and `herl_wrap` their shell: a closed surface whose outer radi
 The nymph's abdomen now meets its lead wire. The coil reaches 0.62 mm from the axis as far back as station 0.54. The abdomen's profile (0.45 to 0.65 mm from station 1.0 to 0.4) is at or under that from about station 0.49 to 0.54, and only hundredths of a millimetre over it from 0.40 to 0.49. Profile radii are floored at the surface underneath, so the abdomen has almost no thickness over the lead until its profile is raised: settle that in this task. The thorax's `to`, station 0.1, lies under the bead, so it is seated here too.
 
 Done when: the nymph's abdomen and thorax show as plain shells that sit on the layers below them, and each operation has one example that builds and one that is refused.
+
+### 10. Per-step seeds
+
+Derive each step's seed from the pattern's seed and the step's id, with whole-number arithmetic only, and hand it to the step's generator.
+
+Done when: the same pattern gives the same seeds, editing one step does not change another step's seed, and a test shows that each generator receives its own.
+
+### 12. Fibers
+
+The fiber detail: `tail_tie_in`, `tie_in` for fiber bundles, the fibers of `fiber_wrap`, the flue of `herl_wrap`, and `wing_case` with its legs. How they are drawn follows the fiber spike, whose code is on the branch `claude/fiber-spike`.
+
+### 6. Wire tie-in
+
+Add `tie_in` for wire and tinsel: the tag end laid along the armature from `station` to `tagTo`, the turns that bind it, and the surface they leave. A tie-in of a material kind that has no generator yet is reported as not built. Settle how a single `station` is read, and how it is seated against a bead: on the side the thread is on.
+
+Done when: the nymph's copper wire is tied in under the abdomen and raises the surface there, and the operation has one example that builds and one that is refused.
 
 ### 8. Rib
 
@@ -70,21 +84,11 @@ Add the thread's own tie-in at the start of a pattern's first wrap, and `whip_fi
 
 Done when: the nymph's whip finish sits right behind the bead, the Red Frances's sits at its own station, and the turns are revealed in order.
 
-### 10. Per-step seeds
-
-Derive each step's seed from the pattern's seed and the step's id, with whole-number arithmetic only, and hand it to the step's generator.
-
-Done when: the same pattern gives the same seeds, editing one step does not change another step's seed, and a test shows that each generator receives its own.
-
 ### 11. Cached surfaces
 
 Keep each step's result and the surface it left, so that changing step k rebuilds only steps k to n.
 
 Done when: changing the bead or the abdomen profile re-seats every later layer, an unchanged earlier step is not rebuilt, and a pattern rebuilt this way is identical to one built from nothing.
-
-### 12. Fibers
-
-The fiber detail: `tail_tie_in`, `tie_in` for fiber bundles, the fibers of `fiber_wrap`, the flue of `herl_wrap`, and `wing_case` with its legs. How they are drawn follows the fiber spike, whose code is on the branch `claude/fiber-spike`.
 
 ### 13. The whole fly (waits for task 12)
 
@@ -95,7 +99,7 @@ Done when: the Pheasant Tail Nymph renders from its JSON with no hand-made asset
 Outline only. Turn each line into tasks when you reach it.
 
 - **Full Pheasant Tail Nymph from JSON.** Split into tasks 5 to 14 above. The remaining operations (`bead`, `wire_wrap`, `tail_tie_in`, `tie_in`, `fiber_wrap`, `rib_helix`, `herl_wrap`, `wing_case`, `whip_finish`), the seeded generator, and layer stacking with cached profiles. Done when the fly renders with no hand-made assets, changing the abdomen profile or bead re-seats every later layer, and the same seed gives the same image.
-- **Player.** The statechart, step playback with looping, next, back, repeat, pause, speed and scrub, the step text panel, X-ray, the capped cutaway, and keyboard or page-turner control. Done when all eleven steps play and advance, and X-ray and cutaway toggle without disturbing playback.
+- **Player.** The statechart, step playback with looping, next, back, repeat, pause, speed and scrub, the step text panel, X-ray, the capped cutaway, and keyboard or page-turner control. Task 5 brought part of this to the app without a statechart: the steps in order, next, back, pause, scrub, and the step's text (`docs/ARCHITECTURE.md`, section 8). Still to do here: a step that loops until the tier moves on, repeat, speed, X-ray, the cutaway, a page-turner's keys, and the statechart, whose library is a provisional item to ask about first. Done when all eleven steps play and advance, and X-ray and cutaway toggle without disturbing playback.
 - **Red Frances on a tube.** `dubbing_body` and `hackle_palmer`, and the trailing hook drawn behind the tube.
 - **Voice.** On-device keyword spotting wired to the same events as the buttons, with a listening toggle and a confirmation sound. The report's target: at least 90 percent of 50 spoken commands recognized at about one metre in kitchen noise, and fewer than two false triggers in ten minutes of background talk.
 - **Designer.** Edit bead, hook size, rib turns, body profile and colours against the live document, with validation messages. Done when an edit shows in under 200 ms.

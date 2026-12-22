@@ -6,7 +6,8 @@ import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
 import { CATALOGS, LOCALES } from "../src/i18n/catalog";
-import { drawnCount, materialOf, OP_NAME, SEATED_TEXT, seatedLines, STATE_TEXT } from "../src/steps";
+import { inTurn, nextPlay, slideOn, THREAD_TURNS_PER_SECOND, timelineOf, whereAt, windOn, type PlayState, type Timeline } from "../src/play";
+import { arrivalWords, drawnCount, materialOf, MOVE_TEXT, OP_NAME, progressWords, SEATED_TEXT, seatedLines, STATE_TEXT, stepLines, stillSaid, wordsOf, type Said } from "../src/steps";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
@@ -183,5 +184,126 @@ describe("the nymph's list, line by line", () => {
   it("says the same in Icelandic", () => {
     expect(saysOf(nymphLead, "is")).toEqual(["Vírvafningur", "Blývír, 0,38 mm", "Teiknað", "Ýtt inn í kúluna"]);
     expect(saysOf(nymphBase, "is").at(-1)).toBe("Teiknað");
+  });
+});
+
+describe("the step being tied", () => {
+  const timeline = timelineOf(outcomesOf(nymph));
+
+  it("is given by its place in the pattern, its operation and the pattern's own text, in English", () => {
+    expect(stepLines(nymph, timeline, wordsOf("en"))).toEqual([
+      { step: 0, place: "Step 1 of 11: Bead", text: "Slide the bead onto the hook, small hole first." },
+      { step: 1, place: "Step 2 of 11: Wire wrap", text: "Wind touching turns of lead wire on the shank, then push them forward into the back of the bead." },
+      { step: 2, place: "Step 3 of 11: Thread wrap", text: "Start the thread behind the lead and lay a base to the bend." },
+    ]);
+  });
+
+  it("and in Icelandic", () => {
+    const lines = stepLines(nymph, timeline, wordsOf("is"));
+    expect(lines.map(({ place }) => place)).toEqual(["Skref 1 af 11: Kúla", "Skref 2 af 11: Vírvafningur", "Skref 3 af 11: Tvinnavafningur"]);
+    expect(lines.map(({ text }) => text)).toEqual(nymph.steps.slice(0, 3).map(({ text }) => text!.is));
+  });
+
+  it("counts a step's place among every step of the pattern, drawn or not, and gives no line for one that is not drawn", () => {
+    // The tail, which has no generator yet, before the bead.
+    const steps = [nymph.steps[3]!, nymph.steps[0]!];
+    const lines = stepLines({ ...nymph, steps }, timelineOf(outcomesOf(nymph, steps)), wordsOf("en"));
+    expect(lines).toEqual([{ step: 1, place: "Step 2 of 2: Bead", text: "Slide the bead onto the hook, small hole first." }]);
+  });
+
+  it("shows its place alone when the pattern has no text for it, and the pattern's own language when it has none in the tier's", () => {
+    const { text, ...silent } = nymph.steps[0]!;
+    const foreign = { ...nymph.steps[0]!, text: { en: text!.en! } };
+    const lines = (step: Step) => stepLines({ ...nymph, steps: [step] }, timelineOf(outcomesOf(nymph, [step])), wordsOf("is"));
+    expect(lines(silent as Step)).toEqual([{ step: 0, place: "Skref 1 af 1: Kúla", text: null }]);
+    expect(lines(foreign)).toEqual([{ step: 0, place: "Skref 1 af 1: Kúla", text: text!.en }]);
+  });
+});
+
+describe("what is read out when a button moves the tying", () => {
+  const timeline = timelineOf(outcomesOf(nymph));
+  const says = (state: PlayState, locale: (typeof LOCALES)[number] = "en", kind: "hook" | "tube" = "hook") =>
+    arrivalWords(state, timeline, stepLines(nymph, timeline, wordsOf(locale)), kind, wordsOf(locale));
+  const press = (state: PlayState, way: 1 | -1) => nextPlay(state, { type: "step", way, timeline, reducedMotion: false });
+  const bare: PlayState = { playing: false, progress: 0, held_s: 0 };
+
+  it("is the step's place and the pattern's own text, on the way on and on the way back", () => {
+    const [bead, lead] = [press(bare, 1), press(press(bare, 1), 1)];
+    expect(says(bead)).toBe("Step 1 of 11: Bead. Slide the bead onto the hook, small hole first.");
+    expect(says(lead)).toBe("Step 2 of 11: Wire wrap. Wind touching turns of lead wire on the shank, then push them forward into the back of the bead.");
+    expect(says(press(lead, -1))).toBe(says(bead));
+    expect(says(lead, "is")).toBe(`Skref 2 af 11: Vírvafningur. ${nymph.steps[1]!.text!.is!}`);
+  });
+
+  it("back from the first step, says that the hook or the tube is bare, and not what it said when the bead went on", () => {
+    const back = press(press(bare, 1), -1);
+    expect(back).toEqual(bare);
+    for (const locale of LOCALES) {
+      expect(says(back, locale)).not.toBe(says(press(bare, 1), locale));
+      expect(says(back, locale)).toBe(CATALOGS[locale]["step.bare.hook"]);
+      expect(says(back, locale, "tube")).toBe(CATALOGS[locale]["step.bare.tube"]);
+    }
+  });
+
+  it("while the fly plays from the start, is the first step's: that is the one going on", () => {
+    expect(says({ ...bare, playing: true })).toMatch(/^Step 1 of 11: Bead\. /);
+  });
+
+  it("is the step's place alone when it has no text, and nothing when nothing is drawn", () => {
+    const { text, ...silent } = nymph.steps[0]!;
+    expect(text).toBeDefined();
+    const one = { ...nymph, steps: [silent as Step] };
+    const alone = timelineOf(outcomesOf(nymph, one.steps));
+    expect(arrivalWords({ ...bare, progress: 1 }, alone, stepLines(one, alone, wordsOf("en")), "hook", wordsOf("en"))).toBe("Step 1 of 1: Bead");
+    expect(arrivalWords(bare, inTurn([]), [], "hook", wordsOf("en"))).toBeNull();
+  });
+
+  it("is gone when the page changes its language, and is not said again in the new one", () => {
+    const [en, is] = [wordsOf("en"), wordsOf("is")];
+    const said: Said = { id: 1, words: en, text: "Step 1 of 11: Bead" };
+    expect(stillSaid(said, en)).toBe(said);
+    expect(stillSaid(said, is)).toBeNull();
+    expect(stillSaid(null, en)).toBeNull();
+  });
+});
+
+describe("what the progress slider says", () => {
+  const timeline = timelineOf(outcomesOf(nymph));
+  const says = (time_s: number, locale: (typeof LOCALES)[number], of: Timeline = timeline) => progressWords(whereAt(of, time_s / of.total_s)!, nymph.steps, wordsOf(locale));
+  const [, lead, thread] = timeline.parts;
+
+  it("names the step, and says how far it is: a share for what slides or is pushed, a turn for what is wound", () => {
+    expect(says(0, "en")).toBe("Step 1 of 11, Bead: 0% of the way on");
+    expect(says(1, "en")).toBe("Step 1 of 11, Bead: 50% of the way on");
+    expect(says(2.3, "en")).toBe("Step 1 of 11, Bead: 100% of the way on");
+    expect(says(lead!.start_s + 1.5, "en")).toBe("Step 2 of 11, Wire wrap: turn 5 of 12");
+    expect(says(lead!.end_s - 0.4, "en")).toBe("Step 2 of 11, Wire wrap: 50% pushed in");
+    expect(says(thread!.start_s + 1.1, "en")).toBe("Step 3 of 11, Thread wrap: turn 6 of 34");
+    expect(says(timeline.total_s, "en")).toBe("Step 3 of 11, Thread wrap: turn 34 of 34");
+  });
+
+  it("counts the step among the pattern's, not among the drawn ones", () => {
+    // The bead, and then the abdomen, the pattern's sixth step, with four steps between them that are not drawn.
+    const gap = inTurn([
+      { step: 0, stretches: [slideOn()] },
+      { step: 5, stretches: [windOn(6, THREAD_TURNS_PER_SECOND)] },
+    ]);
+    expect(says(gap.total_s, "en", gap)).toBe("Step 6 of 11, Fiber wrap: turn 6 of 6");
+    expect(says(gap.total_s, "is", gap)).toBe("Skref 6 af 11, Trefjavafningur: vafningur 6 af 6");
+  });
+
+  it("says the same in Icelandic", () => {
+    expect(says(lead!.start_s + 1.5, "is")).toBe("Skref 2 af 11, Vírvafningur: vafningur 5 af 12");
+    expect(says(thread!.start_s + 1.1, "is")).toBe("Skref 3 af 11, Tvinnavafningur: vafningur 6 af 34");
+    expect(says(1, "is")).toMatch(/^Skref 1 af 11, Kúla: 50\s?% af leiðinni$/);
+    expect(says(lead!.end_s - 0.4, "is")).toMatch(/^Skref 2 af 11, Vírvafningur: ýtt inn, 50\s?%$/);
+  });
+
+  it("has a message of its own for each way a step goes on, in every language, and leaves none of its placeholders showing", () => {
+    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["push", "slide", "wind"]);
+    for (const locale of LOCALES) {
+      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(3);
+      for (let i = 0; i <= 200; i++) expect(says((timeline.total_s * i) / 200, locale)).not.toMatch(/[{}]|NaN|undefined/);
+    }
   });
 });
