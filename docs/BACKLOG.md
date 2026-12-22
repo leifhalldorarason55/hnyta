@@ -30,7 +30,7 @@ Done when: it runs on the owner's phone and the owner has recorded the result in
 
 ## Second batch: the Pheasant Tail Nymph
 
-The first line of the outline below is split into tasks here. Tasks 5 to 11 do not depend on how fibers are drawn, so they can be built while the fiber spike checkpoint in `docs/DECISIONS.md` is open. Task 7 draws its shells in a stand-in look until that checkpoint is settled. Tasks 12 and 13 wait for its result. The tasks follow the order of the pattern's steps where they can. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+The first line of the outline below is split into tasks here. Tasks 5 to 11 do not depend on how fibers are drawn. Task 7 draws its shells in a stand-in look until task 12 gives them their fibers. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it. The tasks follow the order of the pattern's steps where they can, but what makes the fly show on screen comes first: the second part of task 5, the bead sliding on, waits until the fly's body and tail are drawn. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
 
 ### 5. Bead
 
@@ -46,7 +46,7 @@ Done when: the nymph's copper wire is tied in under the abdomen and raises the s
 
 ### 7. Body shells
 
-Give `fiber_wrap` and `herl_wrap` their shell: a closed surface whose outer radius follows the step's `profile` and never goes below the surface under it, with a front that travels from `from` to `to` as progress runs, and the surface it leaves for the next step. Working assumption: the profile is the shell's surface and the surface later steps stack on, and fibers and flue stand beyond it. The shell is drawn in a stand-in colour taken from the material until the fiber spike checkpoint is settled. The same shell serves `dubbing_body` when the Red Frances line is reached.
+Give `fiber_wrap` and `herl_wrap` their shell: a closed surface whose outer radius follows the step's `profile` and never goes below the surface under it, with a front that travels from `from` to `to` as progress runs, and the surface it leaves for the next step. Working assumption: the profile is the shell's surface and the surface later steps stack on, and fibers and flue stand beyond it. The shell is drawn in a stand-in colour taken from the material until task 12. The same shell serves `dubbing_body` when the Red Frances line is reached.
 
 Done when: the nymph's abdomen and thorax show as plain shells that sit on the layers below them, and each operation has one example that builds and one that is refused.
 
@@ -74,9 +74,9 @@ Keep each step's result and the surface it left, so that changing step k rebuild
 
 Done when: changing the bead or the abdomen profile re-seats every later layer, an unchanged earlier step is not rebuilt, and a pattern rebuilt this way is identical to one built from nothing.
 
-### 12. Fibers (waits for the fiber spike checkpoint)
+### 12. Fibers
 
-The fiber detail: `tail_tie_in`, `tie_in` for fiber bundles, the fibers of `fiber_wrap`, the flue of `herl_wrap`, and `wing_case` with its legs. How they are drawn follows the checkpoint's result.
+The fiber detail: `tail_tie_in`, `tie_in` for fiber bundles, the fibers of `fiber_wrap`, the flue of `herl_wrap`, and `wing_case` with its legs. How they are drawn follows the fiber spike, whose code is on the branch `claude/fiber-spike`.
 
 ### 13. The whole fly (waits for task 12)
 
