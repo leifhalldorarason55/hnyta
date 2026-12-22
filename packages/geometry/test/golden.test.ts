@@ -13,8 +13,9 @@
  * stayed as they were.
  *
  * After the armatures come the thread, on the bare armature and on surfaces
- * that change along it, the bead, and the thread as the step runner builds it
- * behind a bead.
+ * that change along it, the bead, the thread as the step runner builds it
+ * behind a bead and behind a coil of wire, and the coil itself, on the bare
+ * armature and as the runner slides it into a bead.
  *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
@@ -31,13 +32,16 @@ import {
   samplePath,
   stackSteps,
   threadWrap,
+  wireWrap,
   type ArmatureGeometry,
   type BeadResult,
   type RadiusProfile,
   type ThreadWrapParams,
   type ThreadWrapResult,
+  type WireWrapParams,
+  type WireWrapResult,
 } from "../src/index";
-import { armatureCases, beadCases, hexTube, library, materials, nymph, patterns, plasticTube, withBeads, wrapCases } from "./fixtures";
+import { armatureCases, beadCases, hexTube, library, materials, nymph, patterns, plasticTube, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -169,17 +173,23 @@ function wrapFingerprint(result: ThreadWrapResult): string {
 
 /**
  * Each library pattern's thread_wrap step laid on the bare armature it is
- * tied on. The armature fingerprints above did not change when the thread
- * came. First recorded in task 3, part 2, and recorded again in part 3, when
- * u came to count turns rather than length: positions, normals, indices and
- * the surface after were checked bit for bit unchanged, so u alone differs.
- * They did not change when the bead came either. The step runner no longer
- * builds the nymph's thread this way, from the station the pattern gives: it
- * seats it behind the bead, and that thread is recorded further down.
+ * tied on, and the made-up pattern's. The armature fingerprints above did not
+ * change when the thread came. First recorded in task 3, part 2, and recorded
+ * again in part 3, when u came to count turns rather than length: positions,
+ * normals, indices and the surface after were checked bit for bit unchanged,
+ * so u alone differs. They did not change when the bead came, nor when the
+ * wire came (task 14): the thread generator was not touched.
+ *
+ * With the wire, the Pheasant Tail Nymph's own thread step changed: it now
+ * starts behind the lead, at station 0.55, where it started at 0.08. So the
+ * value recorded for the step from 0.08 stands under the made-up pattern that
+ * keeps that step (fixtures.ts, beadThenThread), unchanged, and the nymph's
+ * entry is a new record, of the step the pattern has now.
  */
 const WRAPS: Record<string, string> = {
-  "pheasant-tail-nymph-bh base": "264ebd86e15e8129",
+  "pheasant-tail-nymph-bh base": "1bd851a60455321d",
   "red-frances-tube base": "e3887d2d25471393",
+  "bead-then-thread base": "264ebd86e15e8129",
 };
 
 describe("recorded thread", () => {
@@ -188,9 +198,10 @@ describe("recorded thread", () => {
     expect(wrapFingerprint(threadWrap(step.params, g, bareRadiusProfile(g), seed, materials))).toBe(WRAPS[name]);
   });
 
-  it("has a recorded fingerprint for every library thread step, and none left over", () => {
+  it("has a recorded fingerprint for every library thread step and for the made-up pattern's, and none left over", () => {
     expect(Object.keys(WRAPS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
     expect(new Set(Object.values(WRAPS)).size).toBe(wrapCases.length);
+    expect(wrapCases).toHaveLength(3);
   });
 });
 
@@ -300,21 +311,32 @@ describe("recorded bead", () => {
 });
 
 /**
- * Each library pattern's thread_wrap step as the step runner builds it: on
- * the surface the steps before it left, seated against the beads built
- * before it. The surface after the thread is part of the fingerprint, so the
- * nymph's differs from the one above twice over: its thread starts behind
- * the bead, and the surface keeps the bead. The Red Frances has no bead, and
- * its value is the one above. Recorded in task 5, part 1.
+ * Each library pattern's thread_wrap step as the step runner builds it, and
+ * the made-up pattern's: on the surface the steps before it left, seated
+ * against the beads built before it. The surface after the thread is part of
+ * the fingerprint. The Red Frances has no bead, and its value is the one
+ * above. Recorded in task 5, part 1.
+ *
+ * The made-up pattern's thread is the one the Pheasant Tail Nymph had then:
+ * it starts under the bead and is seated behind it, so its value differs from
+ * the one above twice over, by where it starts and by the surface, which
+ * keeps the bead. It is the value recorded for the nymph in task 5, part 1,
+ * unchanged: seating a thread against a bead is as it was.
+ *
+ * The nymph's own entry was recorded again with the wire (task 14), because
+ * the pattern's own step changed: its thread now starts behind the lead, at
+ * 0.55, and is not moved. The ribbon is the one above. The surface after it
+ * differs: it keeps the bead and the coil.
  */
 const STACKED_WRAPS: Record<string, string> = {
-  "pheasant-tail-nymph-bh base": "e125a74b6a33e842",
+  "pheasant-tail-nymph-bh base": "4e89a765037d8b3d",
   "red-frances-tube base": "e3887d2d25471393",
+  "bead-then-thread base": "e125a74b6a33e842",
 };
 
 describe("recorded thread, as the step runner builds it", () => {
   it.each(wrapCases)("$name: bit for bit what was recorded", ({ name, armature, size, step }) => {
-    const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
+    const pattern = threadPatterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
     expect(library[pattern.armature.model]).toBe(armature);
     const { steps } = stackSteps(pattern, buildArmature(armature, size), materials);
     const outcome = steps.find((candidate) => candidate.step === step);
@@ -322,9 +344,107 @@ describe("recorded thread, as the step runner builds it", () => {
     expect(wrapFingerprint(outcome.wrap)).toBe(STACKED_WRAPS[name]);
   });
 
-  it("has a recorded fingerprint for every library thread step, and none left over; a thread with no bead before it has the value recorded on the bare armature", () => {
+  it("has a recorded fingerprint for every one of those thread steps, and none left over; a thread with no bead before it has the value recorded on the bare armature", () => {
     expect(Object.keys(STACKED_WRAPS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
     expect(STACKED_WRAPS["red-frances-tube base"]).toBe(WRAPS["red-frances-tube base"]);
     expect(STACKED_WRAPS["pheasant-tail-nymph-bh base"]).not.toBe(WRAPS["pheasant-tail-nymph-bh base"]);
+    expect(STACKED_WRAPS["bead-then-thread base"]).not.toBe(WRAPS["bead-then-thread base"]);
+  });
+
+  it("the nymph's thread behind its lead is the ribbon it is on the bare armature: only the surface after it differs", () => {
+    const { armature, size, step } = wrapCases.find(({ name }) => name === "pheasant-tail-nymph-bh base")!;
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const g = buildArmature(armature, size);
+    const outcome = stackSteps(pattern, g, materials).steps.find((candidate) => candidate.step === step);
+    if (outcome?.status !== "built" || outcome.kind !== "thread") throw new Error("the nymph's thread should be built");
+    const bare = threadWrap(step.params, g, bareRadiusProfile(g), pattern.seed, materials);
+    expect(wrapFingerprint({ ...outcome.wrap, over: bare.over })).toBe(WRAPS["pheasant-tail-nymph-bh base"]);
+  });
+});
+
+/**
+ * A fingerprint of a coil of wire: 16 hex digits over every buffer, count and
+ * number it returns, the surface after it, and its material's name.
+ */
+function wireFingerprint(result: WireWrapResult): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify(result.material));
+  const add = (array: Float64Array | Float32Array | Uint32Array) => hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  const { geometry, over, span } = result;
+  for (const array of [geometry.positions, geometry.normals, geometry.u, geometry.indices, over.radii_mm, over.cornerRadii_mm]) add(array);
+  add(Float64Array.of(geometry.vertexCount, geometry.sectionCount, geometry.segmentCount, geometry.sides, span.from, span.to, result.totalTurns));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/**
+ * Each library pattern's wire_wrap step wound on the bare armature, between
+ * the stations the pattern gives: the coil's mesh and the surface after it.
+ * Recorded in task 14, when the wire came.
+ */
+const WIRES: Record<string, string> = {
+  "pheasant-tail-nymph-bh weight": "e3ab8c90d8c01112",
+};
+
+/**
+ * The same steps as the step runner builds them: slid into the bore of the
+ * bead built before them, on the surface inside that bead. The nymph's coil
+ * starts where the cone of its bead stops it, so it is a shorter coil than
+ * the one above. Recorded in task 14.
+ */
+const STACKED_WIRES: Record<string, string> = {
+  "pheasant-tail-nymph-bh weight": "b238cd90464b9291",
+};
+
+/** Made-up coils, for what the library's one does not have: the counter sense, turns that are given, a tube, and a surface that changes under it. */
+const MADE_WIRES: readonly { name: string; armature: Armature; size: string; under?: RadiusProfile; params: WireWrapParams }[] = [
+  { name: "7.5 open turns of lead toward the eye of the size 14 hook, counter", armature: nymph, size: "14", params: { material: "lead_wire_0_38", from: 0.8, to: 0.3, turns: 7.5, direction: "counter" } },
+  { name: "touching turns of copper wire on the 25 mm round tube", armature: plasticTube, size: "25mm", params: { material: "copper_wire_small", from: 0.1, to: 0.3 } },
+  {
+    name: "lead on the size 14 hook over a body 0.31 mm high from station 0.3 to 0.45",
+    armature: nymph,
+    size: "14",
+    under: profileOf((s) => (s >= 0.3 && s <= 0.45 ? 0.55 : 0.24), (s) => (s >= 0.3 && s <= 0.45 ? 0.55 : 0.24)),
+    params: { material: "lead_wire_0_38", from: 0.1, to: 0.8 },
+  },
+];
+const MADE_WIRE_PRINTS: Record<string, string> = {
+  "7.5 open turns of lead toward the eye of the size 14 hook, counter": "f9d59594fbc92aba",
+  "touching turns of copper wire on the 25 mm round tube": "52042a81894b24d3",
+  "lead on the size 14 hook over a body 0.31 mm high from station 0.3 to 0.45": "7c05c214f84d153a",
+};
+
+describe("recorded wire", () => {
+  it.each(wireCases)("$name: the coil on the bare armature, its mesh and the surface after it, is bit for bit what was recorded", ({ name, armature, size, step, seed }) => {
+    const g = buildArmature(armature, size);
+    expect(wireFingerprint(wireWrap(step.params, g, bareRadiusProfile(g), seed, materials))).toBe(WIRES[name]);
+  });
+
+  it.each(wireCases)("$name: the coil as the step runner builds it is bit for bit what was recorded", ({ name, armature, size, step }) => {
+    const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
+    const { steps } = stackSteps(pattern, buildArmature(armature, size), materials);
+    const outcome = steps.find((candidate) => candidate.step === step);
+    if (outcome?.status !== "built" || outcome.kind !== "wire") throw new Error(`${name} should be built`);
+    expect(wireFingerprint(outcome.wrap)).toBe(STACKED_WIRES[name]);
+  });
+
+  it("has a recorded fingerprint for every library wire step, both ways, and none left over; a coil slid into a bead is not the coil on the bare armature", () => {
+    expect(Object.keys(WIRES).sort()).toEqual(wireCases.map(({ name }) => name).sort());
+    expect(Object.keys(STACKED_WIRES).sort()).toEqual(wireCases.map(({ name }) => name).sort());
+    expect(STACKED_WIRES["pheasant-tail-nymph-bh weight"]).not.toBe(WIRES["pheasant-tail-nymph-bh weight"]);
+  });
+
+  it.each(MADE_WIRES)("$name: bit for bit what was recorded", ({ name, armature, size, under, params }) => {
+    const g = buildArmature(armature, size);
+    expect(wireFingerprint(wireWrap(params, g, under ?? bareRadiusProfile(g), 0, materials))).toBe(MADE_WIRE_PRINTS[name]);
+  });
+
+  it("notices a number that has changed, though no buffer did", () => {
+    const { armature, size, step } = wireCases[0]!;
+    const g = buildArmature(armature, size);
+    const result = wireWrap(step.params, g, bareRadiusProfile(g), 0, materials);
+    expect(wireFingerprint({ ...result })).toBe(wireFingerprint(result));
+    expect(wireFingerprint({ ...result, totalTurns: result.totalTurns + 1e-9 })).not.toBe(wireFingerprint(result));
+    expect(wireFingerprint({ ...result, span: { from: result.span.from, to: result.span.to - 1e-9 } })).not.toBe(wireFingerprint(result));
+    expect(wireFingerprint({ ...result, material: "copper_wire_small" })).not.toBe(wireFingerprint(result));
   });
 });

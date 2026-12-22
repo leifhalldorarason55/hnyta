@@ -4,11 +4,11 @@
  *
  * Each step that an operation generator exists for is built on the surface
  * the steps before it left, and the surface it leaves is what the next step
- * is built on. Two operations have a generator so far: bead and thread_wrap.
- * Every other step is reported as not built yet and leaves the surface as it
- * was, so a step after it lies where it would without it. A step its
- * generator refuses is reported with the generator's reason and also leaves
- * the surface as it was.
+ * is built on. Three operations have a generator so far: bead, thread_wrap
+ * and wire_wrap. Every other step is reported as not built yet and leaves the
+ * surface as it was, so a step after it lies where it would without it. A
+ * step its generator refuses is reported with the generator's reason and also
+ * leaves the surface as it was.
  *
  * A bead is rigid, and nothing is wound on it. So the runner keeps what each
  * built bead reports as its keep-out, and seats every later thread_wrap
@@ -21,6 +21,33 @@
  * step's outcome, whether it was then built or refused. A refused bead leaves
  * the surface and the keep-outs as they were, like a refused thread.
  *
+ * A wire_wrap is a coil that is slid along the armature after it is wound, so
+ * it meets a bead in another way: it goes into the bead's bore as far as it
+ * fits (seating.ts, seatSlidSpan). For that the runner keeps a list of its
+ * own, with one entry for each built bead: its keep-out, its rims, its bore,
+ * the surface it was put on, and whether a coil has gone into it.
+ * - A wire wrap is built on the surface inside the beads: the current
+ *   surface, with the samples each bead wrote put back to what that bead was
+ *   put on. So inside a bore the coil lies on the shank, not on the sphere.
+ *   With no bead built, that is the current surface itself.
+ * - It is seated on that same surface, and then built by its generator, which
+ *   does not know about beads either. A step whose material is not a wire
+ *   with a diameter is not seated: it goes to the generator as it is, and the
+ *   generator's own reason is reported.
+ * - After it is built, the surface becomes the coil's, except at the samples
+ *   a bead wrote, which keep what they held: the sphere. A coil that went
+ *   into a bead ends inside it, so past that bead's far rim the surface also
+ *   keeps what it held: no wire lies there. That matters for a coil that goes
+ *   right through and stops at the far rim. Its own result raises the sample
+ *   just past the rim (wire.ts, W5), where a thread on that side is seated,
+ *   and the thread would climb over nothing. The coil's own result, on the
+ *   step's outcome, is the generator's and holds the surface inside the
+ *   beads. A bead the coil went into is marked as holding one, and a later
+ *   coil rests against that bead.
+ * - A refused wire wrap leaves the surface and that list as they were.
+ * A thread_wrap after a coil is built as before: on the current surface,
+ * seated against the keep-outs. It lies on the coil where the coil is.
+ *
  * The pattern's seed is passed to every generator unchanged. Giving each step
  * a seed of its own, derived from the pattern's seed and the step's id, waits
  * for the first operation that reads one: nothing does yet.
@@ -31,8 +58,9 @@
 import type { MaterialLibrary, Pattern, Step } from "@hnyta/schema";
 import { bareRadiusProfile } from "./armature";
 import { bead, type BeadResult } from "./bead";
-import { seatedShown, seatSpan, type KeepOut, type Seated } from "./seating";
+import { seatedShown, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
+import { wireWrap, type WireWrapParams, type WireWrapResult } from "./wire";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
 /** What became of one step. */
@@ -44,6 +72,12 @@ export type StepOutcome =
   | { readonly status: "built"; readonly kind: "thread"; readonly step: Step; readonly wrap: ThreadWrapResult; readonly seated?: readonly Seated[] }
   /** Built, a bead step: the bead it placed. */
   | { readonly status: "built"; readonly kind: "bead"; readonly step: Step; readonly bead: BeadResult }
+  /**
+   * Built, a wire_wrap step: the coil it wound. `seated` lists what was moved
+   * to take the coil into a bead's bore or to rest it against a bead, and is
+   * absent when nothing was.
+   */
+  | { readonly status: "built"; readonly kind: "wire"; readonly step: Step; readonly wrap: WireWrapResult; readonly seated?: readonly Seated[] }
   /** No generator exists for the step's operation yet. */
   | { readonly status: "not_built"; readonly step: Step }
   /**
@@ -65,7 +99,44 @@ export interface SteppedPattern {
   readonly keepOuts: readonly KeepOut[];
 }
 
+/** A built bead as the runner keeps it: what a slid span meets, and the surface the bead was put on. */
+interface BuiltBead extends BeadRoom {
+  readonly under: RadiusProfile;
+}
+
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * A copy of a surface with the samples each bead wrote taken from another
+ * one: the surface `from` gives for that bead. A bead writes every sample
+ * whose station lies between its rims, a sample exactly on a rim included
+ * (bead.ts, THE SURFACE AFTER IT). Those stations are read from the bead's
+ * `span`, so an entry with a wider one has more samples taken.
+ */
+function withBeadSamples(surface: RadiusProfile, beads: readonly BuiltBead[], from: (placed: BuiltBead) => RadiusProfile): RadiusProfile {
+  const radii_mm = Float64Array.from(surface.radii_mm);
+  const cornerRadii_mm = Float64Array.from(surface.cornerRadii_mm);
+  const last = radii_mm.length - 1;
+  for (const placed of beads) {
+    const source = from(placed);
+    for (let i = 0; i <= last; i++) {
+      const at = i / last;
+      if (at < placed.span.from || at > placed.span.to) continue;
+      radii_mm[i] = source.radii_mm[i]!;
+      cornerRadii_mm[i] = source.cornerRadii_mm[i]!;
+    }
+  }
+  return { radii_mm, cornerRadii_mm };
+}
+
+/** The diameter of a step's wire, or undefined where its material is not a wire with one. */
+function wireDiameterOf(params: WireWrapParams, materials: MaterialLibrary): number | undefined {
+  const id = params.material;
+  const material = Object.prototype.hasOwnProperty.call(materials, id) ? materials[id] : undefined;
+  if (material?.kind !== "wire") return undefined;
+  const d = material.diameter_mm;
+  return typeof d === "number" && Number.isFinite(d) && d > 0 ? d : undefined;
+}
 
 /**
  * Builds a pattern's steps in order on its armature. `geometry` is the
@@ -77,6 +148,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
   let surface = bareRadiusProfile(geometry);
   const steps: StepOutcome[] = [];
   const keepOuts: KeepOut[] = [];
+  let beads: readonly BuiltBead[] = [];
   for (const step of pattern.steps) {
     if (step.op === "bead") {
       let placed: BeadResult;
@@ -87,6 +159,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         continue;
       }
       steps.push({ status: "built", kind: "bead", step, bead: placed });
+      beads = [...beads, { by: step.id, keepOut: placed.keepOut, span: placed.span, bore: placed.bore, holds: false, under: surface }];
       surface = placed.over;
       keepOuts.push({ by: step.id, ...placed.keepOut });
       continue;
@@ -109,6 +182,39 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
       }
       steps.push({ status: "built", kind: "thread", step, wrap, ...moved });
       surface = wrap.over;
+      continue;
+    }
+    if (step.op === "wire_wrap") {
+      // The surface inside the beads: where a bead is, what the bead was put on.
+      const before = surface;
+      const inside = beads.length > 0 ? withBeadSamples(before, beads, (placed) => placed.under) : before;
+      const diameter_mm = wireDiameterOf(step.params, materials);
+      const unseated: SeatedSpan<WireWrapParams> = { params: step.params, seated: [] };
+      const { params, seated, refused } = diameter_mm === undefined ? unseated : seatSlidSpan(step.params, beads, inside, diameter_mm, geometry.tyingZone.length_mm);
+      const moved = seated.length > 0 ? { seated } : {};
+      const afterSeating = seated.length > 0 ? ` (the step was seated first: ${seatedShown(seated)})` : "";
+      if (refused !== undefined) {
+        steps.push({ status: "refused", step, reason: refused + afterSeating, ...moved });
+        continue;
+      }
+      let wrap: WireWrapResult;
+      try {
+        wrap = wireWrap(params, geometry, inside, pattern.seed, materials);
+      } catch (error) {
+        steps.push({ status: "refused", step, reason: reasonOf(error) + afterSeating, ...moved });
+        continue;
+      }
+      steps.push({ status: "built", kind: "wire", step, wrap, ...moved });
+      // The coil's surface, with each bead's own samples still the sphere. The coil lies on one side of each bead or ends
+      // inside it, so past the far rim, as far as the keep-out's edge there, the surface keeps what it held too.
+      const kept = beads.map((placed) => {
+        const fromRear = Math.max(params.from, params.to) > placed.span.to;
+        const { front, rear } = placed.keepOut;
+        return { ...placed, span: fromRear ? { from: front ?? 0, to: placed.span.to } : { from: placed.span.from, to: rear ?? 1 } };
+      });
+      surface = beads.length > 0 ? withBeadSamples(wrap.over, kept, () => before) : wrap.over;
+      const entered = new Set(seated.filter((move) => move.against === "bore").map((move) => move.by));
+      if (entered.size > 0) beads = beads.map((placed) => (entered.has(placed.by) ? { ...placed, holds: true } : placed));
       continue;
     }
     steps.push({ status: "not_built", step });

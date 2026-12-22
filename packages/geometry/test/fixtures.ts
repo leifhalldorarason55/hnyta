@@ -4,8 +4,10 @@
  * other bend and eye types, shanks thicker and thinner than their wire, and
  * doubles and trebles with and without the optional fields. For tubes: a
  * cross-section given by name, thin walls, and other sizes and materials.
- * Also the materials and patterns in `content`, made-up beads, and patterns
- * put through the schema's own checks.
+ * Also the materials and patterns in `content`, made-up beads and wires,
+ * patterns put through the schema's own checks, and one made-up pattern that
+ * keeps the Pheasant Tail Nymph's bead and thread as they were before its
+ * lead wire.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,6 +18,7 @@ import {
   MaterialLibrary,
   MaterialLibraryFile,
   Pattern,
+  SCHEMA_VERSION,
   TubeArmature,
   validatePattern,
   type Armature,
@@ -43,9 +46,13 @@ export const patterns: readonly Pattern[] = readdirSync(patternsDir)
 
 export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
 export type BeadStep = Extract<Step, { op: "bead" }>;
+export type WireWrapStep = Extract<Step, { op: "wire_wrap" }>;
 
 /** The library's one bead: 3.0 mm across, a 1.1 mm bore, countersunk. */
 export const LIBRARY_BEAD = "tungsten_bead_copper_3_0";
+
+/** The library's lead wire: 0.38 mm across. */
+export const LIBRARY_LEAD = "lead_wire_0_38";
 
 /** The sizes of a made-up bead. */
 export interface BeadSizes {
@@ -61,6 +68,13 @@ export const withBeads = (beads: Record<string, BeadSizes>): MaterialLibrary =>
     ...Object.fromEntries(Object.entries(beads).map(([id, sizes]) => [id, { kind: "bead", label: { en: `Test bead ${id}` }, pbr: { color: "#888888" }, ...sizes }])),
   });
 
+/** The library's materials and some made-up wires, each given by its diameter in millimetres, parsed through the schema like every other fixture. */
+export const withWires = (wires: Record<string, number>): MaterialLibrary =>
+  MaterialLibrary.parse({
+    ...materials,
+    ...Object.fromEntries(Object.entries(wires).map(([id, diameter_mm]) => [id, { kind: "wire", label: { en: `Test wire ${id}` }, diameter_mm, pbr: { color: "#888888", metalness: 1 } }])),
+  });
+
 /** The library's armatures and some made-up ones, parsed through the schema. */
 export const withArmatures = (armatures: Record<string, Armature>): ArmatureLibrary => ArmatureLibrary.parse({ ...library, ...armatures });
 
@@ -71,7 +85,7 @@ export function checked(
   materialLibrary: MaterialLibrary = materials,
   armatureLibrary: ArmatureLibrary = library,
 ): { readonly pattern: Pattern | undefined; readonly issues: readonly Issue[] } {
-  const result = validatePattern({ schemaVersion: "1.0.0", id: "test", defaultLocale: "en", name: { en: "Test" }, armature, seed: 7, steps }, armatureLibrary, materialLibrary);
+  const result = validatePattern({ schemaVersion: SCHEMA_VERSION, id: "test", defaultLocale: "en", name: { en: "Test" }, armature, seed: 7, steps }, armatureLibrary, materialLibrary);
   return { pattern: result.ok ? result.pattern : undefined, issues: result.issues };
 }
 
@@ -91,6 +105,40 @@ export function accepted(
   return pattern;
 }
 
+/**
+ * A made-up pattern: the Pheasant Tail Nymph's first two steps as they were
+ * before its lead wire (docs/BACKLOG.md, task 14), on the nymph's hook and
+ * with the nymph's seed. Its thread base starts at station 0.08, under the
+ * bead, so the step runner seats it behind the bead. The library's own thread
+ * now starts behind the lead, at 0.55, and is not moved. So what was tested
+ * and recorded with the nymph's bead and that thread is tested with this
+ * pattern, with the same numbers: how a bead seats a thread, and the thread's
+ * fingerprints.
+ */
+export const beadThenThread: Pattern = (() => {
+  const result = validatePattern(
+    {
+      schemaVersion: "1.0.0",
+      id: "bead-then-thread",
+      defaultLocale: "en",
+      name: { en: "A bead, then a thread from under it" },
+      armature: { model: "nymph_2xl_2xh", size: "14" },
+      seed: 4127,
+      steps: [
+        { id: "bead", op: "bead", params: { material: LIBRARY_BEAD, station: 0.0 } },
+        { id: "base", op: "thread_wrap", params: { material: "thread_8_0_black", from: 0.08, to: 1.0, pitch_mm: 0.15, layers: 1 } },
+      ],
+    },
+    library,
+    materials,
+  );
+  if (!result.ok) throw new Error(`the schema's checks refuse the made-up pattern: ${result.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`);
+  return result.pattern;
+})();
+
+/** The patterns whose thread steps the tests lay: every pattern in `content/patterns`, then the made-up one above. */
+export const threadPatterns: readonly Pattern[] = [...patterns, beadThenThread];
+
 export interface WrapCase {
   readonly name: string;
   readonly armature: Armature;
@@ -99,12 +147,27 @@ export interface WrapCase {
   readonly seed: number;
 }
 
-/** Every thread_wrap step of every pattern, with the armature it is tied on. */
-export const wrapCases: readonly WrapCase[] = patterns.flatMap((pattern) =>
+/** Every thread_wrap step of every pattern in `content` and of the made-up pattern above, with the armature it is tied on. */
+export const wrapCases: readonly WrapCase[] = threadPatterns.flatMap((pattern) =>
   pattern.steps.flatMap((step) =>
     step.op === "thread_wrap"
       ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step, seed: pattern.seed }]
       : [],
+  ),
+);
+
+export interface WireCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: WireWrapStep;
+  readonly seed: number;
+}
+
+/** Every wire_wrap step of every pattern in `content`, with the armature it is wound on. */
+export const wireCases: readonly WireCase[] = patterns.flatMap((pattern) =>
+  pattern.steps.flatMap((step) =>
+    step.op === "wire_wrap" ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step, seed: pattern.seed }] : [],
   ),
 );
 

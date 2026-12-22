@@ -1,6 +1,8 @@
 /**
  * Plain-data shapes returned by this package. No classes and no rendering
  * types: a renderer reads the typed arrays and builds whatever it needs.
+ * What only one operation returns stands with its generator: a bead's
+ * geometry in bead.ts, and a wire's tube, WireGeometry, in wire.ts.
  *
  * COORDINATES (right-handed, millimetres)
  * - The origin is station 0 on the armature's axis: just behind the hook eye,
@@ -23,7 +25,8 @@
  *   P + R * (cos(a) * N + sin(a) * B); on a hex tube, or on thread laid on
  *   one, the surface is a rounded hexagon instead (RadiusProfile). On the
  *   tying zone, increasing `a` goes over the top and away from the tier,
- *   which is the schema's "standard" wrap sense.
+ *   which is the schema's "standard" wrap sense. A thread wrap always goes
+ *   round that way, and a wire wrap does unless its step says "counter".
  */
 import type { Vec3 } from "./vec3";
 
@@ -177,6 +180,12 @@ export interface PathSamples {
  * - A thread layer of thickness t adds t to both, which gives exactly the
  *   points within t of the surface below it. So thread follows a hex tube's
  *   flats, and its corners round off a little more with each layer.
+ * - A coil of wire of diameter d leaves a round surface, f = R, at the
+ *   height of its crests: d above the highest point under it nearby. The
+ *   valleys between its turns are not recorded (wire.ts, W5).
+ * - A bead leaves a round surface too, the sphere between its rims. Nothing
+ *   is wound on it, which the profile alone does not say: the bead reports
+ *   that beside it (bead.ts, `keepOut` and `bore`).
  * Its flats lie at (R - f) * sqrt(3) / 2 + f from the axis and are R - f long.
  */
 export interface RadiusProfile {
@@ -223,6 +232,9 @@ export interface Mesh {
  * draw the thread as far as section k. Section k's `u` is `u[2k]`, which
  * never falls as k rises: a search over it finds the segment where the thread
  * has got to, and `u` lets a renderer stop partway along that segment.
+ *
+ * A wire's tube is cut into sections in the same way, with more vertices to
+ * a section and the same `u`: WireGeometry, in wire.ts.
  */
 export interface WrapGeometry {
   readonly vertexCount: number;

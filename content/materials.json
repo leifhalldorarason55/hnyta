@@ -22,6 +22,12 @@
       "diameter_mm": 0.18,
       "pbr": { "color": "#b87333", "metalness": 1, "roughness": 0.35 }
     },
+    "lead_wire_0_38": {
+      "kind": "wire",
+      "label": { "en": "Lead wire, 0.38 mm", "is": "Blývír, 0,38 mm" },
+      "diameter_mm": 0.38,
+      "pbr": { "color": "#7b828a", "metalness": 1, "roughness": 0.45 }
+    },
     "tinsel_oval_gold_small": {
       "kind": "tinsel",
       "label": { "en": "Oval tinsel, gold, small", "is": "Ávalt tinsel, gull, fínt" },

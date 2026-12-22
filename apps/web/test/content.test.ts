@@ -1,4 +1,4 @@
-import { buildArmature, PROFILE_SAMPLES, stackSteps, type StepOutcome } from "@hnyta/geometry";
+import { buildArmature, profileRadiusAt, PROFILE_SAMPLES, stackSteps, type StepOutcome } from "@hnyta/geometry";
 import { armatureRadius_mm, tyingLength_mm, type Step } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
 import armatures from "../../../content/armatures.json";
@@ -17,6 +17,11 @@ function only(entries: readonly PatternEntry[], file: string): PatternEntry {
   return entry;
 }
 
+/** How far along the tying zone each vertex lies, in millimetres. */
+function xsOf(positions: Float32Array): number[] {
+  return Array.from({ length: positions.length / 3 }, (_, i) => positions[3 * i]!);
+}
+
 describe("loadContent", () => {
   it("loads both library patterns, sorted by file name, with their armatures", () => {
     const content = loadContent(armatures, materials, PATTERNS);
@@ -30,11 +35,12 @@ describe("loadContent", () => {
 
   it("fails a pattern that does not validate, and keeps the others", () => {
     const broken = structuredClone(ptn) as typeof ptn;
-    broken.steps[1]!.params.material = "no_such_thread";
+    // The thread base, the pattern's third step.
+    broken.steps[2]!.params.material = "no_such_thread";
     const content = loadContent(armatures, materials, { ...PATTERNS, "pheasant-tail-nymph-bh.json": broken });
     const failed = only(content.patterns, "pheasant-tail-nymph-bh.json");
     expect(failed.ok).toBe(false);
-    if (!failed.ok) expect(failed.issues.map((i) => i.path)).toContain("steps.1.params.material");
+    if (!failed.ok) expect(failed.issues.map((i) => i.path)).toContain("steps.2.params.material");
     expect(only(content.patterns, "red-frances-tube.json").ok).toBe(true);
   });
 
@@ -78,13 +84,14 @@ describe("scenePatternOf", () => {
       expect(scene.mesh.indices.length).toBeGreaterThan(0);
     });
 
-    it(`builds the steps of ${entry.file}: its beads and thread wraps are built, each as its own kind, and nothing else yet`, () => {
+    it(`builds the steps of ${entry.file}: its beads, wire wraps and thread wraps are built, each as its own kind, and nothing else yet`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { steps } = scenePatternOf(entry, content.materials);
       expect(steps.map((outcome) => outcome.step)).toEqual(entry.pattern.steps);
-      // What became of each step, by its operation: the two operations with a generator are built, the rest wait for theirs.
+      // What became of each step, by its operation: the three operations with a generator are built, the rest wait for theirs.
       const became = (outcome: StepOutcome) => (outcome.status === "built" ? `built ${outcome.kind}` : outcome.status);
-      const expected = (step: Step) => (step.op === "bead" ? "built bead" : step.op === "thread_wrap" ? "built thread" : "not_built");
+      const kinds: Partial<Record<Step["op"], string>> = { bead: "built bead", wire_wrap: "built wire", thread_wrap: "built thread" };
+      const expected = (step: Step) => kinds[step.op] ?? "not_built";
       expect(steps.map(became)).toEqual(entry.pattern.steps.map(expected));
     });
 
@@ -139,14 +146,70 @@ describe("scenePatternOf", () => {
     expect(Math.max(...surface.radii_mm)).toBeCloseTo(material.od_mm / 2, 5);
   });
 
-  it("starts the nymph's thread right behind its bead, and says it was moved there", () => {
+  it("draws the nymph's lead wire where the runner built it, in the library's own colour, metalness and roughness", () => {
+    const entry = loaded("pheasant-tail-nymph-bh.json");
+    const { wires, threads, steps, surface } = scenePatternOf(entry, content.materials);
+    const step = entry.pattern.steps[1]!;
+    if (step.op !== "wire_wrap") throw new Error("the nymph's second step winds its lead");
+    const built = steps[1]!;
+    if (built.status !== "built" || built.kind !== "wire") throw new Error("the lead is built, as a wire");
+    expect(wires).toHaveLength(1);
+    const drawn = wires[0]!;
+    expect(drawn.key).toBe(`${entry.file}|${step.id}`);
+    // The coil drawn is the runner's own tube.
+    expect(drawn.wrap).toBe(built.wrap.geometry);
+    const material = content.materials[step.params.material];
+    if (material?.kind !== "wire") throw new Error("a wire wrap winds wire");
+    expect(material.pbr).toEqual({ color: "#7b828a", metalness: 1, roughness: 0.45 });
+    expect(drawn.look).toEqual({ color: "#7b828a", metalness: 1, roughness: 0.45 });
+    // It is a wire and not a thread: the player does not pace it, and the only thread is the base.
+    expect(threads.map((thread) => thread.key)).toEqual([`${entry.file}|base`]);
+    // The surface the view is framed by holds it: a wire's thickness out from the shank, half way along it.
+    expect(profileRadiusAt(surface, 0.4)).toBeCloseTo(0.24 + 0.38, 12);
+    // Ten to twelve touching turns, with the front end inside the bead.
+    expect(built.wrap.totalTurns).toBeGreaterThan(10);
+    expect(built.wrap.totalTurns).toBeLessThan(12);
+    const bead = steps[0]!;
+    if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the bead is built, as a bead");
+    expect(built.wrap.span.from).toBeLessThan(bead.bead.span.to);
+    expect(built.seated).toEqual([{ field: "from", asked: 0.08, at: built.wrap.span.from, against: "bore", by: "bead" }]);
+  });
+
+  it("starts the nymph's thread behind its lead, on the bare shank, where the pattern asks for it", () => {
     const entry = loaded("pheasant-tail-nymph-bh.json");
     const { steps } = scenePatternOf(entry, content.materials);
+    const lead = steps[1]!;
+    const base = steps[2]!;
+    if (lead.status !== "built" || lead.kind !== "wire") throw new Error("the lead is built, as a wire");
+    if (base.status !== "built" || base.kind !== "thread") throw new Error("the thread base is built, as a thread");
+    if (base.step.op !== "thread_wrap") throw new Error("the nymph's third step is its thread base");
+    expect(base.step.params.from).toBe(0.55);
+    expect("seated" in base).toBe(false);
+    // No vertex of the thread is in front of the lead's rear end, so the thread never covers it. The bare shank between
+    // them is a tenth of a millimetre or so.
+    const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
+    const front = Math.min(...xsOf(base.wrap.geometry.positions));
+    const rear = Math.max(...xsOf(lead.wrap.geometry.positions));
+    expect(front).toBeGreaterThan(rear);
+    expect(front - rear).toBeLessThan(0.13);
+    expect(rear).toBeLessThanOrEqual(lead.wrap.span.to * L + 1e-6);
+  });
+
+  it("starts a thread that asks to start under the bead right behind it, and says it was moved there", () => {
+    // The nymph as it was before its lead wire: the bead, and a thread base from under it.
+    const old = structuredClone(ptn) as { steps: { id: string; params: Record<string, unknown> }[] };
+    old.steps = old.steps.filter((step) => step.id !== "weight");
+    old.steps.find((step) => step.id === "base")!.params.from = 0.08;
+    const without = loadContent(armatures, materials, { "old-nymph.json": old });
+    const entry = only(without.patterns, "old-nymph.json");
+    if (!entry.ok) throw new Error("expected the pattern to load");
+    const { steps, wires } = scenePatternOf(entry, without.materials);
+    expect(wires).toEqual([]);
     const bead = steps[0]!;
     const base = steps[1]!;
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the bead is built, as a bead");
     if (base.status !== "built" || base.kind !== "thread") throw new Error("the thread base is built, as a thread");
-    if (base.step.op !== "thread_wrap") throw new Error("the nymph's second step is its thread base");
+    if (base.step.op !== "thread_wrap") throw new Error("the second step is the thread base");
     // The pattern asks for a start under the bead. The thread is built from the first place behind it.
     expect(base.step.params.from).toBe(0.08);
     expect(base.step.params.from).toBeLessThan(bead.bead.span.to);
@@ -154,15 +217,15 @@ describe("scenePatternOf", () => {
     expect(base.seated![0]!.at).toBeGreaterThan(bead.bead.span.to);
     // No vertex of the thread is in front of the bead's rear rim.
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
-    let front = Infinity;
-    for (let i = 0; i < base.wrap.geometry.positions.length; i += 3) front = Math.min(front, base.wrap.geometry.positions[i]!);
+    const front = Math.min(...xsOf(base.wrap.geometry.positions));
     expect(front).toBeGreaterThan(bead.bead.span.to * L);
     expect(front - bead.bead.span.to * L).toBeLessThan(L / (PROFILE_SAMPLES - 1));
   });
 
-  it("draws no bead on the Red Frances, and moves none of its steps", () => {
-    const { beads, steps } = scenePatternOf(loaded("red-frances-tube.json"), content.materials);
+  it("draws no bead and no wire on the Red Frances, and moves none of its steps", () => {
+    const { beads, wires, steps } = scenePatternOf(loaded("red-frances-tube.json"), content.materials);
     expect(beads).toEqual([]);
+    expect(wires).toEqual([]);
     for (const outcome of steps) expect("seated" in outcome, outcome.step.id).toBe(false);
   });
 });

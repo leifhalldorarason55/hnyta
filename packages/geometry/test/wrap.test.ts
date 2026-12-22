@@ -174,9 +174,11 @@ const libraryWrap = ({ armature, size, step, seed }: WrapCase) => {
 };
 
 describe("thread wrap on the library's patterns", () => {
-  it("covers a thread step on a hook and one on a hex tube", () => {
-    expect(wrapCases.map(({ name }) => name)).toEqual(["pheasant-tail-nymph-bh base", "red-frances-tube base"]);
-    expect(wrapCases.map(({ armature }) => (armature.kind === "tube" ? armature.crossSection : armature.kind))).toEqual(["hook", "hex"]);
+  it("covers a thread step on a hook and one on a hex tube, and the thread base the Pheasant Tail Nymph had before its lead wire", () => {
+    // The nymph's own thread now starts behind its lead, at station 0.55. The made-up pattern keeps the one from 0.08 it had before.
+    expect(wrapCases.map(({ name }) => name)).toEqual(["pheasant-tail-nymph-bh base", "red-frances-tube base", "bead-then-thread base"]);
+    expect(wrapCases.map(({ armature }) => (armature.kind === "tube" ? armature.crossSection : armature.kind))).toEqual(["hook", "hex", "hook"]);
+    expect(wrapCases.map(({ step }) => step.params.from)).toEqual([0.55, 0.5, 0.08]);
   });
 
   it.each(wrapCases)("$name: every vertex lies one thickness out from the surface, and no edge between two of them dips more than a quarter of it", (c) => {
@@ -341,12 +343,15 @@ describe("thread wrap on the library's patterns", () => {
 });
 
 describe("on the bare armature, worked out from the schema alone", () => {
-  const [ptn, rf] = wrapCases;
+  const [ptn, rf, former] = wrapCases;
   const cases: readonly WrapCase[] = [
-    ptn!,
+    // The thread base the Pheasant Tail Nymph had before its lead wire, from station 0.08.
+    former!,
     rf!,
     // The Red Frances's thread step on a round tube instead of its hex one.
     { ...rf!, name: "red-frances-tube base on tube_plastic_3mm size 15mm", armature: plasticTube, size: "15mm" },
+    // The nymph's thread base as it is now, from station 0.55, behind its lead.
+    ptn!,
   ];
 
   it.each(cases)("$name: every vertex is one thickness out from the bare armature, its normal straight out of it, every triangle at most a quarter of it closer, and the edges reach from and to", (c) => {
@@ -399,8 +404,12 @@ describe("on the bare armature, worked out from the schema alone", () => {
   });
 });
 
-/** Recorded with the generator: how many cross-sections each wrap above has. A change here is a change in how the thread is cut. */
-const SECTION_COUNTS = [1257, 1506, 2215];
+/**
+ * Recorded with the generator: how many cross-sections each wrap above has. A change here is a change in how the thread is cut.
+ * The first three are as they were recorded. The fourth came with the lead wire (task 14), when the nymph's thread base moved
+ * to start behind the lead: the same thread over a shorter span.
+ */
+const SECTION_COUNTS = [1257, 1506, 2215, 608];
 
 /** The sections of a wrap, split into its passes and the turns between them: a pass moves along the axis, a turn between passes does not. */
 function passesOf(g: ArmatureGeometry, result: ThreadWrapResult): { passes: number[][]; between: number[][] } {
@@ -1551,10 +1560,12 @@ describe("how many times the thread goes round", () => {
     expect(turnsGoneRound(g, result)).toBeCloseTo(result.totalTurns, 6);
   });
 
-  it("is about 69.7 turns for the Pheasant Tail Nymph's thread base and about 40.7 for the Red Frances'", () => {
-    const [nymphBase, tubeBase] = wrapCases.map((c) => libraryWrap(c).result.totalTurns);
-    expect(nymphBase).toBeCloseTo((0.92 * 11.5 - 0.12) / 0.15, 9);
-    expect(nymphBase).toBeCloseTo(69.733, 3);
+  it("is about 69.7 turns for the thread base the Pheasant Tail Nymph had from station 0.08, about 33.7 for the one it has behind its lead, and about 40.7 for the Red Frances'", () => {
+    const [nymphBase, tubeBase, formerBase] = wrapCases.map((c) => libraryWrap(c).result.totalTurns);
+    expect(formerBase).toBeCloseTo((0.92 * 11.5 - 0.12) / 0.15, 9);
+    expect(formerBase).toBeCloseTo(69.733, 3);
+    expect(nymphBase).toBeCloseTo((0.45 * 11.5 - 0.12) / 0.15, 9);
+    expect(nymphBase).toBeCloseTo(33.7, 3);
     expect(tubeBase).toBeCloseTo((0.5 * 10 - 0.12) / 0.12, 9);
     expect(tubeBase).toBeCloseTo(40.667, 3);
   });

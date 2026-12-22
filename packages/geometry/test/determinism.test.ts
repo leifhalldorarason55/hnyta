@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { armatureMesh, bareRadiusProfile, bead, buildArmature, frameAtStation, samplePath, sinCos, threadWrap, type ArmatureGeometry, type BeadResult } from "../src/index";
-import { armatureCases, hexTube, library, LIBRARY_BEAD, materials, nymph, plasticTube, withBeads, type Hook } from "./fixtures";
+import {
+  armatureMesh,
+  bareRadiusProfile,
+  bead,
+  buildArmature,
+  frameAtStation,
+  MAX_WRAP_SEGMENTS,
+  samplePath,
+  sinCos,
+  stackSteps,
+  threadWrap,
+  wireWrap,
+  type ArmatureGeometry,
+  type BeadResult,
+  type WireWrapParams,
+  type WireWrapResult,
+} from "../src/index";
+import { armatureCases, hexTube, library, LIBRARY_BEAD, LIBRARY_LEAD, materials, nymph, patterns, plasticTube, wireCases, withBeads, type Hook } from "./fixtures";
 
 const bytes = (array: Float64Array | Float32Array | Uint32Array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
 
@@ -193,6 +209,98 @@ describe("determinism of the bead", () => {
   });
 });
 
+/** Coils of wire: the library's own step between the stations the pattern gives, and made-up ones the other way round, with turns given, and on a tube. */
+const coilCases: readonly { name: string; armature: Hook | typeof plasticTube; size: string; params: WireWrapParams }[] = [
+  ...wireCases.map(({ name, armature, size, step }) => ({ name: `${name}, on the bare armature`, armature: armature as Hook, size, params: step.params })),
+  { name: "7.5 open turns of lead toward the eye, counter", armature: nymph, size: "14", params: { material: LIBRARY_LEAD, from: 0.8, to: 0.3, turns: 7.5, direction: "counter" } },
+  { name: "touching turns of copper wire on the round tube", armature: plasticTube, size: "25mm", params: { material: "copper_wire_small", from: 0.1, to: 0.3 } },
+];
+
+describe("determinism of the wire", () => {
+  const sameBytes = (a: WireWrapResult, b: WireWrapResult) => {
+    for (const key of ["positions", "normals", "u", "indices"] as const) expect(bytes(b.geometry[key]).equals(bytes(a.geometry[key]))).toBe(true);
+    for (const key of ["radii_mm", "cornerRadii_mm"] as const) expect(bytes(b.over[key]).equals(bytes(a.over[key]))).toBe(true);
+  };
+
+  it.each(coilCases)("$name: the same input gives byte-identical buffers and the same numbers, whatever was built in between", ({ armature, size, params }) => {
+    const g = buildArmature(armature, size);
+    const first = wireWrap(params, g, bareRadiusProfile(g), 0, materials);
+    // Build other things in between, to catch state leaking from one call to the next.
+    const other = buildArmature(nymph, size === "14" ? "16" : "14");
+    wireWrap({ material: LIBRARY_LEAD, from: 0.9, to: 0.2, direction: "counter" }, other, bareRadiusProfile(other), 9, materials);
+    const tube = buildArmature(plasticTube, "15mm");
+    wireWrap({ material: "copper_wire_small", from: 0.3, to: 0.7, turns: 9 }, tube, bareRadiusProfile(tube), 3, materials);
+    threadWrap({ material: "thread_8_0_black", from: 0.9, to: 0.3 }, other, bareRadiusProfile(other), 1, materials);
+    bead({ material: LIBRARY_BEAD, station: 0.1 }, other, bareRadiusProfile(other), 2, materials);
+    // A fresh geometry and a fresh surface, built from the same input.
+    const again = buildArmature(armature, size);
+    const second = wireWrap(params, again, bareRadiusProfile(again), 0, materials);
+
+    sameBytes(first, second);
+    expect(second).toEqual(first);
+    // Every number is the same to the last bit, the sign of a zero included.
+    const numbers = ({ geometry, span, totalTurns }: WireWrapResult) =>
+      Float64Array.of(geometry.vertexCount, geometry.sectionCount, geometry.segmentCount, geometry.sides, span.from, span.to, totalTurns);
+    expect(bytes(numbers(second)).equals(bytes(numbers(first)))).toBe(true);
+    expect(second.material).toBe(first.material);
+  });
+
+  it("the nymph's coil as the step runner builds it is byte for byte the same from one run to the next, and each run builds its own", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const coilOf = () => {
+      const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
+      const outcome = stackSteps(pattern, g, materials).steps.find(({ step }) => step.op === "wire_wrap");
+      if (outcome?.status !== "built" || outcome.kind !== "wire") throw new Error("the nymph's lead wire is built");
+      return outcome;
+    };
+    const first = coilOf();
+    const second = coilOf();
+    sameBytes(first.wrap, second.wrap);
+    expect(second.wrap).toEqual(first.wrap);
+    expect(second.seated).toEqual(first.seated);
+    expect(second.wrap).not.toBe(first.wrap);
+    expect(second.wrap.geometry.positions).not.toBe(first.wrap.geometry.positions);
+  });
+
+  it("returns fresh arrays, so a caller that edits one coil cannot corrupt the next, the surface it was given or the armature", () => {
+    const g = buildArmature(nymph, "14");
+    const untouched = structuredClone(g);
+    const under = bareRadiusProfile(g);
+    const before = structuredClone(under);
+    const params = wireCases[0]!.step.params;
+    const reference = structuredClone(wireWrap(params, g, under, 0, materials));
+    const a = wireWrap(params, g, under, 0, materials);
+    a.geometry.positions.fill(7);
+    a.geometry.normals.fill(7);
+    a.geometry.u.fill(7);
+    a.geometry.indices.fill(7);
+    a.over.radii_mm.fill(7);
+    a.over.cornerRadii_mm.fill(7);
+    expect(under).toEqual(before);
+    expect(g).toEqual(untouched);
+    expect(wireWrap(params, g, under, 0, materials)).toEqual(reference);
+  });
+
+  it("does not write to its params, the surface, the armature or the materials library", () => {
+    const g = buildArmature(plasticTube, "25mm");
+    const params: WireWrapParams = { material: "copper_wire_small", from: 0.6, to: 0.2, turns: 12, direction: "counter" };
+    const under = bareRadiusProfile(g);
+    const before = structuredClone({ g, params, under, materials });
+    wireWrap(params, g, under, 0, materials);
+    expect({ g, params, under, materials }).toEqual(before);
+    // Frozen all the way down, it still builds: nothing it is given is written to, even in passing.
+    const freeze = <T>(value: T): T => {
+      if (value !== null && typeof value === "object" && !ArrayBuffer.isView(value)) {
+        Object.freeze(value);
+        for (const inner of Object.values(value)) freeze(inner);
+      }
+      return value;
+    };
+    const frozen = wireWrap(freeze({ ...params }), freeze(structuredClone(g)), under, 0, freeze(structuredClone(materials)));
+    expect(frozen).toEqual(wireWrap(params, g, under, 0, materials));
+  });
+});
+
 describe("sinCos", () => {
   it("stays within an absolute error of 2e-16 of Math.sin and Math.cos, out to a million radians", () => {
     let worst = 0;
@@ -299,6 +407,47 @@ describe("speed", () => {
     const { mesh } = bead({ material, station }, g, bareRadiusProfile(g), 0, beads).geometry;
     expect(mesh.vertexCount).toBeLessThanOrEqual(1392);
     expect(mesh.indices.length / 3).toBeLessThanOrEqual(2496);
+  });
+
+  it.each(coilCases)("winds $name in well under 50 ms", ({ armature, size, params }) => {
+    const g = buildArmature(armature, size);
+    const under = bareRadiusProfile(g);
+    const build = () => wireWrap(params, g, under, 0, materials);
+    for (let i = 0; i < 20; i++) build();
+
+    // The median of 31 builds, as for the armatures: one stall on a shared CI machine cannot fail it, but a slow generator will.
+    const times: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      const started = performance.now();
+      build();
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    expect(times[15]!).toBeLessThan(50);
+  });
+
+  it("builds the nymph's bead, coil and thread, as the step runner does, in under 50 ms", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
+    const build = () => stackSteps(pattern, g, materials);
+    for (let i = 0; i < 5; i++) build();
+    const times: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      const started = performance.now();
+      build();
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    expect(times[15]!).toBeLessThan(50);
+  });
+
+  it.each(coilCases)("$name: the coil's mesh stays within a thread's, which does not depend on the machine's clock", ({ armature, size, params }) => {
+    const g = buildArmature(armature, size);
+    const { geometry } = wireWrap(params, g, bareRadiusProfile(g), 0, materials);
+    // The side of a coil may have as many triangles as a thread, 100,000, and its two caps add twelve.
+    expect(geometry.indices.length / 3).toBeLessThanOrEqual(2 * MAX_WRAP_SEGMENTS + 12);
+    // These are far smaller: the nymph's lead is under 10,000, and copper wire half-way along the tube the most, 20,588.
+    expect(geometry.indices.length / 3).toBeLessThan(22_000);
   });
 
   it("no bead, however small its bore or thin its wall, has more than 29 rings and 26 bands of 48: 1392 vertices and 2496 triangles", () => {

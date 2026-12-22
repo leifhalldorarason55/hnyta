@@ -2,10 +2,13 @@
  * The bead operation: a bead on the armature, with its front rim at a station.
  *
  * A bead is rigid. Thread lies on whatever is under it, but a bead keeps its
- * own shape, and nothing is wound on it. So this generator returns two things
- * a thread wrap does not: where the bead sits (`seat`), and the part of the
- * tying zone it keeps later steps out of (`keepOut`). The step runner uses the
- * second to seat the steps that come after it (seating.ts).
+ * own shape, and nothing is wound on it. So this generator returns three
+ * things a thread wrap does not: where the bead sits (`seat`), the part of
+ * the tying zone it keeps later steps out of (`keepOut`), and the room inside
+ * it (`bore`). The step runner uses the last two to seat the steps that come
+ * after it (seating.ts): a thread wrap rests against the bead, and a wire
+ * wrap, which is slid along the armature, goes into its bore as far as it
+ * fits.
  *
  * HOW THE STEP AND THE MATERIAL ARE READ (working assumptions, like the hook
  * readings: the schema names these fields but does not say how they are
@@ -39,7 +42,8 @@
  * - B5. It is centred on the armature's axis. A real bead hangs on the wire
  *   with play, which is not modelled. Nor is the bead checked as a rigid body
  *   on its way round a hook's bend: only radii are compared (see X4 below).
- * - B6. Nothing is wound on a bead. See SEATING.
+ * - B6. Nothing is wound on a bead. See SEATING. A coil that was wound
+ *   behind it can be slid into its bore: see THE ROOM INSIDE IT.
  * - B7. How it gets there. On a hook it goes on over the point and round the
  *   bend. On a tube it goes on over the front end.
  *
@@ -49,7 +53,9 @@
  * write, and of the first one behind it. Between the two, the tying zone is
  * under the bead. The runner moves an end of a later thread wrap that lies
  * under a bead out to one of those stations, and refuses a wrap that lies
- * wholly under a bead or runs across one (seating.ts has the cases).
+ * wholly under a bead or runs across one (seating.ts has the cases). An end
+ * of a later wire wrap is taken into the bore instead, where it fits (THE
+ * ROOM INSIDE IT, below).
  * - A station keeps its meaning: a place along the tying zone. Where a later
  *   step is built can differ from the station it names by up to the bead's
  *   length, and the step's outcome records the move. The alternative that
@@ -65,16 +71,31 @@
  *   is that small where the thread starts, on top of the armature. A wrap's
  *   first turn is a helix, here as at the start of any thread wrap, so round
  *   the armature the bare stretch between the rim and the thread widens by
- *   one turn's pitch: to about 0.16 mm on the nymph, whose turns are 0.15 mm
+ *   one turn's pitch: to about 0.16 mm on the size 14 hook for turns 0.15 mm
  *   apart.
- * - Only the `from` and `to` of a thread_wrap are seated so far, because
- *   thread_wrap is the only operation built after a bead. Bead steps are not
- *   seated. Single stations (`station`, `tagTo`) are not read yet: each later
- *   task that builds an operation with one settles how that operation reads
- *   it, and seats it on the side the thread is on (docs/BACKLOG.md).
- * - A limit worth knowing: the nymph's thread is seated because its `from`
- *   lies under the bead. A bead far enough back that both `from` and `to` are
- *   clear of it, one either side, has the thread refused as running across it.
+ * - Two operations are seated so far, the two built after a bead: the `from`
+ *   and `to` of a thread_wrap, against these edges, and the `from` and `to`
+ *   of a wire_wrap, into the bore where it fits and against these edges where
+ *   it does not. Bead steps are not seated. Single stations (`station`,
+ *   `tagTo`) are not read yet: each later task that builds an operation with
+ *   one settles how that operation reads it, and seats it on the side the
+ *   thread is on (docs/BACKLOG.md).
+ * - A limit worth knowing: a step is seated because one of its ends lies
+ *   under the bead, as the `from` of the nymph's lead wire does. A bead far
+ *   enough back that both `from` and `to` are clear of it, one either side,
+ *   has the step refused as running across it.
+ *
+ * THE ROOM INSIDE IT (a working assumption for the owner, like seating)
+ * A built bead also reports its bore: the free radius round the axis from its
+ * front rim to its rear rim, as points joined by straight lines. A plain bead
+ * gives its two rims, both at half its `bore_mm`. A countersunk one gives
+ * three points: the front rim, the place where the cone starts, and the rear
+ * rim at the radius of the cone's mouth. These are the bore and the cone of
+ * B3, as lathed. The runner reads them to slide a wire wrap into the bead as
+ * far as it fits (seating.ts, seatSlidSpan). The library's bead gives
+ * station 0 at 0.55 mm, station 0.1287 at 0.55 mm and station 0.2145 at
+ * 1.05 mm on the size 14 hook. The countersink's size is a placeholder, so
+ * how far a coil goes into this bead is one too.
  *
  * THE MESH
  * The outline of B2 and B3 turned about the axis in BEAD_SEGMENTS steps, in
@@ -201,6 +222,13 @@ export interface BeadResult {
   readonly span: { readonly from: number; readonly to: number };
   /** Where a later step may be seated. The step runner adds the step's id to these (seating.ts, KeepOut). */
   readonly keepOut: KeepOutEdges;
+  /**
+   * The room inside the bead, for something slid along the armature: the free radius round the axis, from the
+   * front rim to the rear rim, straight between these points. A plain bead gives its two rims, both at the
+   * bore's radius. A countersunk one gives the front rim, where the cone starts (both at the bore's radius),
+   * and the rear rim at the mouth's radius.
+   */
+  readonly bore: readonly { readonly station: number; readonly radius_mm: number }[];
   /** The surface after this step: `under`, raised to the sphere where the bead covers it. */
   readonly over: RadiusProfile;
 }
@@ -411,12 +439,18 @@ export function bead(params: BeadParams, geometry: ArmatureGeometry, under: Radi
     }
   }
 
+  // The room inside it, front rim to rear rim. The cone starts h + coneFrom_x behind the front rim.
+  const bore = [{ station: span.from, radius_mm: b }];
+  if (outline.coneFrom_x !== null) bore.push({ station: span.from + (h + outline.coneFrom_x) / zone_mm, radius_mm: b });
+  bore.push({ station: span.to, radius_mm: outline.rear.r });
+
   return {
     geometry: { mesh: lathe(outline, zone.path), length_mm, od_mm, bore_mm },
     material: id,
     seat: { path: zone.path, s_mm, frame: frameAt(path, s_mm) },
     span,
     keepOut: { front, rear },
+    bore,
     over: { radii_mm, cornerRadii_mm },
   };
 }

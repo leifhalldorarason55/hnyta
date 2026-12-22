@@ -27,7 +27,9 @@ import {
 } from "./framing";
 import { FOCUS_RING_COLOR, HEMISPHERE, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
+import { skyFor } from "./sky";
 import { makeThread, ThreadMesh, type SceneThread } from "./ThreadMesh";
+import { Wires, type SceneWire } from "./WireMesh";
 
 /** Vertical field of view of the camera, in degrees. */
 export const FOV_DEG = 35;
@@ -72,10 +74,12 @@ export interface FocusRequest {
 
 export interface SceneProps {
   readonly armature: SceneArmature;
-  /** The wraps to draw, in the order the thread goes on. */
+  /** The thread wraps to draw, in the order the thread goes on. */
   readonly threads: readonly SceneThread[];
   /** The beads to draw, each in its place. */
   readonly beads: readonly SceneBead[];
+  /** The coils of wire to draw, each in its place. */
+  readonly wires: readonly SceneWire[];
   /** The surface after the pattern's last step. The view is framed by it: the whole fly, a focused station and the closest zoom. */
   readonly surface: RadiusProfile;
   readonly player: PlayerLink;
@@ -509,15 +513,17 @@ function FocusRing({ station, armature, surface }: { station: number; armature: 
   );
 }
 
-export function Scene({ armature, threads, beads, surface, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
+export function Scene({ armature, threads, beads, wires, surface, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
   const reach = useMemo(() => surfaceReach(surface), [surface]);
   // The whole fly: the armature, and everything tied on its tying zone.
   const box = useMemo(() => wholeBox(boundsOf(armature.mesh.positions), armature.tyingLength_mm, reach), [armature.mesh, armature.tyingLength_mm, reach]);
+  // One sky for every metal bead and wire, on this pattern and on the next: it outlives both lists (sky.ts, sharedSky).
+  const sky = useMemo(() => skyFor([...beads, ...wires]), [beads, wires]);
   const gestures = useRef<GestureLog>({ count: 0, tapped: false });
-  /** The last tap on the armature or a bead, and which gesture it was. */
+  /** The last tap on the armature, a bead or a coil of wire, and which gesture it was. */
   const lastTap = useRef<{ readonly tap: Tap; readonly gesture: number } | null>(null);
 
-  /** A tap on the armature or on a bead: the second of two focuses on the station under it. */
+  /** A tap on the armature, a bead or a coil of wire: the second of two focuses on the station under it. */
   const onFlyClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
       // The click that ends a drag is not a tap.
@@ -546,7 +552,8 @@ export function Scene({ armature, threads, beads, surface, player, focus, resetI
       <directionalLight position={[-20, 30, -40]} intensity={1.6} />
       <directionalLight position={[30, -10, 30]} intensity={0.6} />
       <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onFlyClick} />
-      <Beads beads={beads} onClick={onFlyClick} />
+      <Beads beads={beads} sky={sky} onClick={onFlyClick} />
+      <Wires wires={wires} sky={sky} onClick={onFlyClick} />
       <Threads threads={threads} player={player} />
       {focus && <FocusRing station={focus.station} armature={armature} surface={surface} />}
       <CameraRig

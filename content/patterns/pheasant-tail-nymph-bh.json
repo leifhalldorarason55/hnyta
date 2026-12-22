@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.1.0",
   "id": "pheasant-tail-nymph-bh",
   "defaultLocale": "en",
   "name": { "en": "Beadhead Pheasant Tail Nymph", "is": "Pheasant Tail með kúluhaus" },
@@ -16,12 +16,21 @@
       }
     },
     {
+      "id": "weight",
+      "op": "wire_wrap",
+      "params": { "material": "lead_wire_0_38", "from": 0.08, "to": 0.54 },
+      "text": {
+        "en": "Wind touching turns of lead wire on the shank, then push them forward into the back of the bead.",
+        "is": "Vefðu blývír í þéttum vafningum um legginn og ýttu þeim svo fram, inn í kúluna að aftan."
+      }
+    },
+    {
       "id": "base",
       "op": "thread_wrap",
-      "params": { "material": "thread_8_0_black", "from": 0.08, "to": 1.0, "pitch_mm": 0.15, "layers": 1 },
+      "params": { "material": "thread_8_0_black", "from": 0.55, "to": 1.0, "pitch_mm": 0.15, "layers": 1 },
       "text": {
-        "en": "Start the thread behind the bead and lay a base to the bend.",
-        "is": "Festu tvinnann aftan við kúluna og vefðu undirlag aftur að bugnum."
+        "en": "Start the thread behind the lead and lay a base to the bend.",
+        "is": "Festu tvinnann aftan við blýið og vefðu undirlag aftur að bugnum."
       }
     },
     {

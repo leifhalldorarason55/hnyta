@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
-import { isMetal, makeBead, makeSky, seatMatrix, sharedSky, skyFor, type SceneBead } from "../src/scene/BeadMesh";
+import { makeBead, seatMatrix, type SceneBead } from "../src/scene/BeadMesh";
 import { beadLook, SKY, skyPixels } from "../src/scene/look";
+import { isMetal, makeSky, sharedSky, skyFor } from "../src/scene/sky";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
