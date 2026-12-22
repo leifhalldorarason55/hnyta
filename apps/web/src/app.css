@@ -190,7 +190,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 /* The hint has a line of its own, so it never fits beside the station and "Whole fly". */
 .hint { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--soft); }
 /* Where the panel has no room for that line, the hint lies over the foot of the view instead, under the fly, and lets every touch through. */
-.view .hint { display: none; position: absolute; inset: auto 0 0; padding: 6px 16px; line-height: 1.3; text-align: center; color: var(--stage-ink); pointer-events: none; }
+.view .hint { display: none; position: absolute; inset: auto 0 0; padding: 2px 16px 3px; line-height: 1.2; text-align: center; color: var(--stage-ink); pointer-events: none; }
 .locale { flex: none; margin-inline-start: auto; }
 
 /*

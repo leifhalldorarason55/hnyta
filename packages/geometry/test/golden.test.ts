@@ -17,7 +17,8 @@
  * behind a bead and behind a coil of wire, the coil itself, on the bare
  * armature and as the runner slides it into a bead, the body shells, on the
  * bare armature and as the runner builds them over the coil and up to the
- * bead, and the fibers: a tail with the turns that pin it, and the fibers
+ * bead, and the fibers: a tail with the turns that pin it, a bunch that is
+ * tied in, a wing case with some of its poses, and the fibers and the herl
  * wound on a body, as the runner builds them with their steps' own seeds.
  *
  * If a change to the output is intended, run the tests and paste the values
@@ -33,26 +34,37 @@ import {
   buildArmature,
   fiberWrap,
   herlWrap,
+  pressedUnder,
   PROFILE_SAMPLES,
   samplePath,
   stackSteps,
   tailTieIn,
   threadWrap,
+  tieIn,
+  WING_DONE,
+  wingCase,
+  wingCaseAt,
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
   type FiberBundle,
   type FiberWrapParams,
+  type HerlWrapParams,
   type RadiusProfile,
   type ShellResult,
   type TailResult,
   type TailTieInParams,
   type ThreadWrapParams,
   type ThreadWrapResult,
+  type TieInParams,
+  type TieInResult,
+  type WingCaseParams,
+  type WingCaseResult,
+  type WingPose,
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, beadCases, hexTube, library, materials, nymph, patterns, plasticTube, shellCases, tailCases, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
+import { armatureCases, beadCases, foldCases, hexTube, library, materials, nymph, patterns, plasticTube, shellCases, tailCases, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -488,7 +500,9 @@ const SHELLS: Record<string, string> = {
 /**
  * The same steps as the step runner builds them: on the lead and the thread,
  * the thorax on the abdomen's front end too, and seated to end behind the
- * bead. Recorded in task 7.
+ * bead. Recorded in task 7. The fibers of the wing case, which have been tied
+ * in under the thorax since task 12, part 2, change nothing in it: it is
+ * thicker than their bind all the way.
  */
 const STACKED_SHELLS: Record<string, string> = {
   "pheasant-tail-nymph-bh abdomen": "9112f58f2512f85a",
@@ -590,6 +604,17 @@ const STACKED_FIBERS: Record<string, string> = {
   "pheasant-tail-nymph-bh abdomen": "628cc57389f702a2",
 };
 
+/** The herl of each library herl_wrap, as the step runner builds it. Recorded when the flue came, in task 12, part 2. */
+const STACKED_HERLS: Record<string, string> = {
+  "pheasant-tail-nymph-bh thorax": "a0e0ab567b136cd6",
+};
+
+/** Each library tie_in of fibers and wing_case, as the step runner builds it: its fibers, and the rest of it. Recorded when they came, in task 12, part 2. */
+const STACKED_FOLDS: Record<string, readonly [fibers: string, rest: string]> = {
+  "pheasant-tail-nymph-bh wingcase_tiein": ["955d7c0404ca4bdb", "e3d7d62c14f1cf65"],
+  "pheasant-tail-nymph-bh wingcase": ["e3885d1320342de0", "800b36ae5e2efa45"],
+};
+
 /** Made-up tails, for what the library's does not have: no splay of its own, a tail in the middle of the hook that lies over what is behind it, many fibers all the way round, whose lowest go round the bend, and a tube. */
 const MADE_TAILS: readonly { name: string; armature: Armature; size: string; under?: RadiusProfile; params: TailTieInParams }[] = [
   { name: "six fibers without a splay, on the size 14 hook", armature: nymph, size: "14", params: { material: "pt_fibers_natural", station: 1, count: 6, length: { ratio: 0.8 } } },
@@ -622,6 +647,68 @@ const MADE_FIBER_PRINTS: Record<string, string> = {
   "a twisted band on the size 14 hook, toward the rear": "3deed71dcce41c60",
 };
 
+/** Made-up herls, for what the library's does not have: one strand and many, ends between two samples, and toward the rear on a tube. */
+const MADE_HERLS: readonly { name: string; armature: Armature; size: string; params: HerlWrapParams }[] = [
+  { name: "one herl on the size 14 hook, both ends between two samples", armature: nymph, size: "14", params: { material: "peacock_herl", from: 0.8765, to: 0.2345, turns: 7.5, profile: { type: "spline", points: [[0, 0.5], [0.4, 0.9], [1, 0.6]] }, strands: 1 } },
+  { name: "eight herls on the 25 mm round tube, toward the rear", armature: plasticTube, size: "25mm", params: { material: "peacock_herl", from: 0.1, to: 0.5, turns: 5, profile: { type: "cigar", rMax_mm: 2.4 }, strands: 8 } },
+];
+const MADE_HERL_PRINTS: Record<string, string> = {
+  "one herl on the size 14 hook, both ends between two samples": "5cd996941085d7c6",
+  "eight herls on the 25 mm round tube, toward the rear": "e893dfff556415f1",
+};
+
+/** Made-up bunches, for what the library's does not have: a tag, pointing to the front, one fiber, and an edge to climb. */
+const MADE_BUNCHES: readonly { name: string; armature: Armature; size: string; under?: RadiusProfile; params: TieInParams }[] = [
+  { name: "ten fibers with a tag to station 0.7 of the size 14 hook", armature: nymph, size: "14", params: { material: "pt_fibers_natural", station: 0.95, tagTo: 0.7 } },
+  { name: "one fiber that points to the front, on the size 14 hook", armature: nymph, size: "14", params: { material: "pt_fibers_natural", station: 0.5, count: 1, pointing: "front" } },
+  {
+    name: "sixteen fibers that go up over the end of a body, on the size 14 hook",
+    armature: nymph,
+    size: "14",
+    under: profileOf((s) => (s >= 0.6 ? 0.8 : 0.3), (s) => (s >= 0.6 ? 0.8 : 0.3)),
+    params: { material: "pt_fibers_natural", station: 0.6, count: 16 },
+  },
+  { name: "thick stems on the 25 mm round tube", armature: plasticTube, size: "25mm", params: { material: "hackle_stems_ginger", station: 0.4, count: 6 } },
+];
+const MADE_BUNCH_PRINTS: Record<string, readonly [fibers: string, rest: string]> = {
+  "ten fibers with a tag to station 0.7 of the size 14 hook": ["d4dd9d64570b7381", "73fccec616f2702b"],
+  "one fiber that points to the front, on the size 14 hook": ["9d7000a3afa133e7", "edfa55b568c42165"],
+  "sixteen fibers that go up over the end of a body, on the size 14 hook": ["091be83531b848cc", "25e05442ea4bc66c"],
+  "thick stems on the 25 mm round tube": ["818ff4ce5cfe32b2", "78fe0865ce01aa1a"],
+};
+
+/** Made-up wing cases on the size 14 hook, each over a round body on a bunch of ten: without legs and flat, and with four legs on each side and a high arch. And poses of the first, for what a finished one does not show. */
+const MADE_CASES: readonly { name: string; params: WingCaseParams; pose?: WingPose }[] = [
+  { name: "a flat case without legs", params: { tieIn: "bunch", from: 0.6, to: 0.2, arch: 0 } },
+  { name: "a high case with four legs on each side", params: { tieIn: "bunch", from: 0.6, to: 0.25, arch: 0.6, legsFromTips: 4 } },
+  { name: "the high case, half folded over", params: { tieIn: "bunch", from: 0.6, to: 0.25, arch: 0.6, legsFromTips: 4 }, pose: { fold: 0.5, collar: 0, sweep: 0 } },
+  { name: "the high case, on its way down into the groove", params: { tieIn: "bunch", from: 0.6, to: 0.25, arch: 0.6, legsFromTips: 4 }, pose: { fold: 0.85, collar: 0, sweep: 0 } },
+  { name: "the high case, its legs half way back", params: { tieIn: "bunch", from: 0.6, to: 0.25, arch: 0.6, legsFromTips: 4 }, pose: { fold: 1, collar: 1, sweep: 0.5 } },
+];
+const MADE_CASE_PRINTS: Record<string, readonly [fibers: string, spare: string, herl: string]> = {
+  "a flat case without legs": ["b0a051bcc76b8f22", "699a5508d6f4831e", "304ae2094d83ca9d"],
+  "a high case with four legs on each side": ["997f7e67cbed1f73", "e708535d4afe2c81", "3fd8232af75e346c"],
+  "the high case, half folded over": ["9d32c6c3f1d2a3ef", "2980445f5ca7f754", "e6fa71c4e4ace3d8"],
+  "the high case, on its way down into the groove": ["3fcb51dfe6c23705", "594a69575d0937fa", "47e1d5db44697e45"],
+  "the high case, its legs half way back": ["481e15213ea43d9a", "e708535d4afe2c81", "3fd8232af75e346c"],
+};
+
+/** A fingerprint of everything a bunch is but its fibers. */
+function bunchFingerprint({ material, wrap, span, station, pointing, around, leaves_mm, leavesAt, stands, held_mm, length_mm, over }: TieInResult): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify([material, pointing, wrapFingerprint(wrap)]));
+  for (const array of [around, stands, over.radii_mm, over.cornerRadii_mm, Float64Array.of(span.from, span.to, station, leaves_mm, leavesAt, ...held_mm, length_mm)]) hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** A fingerprint of everything a wing case is but the fibers that are kept: the spare ends, the collar, the case's line, its numbers and the surface it leaves. */
+function caseFingerprint({ material, spare, wrap, span, line_mm, over }: WingCaseResult): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify([material, fiberFingerprint(spare), wrapFingerprint(wrap)]));
+  for (const array of [line_mm, over.radii_mm, over.cornerRadii_mm, Float64Array.of(span.from, span.to)]) hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  return hash.digest("hex").slice(0, 16);
+}
+
 describe("recorded fibers", () => {
   /** What the step runner built of one step of a library pattern. */
   const built = (name: string, armature: Armature, size: string) => {
@@ -632,6 +719,7 @@ describe("recorded fibers", () => {
     return outcome;
   };
   const fiberCases = shellCases.filter(({ step }) => step.op === "fiber_wrap");
+  const herlCases = shellCases.filter(({ step }) => step.op === "herl_wrap");
   const tailPrints = (tail: TailResult) => [fiberFingerprint(tail.fibers), tailFingerprint(tail)];
 
   it.each(tailCases)("$name: the tail as the step runner builds it is bit for bit what was recorded", ({ name, armature, size }) => {
@@ -656,12 +744,49 @@ describe("recorded fibers", () => {
     expect(fiberFingerprint(fiberWrap(params, g, under ?? bareRadiusProfile(g), 4127, materials).fibers!)).toBe(MADE_FIBER_PRINTS[name]);
   });
 
-  it("has a recorded fingerprint for every library tail that is built and every library fiber_wrap, and none left over, and no two are the same", () => {
+  it.each(herlCases)("$name: its herl as the step runner builds it is bit for bit what was recorded", ({ name, armature, size }) => {
+    const outcome = built(name, armature, size);
+    if (outcome.kind !== "shell" || !outcome.shell.fibers) throw new Error(`${name} should be a shell with herl on it`);
+    expect(fiberFingerprint(outcome.shell.fibers)).toBe(STACKED_HERLS[name]);
+  });
+
+  it.each(foldCases)("$name: as the step runner builds it, it is bit for bit what was recorded", ({ name, armature, size }) => {
+    const outcome = built(name, armature, size);
+    if (outcome.kind === "tie_in") expect([fiberFingerprint(outcome.tieIn.fibers), bunchFingerprint(outcome.tieIn)]).toEqual(STACKED_FOLDS[name]);
+    else if (outcome.kind === "wing_case") expect([fiberFingerprint(outcome.wingCase.fibers), caseFingerprint(outcome.wingCase)]).toEqual(STACKED_FOLDS[name]);
+    else throw new Error(`${name} should be a bunch or a wing case`);
+  });
+
+  it.each(MADE_HERLS)("$name: bit for bit what was recorded", ({ name, armature, size, params }) => {
+    const g = buildArmature(armature, size);
+    expect(fiberFingerprint(herlWrap(params, g, bareRadiusProfile(g), 4127, materials).fibers!)).toBe(MADE_HERL_PRINTS[name]);
+  });
+
+  it.each(MADE_BUNCHES)("$name: bit for bit what was recorded", ({ name, armature, size, under, params }) => {
+    const g = buildArmature(armature, size);
+    const bunch = tieIn(params, g, under ?? bareRadiusProfile(g), 4127, materials, "thread_8_0_red");
+    expect([fiberFingerprint(bunch.fibers), bunchFingerprint(bunch)]).toEqual(MADE_BUNCH_PRINTS[name]);
+  });
+
+  it.each(MADE_CASES)("$name: its fibers, its spare ends and the herl pressed under it are bit for bit what was recorded", ({ name, params, pose = WING_DONE }) => {
+    const g = buildArmature(nymph, "14");
+    const tied = tieIn({ material: "pt_fibers_natural", station: 0.6 }, g, bareRadiusProfile(g), 4127, materials, "thread_8_0_red");
+    const body = herlWrap({ material: "peacock_herl", from: 0.6, to: params.to, turns: 5, profile: { type: "bulb", rMax_mm: 1 } }, g, tied.over, 4127, materials);
+    const made = wingCase(params, g, body.over, 4127, materials, "thread_8_0_red", tied);
+    const { fibers, spare } = wingCaseAt(made, pose);
+    expect([fibers, spare, pressedUnder(made, body.fibers!, pose)].map(fiberFingerprint)).toEqual(MADE_CASE_PRINTS[name]);
+  });
+
+  it("has a recorded fingerprint for every library step that makes fibers and is built, and none left over, and no two are the same", () => {
     expect(Object.keys(STACKED_TAILS).sort()).toEqual(tailCases.map(({ name }) => name).sort());
     expect(Object.keys(STACKED_FIBERS).sort()).toEqual(fiberCases.map(({ name }) => name).sort());
-    const prints = [STACKED_TAILS, STACKED_FIBERS, MADE_TAIL_PRINTS, MADE_FIBER_PRINTS].flatMap((recorded) => Object.values(recorded).flat());
+    expect(Object.keys(STACKED_HERLS).sort()).toEqual(herlCases.map(({ name }) => name).sort());
+    expect(Object.keys(STACKED_FOLDS).sort()).toEqual(foldCases.map(({ name }) => name).sort());
+    const prints = [STACKED_TAILS, STACKED_FIBERS, STACKED_HERLS, STACKED_FOLDS, MADE_TAIL_PRINTS, MADE_FIBER_PRINTS, MADE_HERL_PRINTS, MADE_BUNCH_PRINTS].flatMap((recorded) => Object.values(recorded).flat());
+    // Parting the legs moves neither what is cut away nor the herl, so of the made-up cases only the fibers differ from each other.
+    prints.push(...Object.values(MADE_CASE_PRINTS).map(([kept]) => kept));
     expect(new Set(prints).size).toBe(prints.length);
-    expect(prints).toHaveLength(2 + 1 + 2 * 4 + 4);
+    expect(prints).toHaveLength(2 + 1 + 1 + 2 * 2 + 2 * 4 + 4 + 2 + 2 * 4 + 5);
   });
 
   it("notices one number that has changed, in any buffer of either set, and a tail's own numbers", () => {

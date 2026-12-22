@@ -1,6 +1,6 @@
-import { bareRadiusProfile, buildArmature, fiberWrap, profileRadiusAt, stackSteps, type ArmatureGeometry } from "@hnyta/geometry";
+import { bareRadiusProfile, buildArmature, fiberWrap, profileRadiusAt, stackSteps, type ArmatureGeometry, type FiberBundle } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern } from "@hnyta/schema";
-import { DoubleSide, Group, Mesh, PerspectiveCamera, Raycaster, ShaderLib, Vector2, Vector3, type BufferGeometry, type MeshStandardMaterial, type WebGLRenderer } from "three";
+import { DoubleSide, DynamicDrawUsage, Group, Mesh, PerspectiveCamera, Raycaster, ShaderChunk, ShaderLib, StaticDrawUsage, Vector2, Vector3, type BufferAttribute, type BufferGeometry, type MeshStandardMaterial, type WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
@@ -9,16 +9,16 @@ import { loadContent } from "../src/content";
 import { segmentsFor } from "../src/play";
 import { makeBody, type SceneBody } from "../src/scene/BodyMesh";
 import { addStrips, FIBER_CHUNKS, makeFibers, type WoundOn } from "../src/scene/FiberMesh";
-import { FIBER_FINISH, SHELL_FINISH, underFibersLook } from "../src/scene/look";
+import { FIBER_FINISH, SHELL_FINISH, shellLook, underFibersLook } from "../src/scene/look";
 import type { SceneLayer } from "../src/scene/layers";
 import type { Shaders } from "../src/scene/reveal";
 import { makeRing } from "../src/scene/ring";
 import { bodyEnds, scenePatternOf } from "../src/scene/sceneArmature";
-import { makeShell } from "../src/scene/ShellMesh";
+import { makeShell, type SceneShell } from "../src/scene/ShellMesh";
 import { solidAt, stripsOf } from "../src/scene/strips";
 import { heldAt, makeTail, wideAt, type SceneTail } from "../src/scene/TailMesh";
 import { makeThread } from "../src/scene/ThreadMesh";
-import { coveredAt, FRONT_VERTEX, frontOf, SHELL_BEHIND, thickAt, woundAt, type BodyEnds } from "../src/scene/windingFront";
+import { coveredAt, FRONT_VERTEX, frontOf, restAt, SHELL_BEHIND, thickAt, woundAt, type BodyEnds } from "../src/scene/windingFront";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
@@ -118,6 +118,32 @@ describe("fibers made ready to draw", () => {
     for (const mesh of drawn.meshes) expect(mesh.raycast).not.toBe(Mesh.prototype.raycast);
   });
 
+  it("tell the card what a move changes, and share one sphere round them that goes with them, so that they are sorted and left out by where they are now", () => {
+    for (const moves of [false, true]) {
+      const { meshes, move } = makeFibers(tail.fibers, undefined, moves);
+      const [first, second] = meshes;
+      const attribute = (name: string) => first.geometry.getAttribute(name) as BufferAttribute;
+      // The buffers a move writes are kept where that is quick, if it is known that they will be.
+      for (const name of ["position", "normal", "color"]) expect(attribute(name).usage).toBe(moves ? DynamicDrawUsage : StaticDrawUsage);
+      expect(attribute("aside").usage).toBe(StaticDrawUsage);
+      const names = ["position", "normal", "color", "aside"];
+      const before = names.map((name) => attribute(name).version);
+      const center = first.geometry.boundingSphere!.center.clone();
+      const { bundle } = tail.fibers;
+      const lifted = Object.fromEntries((["barbs", "barbules"] as const).map((key) => [key, { ...bundle[key], positions: bundle[key].positions.map((value, i) => (i % 3 === 1 ? value + 30 : value)) }])) as unknown as FiberBundle;
+      let worked = 0;
+      for (const { geometry } of meshes) {
+        const { computeBoundingSphere } = geometry;
+        geometry.computeBoundingSphere = () => (worked++, computeBoundingSphere.call(geometry));
+      }
+      move(lifted);
+      expect(names.map((name, i) => attribute(name).version - before[i]!)).toEqual([1, 1, 1, 0]);
+      expect(first.geometry.boundingSphere).toBe(second.geometry.boundingSphere);
+      expect(second.geometry.boundingSphere!.center.y - center.y).toBeCloseTo(30, 4);
+      expect(worked).toBe(1);
+    }
+  });
+
   it("free their buffers and their materials", () => {
     const { meshes, dispose } = makeFibers(tail.fibers);
     const freed: string[] = [];
@@ -179,7 +205,53 @@ describe("the fibers' shader lines", () => {
     // The third number of `aside` is 1 on a barb and 0 on a barbule (strips.ts).
     expect(vertexShader).toContain("vQuill = aside.z;");
     expect(fragmentShader).toMatch(/diffuseColor\.rgb = mix\(diffuseColor\.rgb, [^;]* \* up \* up \* vQuill\);/);
-    expect(fragmentShader).toContain("material.specularColor *= vQuill;");
+    // What the lamps' highlight is reckoned from in the installed three.js, which that chunk has filled in by then. Other names in it stop nothing.
+    const line = "material.specularColorBlended *= vQuill;";
+    expect(ShaderChunk.lights_physical_fragment).toMatch(/material\.specularColorBlended = [^;]*;/);
+    expect(ShaderChunk.lights_physical_pars_fragment).toContain("vec3 f0 = material.specularColorBlended;");
+    expect(fragmentShader.indexOf(line)).toBeGreaterThan(fragmentShader.indexOf(FIBER_CHUNKS.fragmentLight));
+    expect(fragmentShader.indexOf(line)).toBeLessThan(fragmentShader.indexOf("#include <lights_fragment_begin>"));
+  });
+
+  it("take the way of a fiber that is not up to its thickness yet from where it goes when it is pressed: a barb's along the body and a barbule's from one of its points to the next", () => {
+    const thorax = layers.filter((layer) => layer.kind === "body")[1]!;
+    const { bundle } = thorax.fibers;
+    const { turns, span_mm, ends } = { turns: thorax.turns, span_mm: valueOf(shadersOf(makeBody(thorax).mesh.children[0] as Drawable), "span_mm"), ends: thorax.ends };
+    /** The shader's own sum for the way, with its call to `pressed` run here. */
+    const line = /objectNormal = (pressed\(.*\) - pressed\(position, u\));/.exec(made(false, true).vertexShader)![1]!;
+    const nextShare = /pressed\(position \+ ([\d.]+) \* normal, (.*)\) - /.exec(line)!;
+    const step_mm = Number(nextShare[1]);
+    const shareOf = new Function("u", "aside", "normal", "span_mm", `return ${nextShare[2]!};`) as (u: number, aside: { readonly z: number }, normal: { readonly x: number }, span_mm: number) => number;
+    const roundOf = (y: number, z: number) => Math.atan2(z, y) / (2 * Math.PI);
+    for (const grown of [0.3, 0.55, 0.8]) {
+      const wound = woundAt(grown, turns);
+      const pressed = ([x, y, z]: readonly [number, number, number], share: number): Vector3 => {
+        const rest = restAt(turns, share, thorax.underAt(x), ends);
+        const down = Math.min(1, rest.radius_mm / Math.hypot(y, z));
+        const out = down + (1 - down) * thickAt(wound, turns, share, roundOf(y, z));
+        return new Vector3(x + rest.past_mm, y * out, z * out);
+      };
+      for (const [set, quill] of [[bundle.barbs, 1], [bundle.barbules, 0]] as const) {
+        const at = (p: number) => new Vector3().fromArray(set.positions, 3 * p);
+        const turned: number[] = [];
+        for (let f = 0; f < set.fiberCount; f += quill ? 1 : 7) {
+          for (let p = set.starts[f]!; p + 1 < set.starts[f + 1]!; p++) {
+            const [here, next, share] = [at(p), at(p + 1), set.u[p]!];
+            const thick = thickAt(wound, turns, share, roundOf(here.y, here.z));
+            // Where the front is: on the way from nothing to its full thickness.
+            if (thick < 0.15 || thick > 0.95) continue;
+            const goes = pressed(next.toArray(), set.u[p + 1]!).sub(pressed(here.toArray(), share));
+            const way = next.clone().sub(here).normalize();
+            const says = pressed(here.clone().addScaledVector(way, step_mm).toArray(), shareOf(share, { z: quill }, way, span_mm)).sub(pressed(here.toArray(), share));
+            turned.push((goes.angleTo(says) * 180) / Math.PI);
+          }
+        }
+        turned.sort((a, b) => a - b);
+        expect(turned.length).toBeGreaterThan(20);
+        // Taken with a share that goes along with x, a tenth of the barbules went 50 to 85 degrees astray, and were drawn as dotted lines.
+        expect(turned[Math.floor(0.9 * turned.length)]!, `${quill ? "barbs" : "barbules"} at ${grown}`).toBeLessThan(10);
+      }
+    }
   });
 
   it("on a body follow the same front as its shell, and off it know nothing of one", () => {
@@ -196,7 +268,10 @@ describe("the fibers' shader lines", () => {
   });
 
   it("are four programs of their own, which three.js keeps apart, and apart from a thread's and a shell's", () => {
-    const [mesh, shell] = [makeBody(abdomen).mesh, makeShell(only("shell")).mesh];
+    // The abdomen as it would be drawn without its fibers.
+    const { fibers, turns, underAt, ends, ...bare } = abdomen;
+    const plain: SceneShell = { ...bare, kind: "shell", look: shellLook(fibers.ramp) };
+    const [mesh, shell] = [makeBody(abdomen).mesh, makeShell(plain).mesh];
     const keyed = [...makeFibers(tail.fibers).meshes, ...(mesh.children as Drawable[]), mesh, shell, makeThread(tail.thread).mesh];
     expect(keyed).toHaveLength(7);
     expect(new Set(keyed.map(({ material }) => material.customProgramCacheKey())).size).toBe(7);

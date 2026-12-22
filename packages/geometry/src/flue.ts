@@ -1,0 +1,239 @@
+/**
+ * The herl of a herl_wrap: a few herls wound side by side round the body shell
+ * (shell.ts), and the flue that stands out of them. A herl is one long fiber
+ * of a peacock's feather. Its middle is the quill, and the flue is its
+ * barbules, long, fine and close together. The shell is the solid under them
+ * and the surface later steps lie on, and is not changed by them.
+ *
+ * HOW THE STEP IS READ (working assumptions, like the hook readings: the
+ * schema names these fields but does not say how they are measured, and the
+ * readings are the owner's to change)
+ * - H1. The rope. `strands` is how many herls are wound at once, side by side
+ *   and evenly spaced round the armature, the first of them starting on top.
+ *   A step that does not say has DEFAULT_STRANDS. More than MAX_STRANDS are
+ *   drawn as that many.
+ * - H2. The way it goes. Every herl goes round `turns` times, in the standard
+ *   sense (types.ts, FRAMES), at an even pace along the axis from `from` to
+ *   `to`. A point's `u` is the shell's `u` at the point's own place, so herl
+ *   and shell can be cut at one place.
+ * - H3. The quill. `strandRadius_mm` is its radius. The shell's radius is the
+ *   body's outer radius without the flue (shell.ts, S2), so the quills lie in
+ *   its surface: QUILL_SUNK of their radius is between their middle and the
+ *   shell. On the Pheasant Tail Nymph they show 0.012 mm of their 0.24, and
+ *   the flue hides the most of that.
+ * - H4. The flue. `flueLength_mm` is how long a barbule is on the feather.
+ *   Wound, each turn lies on the flue of the one before, and only the outer
+ *   part of a barbule stands free: from FLUE_FREE[0] to [1] of its length
+ *   before it bends, more often little than much. On the nymph, whose herl
+ *   has 1.2 mm of flue, what stands free is 0.09 to 0.77 mm long. Half of it
+ *   ends within 0.16 mm of the shell, one in ten goes further than 0.3, and
+ *   the furthest about 0.7.
+ *   FLUE_PER_MM stand on each millimetre of each side of a quill. A real herl
+ *   has more, and finer: these are as many as can be told apart.
+ * - H5. The tufts. Flue does not stand like a brush. What is near each other
+ *   on one side of a quill is a tuft, TUFT_MM long. It leans one way, as far
+ *   over to its side as that tuft does, and runs together toward its tip. One
+ *   tuft is long and the next is short, so the body's outline is ragged. It
+ *   stands out from the body's own slope and not from the axis, so at the two
+ *   ends, where the body goes down, the flue leans out over what is there.
+ * - H6. The colour. The herl's ramp begins with the colour it has at a glance,
+ *   and goes on to those it turns to in the light. So the quills are at the
+ *   ramp's first colour, and so is most of the flue. In a few tufts it goes up
+ *   to 0.4 of the way along. `iridescence`, how much the colour moves along the
+ *   ramp with the angle it is seen from, is for whoever draws it: it changes
+ *   with the eye, and nothing here does. `depth` is 1 for a quill and at a
+ *   barbule's foot, and 0 at its tip.
+ *
+ * None of the flue goes into the shell, or into what is beside it. On the body
+ * before it the flue lies, and against a bead it bends up.
+ *
+ * A LARGE STEP IS THINNED
+ * One step makes at most MAX_QUILL_SEGMENTS pieces of quill, with fewer herls
+ * where it would need more, or one herl if even that needs more. Its flue is
+ * thinned evenly to MAX_BARBULES (fibers.ts). A step the shell accepts is never
+ * refused for its herl.
+ */
+import type { Material } from "@hnyta/schema";
+import { profileRadiusAt } from "./armature";
+import { barbulesOn, roomFor, type FiberBundle } from "./fibers";
+import { childSeed, randomFrom } from "./seed";
+import { clearOfWalls, WALL_MM } from "./surface";
+import { sinCos } from "./trig";
+import type { ArmatureGeometry, RadiusProfile } from "./types";
+import { combine, normalize, type Vec3 } from "./vec3";
+
+/** A material whose herl this file can wind. */
+export type HerlMaterial = Extract<Material, { kind: "herl" }>;
+
+/** How many herls are wound at once in a step that does not say (H1), and the most that are drawn. */
+export const DEFAULT_STRANDS = 3;
+export const MAX_STRANDS = 12;
+
+/** How many barbules of the flue stand free on each millimetre of each side of a quill (H4). */
+export const FLUE_PER_MM = 37;
+
+/** The shortest and the longest part of a barbule that stands free, as a share of the flue's length (H4). */
+export const FLUE_FREE: readonly [shortest: number, longest: number] = [0.14, 0.7];
+
+/** A barbule's radius at its root, in millimetres, and at its tip as a share of that. Flue is a little coarser to look at than a pheasant tail's (fibers.ts, F3). */
+export const FLUE_RADIUS_MM = 0.016;
+const FLUE_TIP = 0.35;
+
+/** The most pieces of quill one step makes. */
+export const MAX_QUILL_SEGMENTS = 12_000;
+
+/** How deep in the shell a quill's middle lies, as a share of its radius (H3). */
+const QUILL_SUNK = 0.9;
+
+/** Pieces in one turn of a quill. */
+const PIECES_PER_TURN = 32;
+
+/** How long a tuft is along its quill, and how much nearer to each other its barbules are at their tips: they meet that far out from it, in millimetres (H5). */
+const TUFT_MM = 0.17;
+const MEETS_MM = 0.3;
+
+/** How far a tuft leans over to its own side for each part it stands out, least and most, and how far each barbule may lean besides (H5). */
+const LEANS: readonly [least: number, most: number] = [0.05, 1.1];
+const LEANS_BY = 0.5;
+
+/** How far a tuft leans along its quill either way, and each barbule besides. */
+const SWEEPS = 0.8;
+const SWEEPS_BY = 0.25;
+
+/** How far a barbule bends along its quill at its tip, and toward the body, as a share of its length: at most. */
+const CURLS = 0.25;
+const DROOPS = 0.1;
+
+/** How freely a barbule bends aside, beside those of a wound fiber (fibers.ts). */
+const LOOSE = 0.5;
+
+/** How full the shortest tuft is, beside the longest. */
+const LEAST_FULL = 0.15;
+
+/** How far up the ramp a tuft may be, and each barbule besides (H6). */
+const GLINTS = 0.3;
+const GLINTS_BY = 0.1;
+
+/** How far to either side of a place the body's slope is looked at, in millimetres. */
+const SLOPE_MM = 0.12;
+
+/** The streams of random numbers a herl draws from. */
+const TUFTS = 1_000_000;
+const BARBULES = 2_000_000;
+
+const TWO_PI = 2 * Math.PI;
+
+/** What the herl needs to know of the shell it lies on. */
+export interface Rope {
+  /** The shell's two stations as built, in the order the step gives them. */
+  readonly from: number;
+  readonly to: number;
+  readonly turns: number;
+  readonly strands: number;
+  /** The surface the shell leaves. Between the two stations it is the shell's own outline. */
+  readonly over: RadiusProfile;
+}
+
+/** One tuft of the flue: five random numbers for all its barbules, and where its middle is along its quill. */
+interface Tuft {
+  readonly number: number;
+  readonly middle_mm: number;
+  readonly leans: number;
+  readonly sweeps: number;
+  readonly long: number;
+  readonly glints: number;
+  readonly curls: number;
+}
+
+/** The herl wound on a shell. The shell's step is already checked, and so is the material. */
+export function woundHerl({ from, to, turns, strands, over }: Rope, geometry: ArmatureGeometry, material: HerlMaterial, seed: number): FiberBundle {
+  const zone_mm = geometry.tyingZone.length_mm;
+  const radius_mm = material.strandRadius_mm;
+  const pieces = Math.ceil(PIECES_PER_TURN * turns);
+  const count = Math.max(1, Math.min(strands, MAX_STRANDS, Math.floor(MAX_QUILL_SEGMENTS / pieces)));
+  const barbs = roomFor(count, pieces + 1);
+  for (let j = 0, p = 0; j < count; j++) {
+    for (let k = 0; k <= pieces; k++, p++) {
+      const share = k / pieces;
+      const station = share === 1 ? to : from + (to - from) * share;
+      const [s, c] = sinCos(TWO_PI * (share * turns + j / count));
+      const shell_mm = profileRadiusAt(over, station);
+      // A quill thicker than what it is wound on lies half way in.
+      const out_mm = Math.max(shell_mm - QUILL_SUNK * radius_mm, shell_mm / 2);
+      barbs.positions[3 * p] = station * zone_mm;
+      barbs.positions[3 * p + 1] = out_mm * c;
+      barbs.positions[3 * p + 2] = out_mm * s;
+      barbs.radii_mm[p] = radius_mm;
+      barbs.u[p] = share;
+      barbs.along[p] = share;
+      barbs.shade[p] = 0;
+      barbs.depth[p] = 1;
+    }
+  }
+
+  // The tuft each side of each quill is at: its barbules come in order, so the last one made is all there is to keep.
+  const tufts: Tuft[] = [];
+  const tuftAt = (row: number, gone_mm: number): Tuft => {
+    // The rows' tufts do not begin side by side.
+    const number = Math.floor(gone_mm / TUFT_MM + 0.37 * row);
+    const kept = tufts[row];
+    if (kept?.number === number) return kept;
+    const random = randomFrom(childSeed(childSeed(seed, TUFTS + row), number));
+    const tuft = { number, middle_mm: (number + 0.5 - 0.37 * row) * TUFT_MM, leans: random(), sweeps: random(), long: random(), glints: random(), curls: random() };
+    tufts[row] = tuft;
+    return tuft;
+  };
+  const slopeAt = (x_mm: number): number => {
+    const [before, after] = [Math.max(0, (x_mm - SLOPE_MM) / zone_mm), Math.min(1, (x_mm + SLOPE_MM) / zone_mm)];
+    return (profileRadiusAt(over, after) - profileRadiusAt(over, before)) / ((after - before) * zone_mm);
+  };
+  const [shortest, longest] = FLUE_FREE;
+  const [front_mm, rear_mm] = [Math.min(from, to) * zone_mm, Math.max(from, to) * zone_mm];
+  const step_mm = zone_mm / (over.radii_mm.length - 1) / 4;
+  const barbules = barbulesOn(
+    barbs,
+    { perMm: FLUE_PER_MM, length_mm: [shortest * material.flueLength_mm, longest * material.flueLength_mm], radius_mm: FLUE_RADIUS_MM, tip: FLUE_TIP },
+    0,
+    childSeed(seed, BARBULES),
+    ({ fiber, at, tangent: t, side, gone_mm }, random) => {
+      const tuft = tuftAt(2 * fiber + (side > 0 ? 1 : 0), gone_mm);
+      const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
+      const out: Vec3 = [0, at[1] / off, at[2] / off];
+      const leans = side * (LEANS[0] + (LEANS[1] - LEANS[0]) * tuft.leans) + LEANS_BY * (random() - 0.5) - slopeAt(at[0]);
+      const sweeps = SWEEPS * (2 * tuft.sweeps - 1) + SWEEPS_BY * (random() - 0.5) - (gone_mm - tuft.middle_mm) / MEETS_MM;
+      const curls = CURLS * (2 * tuft.curls - 1);
+      return {
+        out,
+        way: normalize(combine([leans, out[1], out[2]], 1, t, sweeps)),
+        full: LEAST_FULL + (1 - LEAST_FULL) * tuft.long * tuft.long,
+        bend: combine(t, curls, out, -DROOPS),
+        loose: LOOSE,
+        shade: GLINTS * tuft.glints * tuft.glints * tuft.glints * tuft.glints + GLINTS_BY * random(),
+      };
+    },
+    (point, before) => {
+      const x = point[0];
+      const y = point[1];
+      const z = point[2];
+      if (x < 0 || x > zone_mm) return point;
+      const off = Math.sqrt(y * y + z * z);
+      let at = x;
+      let floor_mm = profileRadiusAt(over, at / zone_mm);
+      // Past an end of the shell, what stands far over the flue is a wall. The flue bends up against it, and does not lie over it, nor go through its edge to a place over it.
+      const away = at < front_mm ? -1 : at > rear_mm ? 1 : 0;
+      if (away !== 0) {
+        const end_mm = away < 0 ? front_mm : rear_mm;
+        while (at !== end_mm && floor_mm > off + WALL_MM) {
+          at = away < 0 ? Math.min(end_mm, at + step_mm) : Math.max(end_mm, at - step_mm);
+          floor_mm = profileRadiusAt(over, at / zone_mm);
+        }
+        at = clearOfWalls(over, zone_mm, end_mm, before ?? point, [at, y, z], away);
+        floor_mm = profileRadiusAt(over, at / zone_mm);
+      }
+      if (at === x && !(off < floor_mm)) return point;
+      const to = off < floor_mm ? floor_mm / off : 1;
+      return [at, y * to, z * to];
+    },
+  );
+  return { barbs, barbules };
+}

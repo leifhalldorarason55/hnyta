@@ -1,8 +1,9 @@
 import type { FiberBundle } from "@hnyta/geometry";
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshStandardMaterial, Vector2, Vector3, type Camera, type WebGLRenderer } from "three";
+import { BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, MeshStandardMaterial, Sphere, Vector2, Vector3, type Camera, type WebGLRenderer } from "three";
+import { GLINT_COLOR, glintVertex, rampUniform } from "./iridescence";
 import { FIBER_FINISH, type ColorRamp } from "./look";
 import { insertLines, REVEAL_CHUNKS, type RevealUniform, type Shaders } from "./reveal";
-import { solidAt, stripsOf } from "./strips";
+import { moveStrips, solidAt, stripsOf } from "./strips";
 import { addWindingFront, glsl, type FrontUniforms } from "./windingFront";
 
 /** The fibers of one step, as the scene gets them. */
@@ -10,6 +11,8 @@ export interface SceneFibers {
   readonly bundle: FiberBundle;
   /** The colours of their material, from the materials library. */
   readonly ramp: ColorRamp;
+  /** How much their colour moves along the ramp with the angle they are seen from, 0 to 1, from the materials library (iridescence.ts). Without it, not at all. */
+  readonly iridescence?: number;
 }
 
 /** What fibers that are wound on a body need to go on with it (windingFront.ts). */
@@ -27,6 +30,8 @@ export interface DrawnFibers {
   readonly meshes: readonly [solid: Mesh<BufferGeometry, MeshStandardMaterial>, faint: Mesh<BufferGeometry, MeshStandardMaterial>];
   /** How wide the fibers are drawn, as a share of their own width. */
   readonly wide: RevealUniform;
+  /** Moves the fibers to where they are in another pose of the bundle they were made of. */
+  readonly move: (bundle: FiberBundle) => void;
   readonly dispose: () => void;
 }
 
@@ -38,7 +43,7 @@ export const FIBER_CHUNKS = {
   fragmentLight: "#include <lights_physical_fragment>",
 } as const;
 
-/** How far along a wound fiber the next place is that gives its way while it is pressed down, in millimetres. */
+/** How far along a wound fiber the next place is that gives its way while it is pressed down, in millimetres. A barb goes on as it goes along the armature, so its next place is a little later. All of a barbule goes on with its foot. */
 const NEXT_MM = 0.02;
 
 /** How much of its thickness a body has to have for the fibers on it to be as wide as they are. Where it has less they run out to nothing, at its two ends and at the front, so none stops in a square stub. */
@@ -65,11 +70,20 @@ const QUILL_TINT = [1.1, 1, 0.88] as const;
 /** How much of the light a fiber mirrors at its edges: what three.js gives anything that is no metal, seen straight on. */
 const MIRRORS = 0.04;
 
+/** The attributes that are written again when fibers are moved: what strips.ts writes for a pose. */
+const MOVED = ["position", "normal", "color", "lit"] as const;
+
 /** The uniforms of the fibers' lines. */
 export interface FiberUniforms {
   /** How many pixels a millimetre is on screen, one millimetre from the camera. */
   readonly pixels: RevealUniform;
   readonly wide: RevealUniform;
+}
+
+/** What an iridescent material's fibers need besides. */
+export interface Iridescent {
+  readonly ramp: ColorRamp;
+  readonly iridescence: number;
 }
 
 /**
@@ -89,13 +103,16 @@ export interface FiberUniforms {
  *   that points at the camera what shows is its end, which faces the camera.
  * - Seen along its surface, anything smooth mirrors the lamp behind it. The
  *   edge of a feather's fiber is not smooth, so it mirrors no more there than
- *   seen straight on. With more, each fiber had a dotted white edge.
+ *   seen straight on. With more, each fiber had a dotted white edge. A
+ *   barbule mirrors nothing: with it, a grey film lay over all of a dark herl.
  * - A `faint` fiber is narrower than a pixel: as much of the pixel as it
  *   covers is the fiber, and the rest is what is behind it. A solid one is
  *   drawn a pixel wide where it is a little less, and not at all where it runs
  *   out to nothing.
+ * - An iridescent fiber's colour follows from the angle it is seen from
+ *   (iridescence.ts).
  */
-export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: boolean, on?: WoundOn): void {
+export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: boolean, on?: WoundOn, glints?: Iridescent): void {
   if (on) addWindingFront(shaders, on.front);
   Object.assign(shaders.uniforms, uniforms);
   let vertex = shaders.vertexShader;
@@ -104,7 +121,7 @@ export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: bool
     vertex = insertLines(
       vertex,
       FIBER_CHUNKS.vertexWay,
-      `\tobjectNormal = pressed(position + ${NEXT_MM} * normal, u + ${NEXT_MM} * normal.x / span_mm) - pressed(position, u);`,
+      `\tobjectNormal = pressed(position + ${NEXT_MM} * normal, u + aside.z * ${NEXT_MM} * normal.x / span_mm) - pressed(position, u);`,
       "after",
     );
     vertex = vertex.replace("attribute float u;", "attribute float u;\nuniform float span_mm;");
@@ -125,6 +142,12 @@ export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: bool
 	gl_Position = projectionMatrix * mvPosition;`,
     "after",
   );
+  if (glints) {
+    Object.assign(shaders.uniforms, { iridescence: { value: glints.iridescence }, ramp: { value: rampUniform(glints.ramp) } });
+    vertex = insertLines(vertex, REVEAL_CHUNKS.vertexCommon, glintVertex(glints.ramp.length), "after");
+    // After the lines above, which find out the way to the eye.
+    vertex = vertex.replace("\tvAcross = aside.y;", `${GLINT_COLOR}\n\tvAcross = aside.y;`);
+  }
   let fragment = insertLines(shaders.fragmentShader, REVEAL_CHUNKS.fragmentCommon, "varying float vAcross;\nvarying float vWide;\nvarying float vQuill;", "after");
   fragment = insertLines(fragment, REVEAL_CHUNKS.fragmentClip, faint ? "\tdiffuseColor.a = min(vWide, 1.0);" : "\tif (vWide < 0.5) discard;", "before");
   fragment = insertLines(
@@ -144,7 +167,7 @@ export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: bool
 	normal = normalize(across * off + mix(toward, cross(across, way), square) * sqrt(1.0 - off * off));`,
     "after",
   );
-  fragment = insertLines(fragment, FIBER_CHUNKS.fragmentLight, `\tmaterial.specularF90 = ${glsl(MIRRORS)} * vQuill;\n\tmaterial.specularColor *= vQuill;`, "after");
+  fragment = insertLines(fragment, FIBER_CHUNKS.fragmentLight, `\tmaterial.specularF90 = ${glsl(MIRRORS)} * vQuill;\n\tmaterial.specularColorBlended *= vQuill;`, "after");
   shaders.vertexShader = vertex;
   shaders.fragmentShader = fragment;
 }
@@ -159,20 +182,28 @@ export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: bool
  * The faint ones are drawn after everything opaque, are hidden by what is in
  * front of them, and hide nothing. A tap goes past both: what a fiber lies on
  * takes it.
+ *
+ * `moves` says that `move` is to be used on them, so that the buffers it writes
+ * are kept where they are quick to write.
  */
-export function makeFibers({ bundle, ramp }: SceneFibers, on?: WoundOn): DrawnFibers {
+export function makeFibers({ bundle, ramp, iridescence = 0 }: SceneFibers, on?: WoundOn, moves = false): DrawnFibers {
   const strips = stripsOf(bundle, ramp);
+  const glints: Iridescent | undefined = iridescence > 0 ? { ramp, iridescence } : undefined;
   const attributes: Record<string, BufferAttribute> = {
     position: new BufferAttribute(strips.positions, 3),
     normal: new BufferAttribute(strips.ways, 3),
-    color: new BufferAttribute(strips.colors, 3),
     aside: new BufferAttribute(strips.asides, 3),
   };
+  if (glints) attributes.lit = new BufferAttribute(strips.lit, 3);
+  else attributes.color = new BufferAttribute(strips.colors, 3);
   if (on) {
     attributes.u = new BufferAttribute(strips.u, 1);
     attributes.under_mm = new BufferAttribute(Float32Array.from(strips.u, (_, v) => on.underAt(strips.positions[3 * v]!)), 1);
   }
+  if (moves) for (const name of MOVED) attributes[name]?.setUsage(DynamicDrawUsage);
   const index = new BufferAttribute(strips.indices, 1);
+  // Both meshes lie in the same place, so they share the one sphere round them, and it is worked out once for both.
+  const sphere = new Sphere();
   const uniforms: FiberUniforms = { pixels: { value: 1 }, wide: { value: 1 } };
   const size = new Vector2();
   const middle = new Vector3();
@@ -181,7 +212,7 @@ export function makeFibers({ bundle, ramp }: SceneFibers, on?: WoundOn): DrawnFi
     const geometry = new BufferGeometry();
     for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute);
     geometry.setIndex(index);
-    geometry.computeBoundingSphere();
+    geometry.boundingSphere = sphere;
     const material = new MeshStandardMaterial({
       ...FIBER_FINISH,
       vertexColors: true,
@@ -195,15 +226,14 @@ export function makeFibers({ bundle, ramp }: SceneFibers, on?: WoundOn): DrawnFi
       polygonOffsetFactor: 0,
       polygonOffsetUnits: -1,
     });
-    material.onBeforeCompile = (shaders) => addStrips(shaders, uniforms, faint, on);
-    // three.js tells programs apart by the text of the function above, which is the same for all four.
-    material.customProgramCacheKey = () => `fibers ${faint ? "faint" : "solid"} ${on ? "wound" : "free"}`;
+    material.onBeforeCompile = (shaders) => addStrips(shaders, uniforms, faint, on, glints);
+    // three.js tells programs apart by the text of the function above, which is the same for all of them.
+    material.customProgramCacheKey = () => `fibers ${faint ? "faint" : "solid"} ${on ? "wound" : "free"}${glints ? ` glints ${ramp.length}` : ""}`;
     const mesh = new Mesh(geometry, material);
     mesh.raycast = () => undefined;
     mesh.onBeforeRender = (renderer: WebGLRenderer, _scene: unknown, camera: Camera) => {
       const pixels = (camera.projectionMatrix.elements[5]! * renderer.getDrawingBufferSize(size).y) / 2;
       uniforms.pixels.value = pixels;
-      const sphere = geometry.boundingSphere!;
       const away_mm = -middle.copy(sphere.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
       const solid = solidAt(strips, (pixels * uniforms.wide.value) / Math.max(away_mm, 1e-4));
       if (faint) geometry.setDrawRange(6 * solid, 6 * (strips.pieceCount - solid));
@@ -212,9 +242,15 @@ export function makeFibers({ bundle, ramp }: SceneFibers, on?: WoundOn): DrawnFi
     return mesh;
   };
   const meshes = [make(false), make(true)] as const;
+  meshes[0].geometry.computeBoundingSphere();
   return {
     meshes,
     wide: uniforms.wide,
+    move: (moved) => {
+      moveStrips(strips, moved, ramp);
+      for (const name of MOVED) if (attributes[name]) attributes[name].needsUpdate = true;
+      meshes[0].geometry.computeBoundingSphere();
+    },
     dispose: () => {
       for (const { geometry, material } of meshes) {
         geometry.dispose();

@@ -68,7 +68,7 @@
  * accepts is never refused for its fibers.
  */
 import { profileRadiusAt } from "./armature";
-import { barbulesOn, ownShade, roomFor, shadeAt, type FiberBundle, type FiberMaterial } from "./fibers";
+import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, type FiberBundle, type FiberMaterial } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { highestBetween } from "./surface";
 import { sinCos } from "./trig";
@@ -248,7 +248,7 @@ export function woundFibers({ from, to, turns, twist, over }: Band, geometry: Ar
 
   const barbules = barbulesOn(
     barbs,
-    material,
+    barbulesOf(material),
     0,
     childSeed(seed, BARBULES),
     ({ fiber, at, tangent: t, u, side, depth }, random) => {

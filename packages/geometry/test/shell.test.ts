@@ -730,7 +730,7 @@ describe("S5: the surface it leaves", () => {
   });
 });
 
-/** A shell without the fibers that lie on it: they are winding.test.ts's. */
+/** A shell without what is wound on it: the fibers are winding.test.ts's, and the herl is flue.test.ts's. */
 const solidOf = ({ fibers: _, ...solid }: ShellResult): Omit<ShellResult, "fibers"> => solid;
 
 describe("S6: the turns", () => {
@@ -754,18 +754,20 @@ describe("what changes nothing about the shell", () => {
     for (const seed of [1, 4127, 2 ** 31, 2 ** 32 - 1]) expect(solidOf(fiberWrap(params, g, bareRadiusProfile(g), seed, materials))).toEqual(solid);
   });
 
-  it("strands and the seed of a herl_wrap, which are not read yet: it has no fibers", () => {
-    expect(wrapHerl({})).not.toHaveProperty("fibers");
-    expect(wrapHerl({ strands: 5 })).toEqual(wrapHerl({}));
+  it("strands and the seed of a herl_wrap, which are the herl's on it", () => {
+    const solid = solidOf(wrapHerl({}));
+    for (const strands of [1, 3, 5, 40]) expect(solidOf(wrapHerl({ strands }))).toEqual(solid);
     const g = buildArmature(nymph, "14");
     const params: HerlWrapParams = { material: LIBRARY_HERL, from: 0.4, to: 0.2, turns: 4, profile: { type: "bulb", rMax_mm: 1.1 } };
-    for (const seed of [1, 4127, 2 ** 31, 2 ** 32 - 1]) expect(herlWrap(params, g, bareRadiusProfile(g), seed, materials)).toEqual(wrapHerl({}));
+    for (const seed of [1, 4127, 2 ** 31, 2 ** 32 - 1]) expect(solidOf(herlWrap(params, g, bareRadiusProfile(g), seed, materials))).toEqual(solid);
   });
 
   it("which of the two operations it is: of the same span, profile and turns they make the same shell, and only the material and the fibers differ", () => {
     const same = { from: 0.4, to: 0.2, turns: 4, profile: { type: "bulb", rMax_mm: 1.1 } } as const;
-    expect({ ...wrapHerl(same), material: LIBRARY_FIBERS }).toEqual(solidOf(wrap(same).result));
-    expect(wrap(same).result.fibers).toBeDefined();
+    expect({ ...solidOf(wrapHerl(same)), material: LIBRARY_FIBERS }).toEqual(solidOf(wrap(same).result));
+    // The one has its band of fibers on it, and the other its three herls.
+    expect(wrap(same).result.fibers!.barbs.fiberCount).toBeGreaterThan(3);
+    expect(wrapHerl(same).fibers!.barbs.fiberCount).toBe(3);
     expect(wrapHerl(same).material).toBe(LIBRARY_HERL);
   });
 });

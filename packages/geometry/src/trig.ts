@@ -72,7 +72,8 @@ export function sinCos(x: number): readonly [sin: number, cos: number] {
   const r = x - k * PIO2_HI - k * PIO2_LO;
   const s = sinKernel(r);
   const c = cosKernel(r);
-  switch (((k % 4) + 4) % 4) {
+  // k is a whole number well under 2^31, so its last two bits say which quarter turn it is, below 0 too.
+  switch (k & 3) {
     case 0:
       return [s, c];
     case 1:

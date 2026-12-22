@@ -12,10 +12,13 @@
  * - a coil of wire is wound, and is then pushed into its bead if it was wound
  *   away from its place (the geometry package's push_mm);
  * - thread is wound;
- * - a tail's fibers are laid on the armature, and the turns of thread that pin
- *   them are then wound;
+ * - a tail's fibers, or another bunch that is tied in, are laid on the
+ *   armature, and the turns of thread that pin them are then wound;
  * - a body grows, from the end it is wound from to the other, with its fibers
- *   on it if they are drawn.
+ *   on it if they are drawn;
+ * - a wing case's fibers are folded over the body, tied down in front with a
+ *   few turns of thread, and their tips are then set in place: the legs go
+ *   back to their two sides, and what is left over is trimmed away.
  * Between two parts nothing moves for PAUSE_S, so each reads as a step of its
  * own. A step that is not drawn has no part and takes no time.
  *
@@ -28,10 +31,15 @@
  * - a slide takes 2 s, long enough to follow the bead round the bend;
  * - a push takes 0.8 s, for a move of a millimetre;
  * - laying a tail on takes 1.2 s, for a move of a few millimetres;
- * - a slide, a push and a tail laid on start and stop gently, as a hand does.
- * The Pheasant Tail Nymph takes 24.4 s: the bead 2 s, the lead 3.7 s and its
+ * - folding a wing case over takes 1.5 s: it swings right over, and the eye has
+ *   to follow it. Its turns of thread take 0.3 s each, slower than any other,
+ *   because there are only two. Its tips take 1 s to be set;
+ * - a slide, a push, a tail laid on, a fold and tips being set start and stop
+ *   gently, as a hand does.
+ * The Pheasant Tail Nymph takes 30.9 s: the bead 2 s, the lead 3.7 s and its
  * push 0.8 s, the thread 6.7 s, the tail 1.2 s and its turns of thread 1 s,
- * the abdomen 3.6 s, the thorax 2.4 s, and five pauses. A thread alone takes
+ * the abdomen 3.6 s, the wing case's fibers 1.2 s and 1 s, the thorax 2.4 s,
+ * the wing case 1.5 s, 0.6 s and 1 s, and seven pauses. A thread alone takes
  * the time it always has.
  *
  * PROGRESS
@@ -44,7 +52,7 @@
  * on. Times that differ by rounding alone count as the same, so a progress
  * worked out for the start or the end of a part lands on it.
  *
- * HOW A NEW OPERATION JOINS (a rib, a wing case)
+ * HOW A NEW OPERATION JOINS (a rib, a hackle)
  * Give it a plan in planOf, which does not compile until every kind of built
  * step has one: a list of stretches, each with its duration. If it goes on in
  * a way that is not here yet, add a word for it to Move, as "grow" is there
@@ -53,7 +61,10 @@
  * gives its turns, and the slider counts them. What the slider says of a new
  * kind of move is a message in the catalog, which steps.ts does not compile
  * without. The order, the pauses, the slider's notches, Back and Next and the
- * step list come with it. No other rule here changes.
+ * step list come with it. No other rule here changes. A step that changes what
+ * an earlier one laid down, as a wing case folds a bunch and presses the herl
+ * under it, is still one part of its own: the earlier step's layer is told how
+ * far the later one is (scene/layers.ts, showLayers).
  *
  * THE CONTROLS
  * - Next goes to the start of the next step. Back goes to the start of this
@@ -65,9 +76,9 @@
  *   there the first step.
  * - Neither does anything at its own end of the timeline.
  * - The slider's keys stop at notches: every turn, and every tenth of a slide,
- *   a push or a tail laid on. Its page keys show a step finished, as Next and
- *   Back do. A screen reader that moves the slider by its own step goes to the
- *   next notch too (sliderMoved).
+ *   a push, a tail laid on, a fold or tips being set. Its page keys show a step
+ *   finished, as Next and Back do. A screen reader that moves the slider by its
+ *   own step goes to the next notch too (sliderMoved).
  */
 import type { StepOutcome } from "@hnyta/geometry";
 
@@ -92,6 +103,15 @@ export const PUSH_S = 0.8;
 
 /** How long fibers take to be laid on the armature, in seconds. */
 export const LAY_S = 1.2;
+
+/** How long a wing case takes to be folded over the body, in seconds. */
+export const FOLD_S = 1.5;
+
+/** How long each turn of the thread that ties it down takes, in seconds. */
+export const TIE_S_PER_TURN = 0.3;
+
+/** How long its tips take to be set in place, in seconds. */
+export const SET_S = 1;
 
 /** How long nothing moves between two steps, in seconds. */
 export const PAUSE_S = 0.6;
@@ -126,8 +146,13 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
 /* The timeline                                                        */
 /* ------------------------------------------------------------------ */
 
-/** The ways something goes on: slid along the armature, wound round it, pushed along it into its place, laid down on it, or grown along it as a body is. */
-export type Move = "slide" | "wind" | "push" | "lay" | "grow";
+/**
+ * The ways something goes on: slid along the armature, wound round it, pushed
+ * along it into its place, laid down on it, or grown along it as a body is. And
+ * the three a wing case makes: folded over the body, tied down in front, and
+ * its tips set in place.
+ */
+export type Move = "slide" | "wind" | "push" | "lay" | "grow" | "fold" | "tie" | "set";
 
 /** One movement of a part, from start to finish. */
 export interface Stretch {
@@ -176,6 +201,15 @@ export const layOn = (): Stretch => ({ move: "lay", duration_s: LAY_S, eased: tr
 /** A body grown along the armature, by so many turns of what it is wound from. */
 export const growOn = (turns: number): Stretch => ({ move: "grow", duration_s: turns * GROW_S_PER_TURN, eased: false, turns });
 
+/** Fibers folded over the body, from where they lie behind it to where they are tied down in front of it. */
+export const foldOver = (): Stretch => ({ move: "fold", duration_s: FOLD_S, eased: true, turns: 0 });
+
+/** What is folded over tied down, with so many turns of thread. */
+export const tieDown = (turns: number): Stretch => ({ move: "tie", duration_s: turns * TIE_S_PER_TURN, eased: false, turns });
+
+/** The tips of what was tied down set in place: some swept back as legs, and the rest trimmed away. */
+export const setTips = (): Stretch => ({ move: "set", duration_s: SET_S, eased: true, turns: 0 });
+
 /** How a step goes on, or null for a step that is not drawn. */
 function planOf(outcome: StepOutcome, step: number): PartPlan | null {
   if (outcome.status !== "built") return null;
@@ -192,6 +226,10 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
       return { step, stretches: [layOn(), windOn(outcome.tail.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
     case "shell":
       return { step, stretches: [growOn(outcome.shell.totalTurns)] };
+    case "tie_in":
+      return { step, stretches: [layOn(), windOn(outcome.tieIn.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
+    case "wing_case":
+      return { step, stretches: [foldOver(), tieDown(outcome.wingCase.wrap.totalTurns), setTips()] };
     default:
       // A new kind of built step does not compile until it has a plan.
       return outcome satisfies never;

@@ -16,7 +16,9 @@
  * it is while the steps go on. Only the ring follows what is on at the moment
  * (reach.ts). Something that slides on comes from outside the fly, and the
  * view holds its whole way too, unless that would make the fly much smaller
- * (framedBox).
+ * (framedBox). For fibers that only swing past on their way over the fly it
+ * makes a little room, and what that does not hold leaves the picture for a
+ * moment (viewBox).
  */
 
 export type V3 = readonly [number, number, number];
@@ -187,7 +189,7 @@ export function fitDistance(box: Box, basis: Basis, fovDeg: number, aspect: numb
 export const MOST_SMALLER = 0.1;
 
 /** The width over the height of the view on a phone held upright: an iPhone 14 Pro's, in an app that leaves the page 660 pixels of height, as measured. */
-export const UPRIGHT_ASPECT = 393 / 265;
+export const UPRIGHT_ASPECT = 393 / 244;
 
 /**
  * The box the whole-fly view holds: the fly's own, grown to hold the whole way
@@ -199,8 +201,79 @@ export const UPRIGHT_ASPECT = 393 / 265;
  */
 export function framedBox(fly: Box, ways: readonly Box[], fovDeg: number): Box {
   const all = ways.reduce(boxOfBoth, fly);
-  const size = fitDistance(fly, SIDE_VIEW, fovDeg, UPRIGHT_ASPECT) / fitDistance(all, SIDE_VIEW, fovDeg, UPRIGHT_ASPECT);
-  return size >= 1 - MOST_SMALLER ? all : fly;
+  const smaller = fitDistance(fly, SIDE_VIEW, fovDeg, UPRIGHT_ASPECT) / fitDistance(all, SIDE_VIEW, fovDeg, UPRIGHT_ASPECT);
+  return smaller >= 1 - MOST_SMALLER ? all : fly;
+}
+
+/** The fly may be drawn this share smaller to make room for what only swings past, and no more. It is there for a second, and the fly for the whole of the tying. */
+export const PASSING_SMALLER = 0.05;
+
+/** What the whole-fly view is made for: the box it holds, and that box grown to hold what only swings past as well. */
+export interface Framed {
+  readonly held: Box;
+  readonly passing: Box;
+}
+
+/** How many times viewBox halves the way from the one box to the other to find how far it may go. */
+const HALVINGS = 20;
+
+/**
+ * The box the whole-fly view shows in a window of this shape: the one it holds,
+ * grown toward the one that has room for what swings past too, as far as the
+ * fly is not drawn more than PASSING_SMALLER smaller for it. How much of the
+ * way that is depends on the window. On a phone held upright on the whole
+ * screen it is all of it. In a wide, low window it is little, and there the
+ * tips leave the picture at the top while they are over the fly.
+ */
+export function viewBox({ held, passing }: Framed, fovDeg: number, aspect: number): Box {
+  const nearest = fitDistance(held, SIDE_VIEW, fovDeg, aspect);
+  const between = (share: number): Box => {
+    const at = (a: V3, b: V3): V3 => [a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1]), a[2] + share * (b[2] - a[2])];
+    return { min: at(held.min, passing.min), max: at(held.max, passing.max) };
+  };
+  const fits = (box: Box): boolean => nearest / fitDistance(box, SIDE_VIEW, fovDeg, aspect) >= 1 - PASSING_SMALLER;
+  if (fits(passing)) return passing;
+  let [low, high] = [0, 1];
+  for (let i = 0; i < HALVINGS; i++) {
+    const middle = (low + high) / 2;
+    if (fits(between(middle))) low = middle;
+    else high = middle;
+  }
+  return between(low);
+}
+
+/** Room left at the edge of the view beside what only swings past, as FIT_MARGIN is for what is framed. It is there for a moment, so it may come much nearer. */
+export const SWING_MARGIN = 1.03;
+
+/**
+ * A box to frame so that some places beside the fly, packed x, y, z, are in the
+ * whole-fly view with `margin` to spare: `fly`, grown to hold each place where
+ * it is seen from the side, farther out the nearer it is to the camera. It is
+ * for thin things that reach far toward the camera, over the middle of the
+ * picture, as legs do. A box round those would leave room for its own nearest
+ * corners, where there is nothing. So along Z this box is the fly's.
+ */
+export function seenBox(fly: Box, positions: ArrayLike<number>, fovDeg: number, margin = FIT_MARGIN): Box {
+  const middle = centerOf(fly);
+  const away_mm = fitDistance(fly, SIDE_VIEW, fovDeg, UPRIGHT_ASPECT);
+  const [min, max] = [[...fly.min] as [number, number, number], [...fly.max] as [number, number, number]];
+  // How many times as far from its middle as the box the view reaches, there: the box's nearest side is what the camera stands off for.
+  const wider = (FIT_MARGIN / margin) * (away_mm / (away_mm - (fly.max[2] - fly.min[2]) / 2));
+  for (const k of [0, 1] as const) {
+    let [low, high] = [Infinity, -Infinity];
+    for (let i = 0; i < positions.length; i += 3) {
+      const seen = middle[k] + ((positions[i + k]! - middle[k]) * away_mm) / (away_mm + positions[i + 2]! - middle[2]);
+      low = Math.min(low, seen);
+      high = Math.max(high, seen);
+    }
+    // So a side of the box, for the view to reach so far with the other side where it is:
+    const sideFor = (reached: number, other: number) => (2 * reached + (wider - 1) * other) / (wider + 1);
+    const [before, after] = [sideFor(low, max[k]), sideFor(high, min[k])];
+    if (before < min[k] && after > max[k]) [min[k], max[k]] = [(low + high) / 2 - (high - low) / 2 / wider, (low + high) / 2 + (high - low) / 2 / wider];
+    else if (before < min[k]) min[k] = before;
+    else if (after > max[k]) max[k] = after;
+  }
+  return boxOfBoth(fly, { min, max });
 }
 
 /** How close and how far the tier may zoom, and the camera's clipping planes, for a window of this aspect. */
@@ -241,10 +314,10 @@ export const CLOSEST_ZOOM_RING_THICKNESSES = 20;
  * holds it further back still. It does not stay outside a bead beside the
  * point looked at once the view is turned towards that bead: focused at the
  * front end of the nymph's bead, the camera at its closest is inside the bead
- * from a turn of about 36 degrees, and just behind the bead from about 40,
+ * from a turn of about 36 degrees, and just behind the bead from about 66,
  * and the bead is drawn cut open or not at all. Nor does it stay outside a
  * body seen nearly end on: focused on the nymph's abdomen, it is inside the
- * body from a turn of about 56 degrees near the front and 73 at the rear end,
+ * body from a turn of about 44 degrees near the front and 73 at the rear end,
  * and then its shell is not drawn, its fibers are seen from inside, and the
  * thread and the lead under it show.
  * The same was true before there were beads, of the wire and the thread, and

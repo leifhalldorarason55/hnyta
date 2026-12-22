@@ -1,3 +1,4 @@
+import type { FiberBundle, WingPose } from "@hnyta/geometry";
 import { BufferAttribute, MeshStandardMaterial } from "three";
 import { isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./ArmatureMesh";
@@ -7,6 +8,7 @@ import { underFibersLook } from "./look";
 import { isWound, woundSpans } from "./reach";
 import type { SceneShell } from "./ShellMesh";
 import { addWindingFront, coveredAt, frontOf, reachedAt, SHELL_BEHIND, woundAt, type BodyEnds } from "./windingFront";
+import { onChange, poseOf } from "./wingPose";
 
 /** One drawn body of wound fibers, as the scene gets it: a shell, and the fibers on it. */
 export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
@@ -18,6 +20,9 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
   readonly underAt: (x_mm: number) => number;
   /** Where the body comes down at its two ends. */
   readonly ends: BodyEnds;
+  /** The index of the wing case step that presses the fibers down, if one does, and the fibers as they are under it in a pose. */
+  readonly changedBy?: number;
+  readonly pressedAt?: (pose: WingPose) => FiberBundle;
 }
 
 /**
@@ -28,6 +33,8 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
  * It goes on by winding. The shell and the fibers follow one front, the end of
  * the band of fibers going round (windingFront.ts), so a plain shell's flat
  * disc is not needed: at its front the body comes down to what is under it.
+ *
+ * A wing case that is folded over it later presses its fibers down as it comes.
  */
 export function makeBody(layer: SceneBody): Drawn {
   const { shell, turns, underAt, ends } = layer;
@@ -36,7 +43,7 @@ export function makeBody(layer: SceneBody): Drawn {
   const geometry = toBufferGeometry(shell);
   geometry.setAttribute("u", new BufferAttribute(u, 1));
   geometry.setAttribute("under_mm", new BufferAttribute(Float32Array.from(u, (_, v) => underAt(positions[3 * v]!)), 1));
-  const look = underFibersLook(layer.fibers.ramp);
+  const look = underFibersLook(layer.fibers.ramp, layer.fibers.iridescence);
   const material = new MeshStandardMaterial({
     color: look.color,
     metalness: look.metalness,
@@ -49,12 +56,18 @@ export function makeBody(layer: SceneBody): Drawn {
   material.onBeforeCompile = (shaders) => addWindingFront(shaders, front, SHELL_BEHIND);
   const mesh = layerMesh(geometry, material);
   const first_mm = positions[0]!;
-  const fibers = makeFibers(layer.fibers, { front, underAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm });
+  const fibers = makeFibers(layer.fibers, { front, underAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm }, layer.pressedAt !== undefined);
   mesh.add(...fibers.meshes);
   const spans = woundSpans(positions, ringCount, sides);
+  /** Moves the fibers to where they are under the wing case, once for each pose of it. Its legs do not press them. */
+  const press = onChange((fold: number, collar: number) => fibers.move(fold > 0 ? layer.pressedAt!({ fold, collar, sweep: 0 }) : layer.fibers.bundle), [0, 0]);
   return {
     mesh,
-    show: (reveal) => {
+    show: (reveal, later) => {
+      if (layer.pressedAt && later) {
+        const { fold, collar } = poseOf(later);
+        press(fold, collar);
+      }
       const grown = reveal.grow ?? 1;
       mesh.visible = isOn(reveal);
       const wound = woundAt(grown, turns);
