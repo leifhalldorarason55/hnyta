@@ -11,12 +11,16 @@ import {
   samplePath,
   sinCos,
   stackSteps,
+  tailTieIn,
   threadWrap,
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type FiberSet,
   type FiberWrapParams,
   type ShellResult,
+  type TailResult,
+  type TailTieInParams,
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
@@ -391,6 +395,85 @@ describe("determinism of the body shells", () => {
   });
 });
 
+/** The nymph's tail, one spread wide that goes round the bend, and thick ones on a tube. */
+const tailTypes: readonly { name: string; armature: Hook | typeof plasticTube; size: string; params: TailTieInParams }[] = [
+  { name: "the nymph's tail on the size 14 hook", armature: nymph, size: "14", params: { material: LIBRARY_FIBERS, station: 1, count: 6, length: { ratio: 0.78 }, splay_deg: 8 } },
+  { name: "18 fibers round the size 16 hook", armature: nymph, size: "16", params: { material: LIBRARY_FIBERS, station: 0.95, count: 18, length: { mm: 8 }, splay_deg: 30 } },
+  { name: "stems on the 25 mm round tube", armature: plasticTube, size: "25mm", params: { material: "hackle_stems_ginger", station: 1, count: 12, length: { mm: 18 } } },
+];
+const TAIL_THREAD = "thread_8_0_black";
+
+describe("determinism of the fibers", () => {
+  /** Every buffer of a tail, or of the fibers on a body. */
+  type Fibered = Pick<TailResult | ShellResult, "fibers">;
+  const buffersOf = ({ fibers }: Fibered) =>
+    [fibers!.barbs, fibers!.barbules].flatMap((set) => [set.starts, set.positions, set.radii_mm, set.u, set.along, set.shade, set.depth]);
+  const sameBytes = (a: readonly (Float32Array | Uint32Array)[], b: readonly (Float32Array | Uint32Array)[]) => {
+    expect(b).toHaveLength(a.length);
+    a.forEach((array, i) => expect(bytes(b[i]!).equals(bytes(array))).toBe(true));
+  };
+
+  it.each(tailTypes)("$name: the same input gives byte-identical buffers, whatever was built in between, and another seed gives others", ({ armature, size, params }) => {
+    const build = (seed: number) => {
+      const g = buildArmature(armature, size);
+      return tailTieIn(params, g, bareRadiusProfile(g), seed, materials, TAIL_THREAD);
+    };
+    const first = build(11);
+    const other = build(12);
+    const second = build(11);
+    sameBytes(buffersOf(first), buffersOf(second));
+    expect({ ...second, fibers: null }).toEqual({ ...first, fibers: null });
+    expect(bytes(other.fibers.barbs.positions).equals(bytes(first.fibers.barbs.positions))).toBe(false);
+  });
+
+  it.each(shellTypes)("the fibers of $name: the same input gives byte-identical buffers, twisted or not, and another seed gives others", ({ armature, size, params }) => {
+    const g = buildArmature(armature, size);
+    for (const twistFibers of [true, false]) {
+      const build = (seed: number) => fiberWrap({ ...params, twistFibers }, g, bareRadiusProfile(g), seed, materials);
+      const first = build(11);
+      const other = build(12);
+      sameBytes(buffersOf(first), buffersOf(build(11)));
+      expect(bytes(other.fibers!.barbs.positions).equals(bytes(first.fibers!.barbs.positions))).toBe(false);
+    }
+  });
+
+  it("the nymph's tail and its abdomen's fibers as the step runner builds them are byte for byte the same from one run to the next, and each run builds its own", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const fibersOf = () =>
+      stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials).steps.flatMap((outcome): Fibered[] =>
+        outcome.status !== "built" ? [] : outcome.kind === "tail" ? [outcome.tail] : outcome.kind === "shell" && outcome.shell.fibers ? [outcome.shell] : [],
+      );
+    const [first, second] = [fibersOf(), fibersOf()];
+    expect(first).toHaveLength(2);
+    first.forEach((made, i) => {
+      sameBytes(buffersOf(made), buffersOf(second[i]!));
+      expect(second[i]!.fibers!.barbs.positions).not.toBe(made.fibers!.barbs.positions);
+    });
+  });
+
+  it("a tail is built of fresh arrays, and does not write to its params, the surface, the armature or the materials library", () => {
+    const freeze = <T>(value: T): T => {
+      if (value !== null && typeof value === "object" && !ArrayBuffer.isView(value)) {
+        Object.freeze(value);
+        for (const inner of Object.values(value)) freeze(inner);
+      }
+      return value;
+    };
+    for (const { armature, size, params } of tailTypes) {
+      const g = buildArmature(armature, size);
+      const under = bareRadiusProfile(g);
+      const before = structuredClone({ g, params, under, materials });
+      const reference = tailTieIn(params, g, under, 0, materials, TAIL_THREAD);
+      const wrecked = tailTieIn(freeze(structuredClone(params)), freeze(structuredClone(g)), under, 0, freeze(structuredClone(materials)), TAIL_THREAD);
+      for (const array of [...buffersOf(wrecked), wrecked.over.radii_mm, wrecked.over.cornerRadii_mm, wrecked.wrap.geometry.positions]) array.fill(7);
+      expect({ g, params, under, materials }).toEqual(before);
+      const again = tailTieIn(params, g, under, 0, materials, TAIL_THREAD);
+      sameBytes(buffersOf(reference), buffersOf(again));
+      expect(again.over).toEqual(reference.over);
+    }
+  });
+});
+
 describe("sinCos", () => {
   it("stays within an absolute error of 2e-16 of Math.sin and Math.cos, out to a million radians", () => {
     let worst = 0;
@@ -533,6 +616,33 @@ describe("speed", () => {
     expect(times[15]!).toBeLessThan(20);
   });
 
+  it.each(tailTypes)("ties in $name in well under 50 ms", ({ armature, size, params }) => {
+    const g = buildArmature(armature, size);
+    const under = bareRadiusProfile(g);
+    const build = () => tailTieIn(params, g, under, 0, materials, TAIL_THREAD);
+    for (let i = 0; i < 20; i++) build();
+    const times: number[] = [];
+    for (let i = 0; i < 31; i++) {
+      const started = performance.now();
+      build();
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    expect(times[15]!).toBeLessThan(20);
+  });
+
+  it("the nymph's fibers, tail and abdomen together, are at most 60,000 triangles as the app draws them: about 48,000", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const { steps } = stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials);
+    const bundles = steps.flatMap((outcome) => (outcome.status !== "built" ? [] : outcome.kind === "tail" ? [outcome.tail.fibers] : outcome.kind === "shell" && outcome.shell.fibers ? [outcome.shell.fibers] : []));
+    // A piece of a barb is a ridge of four triangles, and one of a barbule a strip of two.
+    const pieces = ({ pointCount, fiberCount }: FiberSet) => pointCount - fiberCount;
+    const triangles = bundles.reduce((sum, { barbs, barbules }) => sum + 4 * pieces(barbs) + 2 * pieces(barbules), 0);
+    expect(bundles).toHaveLength(2);
+    expect(triangles).toBeGreaterThan(40_000);
+    expect(triangles).toBeLessThan(50_000);
+  });
+
   it("a shell on a surface the package makes has at most 256 rings of 48: 12384 vertices and 24572 triangles", () => {
     for (const { armature, size, params } of shellTypes) {
       const g = buildArmature(armature, size);
@@ -541,7 +651,7 @@ describe("speed", () => {
     }
   });
 
-  it("builds the nymph's bead, coil, thread and two shells, as the step runner does, in under 50 ms", () => {
+  it("builds the nymph's bead, coil, thread, tail and two shells, fibers and all, as the step runner does, in under 50 ms", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const build = () => stackSteps(pattern, g, materials);

@@ -36,10 +36,10 @@
     {
       "id": "tail",
       "op": "tail_tie_in",
-      "params": { "material": "pt_fibers_natural", "station": 1.0, "count": 6, "length": { "ratio": 0.5 }, "splay_deg": 8 },
+      "params": { "material": "pt_fibers_natural", "station": 1.0, "count": 6, "length": { "ratio": 0.78 }, "splay_deg": 8 },
       "text": {
-        "en": "Tie in 6 pheasant tail fibers. The tail should be half a shank long.",
-        "is": "Hnýttu inn 6 fasanafanir sem skott. Skottið á að vera hálf leggjarlengd."
+        "en": "Tie in 6 pheasant tail fibers with the tips to the rear. The tail should be as long as the body, from bead to bend.",
+        "is": "Hnýttu inn 6 fasanafanir sem skott með oddana aftur. Skottið á að vera jafnlangt og búkurinn, frá kúlu að bug."
       }
     },
     {

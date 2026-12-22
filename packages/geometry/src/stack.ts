@@ -4,11 +4,11 @@
  *
  * Each step that an operation generator exists for is built on the surface
  * the steps before it left, and the surface it leaves is what the next step
- * is built on. Five operations have a generator so far: bead, thread_wrap,
- * wire_wrap, fiber_wrap and herl_wrap. Every other step is reported as not
- * built yet and leaves the surface as it was, so a step after it lies where
- * it would without it. A step its generator refuses is reported with the
- * generator's reason and also leaves the surface as it was.
+ * is built on. Six operations have a generator so far: bead, thread_wrap,
+ * wire_wrap, tail_tie_in, fiber_wrap and herl_wrap. Every other step is
+ * reported as not built yet and leaves the surface as it was, so a step after
+ * it lies where it would without it. A step its generator refuses is reported
+ * with the generator's reason and also leaves the surface as it was.
  *
  * A bead is rigid, and nothing is wound on it. So the runner keeps what each
  * built bead reports as its keep-out, and seats every later thread_wrap,
@@ -28,6 +28,17 @@
  * shell. On the Pheasant Tail Nymph the abdomen is clear of the bead and is
  * not moved. The thorax ends at station 0.1, under the bead, and is moved to
  * end behind it.
+ *
+ * A tail_tie_in is pinned with the thread the tier has in hand, which the
+ * step does not name: the material of the last thread_wrap that was built
+ * before it. Its own turns are wound over its butts, and what comes after lies
+ * on them. It is not moved to rest against a bead: where it would lie under
+ * one it is refused (seating.ts, heldClear). Two kinds of tail have no
+ * generator yet, one of hair and one tied to a surface that is not round, as a
+ * hex tube's is. They are reported as not built, like an operation without a
+ * generator, and not as refused: nothing is wrong with such a step. That is
+ * read from the kind of its material and from the surface (tail.ts,
+ * tailWaits).
  *
  * A wire_wrap is a coil that is slid along the armature after it is wound, so
  * it meets a bead in another way: it goes into the bead's bore as far as it
@@ -60,9 +71,9 @@
  * A thread_wrap after a coil is built as before: on the current surface,
  * seated against the keep-outs. It lies on the coil where the coil is.
  *
- * The pattern's seed is passed to every generator unchanged. Giving each step
- * a seed of its own, derived from the pattern's seed and the step's id, waits
- * for the first operation that reads one: nothing does yet.
+ * Each generator is given its own step's seed, made from the pattern's seed
+ * and the step's id and nothing else (seed.ts, stepSeed). So a change to one
+ * step does not reshuffle the fibers of another.
  *
  * Nothing is kept between calls. Building only the steps after an edit waits
  * for the designer.
@@ -70,8 +81,10 @@
 import type { MaterialLibrary, Pattern, Step } from "@hnyta/schema";
 import { bareRadiusProfile } from "./armature";
 import { bead, type BeadResult } from "./bead";
-import { pushOf, seatedShown, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
+import { stepSeed } from "./seed";
+import { heldClear, pushOf, seatedShown, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 import { fiberWrap, herlWrap, type ShellResult } from "./shell";
+import { tailBind, tailTieIn, tailWaits, type TailResult } from "./tail";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { wireWrap, type WireWrapParams, type WireWrapResult } from "./wire";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
@@ -108,7 +121,13 @@ export type StepOutcome =
    * was.
    */
   | { readonly status: "built"; readonly kind: "shell"; readonly step: Step; readonly shell: ShellResult; readonly seated?: readonly Seated[] }
-  /** No generator exists for the step's operation yet. */
+  /** Built, a tail_tie_in step: the fibers it tied in and the turns that pin them. */
+  | { readonly status: "built"; readonly kind: "tail"; readonly step: Step; readonly tail: TailResult }
+  /**
+   * No generator exists for the step yet: none for its operation, or, for a
+   * tail_tie_in, none for the kind of its material or for a surface that is
+   * not round.
+   */
   | { readonly status: "not_built"; readonly step: Step }
   /**
    * The step was refused, for the reason given, in English for the console:
@@ -187,11 +206,14 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
   const steps: StepOutcome[] = [];
   const keepOuts: KeepOut[] = [];
   let beads: readonly BuiltBead[] = [];
+  /** The thread the tier has in hand: the material of the last thread_wrap built. */
+  let thread: string | undefined;
   for (const step of pattern.steps) {
+    const seed = stepSeed(pattern.seed, step.id);
     if (step.op === "bead") {
       let placed: BeadResult;
       try {
-        placed = bead(step.params, geometry, surface, pattern.seed, materials);
+        placed = bead(step.params, geometry, surface, seed, materials);
       } catch (error) {
         steps.push({ status: "refused", step, reason: reasonOf(error) });
         continue;
@@ -211,13 +233,32 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
       }
       let wrap: ThreadWrapResult;
       try {
-        wrap = threadWrap(params, geometry, surface, pattern.seed, materials);
+        wrap = threadWrap(params, geometry, surface, seed, materials);
       } catch (error) {
         steps.push({ status: "refused", step, reason: reasonOf(error) + afterSeating, ...moved });
         continue;
       }
       steps.push({ status: "built", kind: "thread", step, wrap, ...moved });
       surface = wrap.over;
+      thread = wrap.material;
+      continue;
+    }
+    if (step.op === "tail_tie_in") {
+      if (tailWaits(step.params, geometry, surface, materials, thread)) {
+        steps.push({ status: "not_built", step });
+        continue;
+      }
+      let tail: TailResult;
+      try {
+        const underBead = heldClear(tailBind(step.params, geometry, materials, thread), keepOuts);
+        if (underBead !== undefined) throw new Error(underBead);
+        tail = tailTieIn(step.params, geometry, surface, seed, materials, thread);
+      } catch (error) {
+        steps.push({ status: "refused", step, reason: reasonOf(error) });
+        continue;
+      }
+      steps.push({ status: "built", kind: "tail", step, tail });
+      surface = tail.over;
       continue;
     }
     if (step.op === "fiber_wrap" || step.op === "herl_wrap") {
@@ -230,7 +271,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
       let shell: ShellResult;
       try {
         const grow = step.op === "fiber_wrap" ? fiberWrap : herlWrap;
-        shell = grow(params, geometry, surface, pattern.seed, materials);
+        shell = grow(params, geometry, surface, seed, materials);
       } catch (error) {
         steps.push({ status: "refused", step, reason: reasonOf(error) + afterSeating, ...moved });
         continue;
@@ -253,7 +294,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
       }
       let wrap: WireWrapResult;
       try {
-        wrap = wireWrap(params, geometry, inside, pattern.seed, materials);
+        wrap = wireWrap(params, geometry, inside, seed, materials);
       } catch (error) {
         steps.push({ status: "refused", step, reason: reasonOf(error) + afterSeating, ...moved });
         continue;

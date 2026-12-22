@@ -58,11 +58,11 @@ export function seatedLines(outcome: StepOutcome): readonly MessageKey[] {
 
 /**
  * Everything the list says of a step under its state: that it is drawn as a
- * plain shape for now, as a body shell is until its fibers are drawn, and then
- * the lines for a move (seatedLines).
+ * plain shape for now, as a body shell is that has no fibers of its own on it
+ * yet, and then the lines for a move (seatedLines).
  */
 export function noteLines(outcome: StepOutcome): readonly MessageKey[] {
-  const plain = outcome.status === "built" && outcome.kind === "shell";
+  const plain = outcome.status === "built" && outcome.kind === "shell" && !outcome.shell.fibers;
   return [...(plain ? (["step.plainShape"] as const) : []), ...seatedLines(outcome)];
 }
 
@@ -151,10 +151,11 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   slide: "play.at.slide",
   wind: "play.at.wind",
   push: "play.at.push",
+  lay: "play.at.lay",
   grow: "play.at.grow",
 };
 
-/** The progress slider's spoken value: the step going on, and how far it is, in turns for what is wound or grown and as a share for what slides or is pushed. */
+/** The progress slider's spoken value: the step going on, and how far it is, in turns for what is wound or grown and as a share for what slides, is pushed or is laid on. */
 export function progressWords(where: Where, steps: readonly Step[], { t, whole, percent }: Words): string {
   return t(MOVE_TEXT[where.move], {
     step: whole.format(where.step + 1),

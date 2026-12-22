@@ -15,9 +15,10 @@
  * After the armatures come the thread, on the bare armature and on surfaces
  * that change along it, the bead, the thread as the step runner builds it
  * behind a bead and behind a coil of wire, the coil itself, on the bare
- * armature and as the runner slides it into a bead, and the body shells, on
- * the bare armature and as the runner builds them over the coil and up to the
- * bead.
+ * armature and as the runner slides it into a bead, the body shells, on the
+ * bare armature and as the runner builds them over the coil and up to the
+ * bead, and the fibers: a tail with the turns that pin it, and the fibers
+ * wound on a body, as the runner builds them with their steps' own seeds.
  *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
@@ -35,19 +36,23 @@ import {
   PROFILE_SAMPLES,
   samplePath,
   stackSteps,
+  tailTieIn,
   threadWrap,
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type FiberBundle,
   type FiberWrapParams,
   type RadiusProfile,
   type ShellResult,
+  type TailResult,
+  type TailTieInParams,
   type ThreadWrapParams,
   type ThreadWrapResult,
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, beadCases, hexTube, library, materials, nymph, patterns, plasticTube, shellCases, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
+import { armatureCases, beadCases, hexTube, library, materials, nymph, patterns, plasticTube, shellCases, tailCases, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -457,7 +462,8 @@ describe("recorded wire", () => {
 
 /**
  * A fingerprint of a body shell: 16 hex digits over every buffer, ring, count
- * and number it returns, the surface after it, and its material's name.
+ * and number it returns, the surface after it, and its material's name. The
+ * fibers on it, which came later, have one of their own below.
  */
 function shellFingerprint(result: ShellResult): string {
   const hash = createHash("sha256");
@@ -553,5 +559,126 @@ describe("recorded body shells", () => {
     const changed = structuredClone(result);
     changed.geometry.rings.radii_mm[3]! += 1e-12;
     expect(shellFingerprint(changed)).not.toBe(shellFingerprint(result));
+  });
+});
+
+/** A fingerprint of some fibers and their barbules: 16 hex digits over every buffer and count. */
+function fiberFingerprint({ barbs, barbules }: FiberBundle): string {
+  const hash = createHash("sha256");
+  for (const set of [barbs, barbules]) {
+    for (const array of [set.starts, set.positions, set.radii_mm, set.u, set.along, set.shade, set.depth]) hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+    hash.update(Buffer.from(Float64Array.of(set.fiberCount, set.pointCount).buffer));
+  }
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** A fingerprint of everything a tail is but its fibers: the turns that pin it with the surface after them, its material's name and its numbers. */
+function tailFingerprint({ material, wrap, span, held_mm, length_mm, over }: TailResult): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify([material, wrapFingerprint(wrap)]));
+  for (const array of [over.radii_mm, over.cornerRadii_mm, Float64Array.of(span.from, span.to, ...held_mm, length_mm)]) hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** Each library tail this package builds, as the step runner builds it: its fibers, and the rest of it. Recorded in task 12, when the fibers came. */
+const STACKED_TAILS: Record<string, readonly [fibers: string, rest: string]> = {
+  "pheasant-tail-nymph-bh tail": ["7ec4ccde4e966f7f", "5fe326ae966db837"],
+};
+
+/** The fibers of each library fiber_wrap, as the step runner builds them. Recorded in task 12. */
+const STACKED_FIBERS: Record<string, string> = {
+  "pheasant-tail-nymph-bh abdomen": "628cc57389f702a2",
+};
+
+/** Made-up tails, for what the library's does not have: no splay of its own, a tail in the middle of the hook that lies over what is behind it, many fibers all the way round, whose lowest go round the bend, and a tube. */
+const MADE_TAILS: readonly { name: string; armature: Armature; size: string; under?: RadiusProfile; params: TailTieInParams }[] = [
+  { name: "six fibers without a splay, on the size 14 hook", armature: nymph, size: "14", params: { material: "pt_fibers_natural", station: 1, count: 6, length: { ratio: 0.8 } } },
+  {
+    name: "a tail tied in at station 0.5 of the size 14 hook, over a body behind it",
+    armature: nymph,
+    size: "14",
+    under: profileOf((s) => (s >= 0.6 && s <= 0.8 ? 0.9 : 0.24), (s) => (s >= 0.6 && s <= 0.8 ? 0.9 : 0.24)),
+    params: { material: "pt_fibers_natural", station: 0.5, count: 9, length: { mm: 8 }, splay_deg: 12 },
+  },
+  { name: "20 fibers round the size 14 hook", armature: nymph, size: "14", params: { material: "pt_fibers_natural", station: 1, count: 20, length: { mm: 7 }, splay_deg: 30 } },
+  { name: "thick stems on the 25 mm round tube", armature: plasticTube, size: "25mm", params: { material: "hackle_stems_ginger", station: 0.98, count: 12, length: { mm: 20 }, splay_deg: 15 } },
+];
+const MADE_TAIL_PRINTS: Record<string, readonly [fibers: string, rest: string]> = {
+  "six fibers without a splay, on the size 14 hook": ["95f27953e6b7a8b6", "768775f52ea6b2de"],
+  "a tail tied in at station 0.5 of the size 14 hook, over a body behind it": ["78a86e17f44df795", "bdfb164d5a5506bb"],
+  "20 fibers round the size 14 hook": ["8b0067d7d0880b36", "ab3df736162bca46"],
+  "thick stems on the 25 mm round tube": ["441bfad040d149d5", "7c9312704c8861bd"],
+};
+
+/** The fibers of the made-up shells above, which are not twisted, and of a twisted band toward the rear. */
+const MADE_FIBERS: typeof MADE_SHELLS = [
+  ...MADE_SHELLS,
+  { name: "a twisted band on the size 14 hook, toward the rear", armature: nymph, size: "14", params: { material: "pt_fibers_natural", from: 0.25, to: 0.85, turns: 5.5, profile: { type: "bulb", rMax_mm: 0.9 }, twistFibers: true } },
+];
+const MADE_FIBER_PRINTS: Record<string, string> = {
+  "a cigar on the 25 mm round tube, toward the rear": "2bf7acd1767b1214",
+  "a spline on the size 14 hook, both ends between two samples": "eb300b21044cc29b",
+  "a constant body on the size 14 hook, over one higher than it from station 0.3 to 0.45": "528a00606375cc91",
+  "a twisted band on the size 14 hook, toward the rear": "3deed71dcce41c60",
+};
+
+describe("recorded fibers", () => {
+  /** What the step runner built of one step of a library pattern. */
+  const built = (name: string, armature: Armature, size: string) => {
+    const pattern = patterns.find((candidate) => name.startsWith(`${candidate.id} `))!;
+    const { steps } = stackSteps(pattern, buildArmature(armature, size), materials);
+    const outcome = steps.find((candidate) => `${pattern.id} ${candidate.step.id}` === name);
+    if (outcome?.status !== "built") throw new Error(`${name} should be built`);
+    return outcome;
+  };
+  const fiberCases = shellCases.filter(({ step }) => step.op === "fiber_wrap");
+  const tailPrints = (tail: TailResult) => [fiberFingerprint(tail.fibers), tailFingerprint(tail)];
+
+  it.each(tailCases)("$name: the tail as the step runner builds it is bit for bit what was recorded", ({ name, armature, size }) => {
+    const outcome = built(name, armature, size);
+    if (outcome.kind !== "tail") throw new Error(`${name} should be a tail`);
+    expect(tailPrints(outcome.tail)).toEqual(STACKED_TAILS[name]);
+  });
+
+  it.each(fiberCases)("$name: its fibers as the step runner builds them are bit for bit what was recorded", ({ name, armature, size }) => {
+    const outcome = built(name, armature, size);
+    if (outcome.kind !== "shell" || !outcome.shell.fibers) throw new Error(`${name} should be a shell with fibers`);
+    expect(fiberFingerprint(outcome.shell.fibers)).toBe(STACKED_FIBERS[name]);
+  });
+
+  it.each(MADE_TAILS)("$name: bit for bit what was recorded", ({ name, armature, size, under, params }) => {
+    const g = buildArmature(armature, size);
+    expect(tailPrints(tailTieIn(params, g, under ?? bareRadiusProfile(g), 4127, materials, "thread_8_0_red"))).toEqual(MADE_TAIL_PRINTS[name]);
+  });
+
+  it.each(MADE_FIBERS)("$name: its fibers are bit for bit what was recorded", ({ name, armature, size, under, params }) => {
+    const g = buildArmature(armature, size);
+    expect(fiberFingerprint(fiberWrap(params, g, under ?? bareRadiusProfile(g), 4127, materials).fibers!)).toBe(MADE_FIBER_PRINTS[name]);
+  });
+
+  it("has a recorded fingerprint for every library tail that is built and every library fiber_wrap, and none left over, and no two are the same", () => {
+    expect(Object.keys(STACKED_TAILS).sort()).toEqual(tailCases.map(({ name }) => name).sort());
+    expect(Object.keys(STACKED_FIBERS).sort()).toEqual(fiberCases.map(({ name }) => name).sort());
+    const prints = [STACKED_TAILS, STACKED_FIBERS, MADE_TAIL_PRINTS, MADE_FIBER_PRINTS].flatMap((recorded) => Object.values(recorded).flat());
+    expect(new Set(prints).size).toBe(prints.length);
+    expect(prints).toHaveLength(2 + 1 + 2 * 4 + 4);
+  });
+
+  it("notices one number that has changed, in any buffer of either set, and a tail's own numbers", () => {
+    const { armature, size, step } = tailCases[0]!;
+    const g = buildArmature(armature, size);
+    const tail = tailTieIn(step.params, g, bareRadiusProfile(g), 0, materials, "thread_8_0_black");
+    expect(fiberFingerprint(structuredClone(tail.fibers))).toBe(fiberFingerprint(tail.fibers));
+    for (const which of ["barbs", "barbules"] as const) {
+      for (const key of ["starts", "positions", "radii_mm", "u", "along", "shade", "depth"] as const) {
+        const changed = structuredClone(tail.fibers);
+        changed[which][key][5]! += 1e-3 + (key === "starts" ? 1 : 0);
+        expect(fiberFingerprint(changed)).not.toBe(fiberFingerprint(tail.fibers));
+      }
+    }
+    expect(tailFingerprint({ ...tail })).toBe(tailFingerprint(tail));
+    expect(tailFingerprint({ ...tail, length_mm: tail.length_mm + 1e-9 })).not.toBe(tailFingerprint(tail));
+    expect(tailFingerprint({ ...tail, held_mm: [0, tail.held_mm[1] + 1e-9, 0] })).not.toBe(tailFingerprint(tail));
+    expect(tailFingerprint({ ...tail, material: "hackle_stems_ginger" })).not.toBe(tailFingerprint(tail));
   });
 });

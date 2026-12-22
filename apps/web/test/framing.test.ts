@@ -1,4 +1,4 @@
-import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, profileRadiusAt, stackSteps, type Frame } from "@hnyta/geometry";
+import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, profileRadiusAt, stackSteps, type FiberBundle, type Frame } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern } from "@hnyta/schema";
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
@@ -44,6 +44,8 @@ import {
 } from "../src/scene/framing";
 import { ringSurface } from "../src/scene/reach";
 import { makeRing } from "../src/scene/ring";
+import { scenePatternOf } from "../src/scene/sceneArmature";
+import { sceneBox } from "../src/scene/sceneBox";
 
 const FOV = 35;
 const ASPECTS = [0.45, 0.6, 1, 16 / 9, 3.9];
@@ -113,6 +115,10 @@ function flyOf(json: unknown, through = Infinity) {
   const drawn: V3[] = [];
   const beads = [];
   const coils = [];
+  /** Every point of the fibers and their barbules, which stand out past what the surface says, and where a tail's are held before they are laid on. */
+  const fibers: V3[] = [];
+  const held: V3[] = [];
+  const pointsOf = ({ barbs, barbules }: FiberBundle): V3[] => [barbs, barbules].flatMap(({ positions, pointCount }) => Array.from({ length: pointCount }, (_, p): V3 => [positions[3 * p]!, positions[3 * p + 1]!, positions[3 * p + 2]!]));
   for (const outcome of stack.steps) {
     if (outcome.status !== "built") continue;
     const points: V3[] = [];
@@ -131,10 +137,21 @@ function flyOf(json: unknown, through = Infinity) {
         beads.push({ ...outcome.bead, points, centre: outcome.bead.seat.frame.position, R: outcome.bead.geometry.od_mm / 2 });
         break;
       }
+      // So are a tail's fibers and the turns that pin them.
+      case "tail": {
+        const at = outcome.tail.wrap.geometry.positions;
+        for (let i = 0; i < at.length; i += 3) points.push([at[i]!, at[i + 1]!, at[i + 2]!]);
+        const [x, y, z] = outcome.tail.held_mm;
+        const tail = pointsOf(outcome.tail.fibers);
+        fibers.push(...tail);
+        held.push(...tail.map((p): V3 => [p[0] + x, p[1] + y, p[2] + z]));
+        break;
+      }
       // A body shell is built in the armature's own coordinates too.
       case "shell": {
         const at = outcome.shell.geometry.positions;
         for (let i = 0; i < at.length; i += 3) points.push([at[i]!, at[i + 1]!, at[i + 2]!]);
+        if (outcome.shell.fibers) fibers.push(...pointsOf(outcome.shell.fibers));
         break;
       }
       default:
@@ -146,17 +163,22 @@ function flyOf(json: unknown, through = Infinity) {
   const bare = boundsOf(armatureMesh(geometry).positions);
   const reach = surfaceReach(stack.surface);
   const L = geometry.tyingZone.length_mm;
-  const box = wholeBox(bare, L, reach);
-  // Every bead's way onto the armature, and the box the app's view holds: the fly with those ways, or the fly alone.
-  const ways = beads.map((bead) => wayBox((share) => beadFrameAt(geometry, bead, share).position, bead.R));
-  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, box, ways, view: framedBox(box, ways, FOV), drawn, beads, coils };
+  const boxOf = (points: readonly V3[]): Box => boundsOf(Float64Array.from(points.flat()));
+  const wound = wholeBox(bare, L, reach);
+  const box = fibers.length > 0 ? boxOfBoth(wound, boxOf(fibers)) : wound;
+  // Every way onto the armature, a bead's and a tail's, and the box the app's own view holds: the fly with those ways, or the fly alone.
+  const ways = [...beads.map((bead) => wayBox((share) => beadFrameAt(geometry, bead, share).position, bead.R)), ...(held.length > 0 ? [boxOf(held)] : [])];
+  const scene = scenePatternOf({ ok: true, file: pattern.id, pattern: { ...pattern, steps: pattern.steps.slice(0, through) }, armature: library[pattern.armature.model]!, warnings: [] }, materials);
+  const view = sceneBox(scene.armature, scene.layers, surfaceReach(scene.surface), FOV);
+  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, view, drawn, beads, coils, fibers, held };
 }
 
 const NYMPH = flyOf(nymphJson);
 /**
  * A fly that ends at its thread: the nymph's first three steps and no more, its bead, its lead and its thread. What the camera
  * does at a thread or a coil that no body covers is seen here. It is not a moment in the nymph's play: the app frames a fly by
- * its last step's surface from the start, so on screen the nymph's body sets the camera's distances before any of it is on.
+ * its last step's surface and all its fibers from the start, so on screen the nymph's body and tail set the camera's distances
+ * before any of them is on.
  */
 const THREADED = flyOf(nymphJson, 3);
 const FRANCES = flyOf(francesJson);
@@ -407,7 +429,7 @@ describe("the whole fly's box", () => {
     it(`holds everything drawn on ${fly.name}, with no room to spare`, () => {
       expect(fly.drawn.length).toBeGreaterThan(1000);
       const most = [0, 0, 0];
-      for (const point of fly.drawn) {
+      for (const point of [...fly.drawn, ...fly.fibers]) {
         for (const k of [0, 1, 2] as const) {
           // The surface is sampled, so a bead's widest ring can stand a few millionths of a millimetre outside it.
           expect(point[k], `axis ${k}`).toBeGreaterThanOrEqual(fly.box.min[k] - 1e-5);
@@ -431,13 +453,33 @@ describe("the whole fly's box", () => {
     expect(FRANCES.reach.upDown_mm).toBeCloseTo((1.5 * Math.sqrt(3)) / 2 + 0.03, 12);
   });
 
-  it("is the same for the nymph with its body as without it: the bead is its widest part", () => {
+  it("is the same for what is wound on the nymph with its body as without it: the bead is its widest part", () => {
     expect(NYMPH.reach).toEqual(THREADED.reach);
-    expect(NYMPH.box).toEqual(THREADED.box);
-    expect(NYMPH.view).toEqual(THREADED.view);
+    expect(NYMPH.wound).toEqual(THREADED.wound);
+    // With no fibers on it, a fly's box is that of what is wound on it and no more.
+    expect(THREADED.fibers).toEqual([]);
+    expect(THREADED.view).toEqual(boxOfBoth(THREADED.wound, THREADED.ways[0]!));
     // Not because the body is missing: more is drawn, and further out than the lead.
     expect(NYMPH.drawn.length).toBeGreaterThan(THREADED.drawn.length + 9000);
     expect(profileRadiusAt(NYMPH.surface, 0.3)).toBeGreaterThan(profileRadiusAt(THREADED.surface, 0.3) + 0.4);
+  });
+
+  it("holds the fibers of a body on a fly without a bead, where nothing else stands out as far", () => {
+    const only = flyOf({ ...nymphJson, steps: nymphJson.steps.filter(({ id }) => id === "abdomen") });
+    expect([only.beads, only.held]).toEqual([[], []]);
+    const [top, side] = [Math.max(...only.fibers.map(([, y]) => y)), Math.max(...only.fibers.map(([, , z]) => z))];
+    // The fuzz stands out past the surface the body leaves.
+    expect(top).toBeGreaterThan(only.wound.max[1] + 0.1);
+    expect(only.view.max[1]).toBeCloseTo(top, 6);
+    expect(only.view.max[2]).toBeCloseTo(side, 6);
+  });
+
+  it("reaches as far behind as the nymph's tail does, and no further to any other side: its body's fibers lie inside the bead's breadth", () => {
+    const tip = Math.max(...NYMPH.fibers.map(([x]) => x));
+    // The tail is as long as the body, so it stands well out behind the bend.
+    expect(tip).toBeGreaterThan(NYMPH.wound.max[0] + 6);
+    expect(NYMPH.box).toEqual({ min: NYMPH.wound.min, max: [tip, NYMPH.wound.max[1], NYMPH.wound.max[2]] });
+    expect(FRANCES.box).toEqual(FRANCES.wound);
   });
 
   /** The furthest any point lies from the middle of the screen, in the side view that fits `box`: 1 is the screen's edge. */
@@ -592,8 +634,11 @@ describe("the box the view holds", () => {
   /** An iPhone 14 Pro's view upright in an app with bars of its own, upright on the whole screen, and on its side; and a desktop window's. */
   const VIEWS = [393 / 265, 393 / 374, 528 / 340, 1280 / 576];
 
-  it("holds the nymph's bead on screen all the way, at the shapes a phone's view has", () => {
-    expect(NYMPH.view).toEqual(boxOfBoth(NYMPH.box, NYMPH.ways[0]!));
+  it("holds the nymph's bead on screen all the way, and its tail where it is held, at the shapes a phone's view has", () => {
+    expect(NYMPH.ways).toHaveLength(2);
+    expect(NYMPH.view).toEqual(NYMPH.ways.reduce(boxOfBoth, NYMPH.box));
+    // The tail is held higher than anything on the fly.
+    expect(NYMPH.view.max[1]).toBeGreaterThan(NYMPH.box.max[1] + 2);
     const c = centerOf(NYMPH.view);
     const at = BEAD.geometry.mesh.positions;
     for (const aspect of VIEWS) {
@@ -605,15 +650,18 @@ describe("the box the view holds", () => {
           expect(Math.max(Math.abs(x), Math.abs(y)), `aspect ${aspect}, ${step}/200`).toBeLessThan(0.95);
         }
       }
+      expect(NYMPH.held.length).toBeGreaterThan(5000);
+      for (const point of NYMPH.held) expect(Math.max(...project(point).map(Math.abs)), `aspect ${aspect}, the held tail`).toBeLessThan(0.95);
     }
   });
 
-  it("draws the nymph no more than a tenth smaller for that on a phone held upright: by about 5 percent", () => {
-    const size = (aspect: number) => fitDistance(NYMPH.box, SIDE_VIEW, FOV, aspect) / fitDistance(NYMPH.view, SIDE_VIEW, FOV, aspect);
+  it("draws a fly no more than a tenth smaller for that on a phone held upright: the nymph with no tail by about 5 percent, and with its tail, which makes room, not at all", () => {
+    const size = (fly: typeof NYMPH, aspect: number) => fitDistance(fly.box, SIDE_VIEW, FOV, aspect) / fitDistance(fly.view, SIDE_VIEW, FOV, aspect);
     expect(UPRIGHT_ASPECT).toBe(393 / 265);
     for (const aspect of [393 / 265, 393 / 374]) {
-      expect(size(aspect)).toBeGreaterThan(0.94);
-      expect(size(aspect)).toBeLessThan(0.96);
+      expect(size(THREADED, aspect)).toBeGreaterThan(0.94);
+      expect(size(THREADED, aspect)).toBeLessThan(0.96);
+      expect(size(NYMPH, aspect)).toBeGreaterThan(0.999);
     }
   });
 

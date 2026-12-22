@@ -7,19 +7,15 @@ import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, revealAt, type 
 import { ArmatureMesh } from "./ArmatureMesh";
 import {
   approach,
-  boundsOf,
   cameraLimits,
   centerOf,
   fitDistance,
   focusDistance,
-  framedBox,
   isDoubleTap,
   SIDE_VIEW,
   stationPoint,
   stationUnderTap,
   surfaceReach,
-  wayBox,
-  wholeBox,
   withinLimits,
   type Box,
   type Tap,
@@ -30,6 +26,7 @@ import { HEMISPHERE, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
 import { ringSurface } from "./reach";
 import { makeRing } from "./ring";
+import { sceneBox } from "./sceneBox";
 import { skyFor } from "./sky";
 
 /** Vertical field of view of the camera, in degrees. */
@@ -449,7 +446,7 @@ function Layers({
   const camera = useThree((s) => s.camera);
   const drawn = useMemo(() => {
     // One sky for every metal bead and wire, on this pattern and on the next: it outlives the layers (sky.ts, sharedSky).
-    const sky = skyFor(layers.filter((layer) => layer.kind !== "thread"));
+    const sky = skyFor(layers.filter((layer) => layer.kind === "bead" || layer.kind === "wire"));
     return layers.map((layer) => ({ key: layer.key, part: timeline.parts.findIndex(({ step }) => step === layer.step), ...makeLayer(layer, sky) }));
   }, [layers, timeline]);
   useEffect(() => () => drawn.forEach(({ dispose }) => dispose()), [drawn]);
@@ -539,12 +536,7 @@ function Layers({
 
 export function Scene({ armature, layers, timeline, surface, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
   const reach = useMemo(() => surfaceReach(surface), [surface]);
-  // The whole fly: the armature, and everything tied on its tying zone. The view holds the way of each bead that slides on too.
-  const box = useMemo(() => {
-    const fly = wholeBox(boundsOf(armature.mesh.positions), armature.tyingLength_mm, reach);
-    const ways = layers.flatMap((layer) => (layer.kind === "bead" ? [wayBox((share) => layer.frameAt(share).position, layer.radius_mm)] : []));
-    return framedBox(fly, ways, FOV_DEG);
-  }, [armature.mesh, armature.tyingLength_mm, layers, reach]);
+  const box = useMemo(() => sceneBox(armature, layers, reach, FOV_DEG), [armature, layers, reach]);
   const gestures = useRef<GestureLog>({ count: 0, tapped: false });
   /** The last tap on the armature or on anything tied on it, and which gesture it was. */
   const lastTap = useRef<{ readonly tap: Tap; readonly gesture: number } | null>(null);

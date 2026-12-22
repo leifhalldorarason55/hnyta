@@ -48,12 +48,19 @@ export function lookOf(armature: Armature): Look {
 export const THREAD_FINISH = { metalness: 0, roughness: 0.8 } as const;
 
 /**
- * How a body shell is drawn: the plain shape that stands in for wound fibers
- * or herl until those are drawn themselves (docs/BACKLOG.md, task 12). Nothing
- * on it shines: fibers scatter the light every way, and a highlight on so
- * smooth a shape would make it look like plastic.
+ * How a body shell is drawn: the plain shape that stands in for herl until its
+ * flue is drawn (docs/BACKLOG.md, task 12), and what lies under wound fibers.
+ * Nothing on it shines: herl and fibers scatter the light every way, and a
+ * highlight on so smooth a shape would make it look like plastic.
  */
 export const SHELL_FINISH = { metalness: 0, roughness: 1 } as const;
+
+/**
+ * How fibers are drawn: in their own colours, which strips.ts puts on them,
+ * with this finish. A pheasant's fiber has a little shine along it, and no
+ * more: enough to tell one from the next beside it.
+ */
+export const FIBER_FINISH = { metalness: 0, roughness: 0.45 } as const;
 
 /** The colours of a fiber_bundle, a herl or any other material with a colour ramp in the materials library. */
 export type ColorRamp = Extract<Material, { kind: "fiber_bundle" }>["colorRamp"];
@@ -65,6 +72,19 @@ export type ColorRamp = Extract<Material, { kind: "fiber_bundle" }>["colorRamp"]
  */
 export function shellLook(ramp: ColorRamp): Look {
   return { color: ramp[Math.floor(ramp.length / 2)]!, ...SHELL_FINISH };
+}
+
+/** How much of the light of its first colour a shell keeps under fibers of the same ramp. */
+const UNDER_FIBERS = 0.7;
+
+/**
+ * How the shell under wound fibers is drawn: what shows of it is the gaps
+ * between them, so it is darker than any of them. That is the first colour of
+ * their ramp, darkened, with SHELL_FINISH.
+ */
+export function underFibersLook(ramp: ColorRamp): Look {
+  const dark = rgbOf(ramp[0]!).map((byte) => Math.round(byte * UNDER_FIBERS));
+  return { color: `#${dark.map((byte) => byte.toString(16).padStart(2, "0")).join("")}`, ...SHELL_FINISH };
 }
 
 /**

@@ -1,7 +1,10 @@
 /**
  * The fiber_wrap and herl_wrap operations: fibers or herl wound over a stretch
- * of the tying zone, drawn for now as the plain shape they build up, and the
- * surface it leaves. A nymph's abdomen is one, and its thorax another.
+ * of the tying zone, the shape they build up, and the surface it leaves. A
+ * nymph's abdomen is one, and its thorax another. This file makes the shape,
+ * a plain solid. The fibers that lie on a fiber_wrap's are made in winding.ts,
+ * from the solid and the step's own seed, and change nothing about it. A
+ * herl_wrap is the plain shape alone for now.
  *
  * THE SHELL
  * The shape is a closed surface of revolution round the tying zone: rings of
@@ -87,7 +90,7 @@
  * - S6. The turns. `turns` is how many times the material goes round, and
  *   paces the player: it is `totalTurns`. The front moves evenly along the
  *   axis as it goes on. The shape does not show separate turns, and is the
- *   same whatever `turns` is.
+ *   same whatever `turns` is. The fibers on it do (winding.ts, A1 and A2).
  *
  * WHAT IS REFUSED, with a reason in English for the console
  * - R1. The material is missing from the library, or is not of the operation's
@@ -106,24 +109,26 @@
  * - R8. The shell has no thickness at any of its rings, so nothing would show.
  *
  * WHAT IT DOES NOT DO YET
- * - Fibers. The shell is a stand-in for the wound fibers and the herl's flue,
- *   which come with docs/BACKLOG.md task 12, and `strands` and `twistFibers`
- *   are not read until then.
+ * - The herl's flue. A herl_wrap's shell is a stand-in for it until that part
+ *   of docs/BACKLOG.md task 12, and its `strands` is not read until then.
  * - A hex surface. A body on a hex tube follows its flats and corners. That
  *   waits for a pattern that needs one, and until then the step is refused
  *   (R6).
  * - A round outline close up. A ring has SHELL_SIDES corners on the shell's
  *   radius, so between two of them it is up to 0.2 percent nearer the axis.
  *   Where the shell has no thickness that is inside what it lies on.
- * The seed is accepted because every operation takes one
- * (docs/ARCHITECTURE.md, section 4), and a plain shape uses no randomness.
+ * The shape uses no randomness. The fibers on it are varied by the step's
+ * seed. A herl_wrap accepts one because every operation does
+ * (docs/ARCHITECTURE.md, section 4), and does not use it yet.
  */
-import type { Material, MaterialLibrary, Profile, Step } from "@hnyta/schema";
+import type { MaterialLibrary, Profile, Step } from "@hnyta/schema";
 import { frameAtStation, profileRadiusAt } from "./armature";
+import { fiberBundleNamed, type FiberBundle } from "./fibers";
 import { figure, shown } from "./shown";
-import { checkEnds, checkProfile, checkRound, materialNamed, positive } from "./surface";
+import { checkEnds, checkProfile, checkRound, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
+import { woundFibers } from "./winding";
 import { MAX_WRAP_TURNS } from "./wrap";
 
 /** The parameters of a fiber_wrap step, as the schema defines them. */
@@ -169,12 +174,16 @@ export interface ShellResult {
   readonly material: string;
   /** The stations of the shell's two ends as built, front first. */
   readonly span: { readonly from: number; readonly to: number };
+  /** The surface it was built on, as it was given. A player that shows a body half wound brings its front down to it. */
+  readonly under: RadiusProfile;
   /** The surface after this step: `under`, raised to the shell where it lies, for the next step to stack on. */
   readonly over: RadiusProfile;
   /** How many times the material goes round. A player paces the shell by it. */
   readonly totalTurns: number;
   /** Whether the shell lies on the surface under it, with no thickness, at two rings next to each other. An end that only starts or stops there does not count. */
   readonly level: boolean;
+  /** The fibers wound on it and their barbules (winding.ts). A fiber_wrap has them, and a herl_wrap does not yet. */
+  readonly fibers?: FiberBundle;
 }
 
 /** How many vertices go round the armature in each ring. */
@@ -201,21 +210,19 @@ const TWO_PI = 2 * Math.PI;
  * an armature, `bareRadiusProfile(geometry)`.
  */
 export function fiberWrap(params: FiberWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary): ShellResult {
-  void seed;
-  const material = materialNamed(params.material, materials);
-  if (material.kind !== "fiber_bundle") throw new Error(notWound("fiber_wrap winds fibers", params.material, material));
-  return shell("fiber_wrap", params, geometry, under);
+  const material = fiberBundleNamed(params.material, materials, "fiber_wrap winds fibers");
+  const built = shell("fiber_wrap", params, geometry, under);
+  const { from, to, turns, twistFibers } = params;
+  return { ...built, fibers: woundFibers({ from, to, turns, twist: twistFibers === true, over: built.over }, geometry, material, seed) };
 }
 
 /** Winds herl on the armature: the shape it builds up, and the surface after it. The contract is fiberWrap's, with a herl for the material. */
 export function herlWrap(params: HerlWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary): ShellResult {
   void seed;
   const material = materialNamed(params.material, materials);
-  if (material.kind !== "herl") throw new Error(notWound("herl_wrap winds herl", params.material, material));
+  if (material.kind !== "herl") throw new Error(`herl_wrap winds herl, but ${shown(params.material)} is a material of kind ${shown(material.kind)}`);
   return shell("herl_wrap", params, geometry, under);
 }
-
-const notWound = (what: string, id: string, material: Material): string => `${what}, but ${shown(id)} is a material of kind ${shown(material.kind)}`;
 
 /** The shell of either operation, its material already looked up. */
 function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWrapParams, geometry: ArmatureGeometry, under: RadiusProfile): ShellResult {
@@ -293,22 +300,11 @@ function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWra
     geometry: revolve(geometry, stations, radii_mm),
     material: params.material,
     span: { from: lowest, to: highest },
+    under,
     over,
     totalTurns: turns,
     level: thin.some((none, k) => none && thin[k + 1] === true),
   };
-}
-
-/** The last sample at or before a station. A station worked out as i / last is sample i, though multiplying it back may fall a rounding step short. */
-function sampleAtOrBefore(station: number, last: number): number {
-  const i = Math.floor(station * last);
-  return i < last && (i + 1) / last <= station ? i + 1 : i;
-}
-
-/** The first sample at or after a station, read the same way. */
-function sampleAtOrAfter(station: number, last: number): number {
-  const i = Math.ceil(station * last);
-  return i > 0 && (i - 1) / last >= station ? i - 1 : i;
 }
 
 /** From `a` at 0 to `b` at 1, exactly at both. */

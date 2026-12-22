@@ -4,8 +4,11 @@
  * way, its material, its two stations and its sizes. Each check throws a
  * reason in English for the console, and returns nothing or what it found.
  * A generator says in its own header which of them it makes, and why.
+ * `highestBetween`, `isRoundAt` and the two that find a station's samples
+ * read a surface and refuse nothing.
  */
 import type { Material, MaterialLibrary } from "@hnyta/schema";
+import { profileRadiusAt } from "./armature";
 import { figure, shown } from "./shown";
 import { HEX_FLATS_PER_CORNERS } from "./tube";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
@@ -72,6 +75,33 @@ export function checkProfile(profile: RadiusProfile, geometry: ArmatureGeometry)
   }
 }
 
+/** The last sample at or before a station. A station worked out as i / last is sample i, though multiplying it back may fall a rounding step short. */
+export function sampleAtOrBefore(station: number, last: number): number {
+  const i = Math.floor(station * last);
+  return i < last && (i + 1) / last <= station ? i + 1 : i;
+}
+
+/** The first sample at or after a station, read the same way. */
+export function sampleAtOrAfter(station: number, last: number): number {
+  const i = Math.ceil(station * last);
+  return i > 0 && (i - 1) / last >= station ? i - 1 : i;
+}
+
+/** Whether a surface is round at one of its samples. */
+export const isRoundAt = (surface: RadiusProfile, sample: number): boolean => !(surface.radii_mm[sample]! - surface.cornerRadii_mm[sample]! > ROUND_TOLERANCE_MM);
+
+/**
+ * The largest radius of a profile between two stations, the lower one first.
+ * The profile runs straight between its samples, so it is largest at one of
+ * them or at an end.
+ */
+export function highestBetween(profile: RadiusProfile, from: number, to: number): number {
+  const last = profile.radii_mm.length - 1;
+  let highest = Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
+  for (let i = Math.max(0, Math.ceil(from * last)); i <= Math.min(last, Math.floor(to * last)); i++) highest = Math.max(highest, profile.radii_mm[i]!);
+  return highest;
+}
+
 /**
  * That a surface is round at every sample from `first` to `last`, both
  * counted. `what` is what would lie on it, as "the coil", and `why` the
@@ -79,9 +109,9 @@ export function checkProfile(profile: RadiusProfile, geometry: ArmatureGeometry)
  */
 export function checkRound(under: RadiusProfile, first: number, last: number, what: string, why: string): void {
   for (let i = first; i <= last; i++) {
-    const radius = under.radii_mm[i]!;
-    const corner = under.cornerRadii_mm[i]!;
-    if (radius - corner > ROUND_TOLERANCE_MM) {
+    if (!isRoundAt(under, i)) {
+      const radius = under.radii_mm[i]!;
+      const corner = under.cornerRadii_mm[i]!;
       throw new Error(
         `the surface under ${what} is not round at station ${figure(i / (under.radii_mm.length - 1))}: it reaches ${figure(radius)} mm at its corners, which are rounded by ${figure(corner)} mm. ${why}`,
       );
