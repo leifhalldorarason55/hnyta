@@ -2,7 +2,7 @@
 
 This file records what is settled for Hnýta and who settled it. Threads treat **Decided** items as fixed, may propose changes to **Provisional** items, and must not pick an answer to an **Open** item on their own.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 ## Product brief (decided by the owner, 2026-12-19)
 
@@ -50,6 +50,12 @@ Fibers (hackle, dubbing, marabou) are the hardest part to make convincing, and n
 - The owner judges whether a tier would trust how it looks.
 
 If it fails, the first response is art direction and level of detail, because phone GPU limits are shared by every engine. Changing the engine is the last resort.
+
+**Result, 2026-12-22.** The owner ran the test page on their own phone and said of the fibers: "They look good".
+
+- **Speed.** An iPhone 14 Pro, with the page opened inside the Claude app. With the whole fly in view, every step from 50% to 800% density read between 56 and 60 frames per second on a 60 Hz display, at a pixel ratio of 2. The last step drew 95,575 fibers and 779,420 triangles.
+- **Not tested.** The close view, a long run as the phone warms up, and a mid-range Android phone, so the floor of 30 is still unproven.
+- **What follows.** T1 stands, and the fiber tasks in `docs/BACKLOG.md` go ahead.
 
 ## Open
 
@@ -105,3 +111,4 @@ Collected on 2026-12-19 from the research report and follow-up searches. This is
 - 2026-12-21: The owner approved part 3 of task 3, including a Pause/Play button. Under reduced motion the thread starts paused and finished. A pattern change keeps a paused thread paused and shows it finished, and restarts a playing one. Play at the end starts over.
 - 2026-12-21: The owner changed how threads run: "I want you to just keep working without having to merge or confirm." Asked whether Claude should also merge its own pull requests into `main` once CI passes, the owner answered: "Merge them yourself". So Claude goes from one task to the next without waiting for a go-ahead, and merges its own pull requests once CI passes. `docs/PROJECT-INSTRUCTIONS.md` still says to ask before merging, and this entry is the later word. Decided and Open items stay the owner's.
 - 2026-12-21: Task 4, the fiber spike, goes ahead on that instruction as proposed: throwaway code on the branch `claude/fiber-spike` with no pull request, and English-only labels on its test page. The checkpoint's criteria stay unconfirmed, and its result is the owner's to record.
+- 2026-12-22: The owner judged the fiber spike's look: "They look good". The result is recorded under the checkpoint, with what was not tested. No Decided, Provisional or Open item changed.

@@ -158,7 +158,7 @@ Profiles are to be cached per step, so editing step k regenerates only steps k t
 
 ## 7. Rendering targets
 
-These come from the research report and are unproven until the fiber spike in `docs/DECISIONS.md`.
+These come from the research report. The fiber spike in `docs/DECISIONS.md` ran well past the triangle count on one fast phone, but no mid-range phone has been tried, so they stay as they are.
 
 - **Budget on a mid-range phone:** about 150,000 visible triangles, fewer than 100 draw calls, at most two transparent layers, device pixel ratio capped at 2, and rendering on demand when nothing is animating.
 - **Levels of detail:** real instanced fibers on desktop, fewer fibers plus alpha-tested cards on recent phones, and body shells with normal maps on older phones.
