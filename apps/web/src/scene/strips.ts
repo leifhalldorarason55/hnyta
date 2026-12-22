@@ -22,6 +22,10 @@
  * enough to cover its pixels is solid, and a thinner one is faint. Zoomed in
  * or out, each kind is then one run of the indices, and every piece is in one
  * of the two and is drawn once.
+ *
+ * Fibers that are moved after they were laid on, as a wing case's are and the
+ * flue it presses down, keep their strips, and only what a pose changes is
+ * written again (moveStrips).
  */
 import type { FiberBundle } from "@hnyta/geometry";
 import { rgbOf, type ColorRamp } from "./look";
@@ -38,6 +42,8 @@ export interface Strips {
   readonly asides: Float32Array;
   /** 3 per vertex: the fiber's own colour there, already darkened by how deep it lies, in linear light. */
   readonly colors: Float32Array;
+  /** 3 per vertex, 0 to 1: the fiber's place on its material's colour ramp there, how much of its colour's light it keeps, and a number of the fiber's own, which barbules beside each other share. The colour is made of the first two. An iridescent fiber's is made in the shader, of all three (iridescence.ts). */
+  readonly lit: Float32Array;
   /** 1 per vertex, 0 to 1: when it goes on (the geometry package's `u`). */
   readonly u: Float32Array;
   /** 6 per piece, the thickest piece first. */
@@ -55,6 +61,13 @@ export const BARBULE_LIGHT = 0.55;
 /** Where the vertices at one point of a strip go: to either side of the middle line, and for a barb one in the middle. */
 const RIDGE: readonly number[] = [-1, 0, 1];
 const FLAT: readonly number[] = [-1, 1];
+
+/** From one own number to the next: by the golden ratio, so that they lie evenly from 0 to 1 and those of neighbours are far apart. */
+const OWN_STEP = (Math.sqrt(5) - 1) / 2;
+
+/** How many barbules beside each other on one side of a barb share a number, as they lean alike. They come along the barb, one side and the other in turn. */
+const SHARE_ONE = 6;
+const ownOf = (fiber: number, quill: number): number => ((quill ? fiber : 2 * Math.floor(fiber / (2 * SHARE_ONE)) + (fiber % 2)) * OWN_STEP) % 1;
 
 /** An sRGB byte as linear light, 0 to 1. */
 const linear = (byte: number): number => {
@@ -75,33 +88,33 @@ export function rampAt(ramp: ColorRamp): (share: number) => readonly [red: numbe
   };
 }
 
-/** The strips of a bundle's barbs and barbules, in the colours of their material's ramp. */
-export function stripsOf({ barbs, barbules }: FiberBundle, ramp: ColorRamp): Strips {
-  const sets = [
-    { ...barbs, sides: RIDGE, quill: 1 },
-    { ...barbules, sides: FLAT, quill: 0 },
-  ];
-  const vertexCount = sets.reduce((sum, { pointCount, sides }) => sum + pointCount * sides.length, 0);
-  const pieceCount = sets.reduce((sum, { pointCount, fiberCount, sides }) => sum + (pointCount - fiberCount) * (sides.length - 1), 0);
-  const positions = new Float32Array(3 * vertexCount);
-  const ways = new Float32Array(3 * vertexCount);
-  const asides = new Float32Array(3 * vertexCount);
-  const colors = new Float32Array(3 * vertexCount);
-  const u = new Float32Array(vertexCount);
-  /** The first vertex of each piece, and the vertex beside it at the next point. */
-  const firsts = new Uint32Array(pieceCount);
-  const nexts = new Uint32Array(pieceCount);
+/** The two sets of a bundle, each with its strips' shape. */
+const setsOf = ({ barbs, barbules }: FiberBundle) =>
+  [
+    { set: barbs, sides: RIDGE, quill: 1 },
+    { set: barbules, sides: FLAT, quill: 0 },
+  ] as const;
+
+/**
+ * Writes everything a strip's vertices say that a fiber may change as it is
+ * moved: where they are, the way the fiber goes there, its light and so its
+ * colour. The rest follows from which fibers they are.
+ */
+function place({ positions, ways, lit, colors }: Pick<Strips, "positions" | "ways" | "lit" | "colors">, bundle: FiberBundle, ramp: ColorRamp): void {
   const colorAt = rampAt(ramp);
-  let piece = 0;
   let v = 0;
-  for (const { fiberCount, starts, positions: points, radii_mm, u: us, shade, depth, sides, quill } of sets) {
+  for (const { set, sides, quill } of setsOf(bundle)) {
+    const { fiberCount, starts, positions: points, shade, depth } = set;
     const across = sides.length;
     for (let f = 0; f < fiberCount; f++) {
       const [first, last] = [starts[f]!, starts[f + 1]! - 1];
       for (let p = first; p <= last; p++) {
         // The way at a point is from the point before it to the one after.
-        const [a, b] = [3 * Math.max(first, p - 1), 3 * Math.min(last, p + 1)];
-        const [x, y, z] = [points[b]! - points[a]!, points[b + 1]! - points[a + 1]!, points[b + 2]! - points[a + 2]!];
+        const a = 3 * Math.max(first, p - 1);
+        const b = 3 * Math.min(last, p + 1);
+        const x = points[b]! - points[a]!;
+        const y = points[b + 1]! - points[a + 1]!;
+        const z = points[b + 2]! - points[a + 2]!;
         const long = Math.sqrt(x * x + y * y + z * z) || 1;
         const light = (1 - (1 - CORE_LIGHT) * depth[p]!) * (quill ? 1 : BARBULE_LIGHT);
         const [red, green, blue] = colorAt(shade[p]!);
@@ -115,9 +128,54 @@ export function stripsOf({ barbs, barbules }: FiberBundle, ramp: ColorRamp): Str
           colors[3 * v] = red * light;
           colors[3 * v + 1] = green * light;
           colors[3 * v + 2] = blue * light;
+          lit[3 * v] = shade[p]!;
+          lit[3 * v + 1] = light;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Moves strips to where their fibers are now: the same bundle the strips were
+ * made of, in another pose. Only what `place` writes changes. How thick a
+ * fiber is does not, so the pieces keep their order.
+ */
+export function moveStrips(strips: Strips, bundle: FiberBundle, ramp: ColorRamp): void {
+  const points = setsOf(bundle).reduce((sum, { set, sides }) => sum + set.pointCount * sides.length, 0);
+  if (points !== strips.vertexCount) throw new Error(`these strips have ${strips.vertexCount} vertices, and the fibers they are to be moved with need ${points}`);
+  place(strips, bundle, ramp);
+}
+
+/** The strips of a bundle's barbs and barbules, in the colours of their material's ramp. */
+export function stripsOf(bundle: FiberBundle, ramp: ColorRamp): Strips {
+  const sets = setsOf(bundle);
+  const vertexCount = sets.reduce((sum, { set, sides }) => sum + set.pointCount * sides.length, 0);
+  const pieceCount = sets.reduce((sum, { set, sides }) => sum + (set.pointCount - set.fiberCount) * (sides.length - 1), 0);
+  const positions = new Float32Array(3 * vertexCount);
+  const ways = new Float32Array(3 * vertexCount);
+  const asides = new Float32Array(3 * vertexCount);
+  const colors = new Float32Array(3 * vertexCount);
+  const lit = new Float32Array(3 * vertexCount);
+  const u = new Float32Array(vertexCount);
+  place({ positions, ways, lit, colors }, bundle, ramp);
+  /** The first vertex of each piece, and the vertex beside it at the next point. */
+  const firsts = new Uint32Array(pieceCount);
+  const nexts = new Uint32Array(pieceCount);
+  let piece = 0;
+  let v = 0;
+  for (const { set, sides, quill } of sets) {
+    const { fiberCount, starts, radii_mm, u: us } = set;
+    const across = sides.length;
+    for (let f = 0; f < fiberCount; f++) {
+      const last = starts[f + 1]! - 1;
+      const own = ownOf(f, quill);
+      for (let p = starts[f]!; p <= last; p++) {
+        for (let s = 0; s < across; s++, v++) {
           asides[3 * v] = radii_mm[p]!;
           asides[3 * v + 1] = sides[s]!;
           asides[3 * v + 2] = quill;
+          lit[3 * v + 2] = own;
           u[v] = us[p]!;
           if (p < last && s < across - 1) {
             firsts[piece] = v;
@@ -145,7 +203,7 @@ export function stripsOf({ barbs, barbules }: FiberBundle, ramp: ColorRamp): Str
     indices[6 * k + 5] = b;
     mean_mm[k] = (radiusAt(a) + radiusAt(b)) / 2;
   }
-  return { vertexCount, pieceCount, positions, ways, asides, colors, u, indices, mean_mm };
+  return { vertexCount, pieceCount, positions, ways, asides, colors, lit, u, indices, mean_mm };
 }
 
 /**

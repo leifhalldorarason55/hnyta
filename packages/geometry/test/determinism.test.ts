@@ -8,19 +8,26 @@ import {
   frameAtStation,
   herlWrap,
   MAX_WRAP_SEGMENTS,
+  pressedUnder,
   samplePath,
   sinCos,
   stackSteps,
   tailTieIn,
   threadWrap,
+  tieIn,
+  WING_DONE,
+  wingCase,
+  wingCaseAt,
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type FiberBundle,
   type FiberSet,
   type FiberWrapParams,
   type ShellResult,
   type TailResult,
   type TailTieInParams,
+  type WingPose,
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
@@ -437,18 +444,80 @@ describe("determinism of the fibers", () => {
     }
   });
 
-  it("the nymph's tail and its abdomen's fibers as the step runner builds them are byte for byte the same from one run to the next, and each run builds its own", () => {
+  /** Every bundle of fibers the step runner makes of the nymph, each under its step's id. */
+  const nymphsFibers = (): (Fibered & { readonly name: string })[] => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
-    const fibersOf = () =>
-      stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials).steps.flatMap((outcome): Fibered[] =>
-        outcome.status !== "built" ? [] : outcome.kind === "tail" ? [outcome.tail] : outcome.kind === "shell" && outcome.shell.fibers ? [outcome.shell] : [],
-      );
-    const [first, second] = [fibersOf(), fibersOf()];
-    expect(first).toHaveLength(2);
+    return stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials).steps.flatMap((outcome) => {
+      const name = outcome.step.id;
+      if (outcome.status !== "built") return [];
+      switch (outcome.kind) {
+        case "tail":
+          return [{ name, fibers: outcome.tail.fibers }];
+        case "tie_in":
+          return [{ name, fibers: outcome.tieIn.fibers }];
+        case "shell":
+          return [{ name, fibers: outcome.shell.fibers }];
+        case "wing_case":
+          return [{ name, fibers: outcome.wingCase.fibers }, { name: `${name}, cut away`, fibers: outcome.wingCase.spare }, ...outcome.presses.map(({ step, fibers }) => ({ name: `step ${step}, pressed`, fibers }))];
+        default:
+          return [];
+      }
+    });
+  };
+
+  it("the nymph's fibers as the step runner builds them, all of them, are byte for byte the same from one run to the next, and each run builds its own", () => {
+    const [first, second] = [nymphsFibers(), nymphsFibers()];
+    expect(first.map(({ name }) => name)).toEqual(["tail", "abdomen", "wingcase_tiein", "thorax", "wingcase", "wingcase, cut away", "step 8, pressed"]);
     first.forEach((made, i) => {
       sameBytes(buffersOf(made), buffersOf(second[i]!));
       expect(second[i]!.fibers!.barbs.positions).not.toBe(made.fibers!.barbs.positions);
     });
+  });
+
+  /** A bunch, a body with herl on it and a wing case, each on what the one before left. */
+  const folded = (seed: number) => {
+    const g = buildArmature(nymph, "14");
+    const under = bareRadiusProfile(g);
+    const tied = tieIn({ material: LIBRARY_FIBERS, station: 0.6, count: 8 }, g, under, seed, materials, TAIL_THREAD);
+    const body = herlWrap({ material: LIBRARY_HERL, from: 0.6, to: 0.3, turns: 5, profile: { type: "bulb", rMax_mm: 1 } }, g, tied.over, seed, materials);
+    const made = wingCase({ tieIn: "bunch", from: 0.6, to: 0.3, legsFromTips: 2 }, g, body.over, seed, materials, TAIL_THREAD, tied);
+    return { g, under, tied, body, made };
+  };
+
+  it("a bunch, herl and a wing case: the same input gives byte-identical buffers, whatever was built in between, and another seed gives others", () => {
+    const every = ({ tied, body, made }: ReturnType<typeof folded>) => [tied, body, made, { fibers: made.spare }].map(buffersOf);
+    const first = every(folded(11));
+    const other = every(folded(12));
+    const second = every(folded(11));
+    first.forEach((buffers, i) => {
+      sameBytes(buffers, second[i]!);
+      // The herls themselves are wound at an even pace: it is their flue the seed is for, so it is a barbule's place that is looked at.
+      expect(bytes(other[i]![8]!).equals(bytes(buffers[8]!))).toBe(false);
+    });
+  });
+
+  it("a wing case's poses are byte for byte the same whenever they are asked for and in whatever order, and are made of fresh arrays", () => {
+    const { made } = folded(11);
+    const poses: readonly WingPose[] = [{ fold: 0, collar: 0, sweep: 0 }, { fold: 0.4, collar: 0, sweep: 0 }, { fold: 1, collar: 0.5, sweep: 0 }, { fold: 1, collar: 1, sweep: 0.5 }, WING_DONE];
+    const at = (pose: WingPose) => wingCaseAt(made, pose);
+    const first = poses.map(at);
+    const back = [...poses].reverse().map(at).reverse();
+    first.forEach((pose, i) => {
+      sameBytes(buffersOf(pose), buffersOf(back[i]!));
+      sameBytes(buffersOf({ fibers: pose.spare }), buffersOf({ fibers: back[i]!.spare }));
+    });
+    sameBytes(buffersOf(made), buffersOf(first[4]!));
+    for (const set of [first[0]!.fibers.barbs, first[0]!.fibers.barbules, first[0]!.spare.barbs, first[0]!.spare.barbules]) set.positions.fill(7);
+    sameBytes(buffersOf(at(poses[0]!)), buffersOf(back[0]!));
+  });
+
+  it("neither writes to what it was given: the surface under it, or the bunch a wing case folds", () => {
+    const { g, under, tied, body, made } = folded(11);
+    const before = { bare: Array.from(bareRadiusProfile(g).radii_mm), bunch: buffersOf(folded(11).tied).map((array) => bytes(array).toString("base64")) };
+    for (const array of [...buffersOf(made), ...buffersOf({ fibers: made.spare }), made.over.radii_mm, made.over.cornerRadii_mm, made.wrap.geometry.positions]) array.fill(7);
+    expect(Array.from(under.radii_mm)).toEqual(before.bare);
+    expect(buffersOf(tied).map((array) => bytes(array).toString("base64")).every((each, i) => each === before.bunch[i])).toBe(true);
+    expect(Array.from(body.over.radii_mm)).toEqual(Array.from(folded(11).body.over.radii_mm));
   });
 
   it("a tail is built of fresh arrays, and does not write to its params, the surface, the armature or the materials library", () => {
@@ -631,16 +700,56 @@ describe("speed", () => {
     expect(times[15]!).toBeLessThan(20);
   });
 
-  it("the nymph's fibers, tail and abdomen together, are at most 60,000 triangles as the app draws them: about 48,000", () => {
+  /** The median of 31 runs, after a few that do not count: one stall on a shared CI machine cannot fail it, but a slow generator will. */
+  const median_ms = (run: () => unknown): number => {
+    for (let i = 0; i < 10; i++) run();
+    const times = Array.from({ length: 31 }, () => {
+      const started = performance.now();
+      run();
+      return performance.now() - started;
+    });
+    return times.sort((a, b) => a - b)[15]!;
+  };
+
+  it("ties in a bunch, winds herl and folds a wing case, each in well under 50 ms, and makes one of its poses in a part of a frame", () => {
+    const g = buildArmature(nymph, "14");
+    const under = bareRadiusProfile(g);
+    const bunch = () => tieIn({ material: LIBRARY_FIBERS, station: 0.6 }, g, under, 0, materials, TAIL_THREAD);
+    const tied = bunch();
+    const body = () => herlWrap({ material: LIBRARY_HERL, from: 0.6, to: 0.3, turns: 5, profile: { type: "bulb", rMax_mm: 1 } }, g, tied.over, 0, materials);
+    const herl = body();
+    const fold = () => wingCase({ tieIn: "bunch", from: 0.6, to: 0.3, legsFromTips: 3 }, g, herl.over, 0, materials, TAIL_THREAD, tied);
+    const made = fold();
+    expect(median_ms(bunch)).toBeLessThan(20);
+    expect(median_ms(body)).toBeLessThan(20);
+    expect(median_ms(fold)).toBeLessThan(25);
+    // What a player makes anew for a frame of the fold: the bunch, and the herl it presses down.
+    expect(median_ms(() => [wingCaseAt(made, { fold: 0.7, collar: 0, sweep: 0 }), pressedUnder(made, herl.fibers!, { fold: 0.7, collar: 0, sweep: 0 })])).toBeLessThan(10);
+  });
+
+  it("the finished nymph's fibers, all of them together, are at most 90,000 triangles as the app draws them, about 77,000; and while the legs are parted, with what is then cut away, about 84,000", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const { steps } = stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials);
-    const bundles = steps.flatMap((outcome) => (outcome.status !== "built" ? [] : outcome.kind === "tail" ? [outcome.tail.fibers] : outcome.kind === "shell" && outcome.shell.fibers ? [outcome.shell.fibers] : []));
     // A piece of a barb is a ridge of four triangles, and one of a barbule a strip of two.
     const pieces = ({ pointCount, fiberCount }: FiberSet) => pointCount - fiberCount;
-    const triangles = bundles.reduce((sum, { barbs, barbules }) => sum + 4 * pieces(barbs) + 2 * pieces(barbules), 0);
-    expect(bundles).toHaveLength(2);
-    expect(triangles).toBeGreaterThan(40_000);
-    expect(triangles).toBeLessThan(50_000);
+    const triangles = ({ barbs, barbules }: FiberBundle) => 4 * pieces(barbs) + 2 * pieces(barbules);
+    const each = new Map<string, number>();
+    for (const outcome of steps) {
+      if (outcome.status !== "built") continue;
+      if (outcome.kind === "tail") each.set("tail", triangles(outcome.tail.fibers));
+      if (outcome.kind === "tie_in") each.set("bunch", triangles(outcome.tieIn.fibers));
+      if (outcome.kind === "shell") each.set(outcome.step.id, triangles(outcome.shell.fibers!));
+      if (outcome.kind !== "wing_case") continue;
+      each.set("case and legs", triangles(outcome.wingCase.fibers));
+      each.set("cut away", triangles(outcome.wingCase.spare));
+      // The thorax under the case is drawn from fibers of its own, as many as the ones they take the place of.
+      expect(outcome.presses.map(({ fibers }) => triangles(fibers))).toEqual([each.get("thorax")]);
+    }
+    const of = (...names: string[]) => names.reduce((sum, name) => sum + each.get(name)!, 0);
+    expect(of("tail", "abdomen", "bunch")).toBeLessThan(of("tail", "abdomen", "thorax", "case and legs"));
+    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeGreaterThan(70_000);
+    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeLessThan(80_000);
+    expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(90_000);
   });
 
   it("a shell on a surface the package makes has at most 256 rings of 48: 12384 vertices and 24572 triangles", () => {
@@ -651,7 +760,7 @@ describe("speed", () => {
     }
   });
 
-  it("builds the nymph's bead, coil, thread, tail and two shells, fibers and all, as the step runner does, in under 50 ms", () => {
+  it("builds the nymph's bead, coil, thread, tail, two shells, bunch and wing case, fibers and all, as the step runner does, in under 50 ms", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const build = () => stackSteps(pattern, g, materials);

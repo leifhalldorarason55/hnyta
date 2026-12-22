@@ -6,13 +6,18 @@ import type { Reveal } from "../play";
  * far on as its part of the timeline says (play.ts, revealAt). Each kind of
  * layer has its own way of going on: a bead moves, a coil of wire is wound and
  * then pushed, a thread is wound, a tail is laid on and then pinned, a body
- * grows.
+ * grows, a wing case is folded over, tied down and its legs set.
  */
 export interface Drawn {
   /** What the scene draws. */
   readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
-  /** Shows the layer this far on. With nothing of it on, it is not drawn, and a tap goes past it. A move that `reveal` leaves out is done. */
-  readonly show: (reveal: Reveal) => void;
+  /**
+   * Shows the layer this far on. With nothing of it on, it is not drawn, and a
+   * tap goes past it. A move that `reveal` leaves out is done. `later` is how
+   * far the step is that changes this layer after it was made (layers.ts,
+   * showLayers), or absent where there is none.
+   */
+  readonly show: (reveal: Reveal, later?: Reveal) => void;
   /** How far the layer, this far on, reaches from the armature's axis at `x_mm` along it, or 0 where nothing of it is yet. The focus ring goes round it (reach.ts). */
   readonly reachAt: (x_mm: number, reveal: Reveal) => number;
   readonly dispose: () => void;

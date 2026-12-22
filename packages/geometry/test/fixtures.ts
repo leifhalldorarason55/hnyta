@@ -48,6 +48,8 @@ export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
 export type BeadStep = Extract<Step, { op: "bead" }>;
 export type WireWrapStep = Extract<Step, { op: "wire_wrap" }>;
 export type FiberWrapStep = Extract<Step, { op: "fiber_wrap" }>;
+export type TieInStep = Extract<Step, { op: "tie_in" }>;
+export type WingCaseStep = Extract<Step, { op: "wing_case" }>;
 export type TailTieInStep = Extract<Step, { op: "tail_tie_in" }>;
 export type HerlWrapStep = Extract<Step, { op: "herl_wrap" }>;
 
@@ -222,6 +224,22 @@ export const tailCases: readonly TailCase[] = patterns.flatMap((pattern) => {
   const round = armature.kind === "hook" || armature.crossSection === "round";
   return pattern.steps.flatMap((step) =>
     step.op === "tail_tie_in" && round && materials[step.params.material]?.kind === "fiber_bundle" ? [{ name: `${pattern.id} ${step.id}`, armature, size: pattern.armature.size, step }] : [],
+  );
+});
+
+export interface FoldCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: TieInStep | WingCaseStep;
+}
+
+/** Every tie_in step of every pattern whose material is a bundle of fibers and whose armature is round, and every wing_case step: the ones that are built so far. */
+export const foldCases: readonly FoldCase[] = patterns.flatMap((pattern) => {
+  const armature = library[pattern.armature.model]!;
+  const round = armature.kind === "hook" || armature.crossSection === "round";
+  return pattern.steps.flatMap((step) =>
+    step.op === "wing_case" || (step.op === "tie_in" && round && materials[step.params.material]?.kind === "fiber_bundle") ? [{ name: `${pattern.id} ${step.id}`, armature, size: pattern.armature.size, step }] : [],
   );
 });
 

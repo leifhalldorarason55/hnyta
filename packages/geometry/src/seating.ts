@@ -15,14 +15,15 @@
  * about beads.
  *
  * WHAT IS SEATED
- * A span: a `from` and a `to`. The runner seats the spans of the four
- * operations built after a bead so far: a thread_wrap, a fiber_wrap and a
- * herl_wrap with `seatSpan`, and a wire_wrap with `seatSlidSpan`. The span's
- * two stations are all that is moved. A body shell's profile goes over the
- * span as seated (shell.ts, S2), so the Pheasant Tail Nymph's thorax, which
- * the pattern ends at station 0.1, under the bead, keeps its whole shape
- * between station 0.4 and the keep-out's edge at 0.2157. Bead steps are not
- * seated.
+ * A span: a `from` and a `to`. The runner seats the spans of the five
+ * operations built after a bead so far: a thread_wrap, a fiber_wrap, a
+ * herl_wrap and a wing_case with `seatSpan`, and a wire_wrap with
+ * `seatSlidSpan`. The span's two stations are all that is moved. A body
+ * shell's profile goes over the span as seated (shell.ts, S2), so the Pheasant
+ * Tail Nymph's thorax, which the pattern ends at station 0.1, under the bead,
+ * keeps its whole shape between station 0.4 and the keep-out's edge at 0.2157.
+ * Its wing case, which the pattern ends there too, is tied down behind the
+ * bead in the same way. Bead steps are not seated.
  *
  * A SINGLE STATION IS NOT MOVED: heldClear
  * A tail is tied in at one station, with its bind in front of it (tail.ts, T1
@@ -30,8 +31,12 @@
  * pattern's to say. So a tail_tie_in whose bind lies under a bead anywhere,
  * or whose station does, is refused, with the numbers. A bind that ends at a
  * keep-out's edge, on either side, only touches the bead's place and is built.
- * The other single stations (a tie_in's, `tagTo`) are not read yet: each later
- * task that builds an operation with one settles how that operation reads it.
+ * A tie_in is tied in at one station too, and is treated alike, for the same
+ * reason and one more: a later step says that station again. A wing case's
+ * `from` is where its fibers were tied in, and a wire's rib begins where the
+ * wire was. If the tie_in moved, the two would no longer agree. Its `tagTo` is
+ * the far end of its bind, and is not moved either. The Pheasant Tail Nymph's
+ * is held from station 0.3087 to 0.4, which is clear of the bead.
  *
  * THE CASES OF seatSpan, for each keep-out in the order the beads were built
  * A station x is under a bead when it lies strictly between the keep-out's
@@ -236,13 +241,15 @@ export function seatSpan<P extends { readonly from: number; readonly to: number 
 /**
  * Whether what is held on a span, front first, is clear of the beads built
  * before it: the reason it is not, in English for the console, or undefined
- * when it is. Nothing is moved.
+ * when it is. Nothing is moved. `own` is the end of the span that is the
+ * step's own station.
  */
-export function heldClear(held: { readonly from: number; readonly to: number }, keepOuts: readonly KeepOut[]): string | undefined {
+export function heldClear(held: { readonly from: number; readonly to: number }, keepOuts: readonly KeepOut[], own: "from" | "to" = "to"): string | undefined {
   const met = keepOuts.find(({ front, rear }) => (rear === null || held.from < rear) && (front === null || held.to > front));
   if (met === undefined) return undefined;
+  const [from, to] = own === "to" ? ["station", "its own station"] : ["its own station", "station"];
   return (
-    `the step is held on the armature from station ${figure(held.from)} to its own station ${figure(held.to)}, and the bead ${shown(met.by)} keeps the tying zone ${reachOf(met)}: ` +
+    `the step is held on the armature from ${from} ${figure(held.from)} to ${to} ${figure(held.to)}, and the bead ${shown(met.by)} keeps the tying zone ${reachOf(met)}: ` +
     "nothing is tied in on a bead, so use a station further from it"
   );
 }

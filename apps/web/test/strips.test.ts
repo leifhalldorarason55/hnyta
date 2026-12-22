@@ -6,7 +6,7 @@ import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import type { ColorRamp } from "../src/scene/look";
-import { BARBULE_LIGHT, CORE_LIGHT, rampAt, solidAt, stripsOf, type Strips } from "../src/scene/strips";
+import { BARBULE_LIGHT, CORE_LIGHT, moveStrips, rampAt, solidAt, stripsOf, type Strips } from "../src/scene/strips";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
@@ -102,6 +102,50 @@ describe("strips of fibers", () => {
       [9, 10, 11, 12],
     ]);
     expect(Array.from(strips.mean_mm)).toEqual([0.035, 0.035, 0.025, 0.025, 0.006].map((r) => expect.closeTo(r, 8)));
+  });
+
+  it("say of each vertex what its colour is made of: its place on the ramp, the light it keeps, and a number of its own fiber's", () => {
+    const litAt = (v: number) => Array.from(strips.lit.subarray(3 * v, 3 * v + 3));
+    expect(litAt(0)).toEqual([0, 1, 0]);
+    expect(litAt(3)).toEqual([0.5, expect.closeTo(0.7, 6), 0]);
+    expect(litAt(9)).toEqual([0.25, expect.closeTo(0.55, 6), 0]);
+    // The colour is made of the first two, and a fiber's own number is the same all along it.
+    const colorAt = rampAt(RAMP);
+    for (let v = 0; v < strips.vertexCount; v++) {
+      const [share, light] = litAt(v) as [number, number, number];
+      expect(Array.from(strips.colors.subarray(3 * v, 3 * v + 3))).toEqual(colorAt(share).map((value) => expect.closeTo(value * light, 6)));
+    }
+    // Barbules come along their barb, one side and the other in turn. Six beside each other on a side share a number, so that they glint as one fleck.
+    const count = 1200;
+    const many = stripsOf({ barbs: NONE, barbules: setOf(Array.from({ length: count }, (_, f) => [[f, 0, 0], [f, 1, 0]] as const)) }, RAMP);
+    const own = Array.from({ length: count }, (_, f) => many.lit[3 * 4 * f + 2]!);
+    own.forEach((value, f) => {
+      for (let v = 4 * f; v < 4 * f + 4; v++) expect(many.lit[3 * v + 2]).toBe(value);
+      expect(value, `barbule ${f}`).toBe(own[12 * Math.floor(f / 12) + (f % 2)]);
+      // The other side's, and those of the next six, are far from it.
+      if (f % 2 === 1) expect(Math.abs(value - own[f - 1]!)).toBeGreaterThan(0.3);
+      if (f >= 12) expect(Math.abs(value - own[f - 12]!)).toBeGreaterThan(0.2);
+    });
+    // All together they lie evenly from 0 to 1.
+    for (let tenth = 0; tenth < 10; tenth++) expect(own.filter((value) => Math.floor(10 * value) === tenth).length / count).toBeCloseTo(0.1, 1.4);
+  });
+
+  it("are moved to another pose of the same fibers as they would be made for it, and refuse other fibers", () => {
+    /** The same two fibers, bent and lying deeper. */
+    const bent: FiberBundle = {
+      barbs: setOf([[[0, 0, 0], [0, 1, 0], [0, 1, 1]]], { radii_mm: [0.04, 0.03, 0.02], u: [0.1, 0.2, 0.3], shade: [0, 0.5, 1], depth: [0.2, 0, 0.4] }),
+      barbules: setOf([[[0, 1, 0], [0.2, 1, 0.1]]], { radii_mm: [0.008, 0.004], u: [0.2, 0.2], shade: [0.25, 0.25], depth: [0.5, 0.5] }),
+    };
+    const moved = stripsOf(bundle, RAMP);
+    const buffers = { ...moved };
+    moveStrips(moved, bent, RAMP);
+    expect(moved).toEqual(stripsOf(bent, RAMP));
+    expect(moved.positions).not.toEqual(strips.positions);
+    // The same buffers, which a graphics card has already, written again.
+    for (const name of ["positions", "ways", "colors", "lit", "indices"] as const) expect(moved[name]).toBe(buffers[name]);
+    moveStrips(moved, bundle, RAMP);
+    expect(moved).toEqual(strips);
+    expect(() => moveStrips(moved, { barbs: NONE, barbules: bent.barbules }, RAMP)).toThrow(/13 vertices.*need 4/);
   });
 
   it("have no piece from one fiber to the next, and none at all without fibers", () => {

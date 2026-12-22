@@ -75,7 +75,11 @@
     {
       "id": "wingcase_tiein",
       "op": "tie_in",
-      "params": { "material": "pt_fibers_natural", "station": 0.4, "count": 10, "pointing": "rear" }
+      "params": { "material": "pt_fibers_natural", "station": 0.4, "count": 10, "pointing": "rear" },
+      "text": {
+        "en": "Tie in 10 pheasant tail fibers on top, with the tips to the rear. They become the wing case and the legs.",
+        "is": "Hnýttu inn 10 fasanafanir ofan á með oddana aftur. Þær verða að vængslíðri og fótum."
+      }
     },
     {
       "id": "thorax",

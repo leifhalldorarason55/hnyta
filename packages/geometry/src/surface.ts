@@ -4,14 +4,15 @@
  * way, its material, its two stations and its sizes. Each check throws a
  * reason in English for the console, and returns nothing or what it found.
  * A generator says in its own header which of them it makes, and why.
- * `highestBetween`, `isRoundAt` and the two that find a station's samples
- * read a surface and refuse nothing.
+ * `highestBetween`, `isRoundAt`, `clearOfWalls` and the two that find a
+ * station's samples read a surface and refuse nothing.
  */
 import type { Material, MaterialLibrary } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
 import { figure, shown } from "./shown";
 import { HEX_FLATS_PER_CORNERS } from "./tube";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
+import type { Vec3 } from "./vec3";
 
 /** How far, in millimetres, a profile may lie inside the bare armature before it counts as inside it: rounding only. */
 const INSIDE_TOLERANCE_MM = 1e-9;
@@ -96,10 +97,56 @@ export const isRoundAt = (surface: RadiusProfile, sample: number): boolean => !(
  * them or at an end.
  */
 export function highestBetween(profile: RadiusProfile, from: number, to: number): number {
+  if (from === to) return profileRadiusAt(profile, from);
   const last = profile.radii_mm.length - 1;
   let highest = Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
   for (let i = Math.max(0, Math.ceil(from * last)); i <= Math.min(last, Math.floor(to * last)); i++) highest = Math.max(highest, profile.radii_mm[i]!);
   return highest;
+}
+
+/** What rises by more than this from one sample of a surface to the next is a wall to a thin fiber beside it, as a bead's edge is, and not something to lie on, in millimetres. */
+export const WALL_MM = 0.02;
+
+/** A place that is this close to a sample is at it: rounding only. */
+const AT_SAMPLE = 1e-6;
+
+/**
+ * Where along the axis the piece of a fiber that ends at `point` has to end so
+ * that it stands up against a wall of the surface, and does not go through its
+ * edge to a place over it: where it ends already, or at the last sample before
+ * the first wall it goes into. A wall begins somewhere between two samples, so
+ * it is taken to stand at the one it is reached by. `before` is where the
+ * piece begins. The walls are those further than `end_mm` along the axis, to
+ * the front if `away` is -1 and to the rear if it is 1.
+ */
+export function clearOfWalls({ radii_mm }: RadiusProfile, zone_mm: number, end_mm: number, before: Vec3, point: Vec3, away: 1 | -1): number {
+  const last = radii_mm.length - 1;
+  const [ax, ay, az] = before;
+  const [, by, bz] = point;
+  let at = point[0];
+  for (;;) {
+    let stands = at;
+    const steps = Math.max(1, Math.ceil((4 * last * Math.abs(at - ax)) / zone_mm));
+    for (let k = 1; k <= steps; k++) {
+      const share = k / steps;
+      const x = ax + share * (at - ax);
+      if (!(away * (x - end_mm) > 0)) continue;
+      const place = (x / zone_mm) * last;
+      const near = away < 0 ? Math.floor(place + AT_SAMPLE) + 1 : Math.ceil(place - AT_SAMPLE) - 1;
+      if (near < 0 || near > last || near + away < 0 || near + away > last) continue;
+      const wall_mm = radii_mm[near + away]!;
+      if (!(wall_mm - radii_mm[near]! > WALL_MM)) continue;
+      const y = ay + share * (by - ay);
+      const z = az + share * (bz - az);
+      if (y * y + z * z >= wall_mm * wall_mm) continue;
+      const sample_mm = (near / last) * zone_mm;
+      stands = away * (sample_mm - end_mm) > 0 ? sample_mm : end_mm;
+      break;
+    }
+    // Where the piece begins in the wall already, it stands up from there.
+    if (stands === at) return at;
+    at = stands;
+  }
 }
 
 /**

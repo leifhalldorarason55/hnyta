@@ -153,9 +153,12 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   push: "play.at.push",
   lay: "play.at.lay",
   grow: "play.at.grow",
+  fold: "play.at.fold",
+  tie: "play.at.tie",
+  set: "play.at.set",
 };
 
-/** The progress slider's spoken value: the step going on, and how far it is, in turns for what is wound or grown and as a share for what slides, is pushed or is laid on. */
+/** The progress slider's spoken value: the step going on, and how far it is, in turns for what is wound, grown or tied down and as a share for every other move. */
 export function progressWords(where: Where, steps: readonly Step[], { t, whole, percent }: Words): string {
   return t(MOVE_TEXT[where.move], {
     step: whole.format(where.step + 1),

@@ -1,14 +1,16 @@
 import type { Texture } from "three";
+import type { Reveal, Timeline } from "../play";
 import { makeBead, type SceneBead } from "./BeadMesh";
 import { makeBody, type SceneBody } from "./BodyMesh";
 import type { Drawn } from "./drawn";
 import { makeShell, type SceneShell } from "./ShellMesh";
 import { makeTail, type SceneTail } from "./TailMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
+import { makeWingCase, type SceneWingCase } from "./WingCaseMesh";
 import { makeWire, type SceneWire } from "./WireMesh";
 
 /** One built step, as the scene draws it. */
-export type SceneLayer = SceneBead | SceneWire | SceneThread | SceneTail | SceneShell | SceneBody;
+export type SceneLayer = SceneBead | SceneWire | SceneThread | SceneTail | SceneShell | SceneBody | SceneWingCase;
 
 /** Makes a layer ready to draw. `sky` is what the metal ones reflect. */
 export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
@@ -25,8 +27,34 @@ export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
       return makeShell(layer);
     case "body":
       return makeBody(layer);
+    case "wing_case":
+      return makeWingCase(layer);
     default:
       // A new kind of layer does not compile until it is drawn here.
       return layer satisfies never;
   }
+}
+
+/** A layer made ready to draw, with the parts of the timeline it goes by, as indices into the timeline's parts. */
+export interface PlayedLayer extends Drawn {
+  readonly key: string;
+  readonly part: number;
+  /** The part of the step that changes the layer after it was made, or -1 where there is none. */
+  readonly laterPart: number;
+}
+
+/** Makes a pattern's layers ready to draw, each with its part of the timeline. */
+export function playLayers(layers: readonly SceneLayer[], timeline: Timeline, sky: Texture | null): PlayedLayer[] {
+  const partOf = (step: number | undefined) => timeline.parts.findIndex((part) => part.step === step);
+  return layers.map((layer) => ({ key: layer.key, part: partOf(layer.step), laterPart: partOf("changedBy" in layer ? layer.changedBy : undefined), ...makeLayer(layer, sky) }));
+}
+
+/**
+ * Shows every layer as far on as its part of the timeline is. A wing case is
+ * made of what an earlier step laid down and presses down what others did, so
+ * the layers of those steps are told how far it is too. From its first moment
+ * on its fibers are drawn by it, and until then by the step that tied them in.
+ */
+export function showLayers(drawn: readonly PlayedLayer[], reveals: readonly Reveal[]): void {
+  for (const { part, laterPart, show } of drawn) show(reveals[part] ?? {}, reveals[laterPart]);
 }

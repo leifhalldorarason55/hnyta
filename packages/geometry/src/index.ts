@@ -1,9 +1,10 @@
 /**
  * @hnyta/geometry: armature centerlines, frames, radius profiles and meshes,
- * the bead placed, the thread wrapped, the wire wound, the tail tied in and
- * the body shells grown on them with their fibers, and a runner that builds a
- * pattern's steps one on another and seats the later ones against a bead, or
- * into its bore.
+ * the bead placed, the thread wrapped, the wire wound, the tail and other
+ * bunches of fibers tied in, the body shells grown on them with their fibers
+ * or their herl, the wing case folded over with its legs, and a runner that
+ * builds a pattern's steps one on another and seats the later ones against a
+ * bead, or into its bore.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -22,6 +23,7 @@ export {
   type BeadResult,
   type KeepOutEdges,
 } from "./bead";
+export { BIND_PITCH, BIND_TURNS } from "./bind";
 export {
   BARBULE_LENGTH_MM,
   BARBULE_POINTS,
@@ -33,6 +35,7 @@ export {
   type FiberMaterial,
   type FiberSet,
 } from "./fibers";
+export { DEFAULT_STRANDS, FLUE_FREE, FLUE_PER_MM, FLUE_RADIUS_MM, MAX_QUILL_SEGMENTS, MAX_STRANDS, type HerlMaterial } from "./flue";
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, frameBeyond, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
@@ -48,10 +51,8 @@ export {
   type ShellGeometry,
   type ShellResult,
 } from "./shell";
-export { stackSteps, type SteppedPattern, type StepOutcome } from "./stack";
+export { stackSteps, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
 export {
-  BIND_PITCH,
-  BIND_TURNS,
   DEFAULT_SPLAY_DEG,
   LENGTH_VARIES,
   MAX_TAIL_FIBERS,
@@ -59,9 +60,25 @@ export {
   type TailResult,
   type TailTieInParams,
 } from "./tail";
+export { DEFAULT_TIE_IN_COUNT, TIE_IN_VARIES, tieIn, type TieInParams, type TieInResult } from "./tiein";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";
 export { MAX_BAND_FIBERS, MAX_BAND_SEGMENTS, MAX_OVER_SHELL_MM, MIN_BAND_FIBERS } from "./winding";
+export {
+  COLLAR_TURNS,
+  DEFAULT_ARCH,
+  FROM_WITHIN,
+  LEG_LENGTH,
+  LEG_VARIES,
+  pressedUnder,
+  WING_DONE,
+  wingCase,
+  wingCaseAt,
+  type WingCaseParams,
+  type WingCaseResult,
+  type WingMotion,
+  type WingPose,
+} from "./wingcase";
 export { WIRE_SECTIONS_PER_TURN, WIRE_SIDES, wireWrap, type WireGeometry, type WireWrapParams, type WireWrapResult } from "./wire";
 export { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, threadWrap, type ThreadWrapParams, type ThreadWrapResult } from "./wrap";
 export type {

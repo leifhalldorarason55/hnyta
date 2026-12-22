@@ -56,9 +56,10 @@ export function childSeed(seed: number, index: number): number {
 
 /** Numbers from 0 up to 1, never 1 itself, one for each call. The same seed gives the same numbers in the same order. */
 export function randomFrom(seed: number): () => number {
-  let counter = seed >>> 0;
+  // Kept with its sign, which mix does not look at: a whole number that size needs no memory of its own.
+  let counter = seed | 0;
   return () => {
-    counter = (counter + GOLDEN) >>> 0;
+    counter = (counter + GOLDEN) | 0;
     return mix(counter) / 0x100000000;
   };
 }

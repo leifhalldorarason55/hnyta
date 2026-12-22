@@ -30,9 +30,9 @@ Done when: it runs on the owner's phone and the owner has recorded the result in
 
 ## Second batch: the Pheasant Tail Nymph
 
-The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 drew its shells in a stand-in look, until task 12 gives them their fibers. The abdomen has its fibers now, and the thorax waits for its flue. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it.
+The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 drew its shells in a stand-in look, and task 12 has given both of them their fibers since. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it.
 
-The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (task 10 and part 1 of task 12, built), then the wire tie-in and the copper rib (tasks 6 and 8), then the thread's start and the whip finish (task 9). Tasks 11 and 13 come last. The rest of task 12 has no place in that order yet. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (task 10 and part 1 of task 12, built), then the herl, the wing case and the legs (part 2 of task 12, built), then the wire tie-in and the copper rib (tasks 6 and 8), which come next, then the thread's start and the whip finish (task 9). Tasks 11 and 13 come last. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
 
 ### 5. Bead (built)
 
@@ -54,7 +54,7 @@ Give `fiber_wrap` and `herl_wrap` their shell: a closed surface whose outer radi
 
 The owner asked for them on 2026-12-22: "start the body shapes once the lead wire is done". The nymph's abdomen meets its lead wire, which reaches 0.62 mm from the axis as far back as station 0.54. The abdomen's front was 0.65 mm, which left it almost no thickness there, so it is now 0.8 mm: at least 0.098 mm over the lead. The thorax's `to`, station 0.1, lies under the bead, so it is seated to end right behind it. Both numbers, and how the generator reads `bulb` and `cigar` (`packages/geometry/src/shell.ts`, readings S1 to S6), are working assumptions awaiting the owner's confirmation.
 
-What waits: the flue and the legs (task 12), which also make the thorax look as full as it does in the reference video. The abdomen's fibers have come since. The dark thread collar the video has in the groove between the thorax and the bead (task 9). A body on a hex tube, which is refused until a pattern needs one, and `dubbing_body`, which comes with the Red Frances.
+What waits: the thread that fills the groove between the thorax and the bead in the reference video (task 9). The abdomen's fibers, the thorax's herl and the legs have come since, with task 12. A body on a hex tube, which is refused until a pattern needs one, and `dubbing_body`, which comes with the Red Frances.
 
 Done when: the nymph's abdomen and thorax show as plain shells that sit on the layers below them, and each operation has one example that builds and one that is refused.
 
@@ -64,7 +64,7 @@ Derive each step's seed from the pattern's seed and the step's id, with whole-nu
 
 Done when: the same pattern gives the same seeds, editing one step does not change another step's seed, and a test shows that each generator receives its own.
 
-### 12. Fibers (part 1 built)
+### 12. Fibers (built, but for hair and flat surfaces)
 
 The fiber detail: `tail_tie_in`, `tie_in` for fiber bundles, the fibers of `fiber_wrap`, the flue of `herl_wrap`, and `wing_case` with its legs. How they are drawn follows the fiber spike, whose code is on the branch `claude/fiber-spike`.
 
@@ -72,13 +72,19 @@ The fiber detail: `tail_tie_in`, `tie_in` for fiber bundles, the fibers of `fibe
 
 Done when: the nymph's tail and abdomen show as fibers that sit on the layers below them, the same seed gives the same fibers, its fibers are at most 60,000 triangles as drawn, at any zoom, all its steps build in under 50 ms, and the new operation has one example that builds and one that is refused.
 
-**What waits.** The butts of the tail lie under its 5 turns only. A tier lets them run forward under the thread as far as the lead, which leaves an even base and no step at the bend. The abdomen covers that step, so it shows only while the tail is tied in. For the owner to say, beside the reference video: whether the tail is to have more fibers than 6, whether the abdomen is to be slimmer than its profile makes it, and whether the wound fibers are to lean the other way, as they do in the video.
+**Part 2, the herl, the wing case and the legs (built).** It follows from the same request: the owner was told that the wing case, the legs and the herl come after the tail and the abdomen, and then the copper rib. `herl_wrap` winds its herls on the shell, with their flue. `tie_in` lays a flat bunch of fibers on the armature and pins it. `wing_case` folds that bunch over the thorax, ties it down behind the bead and sweeps the outermost tips back as legs. In the player the bunch is laid on as the tail is, the herl goes on with its shell, and the wing case goes in three moves: folded over, tied down, legs back. How the generators read the steps (`packages/geometry/src/flue.ts`, H1 to H6, `tiein.ts`, B1 to B8, and `wingcase.ts`, W1 to W7) are working assumptions awaiting the owner's confirmation, and so are the numbers the library does not have, such as how close together the flue stands.
 
-The flue of `herl_wrap`, which also makes the thorax look as full as it does in the reference video. `tie_in` for fiber bundles, and `wing_case` with its legs. A tail of hair and a tail on a hex tube, which the Red Frances needs and which are reported as not built until then.
+The one change to the content is the text of the nymph's `wingcase_tiein` step, which it did not have. The pattern ties the bunch in with its tips to the rear and folds the tips forward, so the legs are the tips. The reference video ties the tips forward over the eye and folds the butts back over the herl. Tiers do it both ways and the finished fly looks much the same, so the pattern keeps its way. It is the owner's to change.
+
+Done when: the nymph's thorax shows as herl and its wing case and legs as fibers that sit on the layers below them, the same fibers are drawn once from the tie-in to the finished fly, no fiber gets longer or goes through the body on the way, all fibers are at most 90,000 triangles and the whole fly at most 125,000 as drawn, at any zoom, all its steps build in under 50 ms once the code is warm, and each new operation has one example that builds and one that is refused. The very first build after the code is loaded takes longer, 140 to 230 ms where it was measured, against 80 to 95 ms before part 2.
+
+**What waits.** The butts of the tail lie under its 5 turns only. A tier lets them run forward under the thread as far as the lead, which leaves an even base and no step at the bend. The abdomen covers that step, so it shows only while the tail is tied in. For the owner to say, beside the reference video: whether the tail is to have more fibers than 6, whether the abdomen is to be slimmer than its profile makes it, whether the wound fibers are to lean the other way, as they do in the video, whether the wing case is to have more fibers than 10, whether the thorax is to be longer and a little fuller, whether more than 3 tips on each side are to be legs, and whether the herl's colours are to have gold in them. In the video the case is a dense, nearly black sheet, and here some herl shows between its fibers. The thorax there is 1.25 to 1.45 beads long, and here about 0.8. Its legs are half of the tips on each side, with none cut away, and its flecks are yellow-green and gold, where the library's herl goes from green to violet.
+
+A tail of hair and a tail on a hex tube, which the Red Frances needs and which are reported as not built until then. So are a bunch of hair and one on a flat surface.
 
 ### 6. Wire tie-in
 
-Add `tie_in` for wire and tinsel: the tag end laid along the armature from `station` to `tagTo`, the turns that bind it, and the surface they leave. A tie-in of a material kind that has no generator yet is reported as not built. Settle how a single `station` is read, and how it is seated against a bead: on the side the thread is on.
+Add `tie_in` for wire and tinsel: the tag end laid along the armature from `station` to `tagTo`, the turns that bind it, and the surface they leave. A tie-in of a material kind that has no generator yet is reported as not built. Task 12 built `tie_in` for bundles of fibers and read its `station` as the edge the fibers leave over, never moved for a bead, because a later step names that station again. Settle whether a wire's is read alike.
 
 Done when: the nymph's copper wire is tied in under the abdomen and raises the surface there, and the operation has one example that builds and one that is refused.
 
@@ -92,6 +98,8 @@ Done when: the nymph's copper rib counter-wraps the abdomen in five even turns a
 
 Add the thread's own tie-in at the start of a pattern's first wrap, and `whip_finish`: a few tight turns and a small head at a station. Settle how the whip finish's `station` is read and seated: beside a bead it lies behind the bead, and it keeps clear of a body that ends at the same station.
 
+Behind a wing case the turns go over the roots of the legs and over the collar, and hold the legs back, so that the legs leave from the rear edge of the thread, as they do in the reference video. Task 12 lets the legs come up in the groove between the collar and the bead, with nothing over them, because this is the step that ties them down. That groove is a little wider than one fiber, 0.09 mm, and four turns need about 0.5 mm. The surface a wing case leaves holds nothing of its legs, so this task has to ask the wing case where they are.
+
 Done when: the nymph's whip finish sits right behind the bead, the Red Frances's sits at its own station, and the turns are revealed in order.
 
 ### 11. Cached surfaces
@@ -100,7 +108,7 @@ Keep each step's result and the surface it left, so that changing step k rebuild
 
 Done when: changing the bead or the abdomen profile re-seats every later layer, an unchanged earlier step is not rebuilt, and a pattern rebuilt this way is identical to one built from nothing.
 
-### 13. The whole fly (waits for the rest of task 12)
+### 13. The whole fly (waits for tasks 6, 8 and 9)
 
 Done when: the Pheasant Tail Nymph renders from its JSON with no hand-made assets, and the same seed gives the same image.
 

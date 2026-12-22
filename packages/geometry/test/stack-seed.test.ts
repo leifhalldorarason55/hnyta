@@ -2,8 +2,9 @@
  * What the step runner hands each generator: its own step's seed, the surface
  * the steps before it left, and the step's own params object unless seating
  * moved one of its stations. A coil of wire is handed the surface inside the
- * beads instead, and a tail the thread it is pinned with. Most generators do
- * not read their seed, so this is seen by watching the calls: all six
+ * beads instead, a tail and a bunch that is tied in the thread they are
+ * pinned with, and a wing case that and the bunch it folds. Most generators do
+ * not read their seed, so this is seen by watching the calls: all eight
  * generators are wrapped in spies that still build. seed.test.ts has what a
  * step's seed is.
  */
@@ -29,6 +30,14 @@ vi.mock("../src/tail", async (original) => {
   const actual = await original<typeof import("../src/tail")>();
   return { ...actual, tailTieIn: vi.fn(actual.tailTieIn) };
 });
+vi.mock("../src/tiein", async (original) => {
+  const actual = await original<typeof import("../src/tiein")>();
+  return { ...actual, tieIn: vi.fn(actual.tieIn) };
+});
+vi.mock("../src/wingcase", async (original) => {
+  const actual = await original<typeof import("../src/wingcase")>();
+  return { ...actual, wingCase: vi.fn(actual.wingCase) };
+});
 
 const { bareRadiusProfile, buildArmature, stackSteps, stepSeed } = await import("../src/index");
 const { threadWrap } = await import("../src/wrap");
@@ -36,6 +45,8 @@ const { bead } = await import("../src/bead");
 const { wireWrap } = await import("../src/wire");
 const { fiberWrap, herlWrap } = await import("../src/shell");
 const { tailTieIn } = await import("../src/tail");
+const { tieIn } = await import("../src/tiein");
+const { wingCase } = await import("../src/wingcase");
 const { beadThenThread, library, materials, patterns } = await import("./fixtures");
 
 const byId = (id: string) => {
@@ -60,13 +71,15 @@ const spies = {
   wire_wrap: vi.mocked(wireWrap),
   thread_wrap: vi.mocked(threadWrap),
   tail_tie_in: vi.mocked(tailTieIn),
+  tie_in: vi.mocked(tieIn),
   fiber_wrap: vi.mocked(fiberWrap),
   herl_wrap: vi.mocked(herlWrap),
+  wing_case: vi.mocked(wingCase),
 };
 const OPS = Object.keys(spies) as (keyof typeof spies)[];
-/** The calls the runner made to the generator of an operation, in order. A tail winds the turns that pin it with threadWrap too, and pulls them tight itself: that call is the tail's, known by the surface it leaves, and is left out. */
+/** The calls the runner made to the generator of an operation, in order. A tail, a bunch and a wing case wind the turns that pin them with threadWrap too, and pull them tight themselves: those calls are theirs, known by the surface they leave, and are left out. */
 const callsTo = (op: keyof typeof spies): readonly (readonly unknown[])[] => {
-  const pins = vi.mocked(tailTieIn).mock.results.map((result) => (result.type === "return" ? result.value.wrap.over : undefined));
+  const pins = [tailTieIn, tieIn, wingCase].flatMap((pinned) => vi.mocked(pinned).mock.results.map((result) => (result.type === "return" ? (result.value as { wrap: { over: object } }).wrap.over : undefined)));
   const { calls, results } = spies[op].mock;
   if (op !== "thread_wrap") return calls;
   return (calls as readonly (readonly unknown[])[]).filter((_, i) => results[i]!.type !== "return" || !pins.includes((results[i]!.value as { over: (typeof pins)[number] }).over));
@@ -77,9 +90,9 @@ describe("the seed", () => {
     for (const op of OPS) spies[op].mockClear();
     const geometry = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const { steps } = stackSteps(pattern, geometry, materials);
-    // The nymph calls all six, so no generator's seed goes unwatched. On the Red Frances's hex tube neither tail reaches the generator.
+    // The nymph calls all eight, so no generator's seed goes unwatched. On the Red Frances's hex tube neither tail reaches the generator, nor does a tie_in.
     const built = steps.filter((outcome) => outcome.status === "built").map((outcome) => outcome.step);
-    expect(built.map((step) => step.op)).toEqual(pattern.id === "pheasant-tail-nymph-bh" ? ["bead", "wire_wrap", "thread_wrap", "tail_tie_in", "fiber_wrap", "herl_wrap"] : ["thread_wrap"]);
+    expect(built.map((step) => step.op)).toEqual(pattern.id === "pheasant-tail-nymph-bh" ? ["bead", "wire_wrap", "thread_wrap", "tail_tie_in", "fiber_wrap", "tie_in", "herl_wrap", "wing_case"] : ["thread_wrap"]);
     for (const op of OPS) {
       const own = built.filter((step) => step.op === op);
       expect(callsTo(op)).toHaveLength(own.length);
@@ -92,10 +105,12 @@ describe("the seed", () => {
     }
   });
 
-  it("is one of its own for every step of a pattern with a bead, a coil, a tail, two bodies and more than one thread, whatever the pattern's seed", () => {
+  it("is one of its own for every step of a pattern with a bead, a coil, a tail, two bodies, a wing case and more than one thread, whatever the pattern's seed", () => {
     const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
-    const [beadStep, weight, base, tail, abdomen, thorax] = OPS.map((op) => pattern.steps.find((step) => step.op === op)!);
-    const steps = [beadStep!, weight!, base!, { ...base!, id: "again" }, { ...base!, id: "third" }, tail!, abdomen!, thorax!];
+    const [beadStep, weight, base, tail, , abdomen, thorax, wingcase] = OPS.map((op) => pattern.steps.find((step) => step.op === op)!);
+    // The nymph has two tie_ins, and this is the one that is built.
+    const bunch = pattern.steps.find((step) => step.id === "wingcase_tiein")!;
+    const steps = [beadStep!, weight!, base!, { ...base!, id: "again" }, { ...base!, id: "third" }, tail!, abdomen!, bunch, thorax!, wingcase!];
     // The schema takes any whole number from 0 up, so seeds past 32 bits count too.
     for (const seed of [0, 1, 4127, 2 ** 31 - 1, 2 ** 31, 2 ** 32, Number.MAX_SAFE_INTEGER]) {
       for (const op of OPS) spies[op].mockClear();
@@ -103,7 +118,7 @@ describe("the seed", () => {
       const given = OPS.flatMap((op) => callsTo(op).map((call) => call[3]));
       const wanted = OPS.flatMap((op) => steps.filter((step) => step.op === op).map((step) => stepSeed(seed, step.id)));
       expect(given).toEqual(wanted);
-      expect(new Set(given).size).toBe(8);
+      expect(new Set(given).size).toBe(10);
     }
   });
 });
@@ -160,7 +175,7 @@ describe("the params and the surface each generator is given", () => {
     const threads = vi.mocked(threadWrap);
     const beads = vi.mocked(bead);
     const wires = vi.mocked(wireWrap);
-    for (const spy of [threads, beads, wires, vi.mocked(tailTieIn)]) spy.mockClear();
+    for (const op of OPS) spies[op].mockClear();
     const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
     const { steps } = stackSteps(pattern, geometry, materials);
     const beadStep = pattern.steps.find((step) => step.op === "bead")!;
@@ -206,7 +221,7 @@ describe("the params and the surface each generator is given", () => {
     expect(wound.wrap.over.radii_mm[54]).toBeCloseTo(0.62, 12);
   });
 
-  it("Pheasant Tail Nymph: the abdomen gets its step's own params, on the very surface the tail returned, and the thorax a copy with its end moved, on the very surface the abdomen returned", () => {
+  it("Pheasant Tail Nymph: the abdomen gets its step's own params, on the very surface the tail returned, and the thorax a copy with its end moved, on the very surface the wing case's fibers left", () => {
     const fibers = vi.mocked(fiberWrap);
     const herls = vi.mocked(herlWrap);
     fibers.mockClear();
@@ -217,9 +232,10 @@ describe("the params and the surface each generator is given", () => {
     const before = structuredClone(thoraxStep.params);
     const result = stackSteps(pattern, geometry, materials);
     const { steps } = result;
-    const [tail, abdomen, thorax] = [steps[3]!, steps[5]!, steps[8]!];
+    const [tail, abdomen, bunch, thorax] = [steps[3]!, steps[5]!, steps[7]!, steps[8]!];
     if (tail.status !== "built" || tail.kind !== "tail") throw new Error("the nymph's tail is built");
     if (abdomen.status !== "built" || abdomen.kind !== "shell") throw new Error("the nymph's abdomen is built");
+    if (bunch.status !== "built" || bunch.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
     if (thorax.status !== "built" || thorax.kind !== "shell") throw new Error("the nymph's thorax is built");
 
     expect(fibers).toHaveBeenCalledTimes(1);
@@ -234,9 +250,44 @@ describe("the params and the surface each generator is given", () => {
     expect(thoraxParams).not.toBe(thoraxStep.params);
     expect(thoraxParams).toEqual({ ...before, to: 55 / 255 });
     expect(thoraxStep.params).toEqual(before);
-    expect(underThorax).toBe(abdomen.shell.over);
+    expect(underThorax).toBe(bunch.tieIn.over);
     expect(herls.mock.results[0]!.value).toBe(thorax.shell);
-    expect(result.surface).toBe(thorax.shell.over);
+  });
+
+  it("Pheasant Tail Nymph: the wing case's fibers get their step's own params, on the very surface the abdomen returned, and the thread in hand; and the wing case a copy with its end moved, on the thorax's, with that thread and those very fibers", () => {
+    const bunches = vi.mocked(tieIn);
+    const cases = vi.mocked(wingCase);
+    bunches.mockClear();
+    cases.mockClear();
+    const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
+    const [bunchStep, caseStep] = [pattern.steps[7]!, pattern.steps[9]!];
+    const before = structuredClone(caseStep.params);
+    const result = stackSteps(pattern, geometry, materials);
+    const [abdomen, bunch, thorax, folded] = [result.steps[5]!, result.steps[7]!, result.steps[8]!, result.steps[9]!];
+    if (abdomen.status !== "built" || abdomen.kind !== "shell") throw new Error("the nymph's abdomen is built");
+    if (bunch.status !== "built" || bunch.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
+    if (thorax.status !== "built" || thorax.kind !== "shell") throw new Error("the nymph's thorax is built");
+    if (folded.status !== "built" || folded.kind !== "wing_case") throw new Error("the nymph's wing case is built");
+
+    // The rib's own tie_in, which has no generator yet, does not reach this one.
+    expect(bunches).toHaveBeenCalledTimes(1);
+    const [bunchParams, , underBunch, , , bunchThread] = bunches.mock.calls[0]!;
+    expect(bunchParams).toBe(bunchStep.params);
+    expect(underBunch).toBe(abdomen.shell.over);
+    expect(bunchThread).toBe("thread_8_0_black");
+    expect(bunches.mock.results[0]!.value).toBe(bunch.tieIn);
+
+    expect(cases).toHaveBeenCalledTimes(1);
+    const [caseParams, , underCase, , , caseThread, tied] = cases.mock.calls[0]!;
+    expect(caseParams).not.toBe(caseStep.params);
+    expect(caseParams).toEqual({ ...before, to: 55 / 255 });
+    expect(caseStep.params).toEqual(before);
+    expect(underCase).toBe(thorax.shell.over);
+    expect(caseThread).toBe("thread_8_0_black");
+    expect(tied).toBe(bunch.tieIn);
+    expect(cases.mock.results[0]!.value).toBe(folded.wingCase);
+    // The whip finish has no generator yet, so the wing case's surface is the finished fly's.
+    expect(result.surface).toBe(folded.wingCase.over);
   });
 
   it("Pheasant Tail Nymph: the tail gets its step's own params, on the very surface the thread returned, and the id of that thread", () => {

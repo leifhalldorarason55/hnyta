@@ -1,14 +1,16 @@
 /**
  * Fibers as data: thin fibers given by their middle lines, and the barbules
- * that stand on them. A tail (tail.ts) and a wound body (winding.ts) are made
- * of them.
+ * that stand on them. A tail (tail.ts), a bunch that is tied in (tiein.ts), a
+ * wing case and its legs (wingcase.ts), a wound body (winding.ts) and the herl
+ * of a thorax (flue.ts) are made of them.
  *
  * TWO SETS
  * A feather's fiber is a barb with short barbules down both its sides. So
  * everything made of fibers comes as a FiberBundle: `barbs`, the fibers
  * themselves, and `barbules`, the fuzz on them. Both are FiberSets, laid out
  * alike, and a renderer can draw them with the same code. A material without
- * barbules gives an empty second set.
+ * barbules gives an empty second set. A peacock's herl is a barb too, and its
+ * flue is its barbules.
  *
  * WHAT A FIBER SET SAYS
  * Fiber f is the points starts[f] to starts[f + 1] - 1, at least two of them,
@@ -142,11 +144,18 @@ const SHADE_SPREAD = 0.16;
 /** The most a barbule is darker than its barb, on the same ramp (F4). */
 const BARBULE_DARKER = 0.32;
 
+/** A barbule that bends only by chance. */
+const STRAIGHT: Vec3 = [0, 0, 0];
+
 /** Where a barbule stands on its barb. */
 export interface BarbulePlace {
   /** The number of the barb in its set. */
   readonly fiber: number;
   readonly at: Vec3;
+  /** Where that is on the barb: the number of the point before it in the barbs' set, and the share of the way on to the next. */
+  readonly on: number;
+  /** How far along the barb it is from the barb's first point, in millimetres. */
+  readonly gone_mm: number;
   /** The barb's own direction there, unit length. */
   readonly tangent: Vec3;
   readonly along: number;
@@ -168,7 +177,29 @@ export interface BarbulePose {
   readonly full?: number;
   /** How freely it bends aside, 0 to 1. Without it, 1. */
   readonly loose?: number;
+  /** Which way it bends, and how far at its tip, as a share of its length. Without it, it bends only by chance. */
+  readonly bend?: Vec3;
+  /** Its place on the colour ramp. Without it, its barb's or a darker one (F4). */
+  readonly shade?: number;
 }
+
+/** What the barbules of one material are like. */
+export interface BarbuleKind {
+  /** How many stand on each millimetre of each side of a barb. */
+  readonly perMm: number;
+  readonly length_mm: readonly [shortest: number, longest: number];
+  /** At the root, and at the tip as a share of that. */
+  readonly radius_mm: number;
+  readonly tip: number;
+}
+
+/** The barbules of a bundle of fibers (F2 and F3). */
+export const barbulesOf = ({ barbuleDensity }: FiberMaterial): BarbuleKind => ({
+  perMm: BARBULES_PER_MM * (barbuleDensity ?? 0),
+  length_mm: BARBULE_LENGTH_MM,
+  radius_mm: BARBULE_RADIUS_MM,
+  tip: BARBULE_TIP,
+});
 
 const unit = (value: number): number => Math.min(1, Math.max(0, value));
 
@@ -190,10 +221,14 @@ export function fiberBundleNamed(id: string, materials: MaterialLibrary, what: s
 }
 
 /** An empty set with room for so many fibers of so many points each, for its maker to fill. */
-export function roomFor(fiberCount: number, pointsEach: number): FiberSet {
-  const pointCount = fiberCount * pointsEach;
+export const roomFor = (fiberCount: number, pointsEach: number): FiberSet => roomForEach(new Array<number>(fiberCount).fill(pointsEach));
+
+/** An empty set with room for a fiber of each of these numbers of points. */
+export function roomForEach(points: readonly number[]): FiberSet {
+  const fiberCount = points.length;
   const starts = new Uint32Array(fiberCount + 1);
-  for (let f = 0; f <= fiberCount; f++) starts[f] = f * pointsEach;
+  for (let f = 0; f < fiberCount; f++) starts[f + 1] = starts[f]! + points[f]!;
+  const pointCount = starts[fiberCount]!;
   return {
     fiberCount,
     pointCount,
@@ -212,18 +247,19 @@ export function roomFor(fiberCount: number, pointsEach: number): FiberSet {
  * barb to its tip.
  * `poseOf` says how one stands, from its place and random numbers, or gives
  * nothing where none can stand. `outside` moves a point that lies in
- * something out of it, and gives any other back. `free` is the share of the
+ * something out of it, and gives any other back. It is also told where the
+ * barbule's point before that one is, which has been moved already. `free` is the share of the
  * barbules that are there to be seen, for fibers that lie on some of theirs.
  * Each barb's barbules come from a seed of its own, so a barb more or less
  * does not change the others'.
  */
 export function barbulesOn(
   barbs: FiberSet,
-  { barbuleDensity }: FiberMaterial,
+  { perMm: density, length_mm: [shortest, longest], radius_mm: root_mm, tip: tipShare }: BarbuleKind,
   clear_mm: number,
   seed: number,
   poseOf: (place: BarbulePlace, random: () => number) => BarbulePose | undefined,
-  outside: (at: Vec3) => Vec3,
+  outside: (at: Vec3, before: Vec3 | undefined) => Vec3,
   free = 1,
 ): FiberSet {
   const { fiberCount, starts, positions: from } = barbs;
@@ -231,18 +267,19 @@ export function barbulesOn(
   const gone_mm = new Float64Array(barbs.pointCount);
   for (let f = 0; f < fiberCount; f++) {
     for (let p = starts[f]! + 1; p < starts[f + 1]!; p++) {
-      const [x, y, z] = [from[3 * p]! - from[3 * p - 3]!, from[3 * p + 1]! - from[3 * p - 2]!, from[3 * p + 2]! - from[3 * p - 1]!];
+      const x = from[3 * p]! - from[3 * p - 3]!;
+      const y = from[3 * p + 1]! - from[3 * p - 2]!;
+      const z = from[3 * p + 2]! - from[3 * p - 1]!;
       gone_mm[p] = gone_mm[p - 1]! + Math.sqrt(x * x + y * y + z * z);
     }
   }
   const room_mm = Array.from({ length: fiberCount }, (_, f) => Math.max(0, gone_mm[starts[f + 1]! - 1]! - clear_mm));
-  const wanted = 2 * BARBULES_PER_MM * (barbuleDensity ?? 0) * free;
+  const wanted = 2 * density * free;
   const total = wanted * room_mm.reduce((sum, each) => sum + each, 0);
   const perMm = total > MAX_BARBULES ? (wanted * MAX_BARBULES) / total : wanted;
   const counts = room_mm.map((each) => Math.floor(each * perMm));
   const most = counts.reduce((sum, each) => sum + each, 0);
   const set = roomFor(most, BARBULE_POINTS);
-  const [shortest, longest] = BARBULE_LENGTH_MM;
   let q = 0;
   for (let fiber = 0; fiber < fiberCount; fiber++) {
     const random = randomFrom(childSeed(seed, fiber));
@@ -264,28 +301,33 @@ export function barbulesOn(
       const along = between(barbs.along, a, share);
       const u = between(barbs.u, a, share);
       const depth = between(barbs.depth, a, share);
-      const pose = poseOf({ fiber, at, tangent: [dx / long, dy / long, dz / long], along, u, depth, side: j % 2 === 0 ? 1 : -1 }, random);
+      const pose = poseOf({ fiber, at, on: a + share, gone_mm: s, tangent: [dx / long, dy / long, dz / long], along, u, depth, side: j % 2 === 0 ? 1 : -1 }, random);
       if (!pose) continue;
       // F3: more often short than long, and longest where its tuft is full.
-      const { out, way, full = Math.abs(1 - 2 * (s + tuft - Math.floor(s + tuft))), loose = 1 } = pose;
+      const { out, way, full = Math.abs(1 - 2 * (s + tuft - Math.floor(s + tuft))), loose = 1, bend = STRAIGHT } = pose;
       const length_mm = shortest + (longest - shortest) * random() * (0.35 + 0.65 * random()) * (0.2 + 0.8 * full);
-      const swayX = loose * BARBULE_SWAY * (2 * random() - 1);
-      const swayY = loose * BARBULE_SWAY * (2 * random() - 1);
-      const swayZ = loose * BARBULE_SWAY * (2 * random() - 1);
-      const shade = unit(between(barbs.shade, a, share) - BARBULE_DARKER * random());
+      const swayX = bend[0] + loose * BARBULE_SWAY * (2 * random() - 1);
+      const swayY = bend[1] + loose * BARBULE_SWAY * (2 * random() - 1);
+      const swayZ = bend[2] + loose * BARBULE_SWAY * (2 * random() - 1);
+      const darker = BARBULE_DARKER * random();
+      const shade = pose.shade ?? unit(between(barbs.shade, a, share) - darker);
       const foot = BARBULE_FOOT * between(barbs.radii_mm, a, share);
+      let point: Vec3 | undefined;
       for (let i = 0; i < BARBULE_POINTS; i++, q++) {
         const t = i / (BARBULE_POINTS - 1);
         const far = length_mm * t;
-        const point = outside([
-          at[0] + foot * out[0] + far * (way[0] + t * swayX),
-          at[1] + foot * out[1] + far * (way[1] + t * swayY),
-          at[2] + foot * out[2] + far * (way[2] + t * swayZ),
-        ]);
+        point = outside(
+          [
+            at[0] + foot * out[0] + far * (way[0] + t * swayX),
+            at[1] + foot * out[1] + far * (way[1] + t * swayY),
+            at[2] + foot * out[2] + far * (way[2] + t * swayZ),
+          ],
+          point,
+        );
         set.positions[3 * q] = point[0];
         set.positions[3 * q + 1] = point[1];
         set.positions[3 * q + 2] = point[2];
-        set.radii_mm[q] = BARBULE_RADIUS_MM * (1 - (1 - BARBULE_TIP) * t);
+        set.radii_mm[q] = root_mm * (1 - (1 - tipShare) * t);
         set.u[q] = u;
         set.along[q] = t;
         set.shade[q] = shade;

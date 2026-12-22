@@ -17,11 +17,12 @@ import {
   stationUnderTap,
   surfaceReach,
   withinLimits,
-  type Box,
+  viewBox,
+  type Framed,
   type Tap,
   type V3,
 } from "./framing";
-import { makeLayer, type SceneLayer } from "./layers";
+import { playLayers, showLayers, type SceneLayer } from "./layers";
 import { HEMISPHERE, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
 import { ringSurface } from "./reach";
@@ -111,7 +112,7 @@ export interface GestureLog {
 }
 
 function CameraRig({
-  box,
+  framed,
   armature,
   surface,
   largest_mm,
@@ -121,8 +122,8 @@ function CameraRig({
   keyTarget,
   gestures,
 }: {
-  /** The box the whole-fly view holds. */
-  box: Box;
+  /** What the whole-fly view is made for (viewBox). */
+  framed: Framed;
   armature: SceneArmature;
   surface: RadiusProfile;
   /** The surface's largest radius. */
@@ -275,6 +276,8 @@ function CameraRig({
   }, [camera, gestures, gl, invalidate, keyTarget, updateControls]);
 
   const aspect = width > 0 && height > 0 ? width / height : 0;
+  /** The box the whole-fly view shows in this window. Nothing is framed before the window has a size. */
+  const box = useMemo(() => (aspect > 0 ? viewBox(framed, FOV_DEG, aspect) : framed.held), [aspect, framed]);
   /** The finished surface's radius at the focused station, or null when no station is focused. The ring is never wider than one round that (reach.ts, ringSurface), so the camera is clear of it at every step. */
   const focusedRadius_mm = focus ? profileRadiusAt(surface, focus.station) : null;
 
@@ -447,7 +450,7 @@ function Layers({
   const drawn = useMemo(() => {
     // One sky for every metal bead and wire, on this pattern and on the next: it outlives the layers (sky.ts, sharedSky).
     const sky = skyFor(layers.filter((layer) => layer.kind === "bead" || layer.kind === "wire"));
-    return layers.map((layer) => ({ key: layer.key, part: timeline.parts.findIndex(({ step }) => step === layer.step), ...makeLayer(layer, sky) }));
+    return playLayers(layers, timeline, sky);
   }, [layers, timeline]);
   useEffect(() => () => drawn.forEach(({ dispose }) => dispose()), [drawn]);
   // The graphics card's programs are made now, while nothing moves. Left to itself three.js makes each on the first frame that shows
@@ -514,7 +517,7 @@ function Layers({
       hold.current = { state: holding, timer };
     }
     const reveals = revealAt(timeline, state.progress);
-    for (const { part, show } of drawn) show(reveals[part] ?? {});
+    showLayers(drawn, reveals);
     // The ring goes round what is on at the station now, so on a bead it goes round the bead, once the bead is there.
     if (focus) {
       const x_mm = focus.station * armature.tyingLength_mm;
@@ -536,7 +539,7 @@ function Layers({
 
 export function Scene({ armature, layers, timeline, surface, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
   const reach = useMemo(() => surfaceReach(surface), [surface]);
-  const box = useMemo(() => sceneBox(armature, layers, reach, FOV_DEG), [armature, layers, reach]);
+  const framed = useMemo(() => sceneBox(armature, layers, reach, FOV_DEG), [armature, layers, reach]);
   const gestures = useRef<GestureLog>({ count: 0, tapped: false });
   /** The last tap on the armature or on anything tied on it, and which gesture it was. */
   const lastTap = useRef<{ readonly tap: Tap; readonly gesture: number } | null>(null);
@@ -574,7 +577,7 @@ export function Scene({ armature, layers, timeline, surface, player, focus, rese
       <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onFlyClick} />
       <Layers layers={layers} timeline={timeline} player={player} armature={armature} surface={surface} focus={focus} onClick={onFlyClick} />
       <CameraRig
-        box={box}
+        framed={framed}
         armature={armature}
         surface={surface}
         largest_mm={reach.largest_mm}

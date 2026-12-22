@@ -84,16 +84,16 @@
  * The step runner refuses one more: a bind that would lie under a bead
  * (seating.ts, heldClear).
  */
-import type { Material, MaterialLibrary, Step } from "@hnyta/schema";
-import { profileRadiusAt } from "./armature";
-import { BARBULE_RADIUS_MM, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, type FiberBundle } from "./fibers";
-import { samplePath } from "./path";
+import type { MaterialLibrary, Step } from "@hnyta/schema";
+import { BIND_TURNS, bindLength, checkCount, drawnTight, isStation, materialOf, MAX_BUNCH_FIBERS, pinningWidth, sideBySide } from "./bind";
+import { clearOf, laidClear } from "./clear";
+import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
-import { checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
+import { checkProfile, checkRound, highestBetween, isRoundAt, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { DEG_TO_RAD, sinCos } from "./trig";
-import type { ArmatureGeometry, RadiusProfile, WrapGeometry } from "./types";
-import { addScaled, combine, cross, normalize, orthonormalize, sub, type Vec3 } from "./vec3";
+import type { ArmatureGeometry, RadiusProfile } from "./types";
+import { combine, cross, orthonormalize, type Vec3 } from "./vec3";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
 /** The parameters of a tail_tie_in step, as the schema defines them. */
@@ -117,15 +117,11 @@ export interface TailResult {
   readonly over: RadiusProfile;
 }
 
-/** How many turns of thread pin a tail, and how far apart they are, in widths of the thread (T2). */
-export const BIND_TURNS = 5;
-export const BIND_PITCH = 1.25;
-
 /** The splay of a tail whose step gives none, in degrees (T4). */
 export const DEFAULT_SPLAY_DEG = 6;
 
 /** The most fibers one tail may have. */
-export const MAX_TAIL_FIBERS = 64;
+export const MAX_TAIL_FIBERS = MAX_BUNCH_FIBERS;
 
 /** The shortest fiber of a tail is at most this much shorter than the longest, as a share of the tail's length (T3). */
 export const LENGTH_VARIES = 0.2;
@@ -192,28 +188,15 @@ export function tailWaits(params: TailTieInParams, geometry: ArmatureGeometry, u
   return false;
 }
 
-const materialOf = (id: string, materials: MaterialLibrary): Material | undefined => (Object.prototype.hasOwnProperty.call(materials, id) ? materials[id] : undefined);
-
-const isStation = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1;
-
-/** How long the bind is, in millimetres: a pass of thread covers one width more than its turns travel (T2). */
-const bindLength = (width_mm: number): number => (BIND_TURNS * BIND_PITCH + 1) * width_mm;
-
-/** Whether so many fibers fit side by side round the armature, their middles this far from its axis: next to each other, two middles are a chord of that circle apart. */
-const fitsRound = (count: number, middle_mm: number, radius_mm: number): boolean => count < 2 || sinCos(Math.PI / count)[0] * middle_mm >= radius_mm;
-
 /**
  * The stations of the two ends of the bind, front first. Refused without a
  * thread to make it with, and where it has no room in front of the station.
  */
 export function tailBind({ station }: TailTieInParams, geometry: ArmatureGeometry, materials: MaterialLibrary, thread: string | undefined): { readonly from: number; readonly to: number } {
   if (!isStation(station)) throw new Error(`station is a station from 0 to 1, got ${shown(station)}`);
-  if (thread === undefined) throw new Error("a tail is pinned with the thread laid before it, and no thread is laid before this step");
-  const pinned = materialNamed(thread, materials);
-  if (pinned.kind !== "thread") throw new Error(`a tail is pinned with thread, but ${shown(thread)} is a material of kind ${shown(pinned.kind)}`);
-  positive(pinned.flatWidth_mm, `${shown(thread)}'s flatWidth_mm`);
+  const width_mm = pinningWidth(thread, materials, "a tail is pinned");
   const zone_mm = geometry.tyingZone.length_mm;
-  const long_mm = bindLength(pinned.flatWidth_mm);
+  const long_mm = bindLength(width_mm);
   const from = station - long_mm / zone_mm;
   if (from < 0) {
     throw new Error(
@@ -243,9 +226,7 @@ export function tailTieIn(
   const material = fiberBundleNamed(params.material, materials, "tail_tie_in ties in fiber bundles");
   const span = tailBind(params, geometry, materials, thread);
   const { count } = params;
-  if (!(typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= MAX_TAIL_FIBERS)) {
-    throw new Error(`count is a whole number of fibers from 1 to ${MAX_TAIL_FIBERS}, got ${shown(count)}`);
-  }
+  checkCount(count);
   const splay_deg = params.splay_deg ?? DEFAULT_SPLAY_DEG;
   if (!(typeof splay_deg === "number" && splay_deg >= 0 && splay_deg <= 90)) throw new Error(`splay_deg is from 0 to 90, got ${shown(splay_deg)}`);
   const zone_mm = geometry.tyingZone.length_mm;
@@ -262,15 +243,7 @@ export function tailTieIn(
   let rest_mm = highestBetween(under, span.from, span.to);
   for (let i = frontSample; i <= rearSample; i++) rest_mm = Math.max(rest_mm, under.radii_mm[i]!);
   const middle_mm = rest_mm + radius_mm;
-  if (!fitsRound(count, middle_mm, radius_mm)) {
-    let most = count;
-    while (!fitsRound(most, middle_mm, radius_mm)) most--;
-    throw new Error(`${count} fibers ${figure(2 * radius_mm)} mm thick do not fit side by side round a surface of ${figure(rest_mm)} mm: at most ${most} do`);
-  }
-  // Two of them touch at twice the angle whose sine is their radius over their middles'. Twice its tangent is a little more, and
-  // exact on every engine. So they lie a hair apart, or evenly spaced where that is more than there is room for.
-  const sine = radius_mm / middle_mm;
-  const apart = Math.min((2 * sine) / Math.sqrt(1 - sine * sine), TWO_PI / count);
+  const apart = sideBySide(count, rest_mm, radius_mm);
 
   // T3: how long each one is.
   const longer = Array.from({ length: count }, (_, j) => randomFrom(childSeed(childSeed(seed, LENGTHS), j))());
@@ -328,7 +301,7 @@ export function tailTieIn(
   const planes = Array.from({ length: count }, (_, j) => randomFrom(childSeed(childSeed(seed, PLANES), j))());
   const barbules = barbulesOn(
     barbs,
-    material,
+    barbulesOf(material),
     butt_mm + CLEAR_MM,
     childSeed(seed, BARBULES),
     ({ fiber, tangent, side, along }, random) => {
@@ -348,7 +321,7 @@ export function tailTieIn(
     laid.cornerRadii_mm[i] = rest_mm + 2 * radius_mm;
   }
   const round = threadWrap({ material: thread!, from: span.from, to: span.to, turns: BIND_TURNS }, geometry, laid, seed, materials);
-  const wrap = { ...round, geometry: drawnTight(round.geometry, rest_mm, radius_mm, ((count - 1) / 2) * apart) };
+  const wrap = { ...round, geometry: drawnTight(round.geometry, () => rest_mm, radius_mm, ((count - 1) / 2) * apart) };
 
   return {
     fibers: { barbs, barbules },
@@ -359,52 +332,6 @@ export function tailTieIn(
     length_mm,
     over: wrap.over,
   };
-}
-
-/**
- * The turns that pin the tail, drawn tight (T2): each of their points is
- * brought in toward the axis as far as thread pulled tight round the armature
- * and the butts lies there. `wrap` goes round `rest_mm` and a fiber's
- * diameter over it, and the butts' middles are from `-spread` to `spread`, as
- * angles from the top.
- *
- * Over the butts that is where the thread already is. From the outermost butt
- * on either side it runs straight to where it meets the armature, on the line
- * that touches both, and from there it lies on the armature.
- */
-function drawnTight(wrap: WrapGeometry, rest_mm: number, radius_mm: number, spread: number): WrapGeometry {
-  const positions = Float32Array.from(wrap.positions);
-  const normals = Float32Array.from(wrap.normals);
-  const middle_mm = rest_mm + radius_mm;
-  const [outerSin, outerCos] = sinCos(spread);
-  // The line that touches both circles, the armature's and the outermost butt's, faces this far round from that butt, as a cosine and a sine.
-  const faces = (rest_mm - radius_mm) / middle_mm;
-  const facesSin = Math.sqrt(1 - faces * faces);
-  for (let v = 0; v < wrap.vertexCount; v++) {
-    const [y, z] = [positions[3 * v + 1]!, positions[3 * v + 2]!];
-    const off = Math.sqrt(y * y + z * z);
-    const [c, s] = [y / off, Math.abs(z) / off];
-    if (c >= outerCos) continue;
-    // How far round from the outermost butt on its side.
-    const past = c * outerCos + s * outerSin;
-    const thickness_mm = off - (rest_mm + 2 * radius_mm);
-    let at_mm = rest_mm + thickness_mm;
-    let normal: readonly [number, number] = [c, s];
-    if (past > faces) {
-      const pastSin = s * outerCos - c * outerSin;
-      const reach_mm = at_mm / (past * faces + pastSin * facesSin);
-      // Next to the butt the thread still goes round it.
-      if (reach_mm >= off) continue;
-      at_mm = reach_mm;
-      normal = [outerCos * faces - outerSin * facesSin, outerSin * faces + outerCos * facesSin];
-    }
-    const side = z < 0 ? -1 : 1;
-    positions[3 * v + 1] = at_mm * c;
-    positions[3 * v + 2] = side * at_mm * s;
-    normals[3 * v + 1] = normal[0];
-    normals[3 * v + 2] = side * normal[1];
-  }
-  return { ...wrap, positions, normals };
 }
 
 /** A direction away from the tail's axis: how much toward +Y and how much toward +Z, 1 for the whole splay. */
@@ -436,127 +363,4 @@ function wayAt(gone_mm: number, free_mm: number, toward: Lean, bow: Lean, splay_
   if (!(lean > 0)) return [1, 0, 0];
   const [s, c] = sinCos(splay_rad * Math.min(1, lean));
   return [c, (s * y) / lean, (s * z) / lean];
-}
-
-/** What is behind the tail's place that a fiber may not lie in. */
-interface Clear {
-  /** Moves a point out of it, and gives a point that is clear back as it is. `radius_mm` is the fiber's, and `reach_mm` how far along the zone it runs straight to either side. */
-  readonly point: (at: Vec3, radius_mm: number, reach_mm: number) => Vec3;
-  /** Where the straight piece between two points is deepest in it: how far along the piece, 0 to 1, and the way out from there. Nothing for a piece that is clear. */
-  readonly piece: (from: Vec3, to: Vec3, radius_mm: number) => { readonly share: number; readonly out: Vec3 } | undefined;
-}
-
-/** Closer to clear than this, in millimetres, a fiber is left where it is. */
-const TOUCHES_MM = 1e-6;
-
-/** How often a piece may be moved to be clear. Each time leaves less to do, and most need none. */
-const MOST_MOVES = 200;
-
-/** The end of a piece of fiber that sets off from `at`, as long as it is asked to be, and with the whole piece clear of the armature. */
-function laidClear(at: Vec3, way: Vec3, piece_mm: number, radius_mm: number, clear: Clear): Vec3 {
-  /** The end of the piece that sets off toward a point, back at its length. */
-  const toward = (point: Vec3): Vec3 => addScaled(at, normalize(sub(point, at)), piece_mm);
-  let end = addScaled(at, way, piece_mm);
-  for (let moves = 0; moves < MOST_MOVES; moves++) {
-    const out = clear.point(end, radius_mm, 1.5 * piece_mm);
-    const met = clear.piece(at, out, radius_mm);
-    if (out === end && met === undefined) break;
-    // The piece turns about where it sets off, so its end goes further than the place that has to come out.
-    end = toward(met === undefined ? out : addScaled(out, met.out, 1 / Math.max(met.share, 0.1)));
-  }
-  return end;
-}
-
-/** What is behind a station that a fiber may not lie in: the surface, as far as the tying zone goes, and past it the bare armature. */
-function clearOf(geometry: ArmatureGeometry, under: RadiusProfile, station: number): Clear {
-  const zone = geometry.tyingZone;
-  const last = under.radii_mm.length - 1;
-  // The armature past the zone, as straight pieces of wire: x, y, z of one end, x, y, z to the other, and the radius of the thicker end.
-  const pieces: number[] = [];
-  let rearmost_mm = zone.length_mm;
-  geometry.paths.forEach((path, index) => {
-    const { count, s_mm, positions: p, radii_mm } = samplePath(path);
-    const past_mm = index === zone.path ? zone.start_mm + zone.length_mm - TOUCHES_MM : 0;
-    for (let k = 0; k + 1 < count; k++) {
-      if (s_mm[k]! < past_mm || !(s_mm[k + 1]! > s_mm[k]!)) continue;
-      const [ax, ay, az] = [p[3 * k]!, p[3 * k + 1]!, p[3 * k + 2]!];
-      const wire_mm = Math.max(radii_mm[k]!, radii_mm[k + 1]!);
-      pieces.push(ax, ay, az, p[3 * k + 3]! - ax, p[3 * k + 4]! - ay, p[3 * k + 5]! - az, wire_mm);
-      rearmost_mm = Math.max(rearmost_mm, ax + wire_mm, p[3 * k + 3]! + wire_mm);
-    }
-  });
-  const wires = Float64Array.from(pieces);
-  const point = (at: Vec3, radius_mm: number, reach_mm: number): Vec3 => {
-    const [x, y, z] = at;
-    if (x <= zone.length_mm) {
-      const front = Math.min(1, Math.max(station, (x - reach_mm) / zone.length_mm));
-      const least_mm = highestBetween(under, front, Math.min(1, Math.max(front, (x + reach_mm) / zone.length_mm))) + radius_mm;
-      const off = Math.sqrt(y * y + z * z);
-      return off < least_mm - TOUCHES_MM ? [x, (y * least_mm) / off, (z * least_mm) / off] : at;
-    }
-    if (x > rearmost_mm + radius_mm) return at;
-    let moved = at;
-    let deepest = TOUCHES_MM;
-    for (let w = 0; w < wires.length; w += 7) {
-      const dx = wires[w + 3]!;
-      const dy = wires[w + 4]!;
-      const dz = wires[w + 5]!;
-      let ox = x - wires[w]!;
-      let oy = y - wires[w + 1]!;
-      let oz = z - wires[w + 2]!;
-      const share = Math.min(1, Math.max(0, (ox * dx + oy * dy + oz * dz) / (dx * dx + dy * dy + dz * dz)));
-      ox -= share * dx;
-      oy -= share * dy;
-      oz -= share * dz;
-      const off = Math.sqrt(ox * ox + oy * oy + oz * oz);
-      const least_mm = wires[w + 6]! + radius_mm;
-      if (!(least_mm - off > deepest) || off === 0) continue;
-      deepest = least_mm - off;
-      const more = least_mm / off - 1;
-      moved = [x + more * ox, y + more * oy, z + more * oz];
-    }
-    return moved;
-  };
-  const piece = (from: Vec3, to: Vec3, radius_mm: number): { share: number; out: Vec3 } | undefined => {
-    const [ax, ay, az] = from;
-    const [bx, by, bz] = sub(to, from);
-    let deepest = TOUCHES_MM;
-    let met: { share: number; out: Vec3 } | undefined;
-    /** Takes note of a place on the piece, so far from the nearest middle of what is there by (ox, oy, oz), where it may not be nearer than `least_mm`. */
-    const note = (share: number, ox: number, oy: number, oz: number, least_mm: number): void => {
-      const off = Math.sqrt(ox * ox + oy * oy + oz * oz);
-      if (!(least_mm - off > deepest) || off === 0) return;
-      deepest = least_mm - off;
-      const more = least_mm / off - 1;
-      met = { share, out: [more * ox, more * oy, more * oz] };
-    };
-    // The surface, at each of its samples along the piece, and where the piece comes nearest to the axis: between two samples the one is straight, and the other all but.
-    const [lowest, highest] = [Math.min(ax, ax + bx), Math.min(zone.length_mm, Math.max(ax, ax + bx))];
-    const onZone = (share: number): void => {
-      const x = ax + share * bx;
-      if (!(share >= 0 && share <= 1) || x > zone.length_mm + TOUCHES_MM) return;
-      note(share, 0, ay + share * by, az + share * bz, profileRadiusAt(under, Math.min(1, Math.max(station, x / zone.length_mm))) + radius_mm);
-    };
-    if (bx !== 0) for (let i = Math.max(0, Math.ceil((lowest / zone.length_mm) * last)); i <= (highest / zone.length_mm) * last; i++) onZone(((i / last) * zone.length_mm - ax) / bx);
-    if (by !== 0 || bz !== 0) onZone(-(ay * by + az * bz) / (by * by + bz * bz));
-    // The wires past the zone: where two straight pieces come nearest to each other.
-    if (Math.max(ax, ax + bx) > zone.length_mm && Math.min(ax, ax + bx) < rearmost_mm + radius_mm) {
-      const long2 = bx * bx + by * by + bz * bz;
-      for (let w = 0; w < wires.length; w += 7) {
-        const [wx, wy, wz, dx, dy, dz] = [wires[w]!, wires[w + 1]!, wires[w + 2]!, wires[w + 3]!, wires[w + 4]!, wires[w + 5]!];
-        const [rx, ry, rz] = [ax - wx, ay - wy, az - wz];
-        const wire2 = dx * dx + dy * dy + dz * dz;
-        const across = bx * dx + by * dy + bz * dz;
-        const c = bx * rx + by * ry + bz * rz;
-        const f = dx * rx + dy * ry + dz * rz;
-        const flat = long2 * wire2 - across * across;
-        let share = flat > 1e-12 * long2 * wire2 ? Math.min(1, Math.max(0, (across * f - c * wire2) / flat)) : 1;
-        const along = Math.min(1, Math.max(0, (across * share + f) / wire2));
-        share = Math.min(1, Math.max(0, (across * along - c) / long2));
-        note(share, rx + share * bx - along * dx, ry + share * by - along * dy, rz + share * bz - along * dz, wires[w + 6]! + radius_mm);
-      }
-    }
-    return met;
-  };
-  return { point, piece };
 }
