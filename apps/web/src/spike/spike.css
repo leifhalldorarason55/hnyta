@@ -1,0 +1,165 @@
+/*
+ * FIBER SPIKE, backlog task 4. Throwaway code.
+ *
+ * Phone portrait first: the canvas takes a little over half the height and
+ * stays in view, the readout sits right under it and never over the fly, and
+ * the controls are in a panel below that scrolls on its own. Landscape and
+ * desktop put the canvas on the left and the readout and panel on the right.
+ * The colours are the app's (src/app.css). No font, image or other file is
+ * fetched.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f0e8, #14181c);
+  /* The stage is painted inside the canvas, in the app's light plate (PLATE.light in src/scene/look.ts). */
+  --stage: #e6e2d8;
+  --ink: light-dark(#1c2024, #e8e6e1);
+  --soft: light-dark(#4f555b, #a9adb1);
+  --line: light-dark(#cfc8b8, #343b43);
+  --field: light-dark(#ffffff, #232a31);
+  --pressed: light-dark(#1c2024, #e8e6e1);
+  --pressed-ink: light-dark(#ffffff, #14181c);
+  --accent: light-dark(#b23a14, #ff7a4d);
+  --warn-bg: light-dark(#fbe9c8, #4a3510);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); overflow: hidden; }
+
+#root {
+  display: grid;
+  grid-template-rows: minmax(0, 51fr) minmax(0, 49fr);
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* The view's size comes from the layout alone, never from the canvas inside it. */
+.view { position: relative; contain: size; overflow: hidden; background: var(--stage); }
+.view canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+
+.side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* The readout: small, always in view, beside the canvas and never over it. */
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin: 0;
+  padding: 3px 8px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.readout .line { flex: 0 1 auto; }
+.readout dt { display: inline; color: var(--soft); }
+.readout dt::after { content: " "; }
+.readout dd { display: inline; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.readout .line-rate dd { font-size: 19px; line-height: 1.1; }
+/*
+ * What ran does not change while the page is open: each on lines of its own,
+ * and in portrait folded away until the button at the end of the readout is
+ * pressed. No line of the readout is smaller than 11px.
+ */
+.readout .fold { display: none; flex-basis: 100%; font-size: 11px; line-height: 1.25; }
+.readout.open .fold { display: block; }
+.readout .fold dd { font-weight: 400; }
+.readout .more { flex: 0 0 auto; margin-left: auto; min-height: 26px; padding: 1px 8px; font-size: 12px; font-weight: 600; border-radius: 6px; }
+
+.panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 12px 32px;
+}
+
+.group { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
+.group:last-child { border-bottom: 0; }
+.group h2 { margin: 0 0 5px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--soft); }
+.group h3 { margin: 12px 0 4px; font-size: 14px; }
+.note { margin: 6px 0 0; font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+.mode-line { display: block; margin-top: 4px; }
+.mode-line.chosen { color: var(--ink); }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.row + .row { margin-top: 8px; }
+.row > button { flex: 1 1 0; }
+
+button, input[type="text"] {
+  font: inherit;
+  font-size: 16px;
+  min-height: 44px;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 10px;
+}
+button { cursor: pointer; font-weight: 600; line-height: 1.15; touch-action: manipulation; }
+button[aria-pressed="true"] { background: var(--pressed); color: var(--pressed-ink); border-color: var(--pressed); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { border-color: var(--accent); border-width: 2px; }
+button.small { flex: 0 1 auto; font-size: 14px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.slider { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+
+.field { display: grid; gap: 4px; margin-top: 8px; font-size: 14px; }
+.field input { width: 100%; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 8px; font-size: 15px; }
+.check input { width: 26px; height: 26px; flex: none; margin: 0; accent-color: var(--accent); }
+
+.notice { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+.notice.warn { background: var(--warn-bg); }
+.notice.running { display: flex; align-items: center; gap: 10px; }
+.notice.running p { margin: 0; flex: 1 1 auto; }
+.notice.running button { flex: none; }
+.notice.failed { margin: 12px; }
+
+.scroll-x { overflow-x: auto; margin-top: 8px; }
+table.limit { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.limit th, table.limit td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.limit th { font-size: 11.5px; color: var(--soft); font-weight: 600; white-space: normal; vertical-align: bottom; }
+table.limit .cell-note { display: block; font-size: 11px; color: var(--soft); }
+.sentences { margin: 8px 0; padding-left: 18px; font-size: 14px; }
+.sentences li + li { margin-top: 2px; }
+
+.results, .results-box {
+  display: block;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+  font: 11.5px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.results { user-select: text; -webkit-user-select: text; }
+.results-box { resize: vertical; }
+
+.numbers { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.numbers li + li { margin-top: 5px; }
+.numbers .unit { color: var(--soft); }
+
+/* Landscape, and anything as wide as a desktop: the canvas on the left, the readout and panel on the right. */
+@media (orientation: landscape) and (min-width: 520px), (min-width: 900px) {
+  #root { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) clamp(300px, 42vw, 460px); }
+  .side { border-top: 0; border-left: 1px solid var(--line); }
+  /* Beside the canvas there is room: what ran is always shown, and the button is not needed. */
+  .readout .fold { display: block; }
+  .readout .more { display: none; }
+}
