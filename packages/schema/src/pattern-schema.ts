@@ -1,5 +1,5 @@
 /**
- * Fly pattern schema, v1.0.0 (revised draft)
+ * Fly pattern schema, v1.1.0 (revised draft)
  *
  * One pattern document drives both the step-by-step player and the designer.
  * This file holds the shapes (Zod), the cross-reference checks that Zod cannot
@@ -36,6 +36,19 @@
  * - Beads carry a numeric `bore_mm`, so fit on the armature can be checked.
  * - Library files are wrapped as { schemaVersion, note?, armatures | materials }.
  *
+ * CHANGES IN 1.1.0
+ * - `wire_wrap` was added: a round wire wound in close turns, such as a lead
+ *   underbody. This is an additive change, so every 1.0.0 pattern is still
+ *   valid as it stands.
+ * - A file's `schemaVersion` names the version it was written for. This code
+ *   reads every 1.x.y. The library's pattern that uses `wire_wrap` says
+ *   1.1.0, and the files that do not use it still say 1.0.0. Nothing checks
+ *   an operation against the version a file names.
+ * - How `wire_wrap` differs from `rib_helix`: a wire wrap is a free coil of
+ *   close turns that can be slid along the armature after it is wound, as a
+ *   lead underbody is pushed into the back of a bead. A rib stays where it is
+ *   wound, sunk into the body under it.
+ *
  * LEFT OUT ON PURPOSE (all can be added later without breaking stored patterns)
  * - Named landmarks as stations ("above the barb"), stations past the bend.
  * - Tube liners, junction tubing, hitch holes, bottle and cone-shaped tubes.
@@ -43,7 +56,7 @@
  */
 import { z } from "zod";
 
-export const SCHEMA_VERSION = "1.0.0";
+export const SCHEMA_VERSION = "1.1.0";
 
 /* ------------------------------------------------------------------ */
 /* Primitives                                                          */
@@ -240,6 +253,16 @@ export const Step = z.discriminatedUnion("op", [
     }).strict(),
   ),
   step(
+    "wire_wrap",
+    z.object({
+      material: Id, // a wire
+      from: Station,
+      to: Station,
+      turns: Turns.optional(), // omit for touching turns
+      direction: WrapSense.optional(),
+    }).strict(),
+  ),
+  step(
     "tail_tie_in",
     z.object({
       material: Id,
@@ -419,10 +442,18 @@ export interface Issue {
 
 type MaterialKind = Material["kind"];
 
+/**
+ * A pitch this much under a wire's diameter, as a fraction of it, still counts
+ * as touching turns: rounding, not overlap. The geometry package's wire_wrap
+ * generator refuses on the same expression with the same tolerance.
+ */
+const WIRE_PITCH_TOLERANCE = 1e-9;
+
 /** Which material kinds each operation accepts. */
 const OP_MATERIAL_KINDS: Partial<Record<Step["op"], readonly MaterialKind[]>> = {
   bead: ["bead"],
   thread_wrap: ["thread"],
+  wire_wrap: ["wire"],
   whip_finish: ["thread"],
   tail_tie_in: ["fiber_bundle", "hair"],
   tie_in: ["wire", "tinsel", "fiber_bundle", "hair", "herl", "hackle"],
@@ -480,12 +511,14 @@ export function checkPattern(p: Pattern, armatures: ArmatureLibrary, materials: 
   // Armature and size must exist.
   const armature = armatures[p.armature.model];
   let radius: number | undefined;
+  let zone_mm: number | undefined;
   if (!armature) {
     err("armature.model", `unknown armature "${p.armature.model}"`);
   } else if (!(p.armature.size in armature.sizes)) {
     err("armature.size", `armature "${p.armature.model}" has no size "${p.armature.size}"`);
   } else {
     radius = armatureRadius_mm(armature, p.armature.size);
+    zone_mm = tyingLength_mm(armature, p.armature.size);
   }
 
   // A trailing hook only makes sense behind a tube, and it must be a hook.
@@ -530,6 +563,21 @@ export function checkPattern(p: Pattern, armatures: ArmatureLibrary, materials: 
         err(`${at}.params`, "give pitch_mm or turns, not both");
       }
       threadStarted = true;
+    }
+
+    // A wire wrap that gives its turns must have room for them side by side. The wire's middle runs from half a
+    // diameter inside one end of the span to half a diameter inside the other, so the turns are (span - diameter) / turns apart.
+    if (s.op === "wire_wrap" && s.params.turns !== undefined && material?.kind === "wire" && zone_mm !== undefined) {
+      const span = Math.abs(s.params.to - s.params.from) * zone_mm;
+      const d = material.diameter_mm;
+      const pitch = (span - d) / s.params.turns;
+      if (pitch < d * (1 - WIRE_PITCH_TOLERANCE)) {
+        err(
+          `${at}.params.turns`,
+          `${s.params.turns} turns of a wire ${d.toFixed(2)} mm across would lie on each other in the ${span.toFixed(2)} mm from station ${s.params.from} to ${s.params.to}: ` +
+            `touching turns make ${Math.max(0, span / d - 1).toFixed(2)} there, so give fewer turns, or none for touching turns`,
+        );
+      }
     }
 
     if (s.op === "whip_finish" && s.params.material === undefined && !threadStarted) {

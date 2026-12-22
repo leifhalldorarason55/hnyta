@@ -9,8 +9,8 @@
  *
  * What is tied on the armature takes its colour from the materials library.
  * That is pattern data, so the 3:1 test does not hold it. Only its finish is
- * chosen here: THREAD_FINISH for thread, and for a bead what the library
- * leaves out (BEAD_FINISH) and the sky a metal bead reflects (SKY).
+ * chosen here: THREAD_FINISH for thread, and for a bead or a wire what the
+ * library leaves out (BEAD_FINISH) and the sky a metal one reflects (SKY).
  */
 import type { Armature, Material } from "@hnyta/schema";
 
@@ -48,7 +48,7 @@ export const THREAD_FINISH = { metalness: 0, roughness: 0.8 } as const;
 
 /**
  * The hemisphere light: the colour of the light from above, the colour from
- * below, and how strong it is. The scene's light and the sky a metal bead
+ * below, and how strong it is. The scene's light and the sky that metal
  * reflects (SKY) are both made from these, so the two cannot drift apart.
  */
 export const HEMISPHERE = { sky: "#ffffff", ground: "#8a8070", intensity: 1.2 } as const;
@@ -70,14 +70,23 @@ export function beadLook(pbr: BeadPbr): Look {
   return { color: pbr.color, metalness: pbr.metalness ?? BEAD_FINISH.metalness, roughness: pbr.roughness ?? BEAD_FINISH.roughness };
 }
 
+/** The `pbr` of a wire in the materials library. */
+export type WirePbr = Extract<Material, { kind: "wire" }>["pbr"];
+
+/** How a wire is drawn: the colour, metalness and roughness of its own `pbr`, read as a bead's is, with BEAD_FINISH for what that leaves out. */
+export function wireLook(pbr: WirePbr): Look {
+  return beadLook(pbr);
+}
+
 /**
- * The sky a metal bead reflects. A metal has no colour of its own to scatter
- * light with: all it shows is what it reflects. The scene's lamps are points
- * with nothing round them, so a bead at the library's metalness of 1 would
- * draw black with two bright spots. The sky gives it something to reflect: a
- * small picture of the hemisphere light's two colours, the ground's below the
- * horizon and the sky's above it. It is set on the bead's own material and
- * not on the scene, so the armature looks as it did without it.
+ * The sky a metal bead or a metal wire reflects. A metal has no colour of
+ * its own to scatter light with: all it shows is what it reflects. The
+ * scene's lamps are points with nothing round them, so a bead at the
+ * library's metalness of 1 would draw black with two bright spots. The sky
+ * gives it something to reflect: a small picture of the hemisphere light's
+ * two colours, the ground's below the horizon and the sky's above it. It is
+ * set on the bead's or the wire's own material and not on the scene, so the
+ * armature looks as it did without it.
  *
  * The picture is `width` by `height` pixels, with the lowest row first. It is
  * the same all the way round, so its width carries nothing. three.js reckons
@@ -88,8 +97,8 @@ export function beadLook(pbr: BeadPbr): Look {
  * degrees, a soft line across the bead and not a hard one. 64 rows put 12 or
  * 13 of them across that turn, so no step shows in it. three.js filters each
  * sky texture it is handed, a new one afresh, so the app makes one and keeps
- * it for the life of the page (BeadMesh.tsx, sharedSky): the picture is
- * filtered once, when the first metal bead is drawn.
+ * it for the life of the page (sky.ts, sharedSky): the picture is filtered
+ * once, when the first metal bead or wire is drawn.
  */
 export const SKY = { width: 4, height: 64, horizon: 0.2 } as const;
 

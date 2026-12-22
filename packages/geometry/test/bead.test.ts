@@ -1,6 +1,7 @@
 /**
  * The bead generator: the bead's shape and its mesh, where it sits, what it
- * keeps later steps out of, the surface it leaves, and what it refuses.
+ * keeps later steps out of, the room inside it, the surface it leaves, and
+ * what it refuses.
  *
  * The bead's outline is written out here on its own, from the readings in the
  * header of bead.ts, not with the package's helpers, so the two have to agree.
@@ -670,6 +671,105 @@ describe("the bead's keep-out", () => {
     expect(short.keepOut).toEqual({ front: 0.5, rear: 1 });
     expect(Array.from(short.over.radii_mm)).toEqual([0.24, 0.24, 0.24]);
     expect(span.from).toBe(0.3);
+  });
+});
+
+describe("the room inside the bead", () => {
+  it("the library's bead: the front rim and the start of the cone at the bore's radius, and the rear rim at the mouth's", () => {
+    const o = outlineOf(sizesOf(LIBRARY_BEAD));
+    const { bore, span } = place(LIBRARY_BEAD);
+    expect(bore).toHaveLength(3);
+    expect(bore.map(({ radius_mm }) => radius_mm)).toEqual([0.55, 0.55, o.rearR]);
+    expect(o.rearR).toBeCloseTo(1.05, 12);
+    expect(bore[0]!.station).toBe(0);
+    // The cone starts 0.6 of the bead's length behind the front rim, and is 0.4 of it deep: 0.9867 mm.
+    expect(bore[1]!.station).toBeCloseTo((o.h + o.coneX!) / zone_mm, 12);
+    expect(bore[1]!.station).toBeCloseTo((0.6 * o.length) / zone_mm, 12);
+    expect(bore[1]!.station).toBeCloseTo(0.1287, 4);
+    expect(o.rearX - o.coneX!).toBeCloseTo(0.9867, 4);
+    expect(bore[2]!.station).toBe(span.to);
+    expect(bore[2]!.station).toBeCloseTo(0.2145, 4);
+  });
+
+  it.each(SHAPES)("$id: its points are the rims and the cone's inner edge of the outline, front to rear, and of the mesh as lathed", ({ id }) => {
+    const o = outlineOf(sizesOf(id));
+    const station = 0.25;
+    const { bore, span, geometry, seat } = place(id, station);
+    const expected =
+      o.coneX === null
+        ? [
+            { at: 0, r: o.b },
+            { at: o.length, r: o.b },
+          ]
+        : [
+            { at: 0, r: o.b },
+            { at: o.h + o.coneX, r: o.b },
+            { at: o.length, r: o.rearR },
+          ];
+    expect(bore).toHaveLength(expected.length);
+    expected.forEach(({ at, r }, k) => {
+      expect(bore[k]!.station).toBeCloseTo(station + at / zone_mm, 12);
+      expect(bore[k]!.radius_mm).toBeCloseTo(r, 12);
+    });
+    expect(bore[0]!.station).toBe(span.from);
+    expect(bore[bore.length - 1]!.station).toBe(span.to);
+    // Stations rise from the front rim to the rear rim, and the room never narrows toward the rear.
+    for (let k = 1; k < bore.length; k++) {
+      expect(bore[k]!.station).toBeGreaterThan(bore[k - 1]!.station);
+      expect(bore[k]!.radius_mm).toBeGreaterThanOrEqual(bore[k - 1]!.radius_mm);
+    }
+    // Every vertex of the mesh that faces the axis, on the bore or on the cone, lies on the straight lines between these points.
+    const centre = seat.frame.position[0];
+    const roomAt = (x_mm: number): number => {
+      const at = x_mm / zone_mm;
+      for (let k = 1; k < bore.length; k++) {
+        const [a, b] = [bore[k - 1]!, bore[k]!];
+        if (at <= b.station + 1e-9) return a.radius_mm + ((b.radius_mm - a.radius_mm) * Math.max(0, at - a.station)) / (b.station - a.station);
+      }
+      return bore[bore.length - 1]!.radius_mm;
+    };
+    let inner = 0;
+    for (let i = 0; i < geometry.mesh.vertexCount; i++) {
+      const { x, r } = xr(geometry.mesh, i);
+      // Nothing of the bead is inside that room.
+      expect(r).toBeGreaterThan(roomAt(centre + x) - EPS);
+      const normal = vec(geometry.mesh.normals, i);
+      const p = vec(geometry.mesh.positions, i);
+      if (normal[1] * p[1] + normal[2] * p[2] >= 0) continue;
+      inner++;
+      expect(Math.abs(r - roomAt(centre + x))).toBeLessThan(EPS);
+    }
+    // Two rings for the bore, and two for the cone if there is one.
+    expect(inner).toBe((o.coneX === null ? 2 : 4) * BEAD_SEGMENTS);
+  });
+
+  it("no style is a plain bore, a slotted bead has a countersunk one's room, and a countersink no wider than the bore leaves a plain one", () => {
+    expect(place("no_style_3_0").bore).toEqual(place("plain_3_0").bore);
+    expect(place("plain_3_0").bore.map(({ radius_mm }) => radius_mm)).toEqual([0.55, 0.55]);
+    expect(place("slotted_3_0").bore).toEqual(place(LIBRARY_BEAD).bore);
+    expect(place("wide_bore_countersunk").bore).toEqual(place("wide_bore_plain").bore);
+    expect(place("mouth_is_the_bore").bore).toEqual(place("mouth_is_the_bore_plain").bore);
+    expect(place("mouth_is_the_bore").bore.map(({ radius_mm }) => radius_mm)).toEqual([0.7, 0.7]);
+  });
+
+  it("on a tube, and with its rear rim on station 1, the room runs between the rims as built", () => {
+    const tube = buildArmature(plasticTube, "25mm");
+    const o = outlineOf(sizesOf("tube_bead"));
+    const onTube = place("tube_bead", 0.5, tube);
+    expect(onTube.bore.map(({ radius_mm }) => radius_mm)).toEqual([1.6, 1.6, o.rearR]);
+    expect(onTube.bore[1]!.station).toBeCloseTo(0.5 + (o.h + o.coneX!) / 25, 12);
+    expect(onTube.bore[2]!.station).toBe(onTube.span.to);
+    const flush = place("ulp_past_the_end", 1 - place("ulp_past_the_end").geometry.length_mm / zone_mm);
+    expect(flush.span.to).toBe(1);
+    expect(flush.bore[flush.bore.length - 1]).toEqual({ station: 1, radius_mm: 0.55 });
+  });
+
+  it("came after the bead's other results, and changes none of them", () => {
+    // What a bead step made before it reported its room: everything but `bore`. golden.test.ts has the recorded fingerprints.
+    const { bore, ...rest } = place(LIBRARY_BEAD);
+    expect(Object.keys(rest).sort()).toEqual(["geometry", "keepOut", "material", "over", "seat", "span"]);
+    expect(rest.keepOut).toEqual({ front: null, rear: 55 / 255 });
+    expect(bore[0]).toEqual({ station: 0, radius_mm: 0.55 });
   });
 });
 

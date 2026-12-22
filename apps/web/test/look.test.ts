@@ -3,7 +3,7 @@ import { ArmatureLibraryFile, MaterialLibraryFile } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
-import { BEAD_FINISH, beadLook, contrast, FOCUS_RING_COLOR, HEMISPHERE, LOOKS, lookOf, luminance, PLATE, rgbOf, SKY, skyPixels } from "../src/scene/look";
+import { BEAD_FINISH, beadLook, contrast, FOCUS_RING_COLOR, HEMISPHERE, LOOKS, lookOf, luminance, PLATE, rgbOf, SKY, skyPixels, wireLook } from "../src/scene/look";
 
 describe("contrast", () => {
   it("matches WCAG's worked values", () => {
@@ -55,6 +55,28 @@ describe("a bead's finish", () => {
   it("gives the library's bead its copper at full metalness", () => {
     expect(beads.map((bead) => bead.id)).toEqual(["tungsten_bead_copper_3_0"]);
     expect(beadLook(beads[0]!.material.pbr)).toEqual({ color: "#c46a32", metalness: 1, roughness: 0.35 });
+  });
+});
+
+describe("a wire's finish", () => {
+  const library = MaterialLibraryFile.parse(materialsJson).materials;
+
+  it("is the library's own colour, metalness and roughness", () => {
+    const lead = library["lead_wire_0_38"];
+    if (lead?.kind !== "wire") throw new Error("the library has its lead wire");
+    expect(wireLook(lead.pbr)).toEqual({ color: "#7b828a", metalness: 1, roughness: 0.45 });
+    const copper = library["copper_wire_small"];
+    if (copper?.kind !== "wire") throw new Error("the library has its small copper wire");
+    expect(wireLook(copper.pbr)).toEqual({ color: "#b87333", metalness: 1, roughness: 0.35 });
+    // The lead is duller than the copper: a rougher metal, and a grey one, no channel far from the others.
+    expect(wireLook(lead.pbr).roughness).toBeGreaterThan(wireLook(copper.pbr).roughness);
+    const channels = rgbOf(lead.pbr.color);
+    expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(16);
+  });
+
+  it("reads a missing number as a bead's is read, and keeps a 0 that is given", () => {
+    expect(wireLook({ color: "#abcdef" })).toEqual({ color: "#abcdef", ...BEAD_FINISH });
+    expect(wireLook({ color: "#abcdef", metalness: 0, roughness: 0 })).toEqual({ color: "#abcdef", metalness: 0, roughness: 0 });
   });
 });
 

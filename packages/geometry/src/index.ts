@@ -1,7 +1,8 @@
 /**
  * @hnyta/geometry: armature centerlines, frames, radius profiles and meshes,
- * the bead placed and the thread wrapped on them, and a runner that builds a
- * pattern's steps one on another and seats the later ones against a bead.
+ * the bead placed, the thread wrapped and the wire wound on them, and a
+ * runner that builds a pattern's steps one on another and seats the later
+ * ones against a bead, or into its bore.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -22,10 +23,11 @@ export {
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
-export { seatSpan, type KeepOut, type Seated, type SeatedSpan } from "./seating";
+export { seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 export { stackSteps, type SteppedPattern, type StepOutcome } from "./stack";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";
+export { WIRE_SECTIONS_PER_TURN, WIRE_SIDES, wireWrap, type WireGeometry, type WireWrapParams, type WireWrapResult } from "./wire";
 export { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, threadWrap, type ThreadWrapParams, type ThreadWrapResult } from "./wrap";
 export type {
   ArcSegment,

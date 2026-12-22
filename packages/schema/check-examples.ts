@@ -12,6 +12,7 @@ import { join } from "node:path";
 import {
   ArmatureLibraryFile,
   MaterialLibraryFile,
+  SCHEMA_VERSION,
   checkLibraries,
   missingTranslations,
   resolveText,
@@ -68,6 +69,13 @@ for (const file of files) {
   console.log(`  texts still missing a locale: ${gaps.length === 0 ? "none" : gaps.map((g) => `${g.path} (${g.missing.join(", ")})`).join("; ")}\n`);
 }
 
+{
+  // A file's schemaVersion names the version it was written for, so none may be later than the version this code is.
+  const versions = ["armatures.json", "materials.json", ...files.map((file) => join("patterns", file))].map((name) => (load(name) as any).schemaVersion as string);
+  const later = versions.filter((version) => version.localeCompare(SCHEMA_VERSION, "en", { numeric: true }) > 0);
+  expect("no file names a schema version later than the code's own", later.length === 0, later.length === 0 ? "" : `${later.join(", ")}, and the code is ${SCHEMA_VERSION}`);
+}
+
 const PTN = "pheasant-tail-nymph-bh.json";
 const FRANCES = "red-frances-tube.json";
 
@@ -96,6 +104,17 @@ function variant(file: string, change: (p: any) => void) {
   expect("swap: Frances on a plastic tube", r.ok, show(r.issues));
 }
 
+/* ---------- a wire wrap that gives its turns ---------- */
+
+{
+  const r = variant(PTN, (p) => { p.steps[1].params.turns = 10; });
+  expect("wire wrap: 10 turns of lead on the Pheasant Tail, which fit side by side", raw[PTN].steps[1].op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
+}
+{
+  const r = variant(PTN, (p) => { Object.assign(p.steps[1].params, { from: 0.54, to: 0.08, turns: 10 }); });
+  expect("wire wrap: the same 10 turns wound toward the eye", raw[PTN].steps[1].op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
+}
+
 /* ---------- inputs that must be rejected ---------- */
 
 function rejects(label: string, file: string, change: (p: any) => void, needle: string): void {
@@ -110,17 +129,20 @@ rejects("armature size that does not exist", PTN, (p) => { p.armature.size = "99
 rejects("step text without the default locale", PTN, (p) => { p.steps[0].text = { is: "Renndu kúlunni upp á öngulinn." }; }, "default locale");
 rejects("text given as a plain string", PTN, (p) => { p.steps[0].text = "Slide the bead on."; }, "steps.0.text");
 rejects("locale tag in the wrong form", PTN, (p) => { p.name = { EN: "Pheasant Tail" }; }, "name");
-rejects("station outside 0..1", PTN, (p) => { p.steps[1].params.to = 1.2; }, "steps.1.params.to");
+rejects("station outside 0..1", PTN, (p) => { p.steps[2].params.to = 1.2; }, "steps.2.params.to");
 rejects("unknown operation", PTN, (p) => { p.steps[0].op = "glue"; }, "steps.0.op");
-rejects("unknown parameter", PTN, (p) => { p.steps[5].params.colour = "red"; }, "steps.5.params");
+rejects("unknown parameter", PTN, (p) => { p.steps[6].params.colour = "red"; }, "steps.6.params");
 rejects("old draft shape with a top-level hook", PTN, (p) => { p.hook = { model: "nymph_2xl_2xh", size: "14" }; delete p.armature; }, "armature");
-rejects("rib made of thread", PTN, (p) => { p.steps[5].params.material = "thread_8_0_black"; }, "cannot use");
-rejects("material that is not in the library", PTN, (p) => { p.steps[5].params.material = "silver_wire"; }, "unknown material");
-rejects("wing case pointing at a missing tie-in", PTN, (p) => { p.steps[8].params.tieIn = "nope"; }, "no earlier step");
-rejects("wing case pointing at a step that is not a tie-in", PTN, (p) => { p.steps[8].params.tieIn = "thorax"; }, "folds over a tie_in");
-rejects("two steps with the same id", PTN, (p) => { p.steps[9].id = "bead"; }, "used twice");
-rejects("thread wrap with both pitch and turns", PTN, (p) => { p.steps[1].params.turns = 40; }, "not both");
+rejects("rib made of thread", PTN, (p) => { p.steps[6].params.material = "thread_8_0_black"; }, "rib_helix cannot use");
+rejects("material that is not in the library", PTN, (p) => { p.steps[6].params.material = "silver_wire"; }, "unknown material");
+rejects("wing case pointing at a missing tie-in", PTN, (p) => { p.steps[9].params.tieIn = "nope"; }, "no earlier step");
+rejects("wing case pointing at a step that is not a tie-in", PTN, (p) => { p.steps[9].params.tieIn = "thorax"; }, "folds over a tie_in");
+rejects("two steps with the same id", PTN, (p) => { p.steps[10].id = "bead"; }, "used twice");
+rejects("thread wrap with both pitch and turns", PTN, (p) => { p.steps[2].params.turns = 40; }, "not both");
 rejects("whip finish before any thread", FRANCES, (p) => { p.steps = [p.steps[8]]; }, "no thread");
+rejects("wire wrap made of thread", PTN, (p) => { p.steps[1].params.material = "thread_8_0_black"; }, "wire_wrap cannot use");
+rejects("wire wrap whose turns would lie on each other", PTN, (p) => { p.steps[1].params.turns = 20; }, "steps.1.params.turns 20 turns of a wire 0.38 mm across would lie on each other");
+rejects("wire wrap with a key its shape does not have", PTN, (p) => { p.steps[1].params.pitch_mm = 0.4; }, "steps.1.params");
 rejects(
   "bead whose bore is smaller than the tube",
   FRANCES,

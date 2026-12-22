@@ -1,23 +1,27 @@
 /**
  * Seating: how a later step meets a bead. Nothing is wound on a bead, so a
  * step whose span reaches under one is moved to rest against it, or refused.
- * The header of bead.ts (SEATING) says what this reading is and is not, why
- * the edges are whole profile samples, and what the alternative would be. It
- * is a working assumption for the owner to confirm or replace.
+ * A coil of wire is different in one way: it is wound behind the bead and
+ * then slid along the armature, so it goes into the bead's bore as far as it
+ * fits. The header of bead.ts (SEATING, THE ROOM INSIDE IT) says what these
+ * readings are and are not, why the edges are whole profile samples, and what
+ * the alternative would be. Both are working assumptions for the owner to
+ * confirm or replace.
  *
- * The rule lives in this one pure function, so it can be taken out or changed
+ * Each rule lives in one pure function, so it can be taken out or changed
  * without touching a generator or the rest of the runner: a span's params and
- * the keep-outs go in, and the params to build with and the list of moves
- * come out. Generators do not know about beads.
+ * what the built beads report go in, and the params to build with and the
+ * list of moves come out. Generators do not know about beads.
  *
  * WHAT IS SEATED
- * A span: a `from` and a `to`. The runner seats the spans of thread_wrap
- * steps, the only operation built after a bead so far. Bead steps are not
- * seated. Single stations (`station`, `tagTo`) are not read yet: each later
- * task that builds an operation with one settles how that operation reads it,
- * and seats it on the side the thread is on.
+ * A span: a `from` and a `to`. The runner seats the spans of the two
+ * operations built after a bead so far: a thread_wrap with `seatSpan`, and a
+ * wire_wrap with `seatSlidSpan`. Bead steps are not seated. Single stations
+ * (`station`, `tagTo`) are not read yet: each later task that builds an
+ * operation with one settles how that operation reads it, and seats it on the
+ * side the thread is on.
  *
- * THE CASES, for each keep-out in the order the beads were built
+ * THE CASES OF seatSpan, for each keep-out in the order the beads were built
  * A station x is under a bead when it lies strictly between the keep-out's
  * edges: (front === null || x > front) && (rear === null || x < rear).
  * - One end under the bead: it moves to the keep-out's edge on the side of
@@ -48,9 +52,55 @@
  * The library has no pattern with two beads. Joining keep-outs that overlap
  * before seating would give the first and the third the same outcome. That
  * is a change to the rule, and the owner's to decide.
+ *
+ * A SPAN THAT IS SLID: seatSlidSpan
+ * A wire_wrap is a free coil (wire.ts, W7). For each built bead, in the order
+ * the beads were built, by the same test of what lies under the bead:
+ * - One end under the bead: the coil goes into the bore from the side its
+ *   other end is on, through the rim on that side.
+ *   - The coil's outer radius in there is the highest point of the surface
+ *     it lies on, from the bead's far rim to one wire diameter outside the
+ *     rim it enters, plus the wire's diameter. That surface is the one the
+ *     generator will be given: inside a bore it is what the bead was put on,
+ *     not the sphere (stack.ts). It runs straight between its samples, so
+ *     something tall on the bead's other side that ends one sample from the
+ *     far rim, thread or another coil, is taken to reach in under that rim.
+ *     The coil then stops short of where it would fit, or rests against the
+ *     bead, by an amount that depends on where the samples fall. It never
+ *     sinks into anything. bead.ts says the same of its X4.
+ *   - It clears the bore where the bore's radius is more than that. The
+ *     comparison is strict, as the bead's own X4 is. Going in from the rim it
+ *     enters, it stops where the two are equal, which on a countersunk bead
+ *     is part of the way down the cone. That place is worked out on the
+ *     straight pieces of the bore the bead reports, not rounded to a profile
+ *     sample. It never goes past the far rim.
+ *   - If it does not clear the bore at the rim it meets, or the bead already
+ *     holds something that was slid into it, it rests against the bead as a
+ *     thread does: at the keep-out's edge on that side.
+ * - Both ends under it: refused, because a coil is slid in from one side.
+ * - Neither end under it, one in front of it and one behind: refused, with a
+ *   reason that says to split the step.
+ * - Otherwise the step is not touched by that bead.
+ *
+ * WHAT THAT RULE DOES AT ITS EDGES
+ * It is not smooth, and a pattern's author should know where it jumps.
+ * - A `from` just under the bead is taken all the way in, and one just behind
+ *   the keep-out's edge stays where it is. On the Pheasant Tail Nymph, whose
+ *   bead keeps the zone up to station 0.2157, a `from` of 0.2156 is built at
+ *   station 0.1407, and one of 0.2157 is built at 0.2157.
+ * - Any `from` under the bead is moved to the same place, forward as well as
+ *   back: 0.08 and 0.2 are both built at 0.1407.
+ * - Only that end moves. The other end stays where the pattern puts it, so
+ *   the number of turns depends on how far in the coil goes, and that depends
+ *   on the bead's countersink, whose size is a placeholder (bead.ts, B3).
+ * - A coil that clears the bore at the rim by any margin goes in. One that
+ *   is as wide as the rim, or wider, rests at the keep-out's edge instead,
+ *   up to one profile sample outside the bead.
  */
-import type { KeepOutEdges } from "./bead";
+import { profileRadiusAt } from "./armature";
+import type { BeadResult, KeepOutEdges } from "./bead";
 import { figure, shown } from "./shown";
+import type { RadiusProfile } from "./types";
 
 /** The part of the tying zone a built bead keeps later steps out of. */
 export interface KeepOut extends KeepOutEdges {
@@ -58,7 +108,7 @@ export interface KeepOut extends KeepOutEdges {
   readonly by: string;
 }
 
-/** One move of one end of a span, made to rest it against a bead. */
+/** One move of one end of a span, made to rest it against a bead or to take it into a bead's bore. */
 export interface Seated {
   /** Which of the step's stations was moved. */
   readonly field: "from" | "to";
@@ -66,9 +116,9 @@ export interface Seated {
   readonly asked: number;
   /** The station that end is built at after this move. */
   readonly at: number;
-  /** What it rests against. Only beads keep steps out so far. */
-  readonly against: "bead";
-  /** The id of the step that placed it. */
+  /** Where the move took it: "bead" when it rests against the bead, at the keep-out's edge, and "bore" when it was taken into the bead's bore. */
+  readonly against: "bead" | "bore";
+  /** The id of the bead step. */
   readonly by: string;
 }
 
@@ -82,8 +132,21 @@ export interface SeatedSpan<P> {
   readonly refused?: string;
 }
 
+/** A built bead as a slid span meets it. */
+export interface BeadRoom {
+  /** The bead step's id. */
+  readonly by: string;
+  readonly keepOut: KeepOutEdges;
+  /** The stations of its front rim and its rear rim. */
+  readonly span: { readonly from: number; readonly to: number };
+  /** The room inside it, from the front rim to the rear rim (bead.ts, BeadResult). */
+  readonly bore: BeadResult["bore"];
+  /** Something was slid into it already. */
+  readonly holds: boolean;
+}
+
 /** The part of the zone a keep-out covers, in words. */
-function reachOf(keepOut: KeepOut): string {
+function reachOf(keepOut: KeepOutEdges): string {
   const front = keepOut.front === null ? "the front end of the tying zone" : `station ${figure(keepOut.front)}`;
   const rear = keepOut.rear === null ? "the rear end of the tying zone" : `station ${figure(keepOut.rear)}`;
   return `from ${front} to ${rear}`;
@@ -133,7 +196,108 @@ export function seatSpan<P extends { readonly from: number; readonly to: number 
   return { params: built(), seated };
 }
 
+/**
+ * The largest radius of a profile between two stations. The profile runs
+ * straight between its samples, so it is largest at one of them or at an end.
+ */
+function highestBetween(profile: RadiusProfile, from: number, to: number): number {
+  const last = profile.radii_mm.length - 1;
+  let highest = Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
+  for (let i = Math.max(0, Math.ceil(from * last)); i <= Math.min(last, Math.floor(to * last)); i++) highest = Math.max(highest, profile.radii_mm[i]!);
+  return highest;
+}
+
+/**
+ * How far into a bead's bore a coil goes: the station its end stops at, or
+ * null if it does not clear the bore at the rim it meets. `fromRear` says
+ * which rim that is: the rear one for a coil that lies behind the bead.
+ */
+function intoBore(room: BeadRoom, fromRear: boolean, inside: RadiusProfile, diameter_mm: number, tyingLength_mm: number): number | null {
+  // The bore from the rim the coil enters to the far rim.
+  const bore = fromRear ? [...room.bore].reverse() : room.bore;
+  const entered = bore[0];
+  if (!entered) return null;
+  const beyond = diameter_mm / tyingLength_mm;
+  const lowest = Math.max(0, room.span.from - (fromRear ? 0 : beyond));
+  const highest = Math.min(1, room.span.to + (fromRear ? beyond : 0));
+  const outer_mm = highestBetween(inside, lowest, highest) + diameter_mm;
+  if (!(entered.radius_mm > outer_mm)) return null;
+  for (let k = 1; k < bore.length; k++) {
+    const wide = bore[k - 1]!;
+    const narrow = bore[k]!;
+    if (narrow.radius_mm > outer_mm) continue;
+    // The bore is wider than the coil where this piece starts and no wider where it ends: they are equal part of the way along it.
+    return wide.station + ((narrow.station - wide.station) * (wide.radius_mm - outer_mm)) / (wide.radius_mm - narrow.radius_mm);
+  }
+  return fromRear ? room.span.from : room.span.to;
+}
+
+/**
+ * Seats a span that is slid along the armature, a coil of wire, against the
+ * beads built before it: into a bead's bore as far as it fits, and against
+ * the bead where it does not (the header has the cases). `inside` is the
+ * surface the coil will be built on, `diameter_mm` the wire's diameter and
+ * `tyingLength_mm` the length of the tying zone. Stations that are not
+ * numbers from 0 to 1 are left as they are, for the generator to refuse, and
+ * so is a span whose wire has no diameter to seat it by.
+ */
+export function seatSlidSpan<P extends { readonly from: number; readonly to: number }>(
+  params: P,
+  rooms: readonly BeadRoom[],
+  inside: RadiusProfile,
+  diameter_mm: number,
+  tyingLength_mm: number,
+): SeatedSpan<P> {
+  const station = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1;
+  const size = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value) && value > 0;
+  if (!station(params.from) || !station(params.to) || !size(diameter_mm) || !size(tyingLength_mm)) return { params, seated: [] };
+  let { from, to } = params;
+  const seated: Seated[] = [];
+  const built = (): P => (seated.length > 0 ? { ...params, from, to } : params);
+
+  for (const room of rooms) {
+    const { front, rear } = room.keepOut;
+    const by = room.by;
+    const under = (x: number): boolean => (front === null || x > front) && (rear === null || x < rear);
+    const fromUnder = under(from);
+    const toUnder = under(to);
+    if (fromUnder && toUnder) {
+      const reason =
+        `from ${figure(from)} to ${figure(to)} lies under the bead ${shown(by)}, which keeps the tying zone ${reachOf(room.keepOut)}: ` +
+        "a coil is slid into a bead from in front of it or from behind it, and neither end of this one lies outside the bead";
+      return { params: built(), seated, refused: reason };
+    }
+    if (fromUnder || toUnder) {
+      // The other end is clear of the bead: at or behind its rear edge, or else at or in front of its front edge.
+      const other = fromUnder ? to : from;
+      const fromRear = rear !== null && other >= rear;
+      const edge = fromRear ? rear : front;
+      if (edge === null) throw new Error("a station that is not under a bead lies in front of it or behind it");
+      const into = room.holds ? null : intoBore(room, fromRear, inside, diameter_mm, tyingLength_mm);
+      const at = into ?? edge;
+      if (fromUnder) from = at;
+      else to = at;
+      seated.push({ field: fromUnder ? "from" : "to", asked: fromUnder ? params.from : params.to, at, against: into === null ? "bead" : "bore", by });
+      continue;
+    }
+    const inFront = (x: number): boolean => front !== null && x <= front;
+    const behind = (x: number): boolean => rear !== null && x >= rear;
+    if ((inFront(from) && behind(to)) || (inFront(to) && behind(from))) {
+      const reason =
+        `from ${figure(from)} to ${figure(to)} runs across the bead ${shown(by)}, which keeps the tying zone ${reachOf(room.keepOut)}: ` +
+        "a coil is slid into a bead from one side and does not come out of the other, so split the step in two, one in front of the bead and one behind it";
+      return { params: built(), seated, refused: reason };
+    }
+  }
+  return { params: built(), seated };
+}
+
 /** What was moved, in English for the console: the line a refused step that was moved first carries after its reason. */
 export function seatedShown(seated: readonly Seated[]): string {
-  return seated.map(({ field, asked, at, against, by }) => `${field} was moved from station ${figure(asked)} to station ${figure(at)}, to rest against the ${against} ${shown(by)}`).join("; ");
+  return seated
+    .map(({ field, asked, at, against, by }) => {
+      const where = against === "bore" ? `into the bore of the bead ${shown(by)}` : `to rest against the bead ${shown(by)}`;
+      return `${field} was moved from station ${figure(asked)} to station ${figure(at)}, ${where}`;
+    })
+    .join("; ");
 }

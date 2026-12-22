@@ -189,10 +189,12 @@ export const CLOSEST_ZOOM_RING_THICKNESSES = 20;
  * either end of the nymph's bead, the camera at its closest is inside the
  * bead from a turn of about 34 degrees, and the bead is drawn cut open or not
  * at all. The same was true before there were beads, of the wire and the
- * thread seen nearly end on. Keeping the camera's own place out of what is
- * tied on, and not only its distance from the point it looks at, is not
- * built: it has to hold the goal of a camera move out as well as the camera,
- * or the move never comes to rest.
+ * thread seen nearly end on, and it is true of a coil of wire, which is
+ * thicker: focused on the nymph's lead, the camera at its closest is inside
+ * the coil from a turn of about 70 degrees. Keeping the camera's own place
+ * out of what is tied on, and not only its distance from the point it looks
+ * at, is not built: it has to hold the goal of a camera move out as well as
+ * the camera, or the move never comes to rest.
  *
  * `focusedRadius_mm` is the surface's radius at the focused station, or null
  * when no station is focused. While one is, the closest zoom also stays clear

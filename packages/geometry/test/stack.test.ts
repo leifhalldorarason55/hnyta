@@ -1,8 +1,9 @@
 /**
- * The step runner: steps in the pattern's order, each bead and each thread
- * built on the surface the steps before it left, a thread seated against the
- * beads built before it, and steps with no generator yet and steps their
- * generator refuses leaving the surface as it was.
+ * The step runner: steps in the pattern's order, each bead, each thread and
+ * each coil of wire built on the surface the steps before it left, a thread
+ * seated against the beads built before it and a coil taken into a bead's
+ * bore, and steps with no generator yet and steps their generator refuses
+ * leaving the surface as it was.
  *
  * What the runner builds is compared, buffer for buffer, with the generators
  * called by hand on the surface they should have been given. seating.test.ts
@@ -14,15 +15,18 @@ import {
   bareRadiusProfile,
   bead,
   buildArmature,
+  profileRadiusAt,
   stackSteps,
   threadWrap,
+  wireWrap,
   type ArmatureGeometry,
   type BeadResult,
   type RadiusProfile,
   type StepOutcome,
   type ThreadWrapResult,
+  type WireWrapResult,
 } from "../src/index";
-import { library, LIBRARY_BEAD, materials, nymph, patterns, type BeadStep, type ThreadWrapStep } from "./fixtures";
+import { accepted, beadThenThread, library, LIBRARY_BEAD, LIBRARY_LEAD, materials, nymph, patterns, type BeadStep, type ThreadWrapStep, type WireWrapStep } from "./fixtures";
 
 const g = buildArmature(nymph, "14");
 
@@ -59,6 +63,20 @@ const plainBead = (result: BeadResult) => ({
   seat: result.seat,
   span: result.span,
   keepOut: result.keepOut,
+  bore: result.bore,
+  over: surface(result.over),
+});
+
+/** Every buffer and number of a coil, and the surface it leaves, as plain arrays, so two can be compared with toEqual. */
+const plainWire = (result: WireWrapResult) => ({
+  material: result.material,
+  totalTurns: result.totalTurns,
+  span: result.span,
+  positions: Array.from(result.geometry.positions),
+  normals: Array.from(result.geometry.normals),
+  u: Array.from(result.geometry.u),
+  indices: Array.from(result.geometry.indices),
+  counts: [result.geometry.vertexCount, result.geometry.sectionCount, result.geometry.segmentCount, result.geometry.sides],
   over: surface(result.over),
 });
 
@@ -74,7 +92,14 @@ function builtBead(outcome: StepOutcome | undefined): BeadResult {
   return outcome.bead;
 }
 
+/** The coil a built wire_wrap step wound; fails the test for any other outcome. */
+function builtWire(outcome: StepOutcome | undefined): WireWrapResult {
+  if (outcome?.status !== "built" || outcome.kind !== "wire") throw new Error(`expected a built wire, got ${outcome?.status ?? "nothing"}`);
+  return outcome.wrap;
+}
+
 const beadAt = (station: number, id = "bead"): BeadStep => ({ id, op: "bead", params: { material: LIBRARY_BEAD, station } });
+const lead = (id: string, from: number, to: number, more: Partial<WireWrapStep["params"]> = {}): WireWrapStep => ({ id, op: "wire_wrap", params: { material: LIBRARY_LEAD, from, to, ...more } });
 
 const run = (steps: readonly Step[], geometry: ArmatureGeometry = g, seed = 0) => stackSteps({ seed, steps: [...steps] }, geometry, materials);
 
@@ -84,20 +109,23 @@ describe("the library's patterns", () => {
     if (!pattern) throw new Error(`the library has no pattern ${id}`);
     return { pattern, geometry: buildArmature(library[pattern.armature.model]!, pattern.armature.size) };
   };
-  const statusesOf = (ops: readonly Step["op"][]) => ops.map((op) => (op === "bead" || op === "thread_wrap" ? "built" : "not_built"));
+  const statusesOf = (ops: readonly Step["op"][]) => ops.map((op) => (op === "bead" || op === "thread_wrap" || op === "wire_wrap" ? "built" : "not_built"));
 
   it("are the two these tests are written for", () => {
     expect(patterns.map((pattern) => pattern.id)).toEqual(["pheasant-tail-nymph-bh", "red-frances-tube"]);
   });
 
-  it("Pheasant Tail Nymph: one outcome for each step, in the pattern's order: the bead built, the thread built, the rest not built yet", () => {
+  it("Pheasant Tail Nymph: one outcome for each step, in the pattern's order: the bead built, the lead wire built, the thread built, the rest not built yet", () => {
     const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
     const { steps } = stackSteps(pattern, geometry, materials);
     expect(steps).toHaveLength(pattern.steps.length);
+    expect(steps).toHaveLength(11);
     steps.forEach((outcome, i) => expect(outcome.step).toBe(pattern.steps[i]));
-    expect(pattern.steps.slice(0, 2).map((step) => step.op)).toEqual(["bead", "thread_wrap"]);
+    expect(pattern.steps.slice(0, 3).map((step) => step.op)).toEqual(["bead", "wire_wrap", "thread_wrap"]);
     expect(steps.map((outcome) => outcome.status)).toEqual(statusesOf(pattern.steps.map((step) => step.op)));
-    expect(steps.map((outcome) => (outcome.status === "built" ? outcome.kind : outcome.status))).toEqual(["bead", "thread", ...pattern.steps.slice(2).map(() => "not_built")]);
+    expect(steps.map((outcome) => (outcome.status === "built" ? outcome.kind : outcome.status))).toEqual(["bead", "wire", "thread", ...pattern.steps.slice(3).map(() => "not_built")]);
+    // No later step has a generator yet, so none of them is built by accident.
+    expect(pattern.steps.slice(3).map((step) => step.op)).toEqual(["tail_tie_in", "tie_in", "fiber_wrap", "rib_helix", "tie_in", "herl_wrap", "wing_case", "whip_finish"]);
   });
 
   it("Pheasant Tail Nymph: the bead is the generator's own on the bare armature, from station 0 to 0.2145, and its keep-out is the runner's", () => {
@@ -116,11 +144,101 @@ describe("the library's patterns", () => {
     expect(steps[0]).not.toHaveProperty("seated");
   });
 
-  it("Pheasant Tail Nymph: the thread, which the pattern starts under the bead, is seated behind it at sample 55 and makes 59.33 turns", () => {
+  it("Pheasant Tail Nymph: the lead wire, which the pattern starts under the bead, is taken into the bead's bore, and makes 11.08 turns of which 2.23 are inside the bead", () => {
     const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
-    const { steps, surface: after } = stackSteps(pattern, geometry, materials);
+    const { steps } = stackSteps(pattern, geometry, materials);
     const step = pattern.steps[1]!;
-    if (step.op !== "thread_wrap") throw new Error("the nymph's second step is its thread base");
+    if (step.op !== "wire_wrap") throw new Error("the nymph's second step is its lead wire");
+    const outcome = steps[1]!;
+    if (outcome.status !== "built" || outcome.kind !== "wire") throw new Error("the lead wire is built");
+    expect(step.params).toEqual({ material: LIBRARY_LEAD, from: 0.08, to: 0.54 });
+    expect(outcome.seated).toHaveLength(1);
+    const move = outcome.seated![0]!;
+    expect(move).toMatchObject({ field: "from", asked: 0.08, against: "bore", by: "bead" });
+    expect(move.at).toBeCloseTo(0.140712, 6);
+    // It is the generator's own coil from where the cone stops it, on the surface inside the bead: the bare shank.
+    const expected = wireWrap({ ...step.params, from: move.at }, geometry, bareRadiusProfile(geometry), pattern.seed, materials);
+    expect(plainWire(outcome.wrap)).toEqual(plainWire(expected));
+    expect(outcome.wrap.span).toEqual({ from: move.at, to: 0.54 });
+    // Between 10 and 12 touching turns, as the owner's reference shows.
+    expect(outcome.wrap.totalTurns).toBeGreaterThan(10);
+    expect(outcome.wrap.totalTurns).toBeLessThan(12);
+    expect(outcome.wrap.totalTurns).toBeCloseTo(11.08, 2);
+    expect(outcome.wrap.totalTurns).toBe(((0.54 - move.at) * 11.5 - 0.38) / 0.38);
+    const rearRim = builtBead(steps[0]).span.to;
+    expect(((rearRim - move.at) * 11.5) / 0.38).toBeCloseTo(2.23, 2);
+    expect([outcome.wrap.geometry.sectionCount, outcome.wrap.geometry.vertexCount, outcome.wrap.geometry.indices.length / 3]).toEqual([356, 4296, 8540]);
+    // Wound where the pattern puts it, with no bead to go into, it would make 12.92 turns and start 0.70 mm further forward.
+    expect(wireWrap(step.params, geometry, bareRadiusProfile(geometry), pattern.seed, materials).totalTurns).toBeCloseTo(12.92, 2);
+    // The pattern still says 0.08.
+    expect(pattern.steps[1]).toBe(step);
+    expect(step.params.from).toBe(0.08);
+  });
+
+  it("Pheasant Tail Nymph: the thread starts behind the lead, at station 0.55, is not moved, and rests on the bare shank from its first turn", () => {
+    const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
+    const { steps, surface: after, keepOuts } = stackSteps(pattern, geometry, materials);
+    const step = pattern.steps[2]!;
+    if (step.op !== "thread_wrap") throw new Error("the nymph's third step is its thread base");
+    const outcome = steps[2]!;
+    if (outcome.status !== "built" || outcome.kind !== "thread") throw new Error("the thread base is built");
+    expect(step.params).toEqual({ material: "thread_8_0_black", from: 0.55, to: 1, pitch_mm: 0.15, layers: 1 });
+    // Its start is behind the bead's keep-out, so nothing is moved.
+    expect(outcome).not.toHaveProperty("seated");
+    expect(keepOuts).toEqual([{ by: "bead", front: null, rear: 55 / 255 }]);
+    // It is the generator's own thread on the surface the bead and the coil left.
+    const before = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 2) }, geometry, materials).surface;
+    const expected = threadWrap(step.params, geometry, before, pattern.seed, materials);
+    expect(plain(outcome.wrap)).toEqual(plain(expected));
+    expect(surface(after)).toEqual(surface(expected.over));
+    expect(outcome.wrap.totalTurns).toBe(((1 - 0.55) * 11.5 - 0.12) / 0.15);
+    expect(outcome.wrap.totalTurns).toBeCloseTo(33.7, 9);
+    // From its first turn it rests on the bare shank: it is bit for bit the thread on the bare armature over the same span,
+    // and no part of it is further from the axis than the shank and one layer of thread. Only the surface after it differs.
+    const onBare = threadWrap(step.params, geometry, bareRadiusProfile(geometry), pattern.seed, materials);
+    expect({ ...plain(outcome.wrap), over: undefined }).toEqual({ ...plain(onBare), over: undefined });
+    const { positions } = outcome.wrap.geometry;
+    for (let i = 0; i < positions.length; i += 3) expect(Math.hypot(positions[i + 1]!, positions[i + 2]!)).toBeLessThan(0.24 + 0.03 + 1e-6);
+    // The surface after it: the sphere at the bead's samples, the coil's crests behind it to the sample after the coil's
+    // rear end, one bare sample, and the thread from the sample at or before its start.
+    const sphere = builtBead(steps[0]).over;
+    expect([Math.ceil(0.54 * 255), Math.floor(0.55 * 255)]).toEqual([138, 140]);
+    for (let i = 0; i < 256; i++) {
+      const expectedRadius = i <= 54 ? sphere.radii_mm[i]! : i <= 138 ? 0.24 + 0.38 : i === 139 ? 0.24 : 0.24 + 0.03;
+      expect(after.radii_mm[i]).toBeCloseTo(expectedRadius, 12);
+    }
+    expect(Math.max(...after.radii_mm)).toBeGreaterThan(1.49);
+  });
+
+  it("Pheasant Tail Nymph: 0.55 is the first two-decimal station whose thread rests on the bare shank from its first turn; from 0.54 it would start on the ledge the coil leaves", () => {
+    const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
+    /** How far from the axis the thread's first turn reaches, with the thread started at another station. */
+    const firstTurnFrom = (from: number): number => {
+      const steps = pattern.steps.slice(0, 3).map((step) => (step.op === "thread_wrap" ? { ...step, params: { ...step.params, from } } : step));
+      const outcome = stackSteps({ seed: pattern.seed, steps }, geometry, materials).steps[2];
+      const { positions, u, sectionCount } = built(outcome).geometry;
+      const turns = built(outcome).totalTurns;
+      let highest = 0;
+      for (let k = 0; k < sectionCount && u[2 * k]! * turns <= 1; k++) {
+        for (const v of [2 * k, 2 * k + 1]) highest = Math.max(highest, Math.hypot(positions[3 * v + 1]!, positions[3 * v + 2]!));
+      }
+      return highest;
+    };
+    // The coil's surface reaches the first sample behind its rear end: sample 138, station 0.5412. A thread that starts
+    // on it, or on the slope down from it, starts on the coil's crests: 0.24 + 0.38 + 0.03 from the axis.
+    expect(firstTurnFrom(0.53)).toBeCloseTo(0.65, 5);
+    expect(firstTurnFrom(0.54)).toBeCloseTo(0.65, 5);
+    expect(firstTurnFrom(0.55)).toBeCloseTo(0.27, 5);
+    expect(firstTurnFrom(0.56)).toBeCloseTo(0.27, 5);
+  });
+
+  it("A bead, then a thread from under it, as the nymph's first two steps were before its lead wire: the thread is seated behind the bead at sample 55 and makes 59.33 turns", () => {
+    const pattern = beadThenThread;
+    const geometry = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
+    const { steps, surface: after } = stackSteps(pattern, geometry, materials);
+    expect(steps.map((candidate) => (candidate.status === "built" ? candidate.kind : candidate.status))).toEqual(["bead", "thread"]);
+    const step = pattern.steps[1]!;
+    if (step.op !== "thread_wrap") throw new Error("the made-up pattern's second step is its thread base");
     const outcome = steps[1]!;
     if (outcome.status !== "built" || outcome.kind !== "thread") throw new Error("the thread base is built");
     expect(step.params.from).toBe(0.08);
@@ -202,6 +320,156 @@ describe("stacking", () => {
     expect(keepOuts).toEqual([{ by: "bead", ...b.keepOut }]);
   });
 
+  it("builds a coil on the surface a thread left, and a thread on the surface that coil left: with no bead built, each is given the very surface the step before returned", () => {
+    const first = thread("first", { from: 0.3, to: 0.9, layers: 2 });
+    const weight = lead("weight", 0.2, 0.6);
+    const second = thread("second", { from: 0.1, to: 0.8 });
+    const { steps, surface: after, keepOuts } = run([first, weight, second]);
+    const a = threadWrap(first.params, g, bareRadiusProfile(g), 0, materials);
+    const b = wireWrap(weight.params, g, a.over, 0, materials);
+    const c = threadWrap(second.params, g, b.over, 0, materials);
+    expect(plain(built(steps[0]))).toEqual(plain(a));
+    expect(plainWire(builtWire(steps[1]))).toEqual(plainWire(b));
+    expect(plain(built(steps[2]))).toEqual(plain(c));
+    expect(surface(after)).toEqual(surface(c.over));
+    expect(keepOuts).toEqual([]);
+    for (const outcome of steps) expect(outcome).not.toHaveProperty("seated");
+    // The coil lies on the two layers of thread where they are, and on the bare shank in front of them.
+    expect(b.over.radii_mm[Math.round(0.5 * 255)]).toBeCloseTo(0.24 + 0.06 + 0.38, 12);
+    expect(b.over.radii_mm[Math.round(0.25 * 255)]).toBeCloseTo(0.24 + 0.38, 12);
+    // And the last thread lies on the coil where the coil is: stacking makes a difference.
+    expect(c.over.radii_mm[Math.round(0.5 * 255)]).toBeCloseTo(0.24 + 0.06 + 0.38 + 0.03, 12);
+    // With no bead, the surface after a coil that is the last step is the very one its generator returned.
+    const alone = run([weight]);
+    expect(alone.surface).toBe(builtWire(alone.steps[0]).over);
+  });
+
+  it("inside a bead that was put on thread, a coil lies on that thread: what the bead was put on, not the bare armature", () => {
+    const base = thread("base", { from: 0, to: 1, pitch_mm: undefined, layers: 2 });
+    const { steps } = run([base, beadAt(0), lead("weight", 0.08, 0.54)]);
+    const a = threadWrap(base.params, g, bareRadiusProfile(g), 0, materials);
+    const coil = builtWire(steps[2]);
+    expect(steps[2]).toHaveProperty("seated.0.against", "bore");
+    // The first section is well inside the bead: its lowest vertex, the seventh of twelve, lies on two layers of thread.
+    expect(coil.span.from * 11.5).toBeLessThan(builtBead(steps[1]).span.to * 11.5 - 0.5);
+    expect(a.over.radii_mm[Math.round(coil.span.from * 255)]).toBeCloseTo(0.24 + 0.06, 12);
+    const { positions } = coil.geometry;
+    expect(Math.hypot(positions[3 * 6 + 1]!, positions[3 * 6 + 2]!)).toBeCloseTo(0.24 + 0.06, 6);
+    expect(plainWire(coil)).toEqual(plainWire(wireWrap({ ...lead("weight", 0.08, 0.54).params, from: coil.span.from }, g, a.over, 0, materials)));
+  });
+
+  it.each([
+    { name: "from behind", copper: { from: 0.5, to: 0.95 }, base: { from: 0.05, to: 0.45 } },
+    // Here the pattern's `to` lies past the rear rim, at 0.6155, and still under the bead, whose keep-out ends at 0.6157.
+    { name: "from in front", copper: { from: 0.05, to: 0.6156 }, base: { from: 0.5, to: 1 } },
+  ])("a coil that goes right through a bead $name leaves the surface past the bead's far rim as it was, so a thread seated on that side does not climb a wire that is not there", ({ copper, base }) => {
+    // The library's bead from station 0.401, so that neither rim falls on a sample, and wire thin enough for its small hole.
+    const beadOn = beadAt(0.401);
+    const wire = lead("copper", copper.from, copper.to, { material: "copper_wire_small" });
+    const later = thread("later", { ...base, pitch_mm: 0.15 });
+    const { steps, surface: after, keepOuts } = stackSteps(accepted({ model: "nymph_2xl_2xh", size: "14" }, [beadOn, wire]), g, materials);
+    const placed = builtBead(steps[0]);
+    const coil = builtWire(steps[1]);
+    const behind = copper.to > 0.9;
+    // The coil stops at the far rim, and its own surface reaches the sample past it: the keep-out's edge on that side.
+    expect(coil.span).toEqual(behind ? { from: 0.401, to: 0.95 } : { from: 0.05, to: placed.span.to });
+    const edge = behind ? keepOuts[0]!.front! : keepOuts[0]!.rear!;
+    const sample = Math.round(edge * 255);
+    expect(sample).toBe(behind ? 102 : 157);
+    expect(coil.over.radii_mm[sample]).toBeCloseTo(0.24 + 0.18, 12);
+    // The runner's surface keeps what the bead left there and everywhere further on, and the coil's crests on the coil's own side.
+    for (let i = 0; i < 256; i++) {
+      const far = behind ? i <= sample : i >= sample;
+      const under = i / 255 >= placed.span.from && i / 255 <= placed.span.to;
+      if (far || under) {
+        expect(after.radii_mm[i], `sample ${i}`).toBe(placed.over.radii_mm[i]);
+        expect(after.cornerRadii_mm[i], `sample ${i}`).toBe(placed.over.cornerRadii_mm[i]);
+      }
+    }
+    expect(after.radii_mm[sample]).toBe(0.24);
+    expect(after.radii_mm[behind ? 200 : 50]).toBeCloseTo(0.24 + 0.18, 12);
+    // No part of the coil outside the bead lies above the surface the runner keeps.
+    const { positions, vertexCount } = coil.geometry;
+    for (let v = 0; v < vertexCount; v++) {
+      const station = positions[3 * v]! / 11.5;
+      if (station >= placed.span.from && station <= placed.span.to) continue;
+      expect(Math.hypot(positions[3 * v + 1]!, positions[3 * v + 2]!)).toBeLessThan(profileRadiusAt(after, station) + 1e-6);
+    }
+    // So the thread seated against the bead on that side is the one it would be without the coil, on the bare shank.
+    const laid = run([beadOn, wire, later]).steps[2];
+    expect(laid).toHaveProperty("seated.0.at", edge);
+    expect(plain({ ...built(laid), over: bareRadiusProfile(g) })).toEqual(plain({ ...built(run([beadOn, later]).steps[1]), over: bareRadiusProfile(g) }));
+    const ribbon = built(laid).geometry.positions;
+    for (let i = 0; i < ribbon.length; i += 3) expect(Math.hypot(ribbon[i + 1]!, ribbon[i + 2]!)).toBeCloseTo(0.24 + 0.03, 6);
+  });
+
+  it("a thread seated behind a bead on top of a coil: it builds, sinks into nothing, and leaves the coil by a clean step", () => {
+    // A made-up pattern. The nymph's own thread starts behind its lead and never lies on it. Here the thread starts under
+    // the bead, as the nymph's did before the lead wire, and is seated at the keep-out's edge, where the coil already lies.
+    const weight = lead("weight", 0.08, 0.54);
+    const base = thread("base", { from: 0.08, to: 1, pitch_mm: 0.15 });
+    const pattern = accepted({ model: "nymph_2xl_2xh", size: "14" }, [beadAt(0), weight, base]);
+    const { steps, surface: after } = stackSteps(pattern, g, materials);
+    expect(steps.map((outcome) => (outcome.status === "built" ? outcome.kind : outcome.status))).toEqual(["bead", "wire", "thread"]);
+    const outcome = steps[2]!;
+    if (outcome.status !== "built" || outcome.kind !== "thread") throw new Error("the thread is built");
+    expect(outcome.seated).toEqual([{ field: "from", asked: 0.08, at: 55 / 255, against: "bead", by: "bead" }]);
+    // It is the generator's own thread from the seat, on the surface the bead and the coil left.
+    const under = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 2) }, g, materials).surface;
+    const expected = threadWrap({ ...base.params, from: 55 / 255 }, g, under, pattern.seed, materials);
+    expect(plain(outcome.wrap)).toEqual(plain(expected));
+    expect(surface(after)).toEqual(surface(expected.over));
+    expect(outcome.wrap.totalTurns).toBeCloseTo(59.33, 2);
+    // It sinks into nothing: every vertex is one thickness or more above the surface under it at its own station, and so is
+    // the middle of every edge between two sections, less the quarter of a thickness a straight edge may dip.
+    const { positions, vertexCount, segmentCount } = outcome.wrap.geometry;
+    const above = (x: number, y: number, z: number): number => Math.hypot(y, z) - profileRadiusAt(under, Math.min(1, Math.max(0, x / 11.5)));
+    let lowest = Infinity;
+    for (let v = 0; v < vertexCount; v++) lowest = Math.min(lowest, above(positions[3 * v]!, positions[3 * v + 1]!, positions[3 * v + 2]!));
+    expect(lowest).toBeGreaterThan(0.03 - 3e-6);
+    for (let k = 0; k < segmentCount; k++) {
+      for (const edge of [0, 1]) {
+        const a = 2 * k + edge;
+        const b = a + 2;
+        const middle = [0, 1, 2].map((i) => (positions[3 * a + i]! + positions[3 * b + i]!) / 2);
+        expect(above(middle[0]!, middle[1]!, middle[2]!)).toBeGreaterThan(0.75 * 0.03 - 3e-6);
+      }
+    }
+    // On the coil it lies one thickness above the crests, and behind the coil one thickness above the shank. The step
+    // between the two is clean: it takes the thread no more room than the coil's own last sample and a turn of thread.
+    const radiusAtStation = (lo: number, hi: number): number[] => {
+      const radii: number[] = [];
+      for (let v = 0; v < vertexCount; v++) {
+        const station = positions[3 * v]! / 11.5;
+        if (station >= lo && station <= hi) radii.push(Math.hypot(positions[3 * v + 1]!, positions[3 * v + 2]!));
+      }
+      return radii;
+    };
+    const onCoil = radiusAtStation(55 / 255, 0.53);
+    const behind = radiusAtStation(0.56, 1);
+    expect(Math.min(...onCoil)).toBeCloseTo(0.24 + 0.38 + 0.03, 5);
+    expect(Math.max(...onCoil)).toBeCloseTo(0.24 + 0.38 + 0.03, 5);
+    expect(Math.min(...behind)).toBeCloseTo(0.24 + 0.03, 5);
+    expect(Math.max(...behind)).toBeCloseTo(0.24 + 0.03, 5);
+    for (const radius of radiusAtStation(0.53, 0.56)) {
+      expect(radius).toBeGreaterThan(0.24 + 0.03 - 3e-6);
+      expect(radius).toBeLessThan(0.24 + 0.38 + 0.03 + 3e-6);
+    }
+    // The surface after it: the sphere, then the thread on the coil, then the thread on the shank.
+    expect(after.radii_mm[54]).toBe(builtBead(steps[0]).over.radii_mm[54]);
+    expect(after.radii_mm[100]).toBeCloseTo(0.24 + 0.38 + 0.03, 12);
+    expect(after.radii_mm[200]).toBeCloseTo(0.24 + 0.03, 12);
+    // And it is quick enough to play: the median of 9 builds is under 50 ms.
+    const times: number[] = [];
+    for (let k = 0; k < 9; k++) {
+      const started = performance.now();
+      threadWrap({ ...base.params, from: 55 / 255 }, g, under, pattern.seed, materials);
+      times.push(performance.now() - started);
+    }
+    times.sort((x, y) => x - y);
+    expect(times[4]!).toBeLessThan(50);
+  });
+
   it("returns the keep-out of every built bead, in the order the beads were built, each with its step's id", () => {
     const { steps, keepOuts } = run([beadAt(0, "head"), tieIn, beadAt(0.5, "second")]);
     expect(keepOuts).toEqual([
@@ -244,7 +512,7 @@ describe("steps with no generator yet", () => {
     expect(surface(between.surface)).toEqual(surface(without.surface));
   });
 
-  it("include every operation but bead and thread_wrap", () => {
+  it("include every operation but bead, thread_wrap and wire_wrap", () => {
     const others: Step[] = [
       { id: "tail", op: "tail_tie_in", params: { material: "pt_fibers_natural", station: 1, count: 6, length: { mm: 4 } } },
       tieIn,
@@ -257,20 +525,21 @@ describe("steps with no generator yet", () => {
       { id: "wingcase", op: "wing_case", params: { tieIn: "rib_tiein", from: 0.4, to: 0.1 } },
       whip,
     ];
-    // Each is a step the schema accepts, and together they are every operation it has but the two with a generator,
+    // Each is a step the schema accepts, and together they are every operation it has but the three with a generator,
     // so a new operation makes this list, and the runner, need a look.
     for (const step of others) expect(Step.parse(step)).toEqual(step);
     const schemaOps = Step.options.map((option) => option.shape.op.value);
-    expect(others.map((step) => step.op).sort()).toEqual(schemaOps.filter((op) => op !== "bead" && op !== "thread_wrap").sort());
-    expect(schemaOps).toHaveLength(12);
+    expect(others.map((step) => step.op).sort()).toEqual(schemaOps.filter((op) => op !== "bead" && op !== "thread_wrap" && op !== "wire_wrap").sort());
+    expect(schemaOps).toHaveLength(13);
     const { steps, surface: after, keepOuts } = run(others);
     expect(steps.map((outcome) => outcome.status)).toEqual(others.map(() => "not_built"));
     expect(surface(after)).toEqual(surface(bareRadiusProfile(g)));
     expect(keepOuts).toEqual([]);
-    // The two that have one are built, each as its own kind.
-    const both = run([beadAt(0), thread("base", { from: 0.3 })]);
+    // The three that have one are built, each as its own kind.
+    const all = run([beadAt(0), lead("weight", 0.3, 0.6), thread("base", { from: 0.3 })]);
     expect(Step.parse(beadAt(0))).toEqual(beadAt(0));
-    expect(both.steps.map((outcome) => (outcome.status === "built" ? outcome.kind : outcome.status))).toEqual(["bead", "thread"]);
+    expect(Step.parse(lead("weight", 0.3, 0.6))).toEqual(lead("weight", 0.3, 0.6));
+    expect(all.steps.map((outcome) => (outcome.status === "built" ? outcome.kind : outcome.status))).toEqual(["bead", "wire", "thread"]);
   });
 });
 
@@ -333,6 +602,34 @@ describe("steps the generator refuses", () => {
     expect((steps[1] as Extract<StepOutcome, { status: "refused" }>).reason).toBe(reason);
   });
 
+  it("a refused wire wrap leaves the surface and the bead's bore as they were, like a refused thread: the coil after it goes into the bore", () => {
+    // The first coil's material is a thread, the second has turns that would lie on each other, the third is wound at one
+    // station. Then one that builds.
+    const notWire = lead("thread", 0.08, 0.5, { material: "thread_8_0_black" });
+    const tooClose = lead("close", 0.08, 0.5, { turns: 40 });
+    const noLength = lead("none", 0.5, 0.5);
+    const weight = lead("weight", 0.08, 0.54);
+    const { steps, surface: after, keepOuts } = run([beadAt(0), notWire, tooClose, noLength, weight]);
+    const without = run([beadAt(0), weight]);
+    expect(steps.map((outcome) => outcome.status)).toEqual(["built", "refused", "refused", "refused", "built"]);
+    const reasons = steps.flatMap((outcome) => (outcome.status === "refused" ? [outcome.reason] : []));
+    expect(reasons[0]).toBe('wire_wrap winds wire, but "thread_8_0_black" is a material of kind "thread"');
+    expect(reasons[1]).toMatch(/^turns 0\.\d+ mm apart would lie on each other, the wire being 0\.38 mm across; .* \(the step was seated first: from was moved from station 0\.08 to station 0\.140712, into the bore of the bead "bead"\)$/);
+    expect(reasons[2]).toBe("from and to are the same station (0.5), so there is nothing to wind");
+    // The second was taken into the bore before its generator refused it. The bead still holds nothing.
+    expect(steps[2]).toHaveProperty("seated");
+    expect(steps[4]).toHaveProperty("seated", [{ field: "from", asked: 0.08, at: builtWire(without.steps[1]).span.from, against: "bore", by: "bead" }]);
+    expect(plainWire(builtWire(steps[4]))).toEqual(plainWire(builtWire(without.steps[1])));
+    expect(surface(after)).toEqual(surface(without.surface));
+    expect(keepOuts).toEqual(without.keepOuts);
+  });
+
+  it("a wire wrap that reaches the runner unparsed is reported, not thrown", () => {
+    const odd = { id: "odd", op: "wire_wrap", params: { material: LIBRARY_LEAD, from: 2, to: 0.9 } } as unknown as Step;
+    const { steps } = run([beadAt(0), odd]);
+    expect(steps[1]).toEqual({ status: "refused", step: odd, reason: "from is a station from 0 to 1, got 2" });
+  });
+
   it("a pattern whose only bead is refused is built as if it had none: the thread lies on the bare armature where the pattern puts it", () => {
     const base = thread("base", { from: 0.08, to: 0.9 });
     const { steps, surface: after, keepOuts } = run([beadAt(0.9), base]);
@@ -369,10 +666,13 @@ describe("the same pattern gives the same steps", () => {
       const untouched = structuredClone(geometry);
       const once = stackSteps(pattern, geometry, materials);
       const twice = stackSteps(pattern, geometry, materials);
-      const made = (o: StepOutcome) => (o.status !== "built" ? o.status : o.kind === "thread" ? { thread: plain(o.wrap), seated: o.seated } : { bead: plainBead(o.bead) });
-      const result = (o: StepOutcome) => (o.status !== "built" ? undefined : o.kind === "thread" ? o.wrap : o.bead);
+      const made = (o: StepOutcome) =>
+        o.status !== "built" ? o.status : o.kind === "thread" ? { thread: plain(o.wrap), seated: o.seated } : o.kind === "wire" ? { wire: plainWire(o.wrap), seated: o.seated } : { bead: plainBead(o.bead) };
+      const result = (o: StepOutcome) => (o.status !== "built" ? undefined : o.kind === "bead" ? o.bead : o.wrap);
       expect(once.steps.map(made)).toEqual(twice.steps.map(made));
       expect(once.steps.some((o) => o.status === "built")).toBe(true);
+      // Every kind the pattern builds is compared: the nymph's bead, coil and thread, and the Red Frances's thread.
+      expect(once.steps.flatMap((o) => (o.status === "built" ? [o.kind] : []))).toEqual(pattern.id === "pheasant-tail-nymph-bh" ? ["bead", "wire", "thread"] : ["thread"]);
       // Each call builds its own: no result is shared between the two.
       once.steps.forEach((o, i) => {
         if (o.status === "built") expect(result(o)).not.toBe(result(twice.steps[i]!));

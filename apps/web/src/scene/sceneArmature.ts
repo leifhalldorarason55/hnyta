@@ -2,17 +2,20 @@ import { armatureMesh, buildArmature, stackSteps, type RadiusProfile, type StepO
 import type { MaterialLibrary } from "@hnyta/schema";
 import type { LoadedPattern } from "../content";
 import type { SceneBead } from "./BeadMesh";
-import { beadLook, lookOf } from "./look";
+import { beadLook, lookOf, wireLook } from "./look";
 import type { SceneArmature } from "./Scene";
 import type { SceneThread } from "./ThreadMesh";
+import type { SceneWire } from "./WireMesh";
 
 /** What the scene draws for a pattern, and what became of each of its steps. */
 export interface ScenePattern {
   readonly armature: SceneArmature;
-  /** Every wrap drawn, in the order of the steps. */
+  /** Every thread wrap drawn, in the order of the steps. */
   readonly threads: readonly SceneThread[];
   /** Every bead drawn, in the order of the steps. */
   readonly beads: readonly SceneBead[];
+  /** Every coil of wire drawn, in the order of the steps. */
+  readonly wires: readonly SceneWire[];
   /** The surface after the last step: what the view is framed by. */
   readonly surface: RadiusProfile;
   /** One outcome for each of the pattern's steps, in its order. */
@@ -30,6 +33,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
   const { steps, surface } = stackSteps(entry.pattern, geometry, materials);
   const threads: SceneThread[] = [];
   const beads: SceneBead[] = [];
+  const wires: SceneWire[] = [];
   for (const outcome of steps) {
     if (outcome.status !== "built") continue;
     const key = `${entry.file}|${outcome.step.id}`;
@@ -43,6 +47,11 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
       case "bead": {
         const material = materials[outcome.bead.material];
         if (material?.kind === "bead") beads.push({ key, mesh: outcome.bead.geometry.mesh, seat: outcome.bead.seat.frame, look: beadLook(material.pbr) });
+        break;
+      }
+      case "wire": {
+        const material = materials[outcome.wrap.material];
+        if (material?.kind === "wire") wires.push({ key, wrap: outcome.wrap.geometry, look: wireLook(material.pbr) });
         break;
       }
       default:
@@ -60,6 +69,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
     },
     threads,
     beads,
+    wires,
     surface,
     steps,
   };

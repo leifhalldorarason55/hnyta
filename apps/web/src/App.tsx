@@ -240,6 +240,7 @@ export function App() {
                 armature={built.scene.armature}
                 threads={threads}
                 beads={built.scene.beads}
+                wires={built.scene.wires}
                 surface={built.scene.surface}
                 player={player.current}
                 focus={focus}
