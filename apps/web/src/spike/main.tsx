@@ -18,6 +18,7 @@ import {
   baselineMessage,
   clockStepOf,
   DISPLAY_CUT_MS,
+  DISPLAY_FELL_UNDER,
   DISPLAY_STRETCH_MS,
   DISPLAY_STRETCHES,
   fmtCount,
@@ -270,13 +271,15 @@ const InventedNumbers = memo(function InventedNumbers({ subject }: { subject: Su
           A frame is late when it takes longer than {LATE_OVER_MS} ms: one and a half frames at 60, whatever the display's rate. After a change, a frame is not looked at until the rate counter has started again, so the page's own hitch is not a late frame.
         </li>
         <li>
-          The display's own rate is the best of {DISPLAY_STRETCHES} stretches of {seconds(DISPLAY_STRETCH_MS)} s with only the hook drawn. A stretch starts again when one frame in it takes longer than {DISPLAY_CUT_MS} ms. The page measures it on load and
-          again after the first touch; a measurement it makes by itself never lowers the stored rate, and only Measure the display replaces it. A reading more than {Math.round((ABOVE_DISPLAY - 1) * 100)}% above the stored rate shows it was measured too low,
+          The display's own rate is the best of {DISPLAY_STRETCHES} stretches of {seconds(DISPLAY_STRETCH_MS)} s with only the hook drawn. A stretch starts again when one frame in it takes longer than {DISPLAY_CUT_MS} ms. The page measures it on load,
+          again after the first touch, and at the start of Record this reading, Find the limit and Pixels or vertices. A measurement it makes by itself replaces the stored rate when it is higher, or when it is under{" "}
+          {Math.round(DISPLAY_FELL_UNDER * 100)}% of it, which is what a display's cap falling looks like; Measure the display always replaces it. A reading more than {Math.round((ABOVE_DISPLAY - 1) * 100)}% above the stored rate shows it was measured too low,
           and the page raises it to that reading.
         </li>
         <li>A display's own rate of {HELD_AT_OR_UNDER} or less is treated as a display held at about 30, not as a result.</li>
         <li>
-          Record this reading measures for itself: turning stops, the fixed view goes to its fixed angle, {seconds(SETTLE_MS)} s is dropped and {seconds(RECORD_MS)} s is measured. Find the limit measures each step for {seconds(STEP_MS)} s after the same wait,
+          Record this reading measures for itself: turning stops, the fixed view goes to its fixed angle, the display's own rate is measured with only the hook drawn, then {seconds(SETTLE_MS)} s is dropped and {seconds(RECORD_MS)} s is
+          measured. Find the limit measures each step for {seconds(STEP_MS)} s after the same wait,
           which starts once the first frame after the change has been drawn. A step that reads under a mark is measured once more and the better reading is kept.
         </li>
         <li>
@@ -523,10 +526,10 @@ function Panel({ stage, subject, device, test }: PanelProps) {
               Measure the display
             </button>
             <button type="button" data-control="record" disabled={snap.lost || (busy && !recording)} onClick={record}>
-              {recording ? "Measuring for 3 s. Tap to cancel" : "Record this reading"}
+              {recording ? "Measuring, about 6 s. Tap to cancel" : "Record this reading"}
             </button>
           </div>
-          <p className="note">Record takes three seconds, with the fly held still and square on.</p>
+          <p className="note">Record takes about six seconds. It first measures the display with only the hook drawn, then the fly for three seconds, held still and square on.</p>
           {recordNote ? (
             <p className="note" data-record-note>
               {recordNote}

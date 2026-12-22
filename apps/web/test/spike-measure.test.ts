@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { countFrame, NO_FRAMES, type FrameCount } from "../src/play";
 import { INVENTED, NUMBERS } from "../src/spike/fibers";
 import {
+  afterOwnMeasurement,
   baselineMessage,
   baselineOf,
   baselineValue,
@@ -19,9 +20,11 @@ import {
   clockStepOf,
   cutOver_ms,
   DISPLAY_CUT_MS,
+  DISPLAY_FELL_UNDER,
   DISPLAY_RESTARTS,
   DISPLAY_STRETCH_MS,
   DISPLAY_STRETCHES,
+  MEASURING,
   displayRefuted,
   fibersText,
   fmtCount,
@@ -33,7 +36,6 @@ import {
   HOLDS_30,
   HOLDS_60,
   INTERRUPT_MS,
-  keepHigher,
   LADDER,
   LATE_OVER_MS,
   lateOf,
@@ -426,14 +428,36 @@ describe("the display's own rate", () => {
     expect(measured.kind).toBe("slow");
   });
 
-  it("is never lowered by a measurement the page makes by itself", () => {
+  it("is not lowered by a measurement the page makes by itself that reads a little under it", () => {
+    // 60 stored, 55 measured: scatter, inside the margin. The higher figure stays.
     const good = baselineOf(30, 500, 4)!;
-    const bad = baselineOf(27, 500, 4)!;
-    expect(keepHigher(good, bad)).toBe(good);
-    expect(keepHigher(bad, good)).toBe(good);
-    expect(keepHigher(null, bad)).toBe(bad);
-    expect(keepHigher(good, null)).toBe(good);
-    expect(keepHigher(null, null)).toBeNull();
+    const near = baselineOf(55, 1000, 4)!;
+    expect(DISPLAY_FELL_UNDER).toBe(0.9);
+    expect(afterOwnMeasurement(good, near)).toBe(good);
+    expect(afterOwnMeasurement(near, good)).toBe(good);
+    expect(afterOwnMeasurement(null, near)).toBe(near);
+    expect(afterOwnMeasurement(good, null)).toBe(good);
+    expect(afterOwnMeasurement(null, null)).toBeNull();
+    // Exactly 90% of the stored rate is still inside the margin; a hair under it is not.
+    const stored = baselineOf(100, 1000, 4)!;
+    expect(afterOwnMeasurement(stored, baselineOf(90, 1000, 4)!)).toBe(stored);
+    const under = baselineOf(899, 10000, 4)!;
+    expect(afterOwnMeasurement(stored, under)).toBe(under);
+  });
+
+  it("is lowered by the page's own measurement when the display's cap has fallen", () => {
+    // Battery saver came on after the page loaded at 60: the bare hook now draws at 30.
+    const at60 = baselineOf(30, 500, 4)!;
+    const at30 = baselineOf(15, 500, 4)!;
+    const now = afterOwnMeasurement(at60, at30)!;
+    expect(now).toBe(at30);
+    expect(now.kind).toBe("held");
+    expect(baselineValue(now, false)).toBe("held at about 30 (measured 30.0)");
+    // A 120 Hz display that drops to 60 is stored as 60, so a reading of 60 there is not set beside a stale 120.
+    const at120 = baselineOf(60, 500, 4)!;
+    expect(afterOwnMeasurement(at120, at60)).toBe(at60);
+    // And a rate that was lowered wrongly is raised again by a reading clearly above it.
+    expect(raiseDisplay(now, 60)!.rate).toBe(60);
   });
 
   it("is raised by a later reading clearly above it, which takes back that 60 cannot be read", () => {
@@ -871,9 +895,14 @@ describe("the readout", () => {
     expect(value("chip")).toBe("not given");
     expect(value("ratio")).toBe("2.625");
     // The late frames no longer wait for the display to be measured: late is over 25 ms on any display.
+    const waiting = readoutLines({ ...readout, timing: { kind: "waiting" }, baseline: null });
+    expect(waiting.find((line) => line.id === "late")?.value).toBe("counting");
+    // While only the hook is drawn, the fly's three lines give no figure: those frames are the bare hook's.
+    expect(MEASURING).toBe("measuring");
     const before = readoutLines({ ...readout, timing: { kind: "waiting" }, baseline: null, measuringDisplay: true });
-    expect(before.find((line) => line.id === "late")?.value).toBe("counting");
-    expect(before.find((line) => line.id === "display")?.value).toBe("measuring");
+    const during = readoutLines({ ...readout, measuringDisplay: true });
+    for (const lines of [before, during]) for (const id of ["rate", "late", "slowest", "display"]) expect(lines.find((line) => line.id === id)?.value).toBe("measuring");
+    expect(during.find((line) => line.id === "fibers")?.value).toBe(readoutLines(readout).find((line) => line.id === "fibers")?.value);
   });
 });
 

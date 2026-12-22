@@ -361,14 +361,28 @@ export function bestStretch(stretches: readonly Tally[]): Baseline | null {
 }
 
 /**
- * What the page stores after a measurement it made by itself (on load, at the
- * first touch, at the start of Find the limit or Pixels or vertices): never a
- * lower rate than it already had. Only the Measure the display button replaces
- * a higher stored rate.
+ * A measurement the page made by itself replaces a higher stored rate only
+ * when it reads under this share of it. Under it, the display's cap has
+ * fallen (battery saver or Low Power Mode came on, or a hot phone is holding
+ * the display back). Above it, the difference is the measurement's own
+ * scatter and the higher figure stays.
  */
-export function keepHigher(stored: Baseline | null, measured: Baseline | null): Baseline | null {
+export const DISPLAY_FELL_UNDER = 0.9;
+
+/**
+ * What the page stores after a measurement it made by itself (on load, at the
+ * first touch, and at the start of Record this reading, Find the limit and
+ * Pixels or vertices). A higher rate always replaces the stored one. A lower
+ * rate replaces it only when it is clearly lower, under `DISPLAY_FELL_UNDER`
+ * of it: the best of several stretches with only the hook drawn is the
+ * display and not a hitch, and a later reading clearly above a rate that was
+ * wrongly lowered raises it again. The Measure the display button always
+ * replaces the stored rate.
+ */
+export function afterOwnMeasurement(stored: Baseline | null, measured: Baseline | null): Baseline | null {
   if (measured === null) return stored;
-  return stored === null || measured.rate > stored.rate ? measured : stored;
+  if (stored === null || measured.rate > stored.rate) return measured;
+  return measured.rate < stored.rate * DISPLAY_FELL_UNDER ? measured : stored;
 }
 
 /**
@@ -391,9 +405,12 @@ export function raiseDisplay(stored: Baseline | null, reading: number): Baseline
   return { ...stored, kind: classifyBaseline(reading), rate: reading, raisedFrom: stored.raisedFrom ?? stored.rate };
 }
 
+/** What a line of the readout says while the display is being measured with only the hook drawn. */
+export const MEASURING = "measuring";
+
 /** The display's own rate for the readout: a rate, or what stands in place of one. */
 export function baselineValue(baseline: Baseline | null, measuring: boolean): string {
-  if (measuring) return "measuring";
+  if (measuring) return MEASURING;
   if (baseline === null) return "not measured yet";
   const raised = baseline.raisedFrom === undefined ? "" : `, raised from ${fmtRate(baseline.raisedFrom)} by a later reading`;
   if (baseline.kind === "held") return `held at about 30 (measured ${fmtRate(baseline.rate)}${raised})`;
@@ -784,9 +801,20 @@ export interface ReadoutLine {
 export function readoutLines(r: Readout): ReadoutLine[] {
   const timing = r.timing;
   return [
-    { id: "rate", label: "Frames a second", value: r.rate === null ? "counting" : fmtRate(r.rate) },
-    { id: "late", label: "Late frames, last 5 s", short: "Late, 5 s", value: timing.kind === "ok" ? `${fmtShare(timing.share)} (${LATE_OVER_TEXT})` : notAvailable(timing) },
-    { id: "slowest", label: "Slowest frame, last 5 s", short: "Slowest", value: timing.kind === "ok" ? `${timing.slowest_ms.toFixed(1)} ms` : notAvailable(timing) },
+    // While only the hook is drawn, the frames are the display's measurement and not the fly's: none of these three is shown.
+    { id: "rate", label: "Frames a second", value: r.measuringDisplay ? MEASURING : r.rate === null ? "counting" : fmtRate(r.rate) },
+    {
+      id: "late",
+      label: "Late frames, last 5 s",
+      short: "Late, 5 s",
+      value: r.measuringDisplay ? MEASURING : timing.kind === "ok" ? `${fmtShare(timing.share)} (${LATE_OVER_TEXT})` : notAvailable(timing),
+    },
+    {
+      id: "slowest",
+      label: "Slowest frame, last 5 s",
+      short: "Slowest",
+      value: r.measuringDisplay ? MEASURING : timing.kind === "ok" ? `${timing.slowest_ms.toFixed(1)} ms` : notAvailable(timing),
+    },
     { id: "display", label: "Display's own rate", short: "Display's rate", value: baselineValue(r.baseline, r.measuringDisplay) },
     { id: "fibers", label: "Fibers", value: fibersText(r.fibers, r.fibersOutside) },
     { id: "triangles", label: "Triangles", value: fmtCount(r.triangles) },
@@ -807,8 +835,9 @@ export function readoutLines(r: Readout): ReadoutLine[] {
 
 /**
  * One reading the owner recorded. Record this reading takes its own
- * measurement: turning stopped, the fixed view at its fixed angle, half a
- * second dropped, then three seconds measured. The live rate is not used.
+ * measurement: turning stopped, the fixed view at its fixed angle, the
+ * display's own rate measured first with only the hook drawn, then half a
+ * second dropped and three seconds measured. The live rate is not used.
  */
 export interface Reading {
   readonly view: "whole" | "close";
@@ -820,7 +849,7 @@ export interface Reading {
   /** Null when the share of late frames was not available. */
   readonly lateShare: number | null;
   readonly slowest_ms: number | null;
-  /** The display's own rate as the readout showed it. */
+  /** The display's own rate as measured at the start of this reading's own run, in the readout's words. */
   readonly display: string;
   /** Fibers of the parts switched on, and those of them outside the picture and not drawn, in the still picture measured. */
   readonly fibers: number;

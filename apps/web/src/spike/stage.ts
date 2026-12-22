@@ -47,6 +47,7 @@ import { addReveal, type RevealUniform } from "../scene/reveal";
 import { makeThread } from "../scene/ThreadMesh";
 import { NUMBERS, type ShellMesh } from "./fibers";
 import {
+  afterOwnMeasurement,
   baselineValue,
   bestStretch,
   clockIsFine,
@@ -56,7 +57,6 @@ import {
   fmtDensity,
   frameIsTimed,
   INTERRUPT_MS,
-  keepHigher,
   LADDER,
   LATE_OVER_MS,
   lateOf,
@@ -671,8 +671,10 @@ export function createStage(init: StageInit): Stage {
 
   /**
    * The display's own rate: the best of several short stretches with only the
-   * hook drawn. A measurement the page makes by itself never lowers the stored
-   * rate; only the Measure the display button (`byButton`) replaces it.
+   * hook drawn. The Measure the display button (`byButton`) replaces the stored
+   * rate. A measurement the page makes by itself replaces it when it is higher
+   * or clearly lower (`afterOwnMeasurement`), so a cap that falls during a
+   * visit is not left standing as the old rate.
    */
   const displayStep = (byButton: boolean, onDone: (measured: Baseline | null) => void, prepare: () => void = () => {}): Step => ({
     label: "the display's own rate, with only the hook drawn",
@@ -682,7 +684,7 @@ export function createStage(init: StageInit): Stage {
     prepare,
     done: () => {
       const measured = bestStretch(stretches);
-      baseline = byButton ? (measured ?? baseline) : keepHigher(baseline, measured);
+      baseline = byButton ? (measured ?? baseline) : afterOwnMeasurement(baseline, measured);
       touchPending = false;
       onDone(measured);
       return "next";
@@ -922,8 +924,11 @@ export function createStage(init: StageInit): Stage {
 
   /**
    * Record this reading. It measures for itself: a run stops any turning, the
-   * chosen fixed view is put at its fixed angle, half a second is dropped and
-   * three seconds are measured. The counts stored are those of that still
+   * chosen fixed view is put at its fixed angle, the display's own rate is
+   * measured with only the hook drawn, then half a second is dropped and three
+   * seconds are measured. The display is measured first so that a reading taken
+   * after the display's cap fell is stored beside the rate the display has now,
+   * and not the one it had on load. The counts stored are those of that still
    * picture. Turning comes back as it was when the run ends.
    */
   function record(): boolean {
@@ -965,7 +970,7 @@ export function createStage(init: StageInit): Stage {
         return "end";
       },
     };
-    startRun("record", [step], (stopped) => {
+    startRun("record", [displayStep(false, () => {}, () => frameView(view)), step], (stopped) => {
       if (stopped) recordNote = "Cancelled: no reading was stored.";
     });
     return true;
