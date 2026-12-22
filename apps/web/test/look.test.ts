@@ -3,7 +3,7 @@ import { ArmatureLibraryFile, MaterialLibraryFile } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
-import { BEAD_FINISH, beadLook, contrast, FOCUS_RING_COLOR, HEMISPHERE, LOOKS, lookOf, luminance, PLATE, rgbOf, SKY, skyPixels, wireLook } from "../src/scene/look";
+import { BEAD_FINISH, beadLook, contrast, FOCUS_RING_COLOR, HEMISPHERE, LOOKS, lookOf, luminance, PLATE, rgbOf, SHELL_FINISH, shellLook, SKY, skyPixels, THREAD_FINISH, wireLook } from "../src/scene/look";
 
 describe("contrast", () => {
   it("matches WCAG's worked values", () => {
@@ -55,6 +55,29 @@ describe("a bead's finish", () => {
   it("gives the library's bead its copper at full metalness", () => {
     expect(beads.map((bead) => bead.id)).toEqual(["tungsten_bead_copper_3_0"]);
     expect(beadLook(beads[0]!.material.pbr)).toEqual({ color: "#c46a32", metalness: 1, roughness: 0.35 });
+  });
+});
+
+describe("a body shell's finish", () => {
+  const library = MaterialLibraryFile.parse(materialsJson).materials;
+
+  it("is the colour in the middle of the material's ramp, the later of the two there when their number is even", () => {
+    expect(shellLook(["#000001"]).color).toBe("#000001");
+    expect(shellLook(["#000001", "#000002"]).color).toBe("#000002");
+    expect(shellLook(["#000001", "#000002", "#000003"]).color).toBe("#000002");
+    expect(shellLook(["#000001", "#000002", "#000003", "#000004"]).color).toBe("#000003");
+  });
+
+  it("has no shine, less than thread has, so a smooth shape does not look like plastic", () => {
+    expect(SHELL_FINISH).toEqual({ metalness: 0, roughness: 1 });
+    expect(SHELL_FINISH.roughness).toBeGreaterThan(THREAD_FINISH.roughness);
+    expect(shellLook(["#abcdef"])).toEqual({ color: "#abcdef", metalness: 0, roughness: 1 });
+  });
+
+  it("gives every fiber and herl in the library one of its own colours", () => {
+    const ramps = Object.values(library).flatMap((material) => (material.kind === "fiber_bundle" || material.kind === "herl" ? [material.colorRamp] : []));
+    expect(ramps.length).toBeGreaterThanOrEqual(2);
+    for (const ramp of ramps) expect(ramp).toContain(shellLook(ramp).color);
   });
 });
 

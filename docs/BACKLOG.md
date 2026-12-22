@@ -30,9 +30,9 @@ Done when: it runs on the owner's phone and the owner has recorded the result in
 
 ## Second batch: the Pheasant Tail Nymph
 
-The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 draws its shells in a stand-in look until task 12 gives them their fibers. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it.
+The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 drew its shells in a stand-in look, until task 12 gives them their fibers. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it.
 
-The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7), then the seeds and the fibers of the pheasant tail (tasks 10 and 12), then the wire tie-in and the copper rib (tasks 6 and 8), then the thread's start and the whip finish (task 9). Tasks 11 and 13 come last. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (tasks 10 and 12), then the wire tie-in and the copper rib (tasks 6 and 8), then the thread's start and the whip finish (task 9). Tasks 11 and 13 come last. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
 
 ### 5. Bead (built)
 
@@ -48,11 +48,13 @@ Add the `wire_wrap` operation: a round wire wound in close turns, and the surfac
 
 Done when: the nymph shows 10 to 12 touching turns of lead behind its bead with the coil's front end inside the countersink, its thread starts behind the coil, the Red Frances is unchanged, and the operation has one example that builds and one that is refused.
 
-### 7. Body shells
+### 7. Body shells (built)
 
 Give `fiber_wrap` and `herl_wrap` their shell: a closed surface whose outer radius follows the step's `profile` and never goes below the surface under it, with a front that travels from `from` to `to` as progress runs, and the surface it leaves for the next step. Working assumption: the profile is the shell's surface and the surface later steps stack on, and fibers and flue stand beyond it. The shell is drawn in a stand-in colour taken from the material until task 12. The same shell serves `dubbing_body` when the Red Frances line is reached.
 
-The nymph's abdomen now meets its lead wire. The coil reaches 0.62 mm from the axis as far back as station 0.54. The abdomen's profile (0.45 to 0.65 mm from station 1.0 to 0.4) is at or under that from about station 0.49 to 0.54, and only hundredths of a millimetre over it from 0.40 to 0.49. Profile radii are floored at the surface underneath, so the abdomen has almost no thickness over the lead until its profile is raised: settle that in this task. The thorax's `to`, station 0.1, lies under the bead, so it is seated here too.
+The owner asked for them on 2026-12-22: "start the body shapes once the lead wire is done". The nymph's abdomen meets its lead wire, which reaches 0.62 mm from the axis as far back as station 0.54. The abdomen's front was 0.65 mm, which left it almost no thickness there, so it is now 0.8 mm: at least 0.098 mm over the lead. The thorax's `to`, station 0.1, lies under the bead, so it is seated to end right behind it. Both numbers, and how the generator reads `bulb` and `cigar` (`packages/geometry/src/shell.ts`, readings S1 to S6), are working assumptions awaiting the owner's confirmation.
+
+What waits: the fibers, the flue and the legs (task 12), which also make the thorax look as full as it does in the reference video. The dark thread collar the video has in the groove between the thorax and the bead (task 9). A body on a hex tube, which is refused until a pattern needs one, and `dubbing_body`, which comes with the Red Frances.
 
 Done when: the nymph's abdomen and thorax show as plain shells that sit on the layers below them, and each operation has one example that builds and one that is refused.
 
@@ -99,7 +101,7 @@ Done when: the Pheasant Tail Nymph renders from its JSON with no hand-made asset
 Outline only. Turn each line into tasks when you reach it.
 
 - **Full Pheasant Tail Nymph from JSON.** Split into tasks 5 to 14 above. The remaining operations (`bead`, `wire_wrap`, `tail_tie_in`, `tie_in`, `fiber_wrap`, `rib_helix`, `herl_wrap`, `wing_case`, `whip_finish`), the seeded generator, and layer stacking with cached profiles. Done when the fly renders with no hand-made assets, changing the abdomen profile or bead re-seats every later layer, and the same seed gives the same image.
-- **Player.** The statechart, step playback with looping, next, back, repeat, pause, speed and scrub, the step text panel, X-ray, the capped cutaway, and keyboard or page-turner control. Task 5 brought part of this to the app without a statechart: the steps in order, next, back, pause, scrub, and the step's text (`docs/ARCHITECTURE.md`, section 8). Still to do here: a step that loops until the tier moves on, repeat, speed, X-ray, the cutaway, a page-turner's keys, and the statechart, whose library is a provisional item to ask about first. Done when all eleven steps play and advance, and X-ray and cutaway toggle without disturbing playback.
+- **Player.** The statechart, step playback with looping, next, back, repeat, pause, speed and scrub, the step text panel, X-ray, the capped cutaway, and keyboard or page-turner control. Tasks 5 and 7 brought part of this to the app without a statechart: the steps in order, next, back, pause, scrub, and the step's text (`docs/ARCHITECTURE.md`, section 8). Still to do here: a step that loops until the tier moves on, repeat, speed, X-ray, the cutaway, a page-turner's keys, and the statechart, whose library is a provisional item to ask about first. Done when all eleven steps play and advance, and X-ray and cutaway toggle without disturbing playback.
 - **Red Frances on a tube.** `dubbing_body` and `hackle_palmer`, and the trailing hook drawn behind the tube.
 - **Voice.** On-device keyword spotting wired to the same events as the buttons, with a listening toggle and a confirmation sound. The report's target: at least 90 percent of 50 spoken commands recognized at about one metre in kitchen noise, and fewer than two false triggers in ten minutes of background talk.
 - **Designer.** Edit bead, hook size, rib turns, body profile and colours against the live document, with validation messages. Done when an edit shows in under 200 ms.

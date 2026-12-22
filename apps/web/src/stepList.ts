@@ -1,9 +1,33 @@
 /**
- * When the open list of steps goes away. Open, it lies over other controls: on
- * a phone over the step being tied, the slider, Back, Pause and Next. So it
- * stays only while the tier is using it. Pure, as the rules for playing are,
- * so it is tested without a browser.
+ * What the open list of steps shows first, and when it goes away. Open, it
+ * lies over other controls: on a phone over the step being tied, the slider,
+ * Back, Pause and Next. So it stays only while the tier is using it. Pure, as
+ * the rules for playing are, so it is tested without a browser.
  */
+
+/** The list as it is laid out, in pixels: how much of it shows at once, and how tall all of it is. */
+export interface ListBox {
+  readonly height: number;
+  readonly content: number;
+}
+
+/** One step's place in the list, in pixels from the top of all of it. */
+export interface ListItem {
+  readonly top: number;
+  readonly height: number;
+}
+
+/**
+ * How far the list is scrolled when it opens: so that the step being tied is
+ * in its middle, or as near to it as the list's ends allow. A list of eleven
+ * steps is three times as tall as what shows of it on a phone, and opened at
+ * its top it would hide a step from the middle on.
+ */
+export function scrollOnOpen({ height, content }: ListBox, current: ListItem): number {
+  const middle = current.top + current.height / 2 - height / 2;
+  return Math.max(0, Math.min(middle, content - height));
+}
+
 export type ListEvent =
   /** A drawn step in it was chosen. */
   | { readonly type: "chosen" }

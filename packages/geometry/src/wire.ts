@@ -91,7 +91,7 @@
  *   before its front end to the one at or after its rear end.
  * - V7. `under` is not a profile the armature could have: fewer than two
  *   samples, corner radii that do not match the radii, or a sample inside the
- *   bare armature. This is the thread's own check (wrap.ts).
+ *   bare armature. The thread makes the same check (surface.ts).
  * A step that reached this generator without being parsed is refused too: a
  * `turns` that is not a positive number, or a `direction` the schema does not
  * have.
@@ -125,8 +125,8 @@
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { frameAtStation, profileRadiusAt } from "./armature";
 import { figure, shown } from "./shown";
+import { checkEnds, checkProfile, checkRound, materialNamed, positive } from "./surface";
 import { sinCos } from "./trig";
-import { HEX_FLATS_PER_CORNERS } from "./tube";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { cross, normalize, type Vec3 } from "./vec3";
 import { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS } from "./wrap";
@@ -194,12 +194,6 @@ const MAX_WIRE_SEGMENTS = Math.floor(MAX_WRAP_SEGMENTS / WIRE_SIDES);
 
 /** A pitch this much under the wire's diameter, as a fraction of it, still counts as touching turns: rounding, not overlap. */
 const PITCH_TOLERANCE = 1e-9;
-
-/** How far, in millimetres, a profile may lie inside the bare armature before it counts as inside it: rounding only. */
-const INSIDE_TOLERANCE_MM = 1e-9;
-
-/** How far, in millimetres, a sample's corner radius may fall short of its radius and the section still count as round: rounding only. */
-const ROUND_TOLERANCE_MM = 1e-9;
 
 /** A cross-section on the grid closer to the wire's end than this fraction of a grid step is left out, so no segment is a sliver. */
 const SLIVER = 1e-3;
@@ -303,16 +297,13 @@ export function wireWrap(params: WireWrapParams, geometry: ArmatureGeometry, und
   void seed;
   // V1: the material.
   const id = params.material;
-  const material = Object.prototype.hasOwnProperty.call(materials, id) ? materials[id] : undefined;
-  if (!material) throw new Error(`the step's material ${shown(id)} is not in the materials library`);
+  const material = materialNamed(id, materials);
   if (material.kind !== "wire") throw new Error(`wire_wrap winds wire, but ${shown(id)} is a material of kind ${shown(material.kind)}`);
   // V2: its diameter.
   const d = material.diameter_mm;
   positive(d, `${shown(id)}'s diameter_mm`);
   // V3: its stations.
-  for (const [name, value] of [["from", params.from], ["to", params.to]] as const) {
-    if (!(typeof value === "number" && value >= 0 && value <= 1)) throw new Error(`${name} is a station from 0 to 1, got ${shown(value)}`);
-  }
+  checkEnds(params);
   if (params.from === params.to) throw new Error(`from and to are the same station (${figure(params.from)}), so there is nothing to wind`);
   if (params.turns !== undefined) positive(params.turns, "turns");
   // The schema allows only these. Anything else reached here without being parsed.
@@ -351,16 +342,13 @@ export function wireWrap(params: WireWrapParams, geometry: ArmatureGeometry, und
   const lowest = Math.min(params.from, params.to);
   const highest = Math.max(params.from, params.to);
   const last = under.radii_mm.length - 1;
-  const firstSample = Math.floor(lowest * last);
-  const lastSample = Math.ceil(highest * last);
-  for (let i = firstSample; i <= lastSample; i++) {
-    if (under.radii_mm[i]! - under.cornerRadii_mm[i]! > ROUND_TOLERANCE_MM) {
-      throw new Error(
-        `the surface under the coil is not round at station ${figure(i / last)}: it reaches ${figure(under.radii_mm[i]!)} mm at its corners, which are rounded by ${figure(under.cornerRadii_mm[i]!)} mm. ` +
-          "A wire_wrap is wound on a round surface only: a wire that runs straight across flats and bends at corners is not built yet",
-      );
-    }
-  }
+  checkRound(
+    under,
+    Math.floor(lowest * last),
+    Math.ceil(highest * last),
+    "the coil",
+    "A wire_wrap is wound on a round surface only: a wire that runs straight across flats and bends at corners is not built yet",
+  );
 
   const half = d / 2;
   const sign = params.to > params.from ? 1 : -1;
@@ -473,39 +461,4 @@ function raise(under: RadiusProfile, lowest: number, highest: number, reach: num
     cornerRadii_mm[i] = radius;
   }
   return { radii_mm, cornerRadii_mm };
-}
-
-function positive(value: unknown, name: string): void {
-  if (!(typeof value === "number" && Number.isFinite(value) && value > 0)) throw new Error(`${name} must be a number more than 0, got ${shown(value)}`);
-}
-
-/**
- * A surface to wind wire on, checked as wrap.ts checks one to lay thread on:
- * at least two samples, as many corner radii as radii, corners rounded by no
- * more than the radius, and nowhere inside the bare armature, at its corners
- * or at its flats.
- */
-function checkProfile(profile: RadiusProfile, geometry: ArmatureGeometry): void {
-  const { radii_mm, cornerRadii_mm } = profile;
-  if (radii_mm.length < 2) throw new Error(`a profile needs at least 2 samples, got ${radii_mm.length}`);
-  if (cornerRadii_mm.length !== radii_mm.length) {
-    throw new Error(`a profile needs as many corner radii as radii, got ${cornerRadii_mm.length} and ${radii_mm.length}`);
-  }
-  const flatOf = (radius: number, corner: number): number => (radius - corner) * HEX_FLATS_PER_CORNERS + corner;
-  const bareRadius = geometry.bareRadius_mm;
-  const bareFlat = flatOf(bareRadius, geometry.crossSection === "hex" ? 0 : bareRadius);
-  for (let i = 0; i < radii_mm.length; i++) {
-    const radius = radii_mm[i]!;
-    const corner = cornerRadii_mm[i]!;
-    if (!(Number.isFinite(radius) && Number.isFinite(corner) && corner >= 0 && corner <= radius)) {
-      throw new Error(`a profile's corner radius must be from 0 up to its radius; sample ${i} has radius ${radius} and corner radius ${corner}`);
-    }
-    const flat = flatOf(radius, corner);
-    if (radius < bareRadius - INSIDE_TOLERANCE_MM || flat < bareFlat - INSIDE_TOLERANCE_MM) {
-      throw new Error(
-        `sample ${i} of the profile lies inside the bare ${geometry.kind}: it reaches ${radius} mm at its corners and ${flat} mm at its flats, ` +
-          `and the ${geometry.kind} reaches ${bareRadius} mm and ${bareFlat} mm`,
-      );
-    }
-  }
 }

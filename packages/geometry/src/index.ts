@@ -1,8 +1,8 @@
 /**
  * @hnyta/geometry: armature centerlines, frames, radius profiles and meshes,
- * the bead placed, the thread wrapped and the wire wound on them, and a
- * runner that builds a pattern's steps one on another and seats the later
- * ones against a bead, or into its bore.
+ * the bead placed, the thread wrapped, the wire wound and the body shells
+ * grown on them, and a runner that builds a pattern's steps one on another
+ * and seats the later ones against a bead, or into its bore.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -25,6 +25,16 @@ export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, frameBeyond, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
 export { pushOf, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
+export {
+  fiberWrap,
+  herlWrap,
+  MAX_SHELL_RINGS,
+  SHELL_SIDES,
+  type FiberWrapParams,
+  type HerlWrapParams,
+  type ShellGeometry,
+  type ShellResult,
+} from "./shell";
 export { stackSteps, type SteppedPattern, type StepOutcome } from "./stack";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";

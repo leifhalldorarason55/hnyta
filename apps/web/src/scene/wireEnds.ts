@@ -11,7 +11,7 @@
  * cut, which goes along with it.
  */
 import type { WireGeometry } from "@hnyta/geometry";
-import { segmentsFor } from "../play";
+import { cutAt } from "../play";
 
 /** Two flat discs, each of as many vertices as the wire has sides: the start's first, then the cut's. */
 export interface WireEnds {
@@ -44,11 +44,9 @@ export function endsOf(coil: WireGeometry): WireEnds {
  * points as far along those lines. It faces the way the wire goes on.
  */
 export function cutTo(ends: WireEnds, coil: WireGeometry, share: number): void {
-  const { sides, u } = coil;
-  const next = Math.max(1, segmentsFor(u, coil.sectionCount, share, sides));
-  const [u0, u1] = [u[sides * (next - 1)]!, u[sides * next]!];
-  const along = u1 > u0 ? Math.min(1, Math.max(0, (share - u0) / (u1 - u0))) : 1;
-  const [before, after, disc] = [3 * sides * (next - 1), 3 * sides * next, 3 * sides];
+  const { sides } = coil;
+  const { section, along } = cutAt(coil.u, coil.sectionCount, share, sides);
+  const [before, after, disc] = [3 * sides * section, 3 * sides * (section + 1), 3 * sides];
   const { positions, normals } = ends;
   for (let i = 0; i < 3 * sides; i++) {
     const from = coil.positions[before + i]!;

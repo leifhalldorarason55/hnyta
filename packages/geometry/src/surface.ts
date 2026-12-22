@@ -1,0 +1,90 @@
+/**
+ * What the operations check before they build, written once: the surface a
+ * step is given to build on, and the few things every step names in the same
+ * way, its material, its two stations and its sizes. Each check throws a
+ * reason in English for the console, and returns nothing or what it found.
+ * A generator says in its own header which of them it makes, and why.
+ */
+import type { Material, MaterialLibrary } from "@hnyta/schema";
+import { figure, shown } from "./shown";
+import { HEX_FLATS_PER_CORNERS } from "./tube";
+import type { ArmatureGeometry, RadiusProfile } from "./types";
+
+/** How far, in millimetres, a profile may lie inside the bare armature before it counts as inside it: rounding only. */
+const INSIDE_TOLERANCE_MM = 1e-9;
+
+/** How far, in millimetres, a sample's corner radius may fall short of its radius and the section still count as round: rounding only. */
+const ROUND_TOLERANCE_MM = 1e-9;
+
+/** The material a step names. Refused when the library has none by that id. */
+export function materialNamed(id: string, materials: MaterialLibrary): Material {
+  const material = Object.prototype.hasOwnProperty.call(materials, id) ? materials[id] : undefined;
+  if (!material) throw new Error(`the step's material ${shown(id)} is not in the materials library`);
+  return material;
+}
+
+/** A size or a count: a positive finite number. */
+export function positive(value: unknown, name: string): void {
+  if (!(typeof value === "number" && Number.isFinite(value) && value > 0)) throw new Error(`${name} must be a number more than 0, got ${shown(value)}`);
+}
+
+/** The two ends of a span: each a station, from 0 to 1. Whether they may be the same is the operation's to say. */
+export function checkEnds(params: { readonly from: number; readonly to: number }): void {
+  for (const [name, value] of [["from", params.from], ["to", params.to]] as const) {
+    if (!(typeof value === "number" && value >= 0 && value <= 1)) throw new Error(`${name} is a station from 0 to 1, got ${shown(value)}`);
+  }
+}
+
+/** That a profile's arrays can be read as one: at least two samples, and as many corner radii as radii. */
+export function checkSampleCounts({ radii_mm, cornerRadii_mm }: RadiusProfile): void {
+  if (radii_mm.length < 2) throw new Error(`a profile needs at least 2 samples, got ${radii_mm.length}`);
+  if (cornerRadii_mm.length !== radii_mm.length) {
+    throw new Error(`a profile needs as many corner radii as radii, got ${cornerRadii_mm.length} and ${radii_mm.length}`);
+  }
+}
+
+/**
+ * A surface the armature could have, to lay something on: at least two
+ * samples, as many corner radii as radii, corners rounded by no more than the
+ * radius, and nowhere inside the bare armature, at its corners or at its
+ * flats. A bead is not laid on a surface, so it makes the first check alone
+ * and one of its own (bead.ts).
+ */
+export function checkProfile(profile: RadiusProfile, geometry: ArmatureGeometry): void {
+  checkSampleCounts(profile);
+  const { radii_mm, cornerRadii_mm } = profile;
+  const flatOf = (radius: number, corner: number): number => (radius - corner) * HEX_FLATS_PER_CORNERS + corner;
+  const bareRadius = geometry.bareRadius_mm;
+  const bareFlat = flatOf(bareRadius, geometry.crossSection === "hex" ? 0 : bareRadius);
+  for (let i = 0; i < radii_mm.length; i++) {
+    const radius = radii_mm[i]!;
+    const corner = cornerRadii_mm[i]!;
+    if (!(Number.isFinite(radius) && Number.isFinite(corner) && corner >= 0 && corner <= radius)) {
+      throw new Error(`a profile's corner radius must be from 0 up to its radius; sample ${i} has radius ${radius} and corner radius ${corner}`);
+    }
+    const flat = flatOf(radius, corner);
+    if (radius < bareRadius - INSIDE_TOLERANCE_MM || flat < bareFlat - INSIDE_TOLERANCE_MM) {
+      throw new Error(
+        `sample ${i} of the profile lies inside the bare ${geometry.kind}: it reaches ${radius} mm at its corners and ${flat} mm at its flats, ` +
+          `and the ${geometry.kind} reaches ${bareRadius} mm and ${bareFlat} mm`,
+      );
+    }
+  }
+}
+
+/**
+ * That a surface is round at every sample from `first` to `last`, both
+ * counted. `what` is what would lie on it, as "the coil", and `why` the
+ * sentence that says what the operation needs a round surface for.
+ */
+export function checkRound(under: RadiusProfile, first: number, last: number, what: string, why: string): void {
+  for (let i = first; i <= last; i++) {
+    const radius = under.radii_mm[i]!;
+    const corner = under.cornerRadii_mm[i]!;
+    if (radius - corner > ROUND_TOLERANCE_MM) {
+      throw new Error(
+        `the surface under ${what} is not round at station ${figure(i / (under.radii_mm.length - 1))}: it reaches ${figure(radius)} mm at its corners, which are rounded by ${figure(corner)} mm. ${why}`,
+      );
+    }
+  }
+}

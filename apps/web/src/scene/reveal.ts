@@ -1,15 +1,17 @@
 /**
- * The few shader lines that cut a thread or a wire exactly where its winding
- * has got to. The draw range alone could only stop at a whole segment, so the
- * end would jump a segment at a time; with these lines it moves smoothly.
+ * The few shader lines that cut a thread, a wire or a body shell exactly where
+ * its winding has got to. The draw range alone could only stop at a whole
+ * segment, so the end would jump a segment at a time; with these lines it
+ * moves smoothly.
  *
- * Each vertex carries `u`, how far along it is in turns, from 0 to 1, and the
- * fragment shader discards every fragment past the uniform `p`. They are
- * added to three.js's own standard material shaders, at the chunks named
- * below, which three.js has had for many releases. A test runs them on the
- * installed three.js's shaders, so an upgrade that renames a chunk fails it.
- * They tie the reveal to WebGL: a move to WebGPU ports them with the rest of
- * the renderer.
+ * Each vertex carries `u`, how far along it is, from 0 to 1: in turns on a
+ * thread or a wire, and along the armature on a body shell. The fragment
+ * shader discards every fragment past the uniform `p`. They are added to
+ * three.js's own standard material shaders, at the chunks named below, which
+ * three.js has had for many releases. A test runs them on the installed
+ * three.js's shaders, so an upgrade that renames a chunk fails it. They tie
+ * the reveal to WebGL: a move to WebGPU ports them with the rest of the
+ * renderer.
  */
 
 /** The chunks the lines are added after or before. */
@@ -20,7 +22,7 @@ export const REVEAL_CHUNKS = {
   fragmentClip: "#include <clipping_planes_fragment>",
 } as const;
 
-/** The uniform that holds how far the thread or wire is drawn, from 0 to 1. */
+/** The uniform that holds how far the thread, the wire or the shell is drawn, from 0 to 1. */
 export interface RevealUniform {
   value: number;
 }
@@ -39,13 +41,20 @@ function insert(source: string, chunk: string, lines: string, where: "after" | "
   return where === "after" ? source.replace(chunk, `${chunk}\n${lines}`) : source.replace(chunk, `${lines}\n${chunk}`);
 }
 
-/** Adds the reveal to a standard material's shaders, bound to `p`. */
-export function addReveal(shaders: Shaders, p: RevealUniform): void {
+/**
+ * Adds the reveal to a standard material's shaders, bound to `p`.
+ *
+ * Whether a pixel is past `p` is asked once, at its middle, so the cut runs
+ * along whole pixels, and a disc drawn over the cut end can leave pinholes
+ * between the two. With `lip` the cut is one pixel further on, whatever the
+ * zoom, and the two overlap.
+ */
+export function addReveal(shaders: Shaders, p: RevealUniform, lip = false): void {
   shaders.uniforms.p = p;
   let vertex = insert(shaders.vertexShader, REVEAL_CHUNKS.vertexCommon, "attribute float u;\nvarying float vU;", "after");
   vertex = insert(vertex, REVEAL_CHUNKS.vertexBegin, "\tvU = u;", "after");
   let fragment = insert(shaders.fragmentShader, REVEAL_CHUNKS.fragmentCommon, "uniform float p;\nvarying float vU;", "after");
-  fragment = insert(fragment, REVEAL_CHUNKS.fragmentClip, "\tif (vU > p) discard;", "before");
+  fragment = insert(fragment, REVEAL_CHUNKS.fragmentClip, lip ? "\tif (vU - fwidth(vU) > p) discard;" : "\tif (vU > p) discard;", "before");
   shaders.vertexShader = vertex;
   shaders.fragmentShader = fragment;
 }

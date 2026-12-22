@@ -50,6 +50,17 @@ describe("the reveal's shader lines", () => {
     expect(strip(fragment)).toBe(ShaderLib.standard.fragmentShader);
   });
 
+  it("with a lip cut one pixel further on, and are otherwise the same", () => {
+    const [plain, lip] = [standard(), standard()];
+    const p = { value: 0.25 };
+    addReveal(plain, p);
+    addReveal(lip, p, true);
+    expect(lip.uniforms.p).toBe(p);
+    expect(lip.vertexShader).toBe(plain.vertexShader);
+    expect(lip.fragmentShader).toBe(plain.fragmentShader.replace("if (vU > p) discard;", "if (vU - fwidth(vU) > p) discard;"));
+    expect(lip.fragmentShader).not.toBe(plain.fragmentShader);
+  });
+
   it("refuse shaders that lack a chunk, or hold one twice, rather than draw the thread whole", () => {
     expect(() => addReveal({ ...standard(), fragmentShader: "void main() {}" }, { value: 0 })).toThrow(/exactly once/);
     const twice = standard();
@@ -89,7 +100,7 @@ describe("a thread made ready to draw", () => {
     expect(geometry.boundingSphere).not.toBeNull();
   });
 
-  it("is matte, in the library's colour, and drawn a little in front of what it lies on", () => {
+  it("is matte, in the library's colour, and drawn a little in front of what it lies on, by the same however it is turned", () => {
     const { material } = makeThread(thread).mesh;
     expect(material).toBeInstanceOf(MeshStandardMaterial);
     expect(material.color.getHexString()).toBe("111111");
@@ -97,8 +108,9 @@ describe("a thread made ready to draw", () => {
     expect(material.roughness).toBe(THREAD_FINISH.roughness);
     expect(THREAD_FINISH).toEqual({ metalness: 0, roughness: 0.8 });
     expect(material.polygonOffset).toBe(true);
-    expect(material.polygonOffsetFactor).toBe(-1);
     expect(material.polygonOffsetUnits).toBe(-1);
+    // Pulled by its slope as well, a turn of thread seen edge on showed through the abdomen that covers it.
+    expect(material.polygonOffsetFactor).toBe(0);
   });
 
   it("draws the segments up to p and hands p to the shader", () => {

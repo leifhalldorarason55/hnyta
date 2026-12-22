@@ -2,7 +2,8 @@
  * Plain-data shapes returned by this package. No classes and no rendering
  * types: a renderer reads the typed arrays and builds whatever it needs.
  * What only one operation returns stands with its generator: a bead's
- * geometry in bead.ts, and a wire's tube, WireGeometry, in wire.ts.
+ * geometry in bead.ts, a wire's tube, WireGeometry, in wire.ts, and a body's
+ * shell, ShellGeometry, in shell.ts.
  *
  * COORDINATES (right-handed, millimetres)
  * - The origin is station 0 on the armature's axis: just behind the hook eye,
@@ -183,6 +184,8 @@ export interface PathSamples {
  * - A coil of wire of diameter d leaves a round surface, f = R, at the
  *   height of its crests: d above the highest point under it nearby. The
  *   valleys between its turns are not recorded (wire.ts, W5).
+ * - A body shell leaves a round surface, f = R, at its own radius: its
+ *   profile's, or what is under it where that is higher (shell.ts, S5).
  * - A bead leaves a round surface too, the sphere between its rims. Nothing
  *   is wound on it, which the profile alone does not say: the bead reports
  *   that beside it (bead.ts, `keepOut` and `bore`).
@@ -234,7 +237,9 @@ export interface Mesh {
  * has got to, and `u` lets a renderer stop partway along that segment.
  *
  * A wire's tube is cut into sections in the same way, with more vertices to
- * a section and the same `u`: WireGeometry, in wire.ts.
+ * a section and the same `u`: WireGeometry, in wire.ts. A body shell is cut
+ * into rings, whose `u` goes with the way along the armature: ShellGeometry,
+ * in shell.ts.
  */
 export interface WrapGeometry {
   readonly vertexCount: number;

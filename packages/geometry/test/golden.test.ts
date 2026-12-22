@@ -14,8 +14,10 @@
  *
  * After the armatures come the thread, on the bare armature and on surfaces
  * that change along it, the bead, the thread as the step runner builds it
- * behind a bead and behind a coil of wire, and the coil itself, on the bare
- * armature and as the runner slides it into a bead.
+ * behind a bead and behind a coil of wire, the coil itself, on the bare
+ * armature and as the runner slides it into a bead, and the body shells, on
+ * the bare armature and as the runner builds them over the coil and up to the
+ * bead.
  *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
@@ -28,6 +30,8 @@ import {
   bareRadiusProfile,
   bead,
   buildArmature,
+  fiberWrap,
+  herlWrap,
   PROFILE_SAMPLES,
   samplePath,
   stackSteps,
@@ -35,13 +39,15 @@ import {
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type FiberWrapParams,
   type RadiusProfile,
+  type ShellResult,
   type ThreadWrapParams,
   type ThreadWrapResult,
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, beadCases, hexTube, library, materials, nymph, patterns, plasticTube, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
+import { armatureCases, beadCases, hexTube, library, materials, nymph, patterns, plasticTube, shellCases, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -446,5 +452,106 @@ describe("recorded wire", () => {
     expect(wireFingerprint({ ...result, totalTurns: result.totalTurns + 1e-9 })).not.toBe(wireFingerprint(result));
     expect(wireFingerprint({ ...result, span: { from: result.span.from, to: result.span.to - 1e-9 } })).not.toBe(wireFingerprint(result));
     expect(wireFingerprint({ ...result, material: "copper_wire_small" })).not.toBe(wireFingerprint(result));
+  });
+});
+
+/**
+ * A fingerprint of a body shell: 16 hex digits over every buffer, ring, count
+ * and number it returns, the surface after it, and its material's name.
+ */
+function shellFingerprint(result: ShellResult): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify(result.material));
+  const add = (array: Float64Array | Float32Array | Uint32Array) => hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  const { geometry, over, span } = result;
+  for (const array of [geometry.positions, geometry.normals, geometry.u, geometry.indices, geometry.rings.stations, geometry.rings.radii_mm, over.radii_mm, over.cornerRadii_mm]) add(array);
+  add(Float64Array.of(geometry.vertexCount, geometry.ringCount, geometry.sides, span.from, span.to, result.totalTurns));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/**
+ * Each library pattern's fiber_wrap and herl_wrap steps on the bare armature,
+ * between the stations the pattern gives. Recorded in task 7, when the body
+ * shells came.
+ */
+const SHELLS: Record<string, string> = {
+  "pheasant-tail-nymph-bh abdomen": "6c3f1b4e1437a76f",
+  "pheasant-tail-nymph-bh thorax": "66a1fd276efe0e1d",
+};
+
+/**
+ * The same steps as the step runner builds them: on the lead and the thread,
+ * the thorax on the abdomen's front end too, and seated to end behind the
+ * bead. Recorded in task 7.
+ */
+const STACKED_SHELLS: Record<string, string> = {
+  "pheasant-tail-nymph-bh abdomen": "9112f58f2512f85a",
+  "pheasant-tail-nymph-bh thorax": "9f2a3f8049fc3755",
+};
+
+/** Made-up shells, for what the library's two do not have: the other profile types, ends between two samples, growing toward the rear, a tube, and a surface that is higher than the profile on part of the way. */
+const MADE_SHELLS: readonly { name: string; armature: Armature; size: string; under?: RadiusProfile; params: FiberWrapParams }[] = [
+  { name: "a cigar on the 25 mm round tube, toward the rear", armature: plasticTube, size: "25mm", params: { material: "pt_fibers_natural", from: 0.1, to: 0.9, turns: 12, profile: { type: "cigar", rMax_mm: 2.5 } } },
+  {
+    name: "a spline on the size 14 hook, both ends between two samples",
+    armature: nymph,
+    size: "14",
+    params: { material: "pt_fibers_natural", from: 0.8765, to: 0.2345, turns: 7.5, profile: { type: "spline", points: [[0.1, 0.4], [0.35, 0.9], [0.6, 0.5], [0.9, 0.8]] } },
+  },
+  {
+    name: "a constant body on the size 14 hook, over one higher than it from station 0.3 to 0.45",
+    armature: nymph,
+    size: "14",
+    under: profileOf((s) => (s >= 0.3 && s <= 0.45 ? 0.55 : 0.24), (s) => (s >= 0.3 && s <= 0.45 ? 0.55 : 0.24)),
+    params: { material: "hackle_stems_ginger", from: 0.2, to: 0.7, turns: 9, profile: { type: "constant", r_mm: 0.5 } },
+  },
+];
+const MADE_SHELL_PRINTS: Record<string, string> = {
+  "a cigar on the 25 mm round tube, toward the rear": "311f8639b1d77951",
+  "a spline on the size 14 hook, both ends between two samples": "69204ff10b28bd1f",
+  "a constant body on the size 14 hook, over one higher than it from station 0.3 to 0.45": "8ce47e560498147d",
+};
+
+describe("recorded body shells", () => {
+  it.each(shellCases)("$name: the shell on the bare armature, its mesh, its rings and the surface after it, is bit for bit what was recorded", ({ name, armature, size, step, seed }) => {
+    const g = buildArmature(armature, size);
+    const under = bareRadiusProfile(g);
+    const made = step.op === "fiber_wrap" ? fiberWrap(step.params, g, under, seed, materials) : herlWrap(step.params, g, under, seed, materials);
+    expect(shellFingerprint(made)).toBe(SHELLS[name]);
+  });
+
+  it.each(shellCases)("$name: the shell as the step runner builds it is bit for bit what was recorded", ({ name, armature, size, step }) => {
+    const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
+    const { steps } = stackSteps(pattern, buildArmature(armature, size), materials);
+    const outcome = steps.find((candidate) => candidate.step === step);
+    if (outcome?.status !== "built" || outcome.kind !== "shell") throw new Error(`${name} should be built`);
+    expect(shellFingerprint(outcome.shell)).toBe(STACKED_SHELLS[name]);
+  });
+
+  it("has a recorded fingerprint for every library shell step, both ways, and none left over, and no two are the same", () => {
+    expect(Object.keys(SHELLS).sort()).toEqual(shellCases.map(({ name }) => name).sort());
+    expect(Object.keys(STACKED_SHELLS).sort()).toEqual(shellCases.map(({ name }) => name).sort());
+    const prints = [SHELLS, STACKED_SHELLS, MADE_SHELL_PRINTS].flatMap((recorded) => Object.values(recorded));
+    expect(new Set(prints).size).toBe(prints.length);
+    expect(prints).toHaveLength(7);
+  });
+
+  it.each(MADE_SHELLS)("$name: bit for bit what was recorded", ({ name, armature, size, under, params }) => {
+    const g = buildArmature(armature, size);
+    expect(shellFingerprint(fiberWrap(params, g, under ?? bareRadiusProfile(g), 0, materials))).toBe(MADE_SHELL_PRINTS[name]);
+  });
+
+  it("notices a number that has changed, though no buffer did, and a ring's radius that has, though the mesh did not", () => {
+    const { armature, size, step } = shellCases[0]!;
+    if (step.op !== "fiber_wrap") throw new Error("the first shell is the abdomen");
+    const g = buildArmature(armature, size);
+    const result = fiberWrap(step.params, g, bareRadiusProfile(g), 0, materials);
+    expect(shellFingerprint({ ...result })).toBe(shellFingerprint(result));
+    expect(shellFingerprint({ ...result, totalTurns: result.totalTurns + 1e-9 })).not.toBe(shellFingerprint(result));
+    expect(shellFingerprint({ ...result, span: { from: result.span.from, to: result.span.to - 1e-9 } })).not.toBe(shellFingerprint(result));
+    expect(shellFingerprint({ ...result, material: "peacock_herl" })).not.toBe(shellFingerprint(result));
+    const changed = structuredClone(result);
+    changed.geometry.rings.radii_mm[3]! += 1e-12;
+    expect(shellFingerprint(changed)).not.toBe(shellFingerprint(result));
   });
 });
