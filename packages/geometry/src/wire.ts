@@ -67,6 +67,9 @@
  * - W7. It is a free coil. A wire wrap is wound and can then be slid along
  *   the armature, which is why the step runner seats it into a bead's bore
  *   (seating.ts, seatSlidSpan). A wire that stays where it is wound is a rib.
+ *   The coil is built in the place it ends up in. How far from there it was
+ *   wound is the runner's to say (seating.ts, pushOf): this generator does not
+ *   know about beads.
  * On a surface that is the same all along, the wire's middle line is a helix.
  *
  * WHAT IS REFUSED, with a reason in English for the console
@@ -97,9 +100,6 @@
  * - A hex surface. A wire on a hex tube runs straight across the flats and
  *   bends at the corners. That waits for a pattern that needs one, and until
  *   then the step is refused (V6).
- * - Play. The coil is built in its place. Winding it on, and sliding it into
- *   a bead, come with the player's timeline of mixed steps (docs/BACKLOG.md,
- *   the second part of task 5).
  * - The tag ends, which the tier pinches off, and the way soft lead flattens
  *   where it is pressed. The wire is round from end to end.
  * - A climb drawn at full thickness. Every cross-section is cut across the

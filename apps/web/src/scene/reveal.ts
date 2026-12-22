@@ -1,11 +1,10 @@
 /**
- * The few shader lines that cut a thread exactly where the animation has
- * reached. The draw range alone could only stop at a whole segment, so the
- * thread's end would jump a segment at a time; with these lines it moves
- * smoothly.
+ * The few shader lines that cut a thread or a wire exactly where its winding
+ * has got to. The draw range alone could only stop at a whole segment, so the
+ * end would jump a segment at a time; with these lines it moves smoothly.
  *
- * Each vertex carries `u`, how far along the thread it is in turns, from 0 to 1, and
- * the fragment shader discards every fragment past the uniform `p`. They are
+ * Each vertex carries `u`, how far along it is in turns, from 0 to 1, and the
+ * fragment shader discards every fragment past the uniform `p`. They are
  * added to three.js's own standard material shaders, at the chunks named
  * below, which three.js has had for many releases. A test runs them on the
  * installed three.js's shaders, so an upgrade that renames a chunk fails it.
@@ -21,7 +20,7 @@ export const REVEAL_CHUNKS = {
   fragmentClip: "#include <clipping_planes_fragment>",
 } as const;
 
-/** The uniform that holds how far the thread is drawn, from 0 to 1. */
+/** The uniform that holds how far the thread or wire is drawn, from 0 to 1. */
 export interface RevealUniform {
   value: number;
 }

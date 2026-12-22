@@ -61,6 +61,7 @@ const plainBead = (result: BeadResult) => ({
   groups: result.geometry.mesh.groups,
   vertexCount: result.geometry.mesh.vertexCount,
   seat: result.seat,
+  slide: result.slide,
   span: result.span,
   keepOut: result.keepOut,
   bore: result.bore,

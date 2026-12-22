@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildArmature, frameAt, samplePath, stationToArcLength } from "../src/index";
-import { angle, branched, cases, cross, dist, dot, expectedBendAngles_deg, norm, nymph, sub, turn, vec } from "./fixtures";
+import { buildArmature, frameAt, frameBeyond, samplePath, stationToArcLength } from "../src/index";
+import { angle, armatureCases, branched, cases, cross, dist, dot, expectedBendAngles_deg, norm, nymph, sub, turn, vec } from "./fixtures";
 
 describe("frames", () => {
   it.each(cases)("$name: every sampled frame is orthonormal and right-handed", ({ hook, size }) => {
@@ -107,5 +107,33 @@ describe("frames", () => {
     expect(frameAt(path, -5)).toEqual(frameAt(path, 0));
     expect(frameAt(path, path.length_mm + 5)).toEqual(frameAt(path, path.length_mm));
     expect(() => frameAt(path, Number.NaN)).toThrow(/arc length/);
+  });
+});
+
+describe("a frame beyond a path's end", () => {
+  it.each(armatureCases)("$name: straight on along the end's tangent, turned as the end is, at both ends of every path", ({ armature, size }) => {
+    for (const path of buildArmature(armature, size).paths) {
+      for (const past_mm of [1e-9, 0.4, 3, 50]) {
+        for (const [end_mm, s_mm, along_mm] of [[0, -past_mm, -past_mm], [path.length_mm, path.length_mm + past_mm, past_mm]] as const) {
+          const end = frameAt(path, end_mm);
+          const frame = frameBeyond(path, s_mm);
+          expect([frame.tangent, frame.normal, frame.binormal]).toEqual([end.tangent, end.normal, end.binormal]);
+          expect(dist(frame.position, [0, 1, 2].map((c) => end.position[c]! + along_mm * end.tangent[c]!) as [number, number, number])).toBeLessThan(1e-13);
+        }
+      }
+    }
+  });
+
+  it("is frameAt's own frame everywhere on the path, both ends included", () => {
+    const path = buildArmature(nymph, "14").paths[0]!;
+    for (let i = 0; i <= 200; i++) expect(frameBeyond(path, (path.length_mm * i) / 200)).toEqual(frameAt(path, (path.length_mm * i) / 200));
+    // Past the ends the two part: frameAt stays on the end.
+    expect(frameBeyond(path, path.length_mm + 5)).not.toEqual(frameAt(path, path.length_mm + 5));
+    expect(frameBeyond(path, -5)).not.toEqual(frameAt(path, -5));
+  });
+
+  it("refuses an arc length that is not a finite number", () => {
+    const path = buildArmature(nymph, "14").paths[0]!;
+    for (const odd of [Number.NaN, Infinity, -Infinity]) expect(() => frameBeyond(path, odd)).toThrow(/finite number for the arc length/);
   });
 });

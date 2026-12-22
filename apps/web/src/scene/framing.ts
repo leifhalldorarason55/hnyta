@@ -6,11 +6,17 @@
  *
  * What is tied on the armature is framed by the surface it leaves: the radius
  * profile after the pattern's last step (the step runner's `surface`). The
- * whole fly's box holds that surface, the ring and the camera at a focused
- * station stand off it, and the closest zoom is set by its largest radius
- * (cameraLimits says what that does and does not keep the camera out of),
- * and stays clear of the ring while a station is focused. On a bare armature
- * that surface is the armature's own.
+ * whole fly's box holds that surface, the camera at a focused station stands
+ * off it, and the closest zoom is set by its largest radius (cameraLimits says
+ * what that does and does not keep the camera out of), and stays clear of the
+ * ring while a station is focused. On a bare armature that surface is the
+ * armature's own.
+ *
+ * That surface is the finished fly's from the start, so the view stays where
+ * it is while the steps go on. Only the ring follows what is on at the moment
+ * (reach.ts). Something that slides on comes from outside the fly, and the
+ * view holds its whole way too, unless that would make the fly much smaller
+ * (framedBox).
  */
 
 export type V3 = readonly [number, number, number];
@@ -115,6 +121,34 @@ export function wholeBox(armature: Box, tyingLength_mm: number, reach: SurfaceRe
   };
 }
 
+/** The smallest box that holds both. */
+export function boxOfBoth(a: Box, b: Box): Box {
+  return {
+    min: [Math.min(a.min[0], b.min[0]), Math.min(a.min[1], b.min[1]), Math.min(a.min[2], b.min[2])],
+    max: [Math.max(a.max[0], b.max[0]), Math.max(a.max[1], b.max[1]), Math.max(a.max[2], b.max[2])],
+  };
+}
+
+/** How many places along its way something that slides on is looked at, after the first. */
+const WAY_PLACES = 128;
+
+/**
+ * The box round the whole way of something that slides on: a ball of this
+ * radius whose centre is at `centreAt` when it is a share of the way along,
+ * from 0 to 1. Between two of the places looked at the way is taken as
+ * straight. Round a hook's bend that is short by a hundredth of a millimetre
+ * at most, far inside FIT_MARGIN.
+ */
+export function wayBox(centreAt: (share: number) => V3, radius_mm: number): Box {
+  const around = (share: number): Box => {
+    const [x, y, z] = centreAt(share);
+    return { min: [x - radius_mm, y - radius_mm, z - radius_mm], max: [x + radius_mm, y + radius_mm, z + radius_mm] };
+  };
+  let box = around(0);
+  for (let i = 1; i <= WAY_PLACES; i++) box = boxOfBoth(box, around(i / WAY_PLACES));
+  return box;
+}
+
 /** Half the vertical and horizontal fields of view, in radians, for a vertical fov in degrees and a width / height aspect. */
 export function halfFov(fovDeg: number, aspect: number): { vertical: number; horizontal: number } {
   if (!(fovDeg > 0 && fovDeg < 180)) throw new Error(`a field of view runs between 0 and 180 degrees, got ${fovDeg}`);
@@ -149,6 +183,26 @@ export function fitDistance(box: Box, basis: Basis, fovDeg: number, aspect: numb
   return distance;
 }
 
+/** The fly may be drawn this share smaller to hold the way of what slides on, and no more. */
+export const MOST_SMALLER = 0.1;
+
+/** The width over the height of the view on a phone held upright: an iPhone 14 Pro's, in an app that leaves the page 660 pixels of height, as measured. */
+export const UPRIGHT_ASPECT = 393 / 265;
+
+/**
+ * The box the whole-fly view holds: the fly's own, grown to hold the whole way
+ * of whatever slides on (`ways`), so that a bead is never outside the picture.
+ * That makes the fly itself smaller. If it would be more than MOST_SMALLER
+ * smaller on a phone held upright, the box is the fly's alone, and what slides
+ * on comes in from the edge of the view. The phone's shape decides for every
+ * window, so a pattern starts the same way on each.
+ */
+export function framedBox(fly: Box, ways: readonly Box[], fovDeg: number): Box {
+  const all = ways.reduce(boxOfBoth, fly);
+  const size = fitDistance(fly, SIDE_VIEW, fovDeg, UPRIGHT_ASPECT) / fitDistance(all, SIDE_VIEW, fovDeg, UPRIGHT_ASPECT);
+  return size >= 1 - MOST_SMALLER ? all : fly;
+}
+
 /** How close and how far the tier may zoom, and the camera's clipping planes, for a window of this aspect. */
 export interface Limits {
   readonly minDistance: number;
@@ -175,7 +229,7 @@ export const CLOSEST_ZOOM_RADII = 1.2;
 export const CLOSEST_ZOOM_RING_THICKNESSES = 20;
 
 /**
- * `box` is the whole fly's. The closest zoom is a few of the bare armature's
+ * `box` is the one the whole-fly view holds. The closest zoom is a few of the bare armature's
  * radii from the point the camera looks at, and never nearer that point than
  * CLOSEST_ZOOM_RADII of the largest radius of anything tied on.
  *
@@ -226,6 +280,20 @@ export function stationAtX(x_mm: number, tyingLength_mm: number): number {
   return u <= 0 ? 0 : u >= 1 ? 1 : u;
 }
 
+/**
+ * The station a double tap focuses on, for the point of the fly under it, or
+ * null when it has none. A focus shows focusSpan_mm of the armature round the
+ * station, and a place further than half of that from the axis would be above
+ * or below the picture: the point of a hook, the lower part of its bend, or a
+ * bead that is still on its way there. No station is under those, though one
+ * may lie straight above, so a tap on them focuses on nothing. `largest_mm` is
+ * the surface's largest radius: everything tied on the zone is near enough, and
+ * so is a bead as it slides along it.
+ */
+export function stationUnderTap([x, y, z]: V3, tyingLength_mm: number, largest_mm: number): number | null {
+  return Math.hypot(y, z) <= focusSpan_mm(tyingLength_mm, largest_mm) / 2 ? stationAtX(x, tyingLength_mm) : null;
+}
+
 /** The point on the armature's axis at a station. */
 export function stationPoint(station: number, tyingLength_mm: number): V3 {
   return [station * tyingLength_mm, 0, 0];
@@ -238,7 +306,9 @@ export function stationPoint(station: number, tyingLength_mm: number): V3 {
  *
  * `surfaceRadius_mm`, here and in the functions below, is the radius of the
  * surface at the focused station: the bare armature's, or that of whatever is
- * tied on there.
+ * tied on there. The ring itself goes round what is on at the moment
+ * (reach.ts). The camera stands off the finished surface, so it stays where it
+ * is as the steps go on.
  */
 export interface FocusRing {
   /** Radius of the ring's centre line, from the armature's axis. */

@@ -1,13 +1,27 @@
 import { resolveText } from "@hnyta/schema";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { PatternEntry } from "./content";
 import { CONTENT } from "./content-files";
-import { CATALOGS, DEFAULT_LOCALE, LOCALES, pickLocale, translator, type Locale } from "./i18n/catalog";
-import { initialPlay, nextPlay, NO_FRAMES, turnOf, type PlayEvent } from "./play";
+import { CATALOGS, DEFAULT_LOCALE, LOCALES, pickLocale, type Locale } from "./i18n/catalog";
+import {
+  initialPlay,
+  isOffered,
+  nextPlay,
+  NO_FRAMES,
+  SLIDER_STEP,
+  sliderKey,
+  sliderMoved,
+  whereAt,
+  type PlayEvent,
+  type PlayState,
+  type Timeline,
+  type Way,
+} from "./play";
 import { Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
 import { scenePatternOf, type ScenePattern } from "./scene/sceneArmature";
 import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
-import { drawnCount, materialOf, OP_NAME, seatedLines, STATE_TEXT } from "./steps";
+import { listAfter, type ListEvent } from "./stepList";
+import { arrivalWords, drawnCount, materialOf, OP_NAME, progressWords, seatedLines, STATE_TEXT, stepLines, stillSaid, wordsOf, type Said } from "./steps";
 
 const isLocale = (value: string): value is Locale => (LOCALES as readonly string[]).includes(value);
 
@@ -30,7 +44,25 @@ function useReducedMotion(): boolean {
 /** Where the slider sits before anyone has focused on a station. */
 const START_STATION = 0.5;
 
-/** True while the page's address ends in #fps, which shows the frame rate while the thread moves. */
+/** The timeline of a pattern that could not be drawn. */
+const NOTHING_DRAWN: Timeline = { parts: [], total_s: 0 };
+
+/** What the page shows of where the tying is, outside the slider. It changes a few times in a whole play, so React may keep it. */
+interface Here {
+  /** The index of the step being tied, in the pattern's steps, or null with nothing to play. */
+  readonly step: number | null;
+  /** Whether Back and Next are offered. */
+  readonly back: boolean;
+  readonly next: boolean;
+}
+
+const hereAt = (timeline: Timeline, state: PlayState): Here => ({
+  step: whereAt(timeline, state.progress)?.step ?? null,
+  back: isOffered(timeline, state, -1),
+  next: isOffered(timeline, state, 1),
+});
+
+/** True while the page's address ends in #fps, which shows the frame rate while the fly is played. */
 function useFpsAsked(): boolean {
   const [asked, setAsked] = useState(() => window.location.hash === "#fps");
   useEffect(() => {
@@ -54,14 +86,20 @@ export function App() {
   /** The labelled view takes keyboard focus, so the focused element carries the view's name and its key help. */
   const [viewElement, setViewElement] = useState<HTMLDivElement | null>(null);
   const focusIds = useRef(0);
+  /** True until the tier focuses on a station the first time, by a double tap or by the slider. */
+  const [unfocused, setUnfocused] = useState(true);
   const reducedMotion = useReducedMotion();
   const hasWebgl = useMemo(webglAvailable, []);
-  const t = useMemo(() => translator(locale), [locale]);
+  const words = useMemo(() => wordsOf(locale), [locale]);
+  const { t } = words;
   const fpsAsked = useFpsAsked();
   const player = useRef<PlayerLink>({ state: initialPlay(reducedMotion), last_ms: null, redraw: null, show: null, showFps: null, fpsCount: NO_FRAMES });
   /** Mirrors player.state.playing, which changes only when the tier or the system acts, for the button's label. */
   const [playing, setPlaying] = useState(player.current.state.playing);
   const progressInput = useRef<HTMLInputElement>(null);
+  /** The value the progress slider was last given, as it holds it, and whether a pointer is down on it (play.ts, sliderMoved). */
+  const slider = useRef({ value: 0, held: false });
+  const stepList = useRef<HTMLDetailsElement>(null);
   const fpsText = useRef<HTMLParagraphElement | null>(null);
   /** The last frame rate counted, kept so a change of language can write it again. */
   const lastFps = useRef<number | null>(null);
@@ -97,8 +135,14 @@ export function App() {
     }
   }, [built, entry]);
 
-  const threads = useMemo(() => (built?.ok ? built.scene.threads : []), [built]);
-  const totalTurns = useMemo(() => threads.reduce((sum, thread) => sum + thread.totalTurns, 0), [threads]);
+  const timeline = built?.ok ? built.scene.timeline : NOTHING_DRAWN;
+  const patternSteps = entry?.ok ? entry.pattern.steps : null;
+  const lines = useMemo(() => (entry?.ok ? stepLines(entry.pattern, timeline, words) : []), [entry, timeline, words]);
+  const [here, setHere] = useState<Here>(() => hereAt(timeline, player.current.state));
+  /** What a screen reader was told after the tier moved the tying with a button. Null again once the tying comes to another step. */
+  const [lastSaid, setLastSaid] = useState<Said | null>(null);
+  const said = stillSaid(lastSaid, words);
+  const saidIds = useRef(0);
 
   /** Applies a play event: the state changes, the slider shows it, and the scene draws it. */
   const send = useCallback((event: PlayEvent) => {
@@ -113,7 +157,19 @@ export function App() {
     link.redraw?.();
   }, []);
 
-  // Reduced motion switched on pauses the thread. Switched off, it stays as it is until the tier presses Play.
+  /** Applies Back, Next or a step chosen in the list, and has what it leads to read out. */
+  const goBy = (event: Extract<PlayEvent, { type: "step" | "goTo" }>) => {
+    const before = player.current.state;
+    send(event);
+    const now = player.current.state;
+    if (now === before || !entry?.ok) return;
+    const text = arrivalWords(now, timeline, lines, entry.armature.kind, words);
+    saidIds.current += 1;
+    setLastSaid(text === null ? null : { id: saidIds.current, words, text });
+  };
+  const step = (way: Way) => goBy({ type: "step", way, timeline, reducedMotion });
+
+  // Reduced motion switched on pauses the fly. Switched off, it stays as it is until the tier presses Play.
   useEffect(() => {
     if (reducedMotion) send({ type: "reducedMotion" });
   }, [reducedMotion, send]);
@@ -128,34 +184,44 @@ export function App() {
   }, []);
 
   /**
-   * The progress slider counts turns, one step a turn, so its keys move the
-   * thread a turn at a time. Its thumb and spoken value are set here, not by
-   * React, because they change every frame while the thread plays; the spoken
-   * value is rewritten only when its words change.
+   * Shows where the tying is, outside the scene. The slider's thumb and spoken
+   * value are set here, not by React, because they change every frame while
+   * the fly is played; the spoken value is rewritten only when its words
+   * change. React hears only of another step, or of Back or Next coming or
+   * going.
    */
-  const turns = turnOf(1, totalTurns).turns;
-  const numbers0 = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }), [locale]);
+  const hereNow = useRef(here);
   const showProgress = useCallback(
     (progress: number) => {
+      const next = hereAt(timeline, player.current.state);
+      const last = hereNow.current;
+      if (next.step !== last.step || next.back !== last.back || next.next !== last.next) {
+        hereNow.current = next;
+        setHere(next);
+        // What was read out is about another step now, or about a bare armature that is bare no more: Back is off only there.
+        // goBy, which moves the tying through here, says the new one after this.
+        if (next.step !== last.step || next.back !== last.back) setLastSaid(null);
+      }
       const input = progressInput.current;
-      if (!input) return;
-      const at = turnOf(progress, totalTurns);
-      const value = String(at.turn);
-      if (input.value !== value) input.value = value;
-      const text = t("play.valuetext", { turn: numbers0.format(at.turn), turns: numbers0.format(at.turns) });
+      const where = whereAt(timeline, progress);
+      if (!input || !where || !patternSteps) return;
+      input.value = String(progress);
+      slider.current.value = Number(input.value);
+      const text = progressWords(where, patternSteps, words);
       if (input.getAttribute("aria-valuetext") !== text) input.setAttribute("aria-valuetext", text);
     },
-    [numbers0, t, totalTurns],
+    [patternSteps, timeline, words],
   );
-  useEffect(() => {
+  // Before the page is painted, so another pattern never shows the last one's step for a moment.
+  useLayoutEffect(() => {
     player.current.show = showProgress;
     showProgress(player.current.state.progress);
-  }, [showProgress, turns]);
+  }, [showProgress]);
 
   /** The frame rate, written straight into its line about once a second. It is not a live region: nothing reads it out. */
   const fpsLine = useCallback(
-    (fps: number | null) => (fps === null ? t("fps.waiting") : t("fps.value", { fps: numbers0.format(fps) })),
-    [numbers0, t],
+    (fps: number | null) => (fps === null ? t("fps.waiting") : t("fps.value", { fps: words.whole.format(fps) })),
+    [t, words],
   );
   const showFps = useCallback(
     (fps: number) => {
@@ -181,20 +247,67 @@ export function App() {
     lastFps.current = null;
   }, [fpsAsked]);
 
-  const seek = (input: HTMLInputElement) => send({ type: "seek", progress: turns > 0 ? Number(input.value) / turns : 1 });
+  /** A finger or a mouse button down on the slider pauses the fly where it is, even before the slider moves. */
+  const holdSlider = () => {
+    slider.current.held = true;
+    send({ type: "seek", progress: player.current.state.progress });
+  };
+  // A pointer that came down on the slider can be lifted anywhere.
+  useEffect(() => {
+    const letGo = () => {
+      slider.current.held = false;
+    };
+    window.addEventListener("pointerup", letGo, true);
+    window.addEventListener("pointercancel", letGo, true);
+    return () => {
+      window.removeEventListener("pointerup", letGo, true);
+      window.removeEventListener("pointercancel", letGo, true);
+    };
+  }, []);
+  const onSliderChange = (input: HTMLInputElement) => {
+    const { value: from, held } = slider.current;
+    const progress = sliderMoved(timeline, player.current.state.progress, { from, to: Number(input.value), held });
+    if (progress !== null) send({ type: "seek", progress });
+  };
+  /** The slider's keys go from notch to notch and from step to step (play.ts, sliderKey), not by the browser's own even steps. */
+  const onSliderKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const progress = sliderKey(timeline, player.current.state.progress, event.key);
+    if (progress === null) return;
+    event.preventDefault();
+    send({ type: "seek", progress });
+  };
 
   const choosePattern = (next: string) => {
     setFile(next);
     setFocus(null);
     setStation(START_STATION);
+    setLastSaid(null);
     send({ type: "patternChanged" });
   };
 
   const focusOn = useCallback((s: number) => {
     setStation(s);
+    setUnfocused(false);
     focusIds.current += 1;
     setFocus({ station: s, id: focusIds.current });
   }, []);
+
+  /** Puts the open list of steps away when an event says so (stepList.ts). */
+  const tellList = useCallback((event: ListEvent) => {
+    const list = stepList.current;
+    if (!list?.open) return;
+    const after = listAfter(event);
+    if (after.open) return;
+    list.open = false;
+    if (after.focusButton) list.querySelector("summary")?.focus();
+  }, []);
+  // On the window and before anything else, so what is pressed cannot keep the press to itself, as the 3D view might.
+  useEffect(() => {
+    const onPress = (event: PointerEvent) => tellList({ type: "press", inside: event.target instanceof Node && !!stepList.current?.contains(event.target) });
+    window.addEventListener("pointerdown", onPress, true);
+    return () => window.removeEventListener("pointerdown", onPress, true);
+  }, [tellList]);
 
   const showWhole = () => {
     setFocus(null);
@@ -238,9 +351,8 @@ export function App() {
             <SceneBoundary fallback={null} onError={onSceneError}>
               <Scene
                 armature={built.scene.armature}
-                threads={threads}
-                beads={built.scene.beads}
-                wires={built.scene.wires}
+                layers={built.scene.layers}
+                timeline={timeline}
                 surface={built.scene.surface}
                 player={player.current}
                 focus={focus}
@@ -250,6 +362,9 @@ export function App() {
                 keyTarget={viewElement}
               />
             </SceneBoundary>
+            {/* On small screens, which have no room for the hint under the view: it lies over the view until the first focus. The
+                style sheet shows one of the two hints, never both. */}
+            {unfocused && <p className="hint">{t(kind === "tube" ? "station.hint.tube" : "station.hint.hook")}</p>}
             {/* Its words are written by fpsRef and showFps, not by React. */}
             {fpsAsked && <p className="fps" ref={fpsRef} />}
           </div>
@@ -264,42 +379,52 @@ export function App() {
         <div className="panel">
           {showScene && entry?.ok && kind && (
             <>
-              <p className="what">
-                <strong>{resolveText(entry.pattern.name, locale, entry.pattern.defaultLocale)}</strong>
-                <span className="armature">
-                  <span className="label">{resolveText(entry.armature.label, locale, DEFAULT_LOCALE)}</span>{" "}
-                  {/* The space after the dot is hidden with it, so a screen reader gets one space between the two. It does
-                      not break, so the dot always starts the size's line. */}
-                  <span className="sep" aria-hidden="true">
-                    {"·\u00a0"}
-                  </span>
-                  <span className="size">{t("armature.size", { size: entry.pattern.armature.size })}</span>
-                </span>
-              </p>
-              {threads.length > 0 && (
-                <div className="play">
-                  {/* Both labels take the same cell, so the button is as wide as the wider one and the slider never moves. */}
-                  <button type="button" className="toggle" onClick={() => send({ type: playing ? "pause" : "play" })}>
-                    <span className={playing ? undefined : "off"}>{t("play.pause")}</span>
-                    <span className={playing ? "off" : undefined}>{t("play.play")}</span>
-                  </button>
-                  <label htmlFor="progress" aria-hidden="true">
-                    {t("play.label")}
-                  </label>
-                  {/* Left to right: this is time, not a place on the fly. Touching it pauses, even before it moves. */}
-                  <input
-                    ref={progressInput}
-                    id="progress"
-                    type="range"
-                    min={0}
-                    max={turns}
-                    step={1}
-                    defaultValue={0}
-                    aria-label={t("play.slider")}
-                    onPointerDown={(e) => seek(e.currentTarget)}
-                    onChange={(e) => seek(e.currentTarget)}
-                  />
-                </div>
+              {lines.length > 0 && (
+                <>
+                  {/* Every step's lines take the same cell, all but the current one's kept invisible, so the cell is as tall as the
+                      longest and nothing moves when the step changes. It is not a live region: while the fly plays, nothing reads it out. */}
+                  <div className="now" role="group" aria-label={t("step.now")}>
+                    {lines.map(({ step: index, place, text }) => (
+                      <div key={index} className={index === here.step ? undefined : "off"}>
+                        <p className="place">{place}</p>
+                        {text !== null && <p className="text">{text}</p>}
+                      </div>
+                    ))}
+                  </div>
+                  <p className="sr-only" role="status">
+                    {said && <span key={said.id}>{said.text}</span>}
+                  </p>
+                  <div className="play">
+                    {/* Left to right: this is time, not a place on the fly. Touching it pauses, even before it moves. */}
+                    <input
+                      ref={progressInput}
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={SLIDER_STEP}
+                      defaultValue={0}
+                      aria-label={t("play.slider")}
+                      onPointerDown={holdSlider}
+                      onKeyDown={onSliderKey}
+                      onChange={(e) => onSliderChange(e.currentTarget)}
+                    />
+                    {/* Back and Next stay in reach of the keyboard at their ends, where they do nothing: a button that is switched off
+                        while it has the focus loses it. */}
+                    <div className="moves">
+                      <button type="button" aria-disabled={!here.back} onClick={() => step(-1)}>
+                        {t("play.back")}
+                      </button>
+                      {/* Both labels take the same cell, so the button is as wide as the wider one and its neighbours never move. */}
+                      <button type="button" className="toggle" onClick={() => send({ type: playing ? "pause" : "play" })}>
+                        <span className={playing ? undefined : "off"}>{t("play.pause")}</span>
+                        <span className={playing ? "off" : undefined}>{t("play.play")}</span>
+                      </button>
+                      <button type="button" aria-disabled={!here.next} onClick={() => step(1)}>
+                        {t("play.next")}
+                      </button>
+                    </div>
+                  </div>
+                </>
               )}
               <div className="station">
                 <label htmlFor="station">{t("station.label")}</label>
@@ -327,18 +452,35 @@ export function App() {
                 {t("view.reset")}
               </button>
               <p className="hint">{t(kind === "tube" ? "station.hint.tube" : "station.hint.hook")}</p>
-              <details className="steps">
+              <p className="what">
+                <strong>{resolveText(entry.pattern.name, locale, entry.pattern.defaultLocale)}</strong>
+                <span className="armature">
+                  <span className="label">{resolveText(entry.armature.label, locale, DEFAULT_LOCALE)}</span>{" "}
+                  {/* The space after the dot is hidden with it, so a screen reader gets one space between the two. It does
+                      not break, so the dot always starts the size's line. */}
+                  <span className="sep" aria-hidden="true">
+                    {"·\u00a0"}
+                  </span>
+                  <span className="size">{t("armature.size", { size: entry.pattern.armature.size })}</span>
+                </span>
+              </p>
+              <details
+                ref={stepList}
+                className="steps"
+                onKeyDown={(e) => tellList({ type: "key", key: e.key })}
+                onBlur={(e) => e.relatedTarget && tellList({ type: "focus", inside: e.currentTarget.contains(e.relatedTarget) })}
+              >
                 <summary>
                   {/* The triangle is drawn by the style sheet, and hidden from screen readers, which say open or closed already. */}
                   <span className="marker" aria-hidden="true" />
-                  {t("steps.summary", { drawn: numbers0.format(counts.drawn), total: numbers0.format(counts.total) })}
+                  {t("steps.summary", { drawn: words.whole.format(counts.drawn), total: words.whole.format(counts.total) })}
                 </summary>
                 {/* A list taller than its box scrolls, so it takes focus: keyboards can scroll it in every browser. */}
                 <ol tabIndex={0} aria-label={t("steps.list")}>
                   {steps.map((outcome, i) => {
                     const material = materialOf(outcome.step, CONTENT.materials);
-                    return (
-                      <li key={`${i}|${outcome.step.id}`} className={outcome.status}>
+                    const says = (
+                      <>
                         <span className="op">{t(OP_NAME[outcome.step.op])}</span>
                         {material !== undefined && (
                           <span className="material">
@@ -356,6 +498,24 @@ export function App() {
                             {t(key)}
                           </span>
                         ))}
+                      </>
+                    );
+                    return (
+                      <li key={`${i}|${outcome.step.id}`} className={outcome.status}>
+                        {outcome.status === "built" ? (
+                          <button
+                            type="button"
+                            aria-current={i === here.step ? "step" : undefined}
+                            onClick={() => {
+                              tellList({ type: "chosen" });
+                              goBy({ type: "goTo", step: i, timeline, reducedMotion });
+                            }}
+                          >
+                            {says}
+                          </button>
+                        ) : (
+                          says
+                        )}
                       </li>
                     );
                   })}

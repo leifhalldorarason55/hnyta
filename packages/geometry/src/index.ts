@@ -12,6 +12,7 @@ export { arcLengthToStation, bareRadiusProfile, buildArmature, cornerRadiusAt, f
 export {
   bead,
   BEAD_SEGMENTS,
+  beadFrameAt,
   COUNTERSINK_DEPTH,
   COUNTERSINK_MAX_OF_OD,
   COUNTERSINK_MOUTH,
@@ -22,8 +23,8 @@ export {
 } from "./bead";
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
-export { DEFAULT_MAX_TURN_RAD, frameAt, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
-export { seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
+export { DEFAULT_MAX_TURN_RAD, frameAt, frameBeyond, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
+export { pushOf, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 export { stackSteps, type SteppedPattern, type StepOutcome } from "./stack";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";

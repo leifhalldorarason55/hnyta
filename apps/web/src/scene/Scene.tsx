@@ -3,9 +3,8 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, revealOf, type FrameCount, type PlayState } from "../play";
+import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, revealAt, type FrameCount, type PlayState, type Timeline } from "../play";
 import { ArmatureMesh } from "./ArmatureMesh";
-import { Beads, type SceneBead } from "./BeadMesh";
 import {
   approach,
   boundsOf,
@@ -13,23 +12,25 @@ import {
   centerOf,
   fitDistance,
   focusDistance,
-  focusRing,
+  framedBox,
   isDoubleTap,
   SIDE_VIEW,
-  stationAtX,
   stationPoint,
+  stationUnderTap,
   surfaceReach,
+  wayBox,
   wholeBox,
   withinLimits,
   type Box,
   type Tap,
   type V3,
 } from "./framing";
-import { FOCUS_RING_COLOR, HEMISPHERE, type Look } from "./look";
+import { makeLayer, type SceneLayer } from "./layers";
+import { HEMISPHERE, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
+import { ringSurface } from "./reach";
+import { makeRing } from "./ring";
 import { skyFor } from "./sky";
-import { makeThread, ThreadMesh, type SceneThread } from "./ThreadMesh";
-import { Wires, type SceneWire } from "./WireMesh";
 
 /** Vertical field of view of the camera, in degrees. */
 export const FOV_DEG = 35;
@@ -47,20 +48,20 @@ export interface SceneArmature {
 }
 
 /**
- * What the app and the scene share to play the thread. It is read and moved
+ * What the app and the scene share to play the tying. It is read and moved
  * on in every frame, so it is kept out of React's state: a frame changes it
  * without rendering the page again.
  */
 export interface PlayerLink {
   /** The play state. While it plays, each frame moves it on. */
   state: PlayState;
-  /** When the last frame that moved the thread was drawn, or null to start time afresh. */
+  /** When the last frame that moved the tying on was drawn, or null to start time afresh. */
   last_ms: number | null;
   /** Draws a frame. Set by the scene. */
   redraw: (() => void) | null;
   /** Shows the progress outside the scene, as on a slider. Set by the app, and called every frame. */
   show: ((progress: number) => void) | null;
-  /** Shows the frames drawn each second while the thread moves, about once a second. Set by the app if it shows them. */
+  /** Shows the frames drawn each second while the fly is played, about once a second. Set by the app if it shows them. */
   showFps: ((fps: number) => void) | null;
   /** The frames counted towards the next frame-rate reading. The app sets it back to none whenever the frame rate is asked for afresh. */
   fpsCount: FrameCount;
@@ -74,12 +75,10 @@ export interface FocusRequest {
 
 export interface SceneProps {
   readonly armature: SceneArmature;
-  /** The thread wraps to draw, in the order the thread goes on. */
-  readonly threads: readonly SceneThread[];
-  /** The beads to draw, each in its place. */
-  readonly beads: readonly SceneBead[];
-  /** The coils of wire to draw, each in its place. */
-  readonly wires: readonly SceneWire[];
+  /** What is tied on it, in the order it goes on. */
+  readonly layers: readonly SceneLayer[];
+  /** When each layer goes on. */
+  readonly timeline: Timeline;
   /** The surface after the pattern's last step. The view is framed by it: the whole fly, a focused station and the closest zoom. */
   readonly surface: RadiusProfile;
   readonly player: PlayerLink;
@@ -125,7 +124,7 @@ function CameraRig({
   keyTarget,
   gestures,
 }: {
-  /** The whole fly's box. */
+  /** The box the whole-fly view holds. */
   box: Box;
   armature: SceneArmature;
   surface: RadiusProfile;
@@ -279,7 +278,7 @@ function CameraRig({
   }, [camera, gestures, gl, invalidate, keyTarget, updateControls]);
 
   const aspect = width > 0 && height > 0 ? width / height : 0;
-  /** The surface's radius at the focused station, which the ring goes round, or null when no station is focused. */
+  /** The finished surface's radius at the focused station, or null when no station is focused. The ring is never wider than one round that (reach.ts, ringSurface), so the camera is clear of it at every step. */
   const focusedRadius_mm = focus ? profileRadiusAt(surface, focus.station) : null;
 
   /** Sets the zoom range and clipping planes for the current fly, window and focused station. */
@@ -420,16 +419,47 @@ function CameraRig({
 }
 
 /**
- * The drawn wraps, and the clock that plays them. While the thread moves,
- * every frame moves it on and asks for the next frame. Holding at the end, and
- * paused, frames are drawn only when something changes, and a timer ends the
- * hold.
+ * What is tied on the armature, the ring round the focused station, and the
+ * clock that plays it. While the fly is played, every frame moves the tying on
+ * and asks for the next frame. Holding at the end, and paused, frames are drawn
+ * only when something changes, and a timer ends the hold. A tap on any layer is
+ * a tap on the fly.
  */
-function Threads({ threads, player }: { threads: readonly SceneThread[]; player: PlayerLink }) {
+function Layers({
+  layers,
+  timeline,
+  player,
+  armature,
+  surface,
+  focus,
+  onClick,
+}: {
+  layers: readonly SceneLayer[];
+  timeline: Timeline;
+  player: PlayerLink;
+  armature: SceneArmature;
+  /** The surface after the pattern's last step. */
+  surface: RadiusProfile;
+  focus: FocusRequest | null;
+  onClick: (event: ThreeEvent<MouseEvent>) => void;
+}) {
   const invalidate = useThree((s) => s.invalidate);
-  const handles = useMemo(() => threads.map(makeThread), [threads]);
-  const turns = useMemo(() => threads.map((thread) => thread.totalTurns), [threads]);
-  const totalTurns = useMemo(() => turns.reduce((sum, n) => sum + n, 0), [turns]);
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const drawn = useMemo(() => {
+    // One sky for every metal bead and wire, on this pattern and on the next: it outlives the layers (sky.ts, sharedSky).
+    const sky = skyFor(layers.filter((layer) => layer.kind !== "thread"));
+    return layers.map((layer) => ({ key: layer.key, part: timeline.parts.findIndex(({ step }) => step === layer.step), ...makeLayer(layer, sky) }));
+  }, [layers, timeline]);
+  useEffect(() => () => drawn.forEach(({ dispose }) => dispose()), [drawn]);
+  // The graphics card's programs are made now, while nothing moves. Left to itself three.js makes each on the first frame that shows
+  // its layer, which is in the middle of the play, and the fly would halt for a moment just as a step starts.
+  useEffect(() => {
+    gl.compile(scene, camera);
+  }, [camera, drawn, gl, scene]);
+  const ring = useMemo(() => makeRing(armature.bareRadius_mm), [armature.bareRadius_mm]);
+  useEffect(() => ring.dispose, [ring]);
   /** The timer that ends the hold, and the held state it was set for. */
   const hold = useRef<{ readonly state: PlayState; readonly timer: ReturnType<typeof setTimeout> } | null>(null);
   useEffect(
@@ -451,11 +481,11 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
   useFrame(() => {
     let state = player.state;
     const now = performance.now();
-    if (isMoving(state) && totalTurns > 0) {
-      // The time since the last frame that moved the thread. After a pause, the hold or a new start there is none: that time
-      // was not spent drawing frames, so it neither moves the thread on nor counts towards the frame rate.
+    if (isMoving(state) && timeline.total_s > 0) {
+      // The time since the last frame that moved the tying on. After a pause, the hold or a new start there is none: that time
+      // was not spent drawing frames, so it neither moves the tying on nor counts towards the frame rate.
       const since = player.last_ms;
-      state = nextPlay(state, { type: "tick", dt_s: frameGap_s(now, since), totalTurns });
+      state = nextPlay(state, { type: "tick", dt_s: frameGap_s(now, since), total_s: timeline.total_s });
       player.last_ms = now;
       player.state = state;
       if (player.showFps) {
@@ -475,7 +505,7 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
       clearTimeout(hold.current.timer);
       hold.current = null;
     }
-    if (left_s !== null && totalTurns > 0 && !hold.current) {
+    if (left_s !== null && timeline.total_s > 0 && !hold.current) {
       const holding = state;
       const timer = setTimeout(() => {
         hold.current = null;
@@ -486,44 +516,40 @@ function Threads({ threads, player }: { threads: readonly SceneThread[]; player:
       }, left_s * 1000);
       hold.current = { state: holding, timer };
     }
-    const reveals = revealOf(state.progress, turns);
-    handles.forEach((handle, i) => handle.reveal(reveals[i] ?? 1));
+    const reveals = revealAt(timeline, state.progress);
+    for (const { part, show } of drawn) show(reveals[part] ?? {});
+    // The ring goes round what is on at the station now, so on a bead it goes round the bead, once the bead is there.
+    if (focus) {
+      const x_mm = focus.station * armature.tyingLength_mm;
+      const now_mm = drawn.reduce((most, { part, reachAt }) => Math.max(most, reachAt(x_mm, reveals[part] ?? {})), armature.bareRadius_mm);
+      ring.fit(ringSurface(now_mm, profileRadiusAt(surface, focus.station)));
+    }
     player.show?.(state.progress);
   });
 
   return (
     <>
-      {handles.map((handle, i) => (
-        <ThreadMesh key={threads[i]!.key} handle={handle} />
+      {drawn.map(({ key, mesh }) => (
+        <primitive key={key} object={mesh} onClick={onClick} />
       ))}
+      {focus && <primitive object={ring.mesh} position={stationPoint(focus.station, armature.tyingLength_mm)} />}
     </>
   );
 }
 
-function FocusRing({ station, armature, surface }: { station: number; armature: SceneArmature; surface: RadiusProfile }) {
-  // The ring goes round the surface at the station, so on a bead it goes round the bead.
-  const ring = focusRing(profileRadiusAt(surface, station));
-  return (
-    // Drawn over the fly, so the ring still marks the station when the fly hides it, as
-    // when looking along a tube.
-    <mesh position={stationPoint(station, armature.tyingLength_mm)} rotation={[0, Math.PI / 2, 0]} renderOrder={1}>
-      <torusGeometry args={[ring.radius_mm, ring.thickness_mm, 10, 64]} />
-      <meshBasicMaterial color={FOCUS_RING_COLOR} depthTest={false} />
-    </mesh>
-  );
-}
-
-export function Scene({ armature, threads, beads, wires, surface, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
+export function Scene({ armature, layers, timeline, surface, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
   const reach = useMemo(() => surfaceReach(surface), [surface]);
-  // The whole fly: the armature, and everything tied on its tying zone.
-  const box = useMemo(() => wholeBox(boundsOf(armature.mesh.positions), armature.tyingLength_mm, reach), [armature.mesh, armature.tyingLength_mm, reach]);
-  // One sky for every metal bead and wire, on this pattern and on the next: it outlives both lists (sky.ts, sharedSky).
-  const sky = useMemo(() => skyFor([...beads, ...wires]), [beads, wires]);
+  // The whole fly: the armature, and everything tied on its tying zone. The view holds the way of each bead that slides on too.
+  const box = useMemo(() => {
+    const fly = wholeBox(boundsOf(armature.mesh.positions), armature.tyingLength_mm, reach);
+    const ways = layers.flatMap((layer) => (layer.kind === "bead" ? [wayBox((share) => layer.frameAt(share).position, layer.radius_mm)] : []));
+    return framedBox(fly, ways, FOV_DEG);
+  }, [armature.mesh, armature.tyingLength_mm, layers, reach]);
   const gestures = useRef<GestureLog>({ count: 0, tapped: false });
-  /** The last tap on the armature, a bead or a coil of wire, and which gesture it was. */
+  /** The last tap on the armature or on anything tied on it, and which gesture it was. */
   const lastTap = useRef<{ readonly tap: Tap; readonly gesture: number } | null>(null);
 
-  /** A tap on the armature, a bead or a coil of wire: the second of two focuses on the station under it. */
+  /** A tap on the armature or on anything tied on it: the second of two focuses on the station under it, if there is one there. */
   const onFlyClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
       // The click that ends a drag is not a tap.
@@ -538,12 +564,14 @@ export function Scene({ armature, threads, beads, wires, surface, player, focus,
       const previous = lastTap.current?.gesture === ended.count - 1 ? lastTap.current.tap : null;
       if (isDoubleTap(previous, tap)) {
         lastTap.current = null;
-        onFocus(stationAtX(event.point.x, armature.tyingLength_mm));
+        const { x, y, z } = event.point;
+        const station = stationUnderTap([x, y, z], armature.tyingLength_mm, reach.largest_mm);
+        if (station !== null) onFocus(station);
       } else {
         lastTap.current = { tap, gesture: ended.count };
       }
     },
-    [armature.tyingLength_mm, onFocus],
+    [armature.tyingLength_mm, onFocus, reach.largest_mm],
   );
 
   return (
@@ -552,10 +580,7 @@ export function Scene({ armature, threads, beads, wires, surface, player, focus,
       <directionalLight position={[-20, 30, -40]} intensity={1.6} />
       <directionalLight position={[30, -10, 30]} intensity={0.6} />
       <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onFlyClick} />
-      <Beads beads={beads} sky={sky} onClick={onFlyClick} />
-      <Wires wires={wires} sky={sky} onClick={onFlyClick} />
-      <Threads threads={threads} player={player} />
-      {focus && <FocusRing station={focus.station} armature={armature} surface={surface} />}
+      <Layers layers={layers} timeline={timeline} player={player} armature={armature} surface={surface} focus={focus} onClick={onFlyClick} />
       <CameraRig
         box={box}
         armature={armature}

@@ -44,6 +44,10 @@
  *   step's outcome, is the generator's and holds the surface inside the
  *   beads. A bead the coil went into is marked as holding one, and a later
  *   coil rests against that bead.
+ * - The step's outcome also says how far from its place the coil was wound
+ *   before it was pushed into the bead, `push_mm` (seating.ts, pushOf). The
+ *   coil itself is given in its place. Nothing is built from the push: it is
+ *   for a player, which shows the coil wound there and then pushed in.
  * - A refused wire wrap leaves the surface and that list as they were.
  * A thread_wrap after a coil is built as before: on the current surface,
  * seated against the keep-outs. It lies on the coil where the coil is.
@@ -58,7 +62,7 @@
 import type { MaterialLibrary, Pattern, Step } from "@hnyta/schema";
 import { bareRadiusProfile } from "./armature";
 import { bead, type BeadResult } from "./bead";
-import { seatedShown, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
+import { pushOf, seatedShown, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { wireWrap, type WireWrapParams, type WireWrapResult } from "./wire";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
@@ -75,9 +79,20 @@ export type StepOutcome =
   /**
    * Built, a wire_wrap step: the coil it wound. `seated` lists what was moved
    * to take the coil into a bead's bore or to rest it against a bead, and is
-   * absent when nothing was.
+   * absent when nothing was. `push_mm` is how far from its place the coil was
+   * wound before it was pushed into that bore, in millimetres along +X, toward
+   * the rear: more than 0 for a coil wound behind the bead, less than 0 for
+   * one wound in front of it, and 0 for a coil wound in its place (seating.ts,
+   * pushOf). Move the whole coil by it to see it where it was wound.
    */
-  | { readonly status: "built"; readonly kind: "wire"; readonly step: Step; readonly wrap: WireWrapResult; readonly seated?: readonly Seated[] }
+  | {
+      readonly status: "built";
+      readonly kind: "wire";
+      readonly step: Step;
+      readonly wrap: WireWrapResult;
+      readonly push_mm: number;
+      readonly seated?: readonly Seated[];
+    }
   /** No generator exists for the step's operation yet. */
   | { readonly status: "not_built"; readonly step: Step }
   /**
@@ -204,7 +219,8 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         steps.push({ status: "refused", step, reason: reasonOf(error) + afterSeating, ...moved });
         continue;
       }
-      steps.push({ status: "built", kind: "wire", step, wrap, ...moved });
+      const push_mm = pushOf(wrap.span, seated, beads, inside, geometry.tyingZone.length_mm);
+      steps.push({ status: "built", kind: "wire", step, wrap, push_mm, ...moved });
       // The coil's surface, with each bead's own samples still the sphere. The coil lies on one side of each bead or ends
       // inside it, so past the far rim, as far as the keep-out's edge there, the surface keeps what it held too.
       const kept = beads.map((placed) => {

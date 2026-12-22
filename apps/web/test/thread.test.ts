@@ -1,4 +1,4 @@
-import { bareRadiusProfile, buildArmature, threadWrap } from "@hnyta/geometry";
+import { bareRadiusProfile, buildArmature, profileRadiusAt, threadWrap } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile } from "@hnyta/schema";
 import { MeshStandardMaterial, ShaderLib } from "three";
 import { describe, expect, it } from "vitest";
@@ -7,13 +7,13 @@ import materialsJson from "../../../content/materials.json";
 import { segmentsFor } from "../src/play";
 import { THREAD_FINISH } from "../src/scene/look";
 import { addReveal, REVEAL_CHUNKS, type Shaders } from "../src/scene/reveal";
-import { makeThread } from "../src/scene/ThreadMesh";
+import { makeThread, type SceneThread } from "../src/scene/ThreadMesh";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
 const g = buildArmature(armatures["nymph_2xl_2xh"]!, "14");
 const result = threadWrap({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15 }, g, bareRadiusProfile(g), 0, materials);
-const thread = { key: "k", wrap: result.geometry, color: "#111", totalTurns: result.totalTurns };
+const thread: SceneThread = { kind: "thread", key: "k", step: 0, wrap: result.geometry, radiusAt: (x_mm) => profileRadiusAt(result.over, x_mm / g.tyingZone.length_mm), color: "#111" };
 
 /** The shaders three.js builds a MeshStandardMaterial from, as onBeforeCompile receives them. */
 const standard = (): Shaders => ({ vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} });
@@ -81,16 +81,16 @@ describe("the reveal's shader lines", () => {
 
 describe("a thread made ready to draw", () => {
   it("shares the wrap's buffers, u among them", () => {
-    const handle = makeThread(thread);
-    expect(handle.geometry.getAttribute("position").array).toBe(result.geometry.positions);
-    expect(handle.geometry.getAttribute("normal").array).toBe(result.geometry.normals);
-    expect(handle.geometry.getAttribute("u").array).toBe(result.geometry.u);
-    expect(handle.geometry.getIndex()!.array).toBe(result.geometry.indices);
-    expect(handle.geometry.boundingSphere).not.toBeNull();
+    const { geometry } = makeThread(thread).mesh;
+    expect(geometry.getAttribute("position").array).toBe(result.geometry.positions);
+    expect(geometry.getAttribute("normal").array).toBe(result.geometry.normals);
+    expect(geometry.getAttribute("u").array).toBe(result.geometry.u);
+    expect(geometry.getIndex()!.array).toBe(result.geometry.indices);
+    expect(geometry.boundingSphere).not.toBeNull();
   });
 
   it("is matte, in the library's colour, and drawn a little in front of what it lies on", () => {
-    const { material } = makeThread(thread);
+    const { material } = makeThread(thread).mesh;
     expect(material).toBeInstanceOf(MeshStandardMaterial);
     expect(material.color.getHexString()).toBe("111111");
     expect(material.metalness).toBe(THREAD_FINISH.metalness);
@@ -102,29 +102,53 @@ describe("a thread made ready to draw", () => {
   });
 
   it("draws the segments up to p and hands p to the shader", () => {
-    const handle = makeThread(thread);
+    const { mesh, show } = makeThread(thread);
+    const { geometry, material } = mesh;
     const shaders = standard();
-    handle.material.onBeforeCompile(shaders as never, undefined as never);
+    material.onBeforeCompile(shaders as never, undefined as never);
     const p = shaders.uniforms.p as { value: number };
     for (const value of [0, 0.3, 0.5, 1]) {
-      handle.reveal(value);
+      show({ wind: value });
       expect(p.value).toBe(value);
-      expect(handle.geometry.drawRange.start).toBe(0);
-      expect(handle.geometry.drawRange.count).toBe(6 * segmentsFor(result.geometry.u, result.geometry.sectionCount, value));
+      // Before any of it is wound there is nothing to draw, and nothing to tap.
+      expect(mesh.visible).toBe(value > 0);
+      expect(geometry.drawRange.start).toBe(0);
+      expect(geometry.drawRange.count).toBe(6 * segmentsFor(result.geometry.u, result.geometry.sectionCount, value));
     }
-    expect(handle.geometry.drawRange.count).toBe(result.geometry.indices.length);
+    expect(geometry.drawRange.count).toBe(result.geometry.indices.length);
+  });
+
+  it("reaches as far from the axis as the surface it leaves, where it has been wound and nowhere else", () => {
+    const { reachAt } = makeThread(thread);
+    const L = g.tyingZone.length_mm;
+    const bare = g.bareRadius_mm;
+    for (const wind of [0, 0.3, 0.7, 1]) {
+      for (let k = 0; k <= 100; k++) {
+        const station = k / 100;
+        // From 0.08 to 1, one turn after another: this much of it has been wound past this station. Within a turn of the end either answer will do.
+        const past = wind - (station - 0.08) / 0.92;
+        if (Math.abs(past) < 0.02 || Math.abs(station - 0.08) < 0.02) continue;
+        const reach = reachAt(station * L, { wind });
+        if (past > 0 && station > 0.08) expect(reach, `${wind} wound, station ${station}`).toBeCloseTo(bare + 0.03, 9);
+        else expect(reach, `${wind} wound, station ${station}`).toBe(0);
+      }
+    }
+    // A second layer runs back over the first, which stays where it is.
+    const two = threadWrap({ material: "thread_8_0_black", from: 0.2, to: 0.8, pitch_mm: 0.15, layers: 2 }, g, bareRadiusProfile(g), 0, materials);
+    const twice = makeThread({ ...thread, wrap: two.geometry, radiusAt: () => 0.3 });
+    for (const wind of [0.55, 0.75, 1]) for (const station of [0.25, 0.5, 0.75]) expect(twice.reachAt(station * L, { wind })).toBe(0.3);
   });
 
   it("gives each thread its own p, though they share one shader program", () => {
     const a = makeThread(thread);
     const b = makeThread(thread);
-    expect(a.material.customProgramCacheKey()).toBe(b.material.customProgramCacheKey());
+    expect(a.mesh.material.customProgramCacheKey()).toBe(b.mesh.material.customProgramCacheKey());
     const sa = standard();
     const sb = standard();
-    a.material.onBeforeCompile(sa as never, undefined as never);
-    b.material.onBeforeCompile(sb as never, undefined as never);
-    a.reveal(0.2);
-    b.reveal(0.9);
+    a.mesh.material.onBeforeCompile(sa as never, undefined as never);
+    b.mesh.material.onBeforeCompile(sb as never, undefined as never);
+    a.show({ wind: 0.2 });
+    b.show({ wind: 0.9 });
     expect((sa.uniforms.p as { value: number }).value).toBe(0.2);
     expect((sb.uniforms.p as { value: number }).value).toBe(0.9);
   });

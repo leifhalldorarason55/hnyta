@@ -33,8 +33,12 @@ body { background: var(--bg); color: var(--ink); }
   border-bottom: 1px solid var(--line);
 }
 .bar h1 { margin: 0; font-size: 22px; line-height: 1.05; letter-spacing: 0.01em; flex: none; }
-/* The pattern picker is as wide as its longest name, beside the title when that fits and on a row of its own when not. */
-.pattern { flex: 0 1 auto; }
+/*
+ * The pattern picker is as wide as its longest name, or as the room beside the title, which cuts a long name short: a
+ * second row would take its height from the view. It has a row of its own only when there is hardly any room beside it.
+ */
+.pattern { flex: 1 1 10rem; max-width: max-content; }
+.pattern select { padding-inline: 8px 4px; text-overflow: ellipsis; }
 .pick { display: grid; }
 .pick select { width: 100%; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -68,11 +72,15 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 /*
  * The panel is a row that wraps. Each control is at least as wide as its own content needs, so a
  * longer language, a wider font or larger text moves a control onto a new line instead of
- * squeezing the slider or running text into its neighbour. Upright: the pattern and armature on
- * one line, Pause and the thread's progress on the next, then the station and "Whole fly", the
- * hint, and the steps and the language picker.
+ * squeezing the slider or running text into its neighbour. Upright, what is used while tying
+ * comes first, right under the view: the step being tied, the progress of the tying, and Back,
+ * Pause and Next. Then the station and "Whole fly", the hint, the pattern and its armature, and
+ * the steps and the language picker. It is a container, so the list of steps can be as wide as it is,
+ * and what is placed inside it for screen readers alone scrolls and is clipped with it.
  */
 .panel {
+  position: relative;
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -106,21 +114,33 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .slider span:last-child { grid-area: front; }
 .reset { flex: none; }
 
-/* Pause or Play, then the thread's progress: a row of its own, right under the pattern line. */
-.play { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; }
-.play label { font-size: 14px; color: var(--soft); }
-.play input { flex: 1; min-width: 6.5rem; min-height: 44px; accent-color: var(--accent); margin: 0; }
+/* The step being tied. Every step's lines share one cell, all but the current one's kept invisible, so it is as tall as the longest and never moves. */
+.now { flex: 1 0 100%; display: grid; overflow-wrap: anywhere; }
+.now > div { grid-area: 1 / 1; }
+.now > .off { visibility: hidden; }
+.now p { margin: 0; }
+.now .place { font-weight: 600; }
+.now .text { font-size: 15px; line-height: 1.35; }
+
+/* The progress of the tying on a line of its own, as long as the panel is wide, and under it Back, Pause or Play, and Next, a third of the line each. */
+.play { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.play input { flex: 1 1 100%; min-width: 6.5rem; min-height: 44px; accent-color: var(--accent); margin: 0; }
+/* Where three words and their buttons are wider than the line, as in large text, the last button goes under the others. */
+.moves { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.moves button { flex: 1 1 0; min-width: max-content; min-height: 48px; }
+/* Back or Next with nowhere to go. It is still there for the keyboard, so it is dimmed and not switched off. */
+.moves button[aria-disabled="true"] { color: var(--soft); background: transparent; cursor: default; }
+.moves button[aria-disabled="true"] { opacity: 0.55; }
 /* Both labels share one cell, the one not shown kept invisible, so the button keeps one width as its label changes. */
-.toggle { flex: none; display: inline-grid; align-items: center; }
+.toggle { display: inline-grid; align-items: center; }
 .toggle > span { grid-area: 1 / 1; }
 .toggle > .off { visibility: hidden; }
 
 /*
- * The steps, closed until asked for, on the language picker's line. Open, the list lies in the panel, at most
- * 40 percent of the screen tall and scrolling inside that. The view gives it room, down to the view's least
- * height, and past that, on a short phone, the page scrolls.
+ * The steps, closed until asked for, on the language picker's line. Open, the list hangs over the controls above it, and
+ * scrolls inside, so the view keeps its place and size. It goes away when a step is chosen or anything else is touched.
  */
-.steps { flex: 0 1 auto; font-size: 14px; }
+.steps { position: relative; flex: 0 1 auto; font-size: 14px; }
 .steps summary {
   display: flex;
   align-items: center;
@@ -137,81 +157,106 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .steps summary .marker::before { content: "▸"; font-size: 12px; color: var(--soft); }
 .steps[open] summary .marker::before { content: "▾"; }
 .steps summary:focus-visible, .steps ol:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-/* Positioned, so the list holds what is placed inside it, as the screen readers' separators, and clips them as it scrolls. */
-.steps ol { position: relative; margin: 6px 0 0; padding: 0 0 0 2.2em; max-height: min(40dvh, 20rem); overflow-y: auto; }
+/* As wide as the panel's own room, up to a line of text, and on a phone no taller than the controls it covers. Positioned, it also holds what is placed inside it for screen readers, and clips that as it scrolls. */
+.steps ol {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  z-index: 1;
+  width: min(24rem, 100cqw);
+  max-height: 17rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px 12px 8px 2.4em;
+  /* A hair short of solid: over a solid box that scrolls, Chromium's software renderer leaves out the parts of the view above and beside it. */
+  background: color-mix(in srgb, var(--field) 99.5%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .steps li { padding: 2px 0; }
+/* A drawn step is a button that goes to it. The one being tied has a bar at its side, not only another colour. */
+.steps li button { display: block; width: 100%; padding: 4px 10px; font-size: inherit; font-weight: inherit; text-align: start; background: none; border: 0 solid transparent; border-inline-start-width: 4px; border-radius: 0 8px 8px 0; }
+.steps li button[aria-current="step"] { background: var(--bg); border-color: var(--accent); }
+.steps li:not(.built) { padding-inline-start: 14px; }
 .steps li .op { font-weight: 600; }
 .steps li .material { display: block; color: var(--soft); font-size: 13px; }
 .steps li .state { display: block; font-size: 13px; }
 .steps li .seated { display: block; font-size: 13px; color: var(--soft); }
 .steps li.built .state { color: var(--ink); }
 .steps li.not_built .state, .steps li.refused .state { color: var(--soft); }
-.steps[open] { flex-basis: 100%; }
 
 /* The frame rate, when the address asks for it with #fps: in the view's corner. */
-.fps { position: absolute; left: 8px; bottom: 8px; margin: 0; padding: 2px 6px; font-size: 12px; font-variant-numeric: tabular-nums; background: var(--field); color: var(--ink); border-radius: 4px; pointer-events: none; }
+.fps { position: absolute; left: 8px; top: 8px; margin: 0; padding: 2px 6px; font-size: 12px; font-variant-numeric: tabular-nums; background: var(--field); color: var(--ink); border-radius: 4px; pointer-events: none; }
 /* The hint has a line of its own, so it never fits beside the station and "Whole fly". */
 .hint { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--soft); }
+/* Where the panel has no room for that line, the hint lies over the foot of the view instead, under the fly, and lets every touch through. */
+.view .hint { display: none; position: absolute; inset: auto 0 0; padding: 6px 16px; line-height: 1.3; text-align: center; color: var(--stage-ink); pointer-events: none; }
 .locale { flex: none; margin-inline-start: auto; }
 
 /*
- * Wide, or a phone held sideways: the controls in a grid. The first row has the pattern, then Pause and the
- * thread's progress, then the steps; the second the station slider, "Whole fly" and the language; the third
- * the hint. Open, the steps hang over the view rather than push it down.
+ * A short upright phone, as when an app shows the page between bars of its own. The pattern's name is in the header
+ * already, the hint lies over the view, and the station's ends are named beside its slider, so that the view keeps the
+ * height.
  */
-@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
-  .panel {
-    display: grid;
-    grid-template-columns: minmax(min-content, 16rem) minmax(0, 1fr) auto auto;
-    grid-template-areas: "what play play steps" "station station reset locale" "hint hint hint hint";
-    align-items: center;
-    gap: 6px 16px;
-  }
-  .what { grid-area: what; flex-direction: column; }
-  .play { grid-area: play; }
-  .station { grid-area: station; }
-  .reset { grid-area: reset; }
-  .hint { grid-area: hint; }
-  .steps { grid-area: steps; position: relative; }
-  .locale { grid-area: locale; margin: 0; }
-  /* The station's name and value sit beside its slider when there is room. */
-  .slider { flex: 1 0 14rem; }
-  .steps ol {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 4px);
-    z-index: 1;
-    width: max-content;
-    max-width: min(24rem, 80vw);
-    max-height: 60dvh;
-    margin: 0;
-    padding: 8px 12px 8px 2.4em;
-    background: var(--field);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
+@media (orientation: portrait) and (max-height: 760px) and (max-width: 759.98px) {
+  .panel .hint, .what strong { display: none; }
+  .view .hint { display: block; }
+  .slider { display: flex; align-items: center; }
+  .slider input { flex: 1; }
 }
 
 /*
- * Phones held sideways: the same grid, tighter, so the view keeps most of the height. The pattern's name
- * is in the header already, so the first row shows the hook or tube, cut short if need be, and its size
- * in full, and the hint is left out. Narrower than a phone held sideways, as on a desktop zoomed far in,
- * the controls stack as they do upright and the page scrolls.
+ * Wide: the controls in a grid of three columns, as on a tablet. The first row has the step being tied, then the
+ * progress of the tying with Back, Pause and Next; the second the pattern, the station slider and "Whole fly"; the
+ * third the hint, the steps and the language.
+ */
+@media (min-width: 760px) and (min-height: 520.02px), (min-width: 760px) and (orientation: portrait) {
+  .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: "now play play" "what station reset" "hint steps locale";
+    align-items: center;
+    gap: 6px 16px;
+  }
+  .now { grid-area: now; align-self: start; }
+  .what { grid-area: what; flex-direction: column; }
+  .play { grid-area: play; }
+  .play input { flex: 1 1 12rem; }
+  /* As wide as they need, and all three as wide as the widest. */
+  .moves { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .station { grid-area: station; }
+  .reset { grid-area: reset; }
+  .hint { grid-area: hint; }
+  .steps { grid-area: steps; justify-self: start; }
+  .locale { grid-area: locale; margin: 0; }
+  /* The station's name and value sit beside its slider when there is room, and the ends' names beside that. */
+  .slider { flex: 1 0 14rem; display: flex; align-items: center; }
+  .slider input { flex: 1; }
+  .steps ol { max-height: 60dvh; }
+}
+/* Wider still, the steps and the language have a column of their own, and the hint a line of its own. */
+@media (min-width: 1080px) and (min-height: 520.02px) {
+  .panel {
+    grid-template-columns: 26rem minmax(0, 1fr) auto auto;
+    grid-template-areas: "now play play steps" "what station reset locale" ". hint hint hint";
+  }
+  .steps ol { left: auto; right: 0; }
+}
+
+/*
+ * Phones held sideways: height is short and width is not, so the panel stands beside the view, laid out as it is
+ * upright, and the view keeps all the height under the header. A panel taller than that scrolls by itself, with the
+ * step being tied and its buttons at the top. Narrower than a phone held sideways, as on a desktop zoomed far in, the
+ * controls stack as they do upright and the page scrolls.
  */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .app { height: 100dvh; }
   .bar { padding-block: 4px; flex-wrap: nowrap; }
-  .panel { grid-template-columns: minmax(min-content, 9rem) minmax(0, 1fr) auto auto; gap: 4px 12px; padding-block: 4px 6px; }
-  .what { display: block; font-size: 13px; line-height: 1.25; }
-  .what strong { display: none; }
-  .what span { font-size: 13px; }
-  .what .armature { display: flex; flex-direction: column; }
-  /* contain keeps the label's length out of the armature's width, so a long label is cut short instead. */
-  .what .label { contain: inline-size; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .what .sep { display: none; }
-  .station label, .slider span, .play label { font-size: 12px; }
-  /* Here height is short and width is not: the ends' names go back beside the slider. */
-  .slider { display: flex; align-items: center; gap: 8px; }
-  .slider input { flex: 1; min-height: 44px; }
-  .hint { display: none; }
-  .main { grid-template-rows: minmax(160px, 1fr) auto; }
+  .main { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) clamp(17rem, 38vw, 22rem); }
+  .panel { align-content: start; overflow-y: auto; border-top: 0; border-inline-start: 1px solid var(--line); padding-block: 8px; }
+  .panel .hint, .what strong { display: none; }
+  .view .hint { display: block; }
+  .moves button { padding-inline: 6px; }
+  /* No taller than what is left of the panel above the steps' button when it is scrolled to its end. */
+  .steps ol { max-height: min(17rem, calc(100dvh - 10rem)); }
 }
