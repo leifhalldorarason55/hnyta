@@ -11,7 +11,8 @@
  * Each rule lives in one pure function, so it can be taken out or changed
  * without touching a generator or the rest of the runner: a span's params and
  * what the built beads report go in, and the params to build with and the
- * list of moves come out. Generators do not know about beads.
+ * list of moves come out, or only a reason to refuse. Generators do not know
+ * about beads.
  *
  * WHAT IS SEATED
  * A span: a `from` and a `to`. The runner seats the spans of the four
@@ -21,9 +22,16 @@
  * span as seated (shell.ts, S2), so the Pheasant Tail Nymph's thorax, which
  * the pattern ends at station 0.1, under the bead, keeps its whole shape
  * between station 0.4 and the keep-out's edge at 0.2157. Bead steps are not
- * seated. Single stations (`station`, `tagTo`) are not read yet: each later
- * task that builds an operation with one settles how that operation reads it,
- * and seats it on the side the thread is on.
+ * seated.
+ *
+ * A SINGLE STATION IS NOT MOVED: heldClear
+ * A tail is tied in at one station, with its bind in front of it (tail.ts, T1
+ * and T2). Moving it would move the tail along the hook, which is the
+ * pattern's to say. So a tail_tie_in whose bind lies under a bead anywhere,
+ * or whose station does, is refused, with the numbers. A bind that ends at a
+ * keep-out's edge, on either side, only touches the bead's place and is built.
+ * The other single stations (a tie_in's, `tagTo`) are not read yet: each later
+ * task that builds an operation with one settles how that operation reads it.
  *
  * THE CASES OF seatSpan, for each keep-out in the order the beads were built
  * A station x is under a bead when it lies strictly between the keep-out's
@@ -128,6 +136,7 @@
 import { cornerRadiusAt, profileRadiusAt } from "./armature";
 import type { BeadResult, KeepOutEdges } from "./bead";
 import { figure, shown } from "./shown";
+import { highestBetween } from "./surface";
 import type { RadiusProfile } from "./types";
 
 /** The part of the tying zone a built bead keeps later steps out of. */
@@ -225,14 +234,17 @@ export function seatSpan<P extends { readonly from: number; readonly to: number 
 }
 
 /**
- * The largest radius of a profile between two stations. The profile runs
- * straight between its samples, so it is largest at one of them or at an end.
+ * Whether what is held on a span, front first, is clear of the beads built
+ * before it: the reason it is not, in English for the console, or undefined
+ * when it is. Nothing is moved.
  */
-function highestBetween(profile: RadiusProfile, from: number, to: number): number {
-  const last = profile.radii_mm.length - 1;
-  let highest = Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
-  for (let i = Math.max(0, Math.ceil(from * last)); i <= Math.min(last, Math.floor(to * last)); i++) highest = Math.max(highest, profile.radii_mm[i]!);
-  return highest;
+export function heldClear(held: { readonly from: number; readonly to: number }, keepOuts: readonly KeepOut[]): string | undefined {
+  const met = keepOuts.find(({ front, rear }) => (rear === null || held.from < rear) && (front === null || held.to > front));
+  if (met === undefined) return undefined;
+  return (
+    `the step is held on the armature from station ${figure(held.from)} to its own station ${figure(held.to)}, and the bead ${shown(met.by)} keeps the tying zone ${reachOf(met)}: ` +
+    "nothing is tied in on a bead, so use a station further from it"
+  );
 }
 
 /**

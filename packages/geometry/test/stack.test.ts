@@ -1,6 +1,6 @@
 /**
  * The step runner: steps in the pattern's order, each bead, each thread, each
- * coil of wire and each body shell built on the surface the steps before it
+ * coil of wire, each tail and each body shell built on the surface the steps before it
  * left, a thread and a shell seated against the beads built before them and a
  * coil taken into a bead's bore, and steps with no generator yet and steps
  * their generator refuses leaving the surface as it was.
@@ -9,6 +9,7 @@
  * called by hand on the surface they should have been given. seating.test.ts
  * has the cases of seating.
  */
+import { createHash } from "node:crypto";
 import { Step } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -19,19 +20,24 @@ import {
   herlWrap,
   profileRadiusAt,
   stackSteps,
+  stepSeed,
+  tailTieIn,
   threadWrap,
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type FiberBundle,
   type RadiusProfile,
   type ShellResult,
   type StepOutcome,
+  type TailResult,
   type ThreadWrapResult,
   type WireWrapResult,
 } from "../src/index";
 import {
   accepted,
   beadThenThread,
+  hexTube,
   library,
   LIBRARY_BEAD,
   LIBRARY_FIBERS,
@@ -43,6 +49,7 @@ import {
   type BeadStep,
   type FiberWrapStep,
   type HerlWrapStep,
+  type TailTieInStep,
   type ThreadWrapStep,
   type WireWrapStep,
 } from "./fixtures";
@@ -113,6 +120,27 @@ const plainShell = (result: ShellResult) => ({
   rings: { stations: Array.from(result.geometry.rings.stations), radii: Array.from(result.geometry.rings.radii_mm) },
   counts: [result.geometry.vertexCount, result.geometry.ringCount, result.geometry.sides],
   over: surface(result.over),
+  fibers: result.fibers && plainFibers(result.fibers),
+});
+
+/** The counts of some fibers and their barbules, and a fingerprint of each of their buffers, so two can be compared with toEqual. There are too many numbers to show where they differ. */
+const plainFibers = ({ barbs, barbules }: FiberBundle) =>
+  [barbs, barbules].map((set) => ({
+    counts: [set.fiberCount, set.pointCount],
+    buffers: [set.starts, set.positions, set.radii_mm, set.u, set.along, set.shade, set.depth].map((values) =>
+      createHash("sha256").update(Buffer.from(values.buffer, values.byteOffset, values.byteLength)).digest("hex"),
+    ),
+  }));
+
+/** Everything a tail_tie_in step made, as plain values, so two can be compared with toEqual. */
+const plainTail = (result: TailResult) => ({
+  material: result.material,
+  fibers: plainFibers(result.fibers),
+  wrap: plain(result.wrap),
+  span: result.span,
+  held_mm: result.held_mm,
+  length_mm: result.length_mm,
+  over: surface(result.over),
 });
 
 /** The thread a built thread_wrap step laid; fails the test for any other outcome. */
@@ -139,6 +167,12 @@ function builtShell(outcome: StepOutcome | undefined): ShellResult {
   return outcome.shell;
 }
 
+/** The tail a built tail_tie_in step tied in; fails the test for any other outcome. */
+function builtTail(outcome: StepOutcome | undefined): TailResult {
+  if (outcome?.status !== "built" || outcome.kind !== "tail") throw new Error(`expected a built tail, got ${outcome?.status ?? "nothing"}`);
+  return outcome.tail;
+}
+
 const kindsOf = (steps: readonly StepOutcome[]): string[] => steps.map((outcome) => (outcome.status === "built" ? outcome.kind : outcome.status));
 
 const beadAt = (station: number, id = "bead"): BeadStep => ({ id, op: "bead", params: { material: LIBRARY_BEAD, station } });
@@ -155,6 +189,12 @@ const herl = (id: string, from: number, to: number, more: Partial<HerlWrapStep["
   params: { material: LIBRARY_HERL, from, to, turns: 4, profile: { type: "bulb", rMax_mm: 1.1 }, ...more },
 });
 
+const tailAt = (id: string, station: number, more: Partial<TailTieInStep["params"]> = {}): TailTieInStep => ({
+  id,
+  op: "tail_tie_in",
+  params: { material: LIBRARY_FIBERS, station, count: 6, length: { mm: 8 }, ...more },
+});
+
 const run = (steps: readonly Step[], geometry: ArmatureGeometry = g, seed = 0) => stackSteps({ seed, steps: [...steps] }, geometry, materials);
 
 describe("the library's patterns", () => {
@@ -163,14 +203,15 @@ describe("the library's patterns", () => {
     if (!pattern) throw new Error(`the library has no pattern ${id}`);
     return { pattern, geometry: buildArmature(library[pattern.armature.model]!, pattern.armature.size) };
   };
-  const BUILT: readonly Step["op"][] = ["bead", "thread_wrap", "wire_wrap", "fiber_wrap", "herl_wrap"];
+  /** The operations with a generator. A tail_tie_in's builds tails of fiber bundles on a round surface: the nymph's, and neither of the Red Frances's. */
+  const BUILT: readonly Step["op"][] = ["bead", "thread_wrap", "wire_wrap", "tail_tie_in", "fiber_wrap", "herl_wrap"];
   const statusesOf = (ops: readonly Step["op"][]) => ops.map((op) => (BUILT.includes(op) ? "built" : "not_built"));
 
   it("are the two these tests are written for", () => {
     expect(patterns.map((pattern) => pattern.id)).toEqual(["pheasant-tail-nymph-bh", "red-frances-tube"]);
   });
 
-  it("Pheasant Tail Nymph: one outcome for each step, in the pattern's order: the bead, the lead wire, the thread, the abdomen and the thorax built, the rest not built yet", () => {
+  it("Pheasant Tail Nymph: one outcome for each step, in the pattern's order: the bead, the lead wire, the thread, the tail, the abdomen and the thorax built, the rest not built yet", () => {
     const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
     const { steps } = stackSteps(pattern, geometry, materials);
     expect(steps).toHaveLength(pattern.steps.length);
@@ -180,7 +221,7 @@ describe("the library's patterns", () => {
     expect(steps.map((outcome) => outcome.status)).toEqual(statusesOf(pattern.steps.map((step) => step.op)));
     // The two shells are steps 6 and 9, with steps that have no generator yet before, between and after them.
     expect(pattern.steps.slice(3).map((step) => step.op)).toEqual(["tail_tie_in", "tie_in", "fiber_wrap", "rib_helix", "tie_in", "herl_wrap", "wing_case", "whip_finish"]);
-    expect(kindsOf(steps)).toEqual(["bead", "wire", "thread", "not_built", "not_built", "shell", "not_built", "not_built", "shell", "not_built", "not_built"]);
+    expect(kindsOf(steps)).toEqual(["bead", "wire", "thread", "tail", "not_built", "shell", "not_built", "not_built", "shell", "not_built", "not_built"]);
   });
 
   it("Pheasant Tail Nymph: the bead is the generator's own on the bare armature, from station 0 to 0.2145, and its keep-out is the runner's", () => {
@@ -267,7 +308,30 @@ describe("the library's patterns", () => {
     expect(Math.max(...after.radii_mm)).toBeGreaterThan(1.49);
   });
 
-  it("Pheasant Tail Nymph: the abdomen is not moved, and is the generator's own on the surface the thread left: 154 rings from the bend to station 0.4", () => {
+  it("Pheasant Tail Nymph: the tail is the generator's own on the surface the thread left, pinned with that thread, and reaches 0.38 mm from the axis, under the abdomen", () => {
+    const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
+    const { steps } = stackSteps(pattern, geometry, materials);
+    const step = pattern.steps[3]!;
+    if (step.op !== "tail_tie_in") throw new Error("the nymph's fourth step is its tail");
+    expect(step.params).toEqual({ material: LIBRARY_FIBERS, station: 1, count: 6, length: { ratio: 0.78 }, splay_deg: 8 });
+    const before = built(steps[2]).over;
+    const tail = builtTail(steps[3]);
+    expect(plainTail(tail)).toEqual(plainTail(tailTieIn(step.params, geometry, before, stepSeed(pattern.seed, "tail"), materials, "thread_8_0_black")));
+    // As long as the body: from the bead's rear rim to the bend it is 9.03 mm.
+    expect(tail.length_mm).toBeCloseTo(8.97, 9);
+    expect((1 - builtBead(steps[0]).span.to) * 11.5).toBeCloseTo(9.03, 2);
+    // The turns that pin it, and the surface with the butts and the turns on it: 0.27, 0.08 and 0.03.
+    expect(tail.span.to).toBe(1);
+    expect(tail.span.from).toBeCloseTo(1 - 0.87 / 11.5, 12);
+    expect(tail.wrap.totalTurns).toBe(5);
+    expect(tail.wrap.material).toBe("thread_8_0_black");
+    const first = Math.floor(tail.span.from * 255);
+    for (let i = 0; i < 256; i++) expect(tail.over.radii_mm[i]).toBeCloseTo(i < first ? before.radii_mm[i]! : 0.38, 12);
+    // The abdomen covers all of it.
+    expect(builtShell(steps[5]).geometry.rings.radii_mm[0]).toBe(0.45);
+  });
+
+  it("Pheasant Tail Nymph: the abdomen is not moved, and is the generator's own on the surface the tail left, fibers and all: 154 rings from the bend to station 0.4", () => {
     const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
     const { steps } = stackSteps(pattern, geometry, materials);
     const step = pattern.steps[5]!;
@@ -275,9 +339,9 @@ describe("the library's patterns", () => {
     expect(step.params).toEqual({ material: LIBRARY_FIBERS, from: 1, to: 0.4, turns: 6, profile: { type: "linear", r0_mm: 0.45, r1_mm: 0.8 }, twistFibers: true });
     // Both its ends are behind the bead's keep-out, so nothing is moved.
     expect(steps[5]).not.toHaveProperty("seated");
-    const { surface: before } = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 3) }, geometry, materials);
+    const { surface: before } = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 5) }, geometry, materials);
     const abdomen = builtShell(steps[5]);
-    expect(plainShell(abdomen)).toEqual(plainShell(fiberWrap(step.params, geometry, before, pattern.seed, materials)));
+    expect(plainShell(abdomen)).toEqual(plainShell(fiberWrap(step.params, geometry, before, stepSeed(pattern.seed, step.id), materials)));
     expect(abdomen.span).toEqual({ from: 0.4, to: 1 });
     expect(abdomen.totalTurns).toBe(6);
     const { rings, ringCount, vertexCount, indices } = abdomen.geometry;
@@ -621,9 +685,10 @@ describe("stacking", () => {
     const pattern = accepted({ model: "nymph_2xl_2xh", size: "14" }, [base, body, tie]);
     const { steps, surface: after, keepOuts } = stackSteps(pattern, g, materials);
     expect(kindsOf(steps)).toEqual(["thread", "shell", "thread"]);
-    const a = threadWrap(base.params, g, bareRadiusProfile(g), 7, materials);
-    const b = fiberWrap(body.params, g, a.over, 7, materials);
-    const c = threadWrap(tie.params, g, b.over, 7, materials);
+    const seedOf = (step: Step): number => stepSeed(pattern.seed, step.id);
+    const a = threadWrap(base.params, g, bareRadiusProfile(g), seedOf(base), materials);
+    const b = fiberWrap(body.params, g, a.over, seedOf(body), materials);
+    const c = threadWrap(tie.params, g, b.over, seedOf(tie), materials);
     expect(plain(built(steps[0]))).toEqual(plain(a));
     expect(plainShell(builtShell(steps[1]))).toEqual(plainShell(b));
     expect(plain(built(steps[2]))).toEqual(plain(c));
@@ -651,7 +716,7 @@ describe("stacking", () => {
     const collar = herl("collar", 0.5, 0.2);
     const { steps, surface: after } = run([weight, body, collar]);
     const a = wireWrap(weight.params, g, bareRadiusProfile(g), 0, materials);
-    const b = fiberWrap(body.params, g, a.over, 0, materials);
+    const b = fiberWrap(body.params, g, a.over, stepSeed(0, body.id), materials);
     const c = herlWrap(collar.params, g, b.over, 0, materials);
     expect(plainShell(builtShell(steps[1]))).toEqual(plainShell(b));
     expect(plainShell(builtShell(steps[2]))).toEqual(plainShell(c));
@@ -705,9 +770,8 @@ describe("steps with no generator yet", () => {
     expect(surface(between.surface)).toEqual(surface(without.surface));
   });
 
-  it("include every operation but bead, thread_wrap, wire_wrap, fiber_wrap and herl_wrap", () => {
+  it("include every operation but bead, thread_wrap, wire_wrap, tail_tie_in, fiber_wrap and herl_wrap", () => {
     const others: Step[] = [
-      { id: "tail", op: "tail_tie_in", params: { material: "pt_fibers_natural", station: 1, count: 6, length: { mm: 4 } } },
       tieIn,
       { id: "body", op: "dubbing_body", params: { material: "dubbing_wool_red", from: 1, to: 0.2, profile: { type: "constant", r_mm: 0.6 } } },
       { id: "rib", op: "rib_helix", params: { material: "copper_wire_small", from: 1, to: 0.4, turns: 5 } },
@@ -716,22 +780,93 @@ describe("steps with no generator yet", () => {
       { id: "wingcase", op: "wing_case", params: { tieIn: "rib_tiein", from: 0.4, to: 0.1 } },
       whip,
     ];
-    // Each is a step the schema accepts, and together they are every operation it has but the five with a generator,
+    // Each is a step the schema accepts, and together they are every operation it has but the six with a generator,
     // so a new operation makes this list, and the runner, need a look.
     for (const step of others) expect(Step.parse(step)).toEqual(step);
     const schemaOps = Step.options.map((option) => option.shape.op.value);
-    expect(others.map((step) => step.op).sort()).toEqual(schemaOps.filter((op) => !["bead", "thread_wrap", "wire_wrap", "fiber_wrap", "herl_wrap"].includes(op)).sort());
-    expect(others).toHaveLength(8);
+    expect(others.map((step) => step.op).sort()).toEqual(schemaOps.filter((op) => !["bead", "thread_wrap", "wire_wrap", "tail_tie_in", "fiber_wrap", "herl_wrap"].includes(op)).sort());
+    expect(others).toHaveLength(7);
     expect(schemaOps).toHaveLength(13);
     const { steps, surface: after, keepOuts } = run(others);
     expect(steps.map((outcome) => outcome.status)).toEqual(others.map(() => "not_built"));
     expect(surface(after)).toEqual(surface(bareRadiusProfile(g)));
     expect(keepOuts).toEqual([]);
-    // The five that have one are built: the bead, the wire and the thread each as its own kind, and the two bodies as shells.
-    const withGenerator: Step[] = [beadAt(0), lead("weight", 0.3, 0.6), thread("base", { from: 0.3 }), fibers("abdomen", 1, 0.4), herl("thorax", 0.4, 0.1)];
+    // The six that have one are built: the bead, the wire, the thread and the tail each as its own kind, and the two bodies as shells.
+    const withGenerator: Step[] = [beadAt(0), lead("weight", 0.3, 0.6), thread("base", { from: 0.3 }), tailAt("tail", 1), fibers("abdomen", 1, 0.4), herl("thorax", 0.4, 0.1)];
     for (const step of withGenerator) expect(Step.parse(step)).toEqual(step);
     expect([...withGenerator, ...others].map((step) => step.op).sort()).toEqual([...schemaOps].sort());
-    expect(kindsOf(run(withGenerator).steps)).toEqual(["bead", "wire", "thread", "shell", "shell"]);
+    expect(kindsOf(run(withGenerator).steps)).toEqual(["bead", "wire", "thread", "tail", "shell", "shell"]);
+  });
+
+  it("include a tail of hair, and a tail on a surface that is not round: by the kind of the material and the surface, and by nothing else", () => {
+    const base = thread("base", { to: 1 });
+    const hair = tailAt("hair", 1, { material: "calf_tail_brown" });
+    const round = run([base, tailAt("tail", 1), hair]);
+    expect(kindsOf(round.steps)).toEqual(["thread", "tail", "not_built"]);
+    expect(round.steps[2]).toEqual({ status: "not_built", step: hair });
+    // It leaves the surface as it was.
+    expect(surface(round.surface)).toEqual(surface(builtTail(round.steps[1]).over));
+    // A hex tube is not round, and neither is thread wound on one. Bound on a round body on the same tube, the same tail is built.
+    const tube = buildArmature(hexTube, "10mm");
+    expect(kindsOf(run([base, tailAt("tail", 1)], tube).steps)).toEqual(["thread", "not_built"]);
+    expect(kindsOf(run([tailAt("tail", 1)], tube).steps)).toEqual(["not_built"]);
+    expect(kindsOf(run([tailAt("tail", 1)]).steps)).toEqual(["refused"]);
+    // Hair waits whether or not the step would be refused for something else, and so does a tail on a flat. Fibers on a round hook do not.
+    expect(kindsOf(run([{ ...hair, params: { ...hair.params, station: 0.01 } }, tailAt("tail", 0.01)]).steps)).toEqual(["not_built", "refused"]);
+    // A material that is in no library, or that no tail is made of, is refused and not left waiting.
+    expect(kindsOf(run([base, tailAt("tail", 1, { material: "no_such_fibers" }), tailAt("wire", 1, { material: LIBRARY_LEAD })]).steps)).toEqual(["thread", "refused", "refused"]);
+  });
+});
+
+describe("a tail", () => {
+  const base = thread("base", { to: 1 });
+
+  it("is the generator's own, on the surface before it and with its own step's seed, and what comes after lies on the turns that pin it", () => {
+    const tail = tailAt("tail", 0.8);
+    const after = thread("after", { from: 0.5, to: 1 });
+    const { steps } = run([base, tail, after], g, 4127);
+    const under = built(steps[0]).over;
+    const expected = tailTieIn(tail.params, g, under, stepSeed(4127, "tail"), materials, "thread_8_0_black");
+    expect(plainTail(builtTail(steps[1]))).toEqual(plainTail(expected));
+    expect(steps[1]).not.toHaveProperty("seated");
+    expect(plain(built(steps[2]))).toEqual(plain(threadWrap(after.params, g, expected.over, 0, materials)));
+    // Under the pinning turns' surface the thread after it is a fiber and two threads higher than it would be.
+    const without = built(run([base, after], g, 4127).steps[1]).over;
+    expect(built(steps[2]).over.radii_mm[Math.round(0.77 * 255)]! - without.radii_mm[Math.round(0.77 * 255)]!).toBeCloseTo(0.08 + 0.03, 9);
+  });
+
+  it("changes when its own id does, and not when another step is added, changed or moved in front of the thread", () => {
+    const [tail, renamed] = [tailAt("tail", 1), tailAt("tail_2", 1)];
+    const fibersOf = (...steps: Step[]) => plainFibers(builtTail(run([...steps]).steps.find((o) => o.step.op === "tail_tie_in")).fibers);
+    const own = fibersOf(base, tail);
+    expect(fibersOf(base, renamed)).not.toEqual(own);
+    expect(fibersOf(lead("weight", 0.2, 0.5), base, tail)).toEqual(own);
+    expect(fibersOf(base, whip, tail, fibers("body", 1, 0.4))).toEqual(own);
+    expect(fibersOf({ ...base, id: "renamed" }, tail)).toEqual(own);
+  });
+
+  it("under a bead is refused with the bead's name and its numbers, and not moved; one tied in clear of the bead is built", () => {
+    // A bead in the middle of the hook, and thread in front of it and behind it.
+    const placed = [beadAt(0.4), thread("front", { from: 0, to: 0.38 }), thread("rear", { from: 0.65, to: 1 })];
+    const keepOut = run(placed).keepOuts[0]!;
+    const bind = 0.87 / 11.5;
+    const outcomeAt = (station: number) => run([...placed, tailAt("tail", station)]).steps[3]!;
+    const reasonAt = (station: number): string => {
+      const outcome = outcomeAt(station);
+      if (outcome.status !== "refused") throw new Error(`expected the tail at ${station} to be refused`);
+      expect(outcome).not.toHaveProperty("seated");
+      return outcome.reason;
+    };
+    expect(kindsOf([outcomeAt(1), outcomeAt(keepOut.front!), outcomeAt(keepOut.rear! + bind + 1e-9)])).toEqual(["tail", "tail", "tail"]);
+    // Its station under the bead, and its bind alone.
+    expect(reasonAt(0.5)).toBe(
+      `the step is held on the armature from station 0.424348 to its own station 0.5, and the bead "bead" keeps the tying zone from station ${Number(keepOut.front!.toPrecision(6))} to station ${Number(keepOut.rear!.toPrecision(6))}: ` +
+        "nothing is tied in on a bead, so use a station further from it",
+    );
+    expect(reasonAt(keepOut.front! + 0.001)).toContain("nothing is tied in on a bead");
+    expect(reasonAt(keepOut.rear! + bind - 0.001)).toContain("nothing is tied in on a bead");
+    // A refused tail leaves the surface as it was.
+    expect(surface(run([...placed, tailAt("tail", 0.5)]).surface)).toEqual(surface(run(placed).surface));
   });
 });
 
@@ -949,15 +1084,17 @@ describe("the same pattern gives the same steps", () => {
             return { wire: plainWire(o.wrap), seated: o.seated };
           case "thread":
             return { thread: plain(o.wrap), seated: o.seated };
+          case "tail":
+            return { tail: plainTail(o.tail) };
           case "shell":
             return { shell: plainShell(o.shell), seated: o.seated };
         }
       };
-      const result = (o: StepOutcome) => (o.status !== "built" ? undefined : o.kind === "bead" ? o.bead : o.kind === "shell" ? o.shell : o.wrap);
+      const result = (o: StepOutcome) => (o.status !== "built" ? undefined : o.kind === "bead" ? o.bead : o.kind === "shell" ? o.shell : o.kind === "tail" ? o.tail : o.wrap);
       expect(once.steps.map(made)).toEqual(twice.steps.map(made));
       expect(once.steps.some((o) => o.status === "built")).toBe(true);
-      // Every kind the pattern builds is compared: the nymph's bead, coil, thread and two shells, and the Red Frances's thread.
-      expect(once.steps.flatMap((o) => (o.status === "built" ? [o.kind] : []))).toEqual(pattern.id === "pheasant-tail-nymph-bh" ? ["bead", "wire", "thread", "shell", "shell"] : ["thread"]);
+      // Every kind the pattern builds is compared: the nymph's bead, coil, thread, tail and two shells, and the Red Frances's thread.
+      expect(once.steps.flatMap((o) => (o.status === "built" ? [o.kind] : []))).toEqual(pattern.id === "pheasant-tail-nymph-bh" ? ["bead", "wire", "thread", "tail", "shell", "shell"] : ["thread"]);
       // Each call builds its own: no result is shared between the two.
       once.steps.forEach((o, i) => {
         if (o.status === "built") expect(result(o)).not.toBe(result(twice.steps[i]!));

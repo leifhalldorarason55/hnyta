@@ -35,7 +35,7 @@ export interface Shaders {
 }
 
 /** Puts one chunk's lines in, or throws if the shader has no such chunk, so a missing chunk is never silent. */
-function insert(source: string, chunk: string, lines: string, where: "after" | "before"): string {
+export function insertLines(source: string, chunk: string, lines: string, where: "after" | "before"): string {
   const at = source.indexOf(chunk);
   if (at < 0 || source.indexOf(chunk, at + chunk.length) >= 0) throw new Error(`the shader should hold ${chunk} exactly once`);
   return where === "after" ? source.replace(chunk, `${chunk}\n${lines}`) : source.replace(chunk, `${lines}\n${chunk}`);
@@ -51,10 +51,10 @@ function insert(source: string, chunk: string, lines: string, where: "after" | "
  */
 export function addReveal(shaders: Shaders, p: RevealUniform, lip = false): void {
   shaders.uniforms.p = p;
-  let vertex = insert(shaders.vertexShader, REVEAL_CHUNKS.vertexCommon, "attribute float u;\nvarying float vU;", "after");
-  vertex = insert(vertex, REVEAL_CHUNKS.vertexBegin, "\tvU = u;", "after");
-  let fragment = insert(shaders.fragmentShader, REVEAL_CHUNKS.fragmentCommon, "uniform float p;\nvarying float vU;", "after");
-  fragment = insert(fragment, REVEAL_CHUNKS.fragmentClip, lip ? "\tif (vU - fwidth(vU) > p) discard;" : "\tif (vU > p) discard;", "before");
+  let vertex = insertLines(shaders.vertexShader, REVEAL_CHUNKS.vertexCommon, "attribute float u;\nvarying float vU;", "after");
+  vertex = insertLines(vertex, REVEAL_CHUNKS.vertexBegin, "\tvU = u;", "after");
+  let fragment = insertLines(shaders.fragmentShader, REVEAL_CHUNKS.fragmentCommon, "uniform float p;\nvarying float vU;", "after");
+  fragment = insertLines(fragment, REVEAL_CHUNKS.fragmentClip, lip ? "\tif (vU - fwidth(vU) > p) discard;" : "\tif (vU > p) discard;", "before");
   shaders.vertexShader = vertex;
   shaders.fragmentShader = fragment;
 }

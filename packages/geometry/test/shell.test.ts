@@ -5,7 +5,8 @@
  *
  * What the shapes should be is worked out here on its own, from the readings
  * in the header of shell.ts, not with the package's helpers, so the two have
- * to agree. stack.test.ts has the shells in a pattern: the nymph's abdomen
+ * to agree. winding.test.ts has the fibers that lie on a fiber_wrap's shell.
+ * stack.test.ts has the shells in a pattern: the nymph's abdomen
  * over its lead, its thorax behind the bead, and a thread laid on a shell.
  */
 import type { Armature, MaterialLibrary, Profile, Step } from "@hnyta/schema";
@@ -643,6 +644,8 @@ describe("S5: the surface it leaves", () => {
   it.each(BODIES)("$name: holds every vertex of the shell, is nowhere inside the surface under it, and is round where the shell lies", (body) => {
     const { g, params, under, result } = wrapBody(body);
     const { over, geometry } = result;
+    // It keeps the surface it was built on as it was given, for whoever shows it half on.
+    expect(result.under).toBe(under);
     expect(over.radii_mm).toHaveLength(PROFILE_SAMPLES);
     const out = (v: number): number => {
       const { station, n, b } = placeOf(g, vec(geometry.positions, v));
@@ -727,30 +730,42 @@ describe("S5: the surface it leaves", () => {
   });
 });
 
+/** A shell without the fibers that lie on it: they are winding.test.ts's. */
+const solidOf = ({ fibers: _, ...solid }: ShellResult): Omit<ShellResult, "fibers"> => solid;
+
 describe("S6: the turns", () => {
-  it("are totalTurns, whole or not, and change nothing else", () => {
-    const six = wrap({}).result;
+  it("are totalTurns, whole or not, and change nothing else about the shell", () => {
+    const six = solidOf(wrap({}).result);
     for (const turns of [1, 0.5, 7.25, MAX_WRAP_TURNS]) {
-      const other = wrap({ turns }).result;
+      const other = solidOf(wrap({ turns }).result);
       expect(other.totalTurns).toBe(turns);
       expect({ ...other, totalTurns: 6 }).toEqual(six);
     }
   });
 });
 
-describe("what is not read yet", () => {
-  it("twistFibers and strands change nothing, and nor does the seed", () => {
-    expect(wrap({ twistFibers: true }).result).toEqual(wrap({}).result);
-    expect(wrap({ twistFibers: false }).result).toEqual(wrap({}).result);
-    expect(wrapHerl({ strands: 5 })).toEqual(wrapHerl({}));
+describe("what changes nothing about the shell", () => {
+  it("twistFibers and the seed, which are the fibers' on it", () => {
+    const solid = solidOf(wrap({}).result);
+    expect(solidOf(wrap({ twistFibers: true }).result)).toEqual(solid);
+    expect(solidOf(wrap({ twistFibers: false }).result)).toEqual(solid);
     const g = buildArmature(nymph, "14");
     const params = wrap({}).params;
-    for (const seed of [1, 4127, 2 ** 31, -7]) expect(fiberWrap(params, g, bareRadiusProfile(g), seed, materials)).toEqual(wrap({}).result);
+    for (const seed of [1, 4127, 2 ** 31, 2 ** 32 - 1]) expect(solidOf(fiberWrap(params, g, bareRadiusProfile(g), seed, materials))).toEqual(solid);
   });
 
-  it("the two operations make the same shell of the same span, profile and turns: only the material differs", () => {
+  it("strands and the seed of a herl_wrap, which are not read yet: it has no fibers", () => {
+    expect(wrapHerl({})).not.toHaveProperty("fibers");
+    expect(wrapHerl({ strands: 5 })).toEqual(wrapHerl({}));
+    const g = buildArmature(nymph, "14");
+    const params: HerlWrapParams = { material: LIBRARY_HERL, from: 0.4, to: 0.2, turns: 4, profile: { type: "bulb", rMax_mm: 1.1 } };
+    for (const seed of [1, 4127, 2 ** 31, 2 ** 32 - 1]) expect(herlWrap(params, g, bareRadiusProfile(g), seed, materials)).toEqual(wrapHerl({}));
+  });
+
+  it("which of the two operations it is: of the same span, profile and turns they make the same shell, and only the material and the fibers differ", () => {
     const same = { from: 0.4, to: 0.2, turns: 4, profile: { type: "bulb", rMax_mm: 1.1 } } as const;
-    expect({ ...wrapHerl(same), material: LIBRARY_FIBERS }).toEqual(wrap(same).result);
+    expect({ ...wrapHerl(same), material: LIBRARY_FIBERS }).toEqual(solidOf(wrap(same).result));
+    expect(wrap(same).result.fibers).toBeDefined();
     expect(wrapHerl(same).material).toBe(LIBRARY_HERL);
   });
 });

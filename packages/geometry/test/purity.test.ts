@@ -67,8 +67,11 @@ function importsOf(code: string): string[] {
 /** A file beside this one in src (no way up and out of the package), or the schema package. */
 const allowedImport = (name: string): boolean => /^\.\/[\w-]+$/.test(name) || name === "@hnyta/schema";
 
-/** The members of Math that ECMAScript requires to be exact. Everything else on Math is refused. */
-const EXACT_MATH = "PI|sqrt|abs|min|max|floor|ceil|round|trunc|sign|fround";
+/**
+ * The members of Math that ECMAScript requires to be exact. Everything else on Math is refused.
+ * imul is one of them: the language defines it as a product of two whole numbers modulo 2^32, with nothing left to the engine.
+ */
+const EXACT_MATH = "PI|sqrt|abs|min|max|floor|ceil|round|trunc|sign|fround|imul";
 
 const BANNED: readonly { what: string; pattern: RegExp }[] = [
   { what: "an import whose target is not a plain quoted name", pattern: /\b(import|require)\s*\(\s*(?!(?:"[^"`\n]*"|'[^'`\n]*')\s*\))/ },

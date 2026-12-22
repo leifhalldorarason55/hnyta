@@ -18,6 +18,7 @@ import {
   bareRadiusProfile,
   bead,
   buildArmature,
+  heldClear,
   PROFILE_SAMPLES,
   profileRadiusAt,
   pushOf,
@@ -230,6 +231,30 @@ describe("seating against more than one bead", () => {
     const params = span(0.08, 1);
     expect(seatSpan(params, [])).toEqual({ params, seated: [] });
     expect(seatSpan(params, []).params).toBe(params);
+  });
+});
+
+describe("a single station, which is not moved", () => {
+  // What a tail_tie_in holds down: its bind, and its station at the rear end of it.
+  const beads = [atFront, middle, atRear];
+
+  it("is clear of a bead it does not reach, and of one it only touches, in front of it or behind it", () => {
+    expect(heldClear({ from: 0.45, to: 0.5 }, beads)).toBeUndefined();
+    expect(heldClear({ from: 0.4, to: 0.45 }, beads)).toBeUndefined();
+    expect(heldClear({ from: 0.75, to: 0.8 }, beads)).toBeUndefined();
+    expect(heldClear({ from: 0.15, to: 0.2 }, [middle])).toBeUndefined();
+    expect(heldClear({ from: 0, to: 1 }, [])).toBeUndefined();
+  });
+
+  it("is not clear when the bind reaches under a bead, or across it, or lies under it: the reason has the stations and the bead's name", () => {
+    expect(heldClear({ from: 0.39, to: 0.45 }, [middle])).toBe(
+      'the step is held on the armature from station 0.39 to its own station 0.45, and the bead "bead" keeps the tying zone from station 0.2 to station 0.4: nothing is tied in on a bead, so use a station further from it',
+    );
+    for (const held of [{ from: 0.15, to: 0.21 }, { from: 0.25, to: 0.3 }, { from: 0.1, to: 0.9 }]) expect(heldClear(held, [middle])).toContain("nothing is tied in on a bead");
+    // Beads at the ends of the zone, and the first one met of several.
+    expect(heldClear({ from: 0.2, to: 0.3 }, [atRear, atFront])).toContain('the bead "head"');
+    expect(heldClear({ from: 0.78, to: 0.81 }, [atRear, atFront])).toContain('the bead "butt"');
+    expect(heldClear({ from: 0.22, to: 0.3 }, beads)).toContain('the bead "head"');
   });
 });
 

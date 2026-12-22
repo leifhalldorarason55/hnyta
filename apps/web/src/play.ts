@@ -12,7 +12,10 @@
  * - a coil of wire is wound, and is then pushed into its bead if it was wound
  *   away from its place (the geometry package's push_mm);
  * - thread is wound;
- * - a body shell grows, from the end it is wound from to the other.
+ * - a tail's fibers are laid on the armature, and the turns of thread that pin
+ *   them are then wound;
+ * - a body grows, from the end it is wound from to the other, with its fibers
+ *   on it if they are drawn.
  * Between two parts nothing moves for PAUSE_S, so each reads as a step of its
  * own. A step that is not drawn has no part and takes no time.
  *
@@ -20,14 +23,16 @@
  * - winding goes by turns, because the tier counts turns, at an even pace, 5
  *   turns a second for thread and 3 for wire: wire is thicker, so at the
  *   thread's pace its turns would run together, and there are fewer of them;
- * - a body shell grows slower still, 0.6 s for each turn of its fibers or its
- *   herl: it has only a few turns, and its shape is what there is to see;
+ * - a body grows slower still, 0.6 s for each turn of its fibers or its herl:
+ *   it has only a few turns, and each is wide enough to follow round;
  * - a slide takes 2 s, long enough to follow the bead round the bend;
  * - a push takes 0.8 s, for a move of a millimetre;
- * - a slide and a push start and stop gently, as a hand does.
- * The Pheasant Tail Nymph takes 21.6 s: the bead 2 s, the lead 3.7 s and its
- * push 0.8 s, the thread 6.7 s, the abdomen 3.6 s, the thorax 2.4 s, and four
- * pauses. A thread alone takes the time it always has.
+ * - laying a tail on takes 1.2 s, for a move of a few millimetres;
+ * - a slide, a push and a tail laid on start and stop gently, as a hand does.
+ * The Pheasant Tail Nymph takes 24.4 s: the bead 2 s, the lead 3.7 s and its
+ * push 0.8 s, the thread 6.7 s, the tail 1.2 s and its turns of thread 1 s,
+ * the abdomen 3.6 s, the thorax 2.4 s, and five pauses. A thread alone takes
+ * the time it always has.
  *
  * PROGRESS
  * Progress is the share of the whole time, pauses included, from 0, nothing
@@ -39,11 +44,11 @@
  * on. Times that differ by rounding alone count as the same, so a progress
  * worked out for the start or the end of a part lands on it.
  *
- * HOW A NEW OPERATION JOINS (a tail, a rib)
+ * HOW A NEW OPERATION JOINS (a rib, a wing case)
  * Give it a plan in planOf, which does not compile until every kind of built
  * step has one: a list of stretches, each with its duration. If it goes on in
  * a way that is not here yet, add a word for it to Move, as "grow" is there
- * for a body shell. Its reveal then has that word, from 0 to 1, and whatever
+ * for a body. Its reveal then has that word, from 0 to 1, and whatever
  * draws the step reads it: revealAt(...)[part].grow. A step wound by turns
  * gives its turns, and the slider counts them. What the slider says of a new
  * kind of move is a message in the catalog, which steps.ts does not compile
@@ -59,10 +64,10 @@
  *   one fewer. Back from the first step shows the bare armature, and Next from
  *   there the first step.
  * - Neither does anything at its own end of the timeline.
- * - The slider's keys stop at notches: every turn, and every tenth of a slide
- *   or a push. Its page keys show a step finished, as Next and Back do. A
- *   screen reader that moves the slider by its own step goes to the next
- *   notch too (sliderMoved).
+ * - The slider's keys stop at notches: every turn, and every tenth of a slide,
+ *   a push or a tail laid on. Its page keys show a step finished, as Next and
+ *   Back do. A screen reader that moves the slider by its own step goes to the
+ *   next notch too (sliderMoved).
  */
 import type { StepOutcome } from "@hnyta/geometry";
 
@@ -76,7 +81,7 @@ export const THREAD_TURNS_PER_SECOND = 5;
 /** How fast wire is wound, in turns a second. */
 export const WIRE_TURNS_PER_SECOND = 3;
 
-/** How long a body shell takes to grow by one turn of what it is wound from, in seconds. */
+/** How long a body takes to grow by one turn of what it is wound from, in seconds. */
 export const GROW_S_PER_TURN = 0.6;
 
 /** How long something takes to slide onto the armature, in seconds, whatever the way. */
@@ -84,6 +89,9 @@ export const SLIDE_S = 2;
 
 /** How long a coil takes to be pushed into its bead, in seconds. */
 export const PUSH_S = 0.8;
+
+/** How long fibers take to be laid on the armature, in seconds. */
+export const LAY_S = 1.2;
 
 /** How long nothing moves between two steps, in seconds. */
 export const PAUSE_S = 0.6;
@@ -118,8 +126,8 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
 /* The timeline                                                        */
 /* ------------------------------------------------------------------ */
 
-/** The ways something goes on: slid along the armature, wound round it, pushed along it into its place, or grown along it as a body is. */
-export type Move = "slide" | "wind" | "push" | "grow";
+/** The ways something goes on: slid along the armature, wound round it, pushed along it into its place, laid down on it, or grown along it as a body is. */
+export type Move = "slide" | "wind" | "push" | "lay" | "grow";
 
 /** One movement of a part, from start to finish. */
 export interface Stretch {
@@ -162,6 +170,9 @@ export const windOn = (turns: number, turnsPerSecond: number): Stretch => ({ mov
 /** Something pushed along the armature into its place. */
 export const pushIn = (): Stretch => ({ move: "push", duration_s: PUSH_S, eased: true, turns: 0 });
 
+/** Fibers laid down on the armature, from where they are held over it. */
+export const layOn = (): Stretch => ({ move: "lay", duration_s: LAY_S, eased: true, turns: 0 });
+
 /** A body grown along the armature, by so many turns of what it is wound from. */
 export const growOn = (turns: number): Stretch => ({ move: "grow", duration_s: turns * GROW_S_PER_TURN, eased: false, turns });
 
@@ -177,6 +188,8 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
     }
     case "thread":
       return { step, stretches: [windOn(outcome.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
+    case "tail":
+      return { step, stretches: [layOn(), windOn(outcome.tail.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
     case "shell":
       return { step, stretches: [growOn(outcome.shell.totalTurns)] };
     default:

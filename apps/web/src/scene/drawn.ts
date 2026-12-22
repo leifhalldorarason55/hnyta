@@ -5,7 +5,8 @@ import type { Reveal } from "../play";
  * One layer of the fly made ready to draw, and the one call that shows it as
  * far on as its part of the timeline says (play.ts, revealAt). Each kind of
  * layer has its own way of going on: a bead moves, a coil of wire is wound and
- * then pushed, a thread is wound, a body shell grows.
+ * then pushed, a thread is wound, a tail is laid on and then pinned, a body
+ * grows.
  */
 export interface Drawn {
   /** What the scene draws. */

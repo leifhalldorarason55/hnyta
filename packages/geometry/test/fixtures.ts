@@ -48,6 +48,7 @@ export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
 export type BeadStep = Extract<Step, { op: "bead" }>;
 export type WireWrapStep = Extract<Step, { op: "wire_wrap" }>;
 export type FiberWrapStep = Extract<Step, { op: "fiber_wrap" }>;
+export type TailTieInStep = Extract<Step, { op: "tail_tie_in" }>;
 export type HerlWrapStep = Extract<Step, { op: "herl_wrap" }>;
 
 /** The library's one bead: 3.0 mm across, a 1.1 mm bore, countersunk. */
@@ -79,6 +80,20 @@ export const withWires = (wires: Record<string, number>): MaterialLibrary =>
   MaterialLibrary.parse({
     ...materials,
     ...Object.fromEntries(Object.entries(wires).map(([id, diameter_mm]) => [id, { kind: "wire", label: { en: `Test wire ${id}` }, diameter_mm, pbr: { color: "#888888", metalness: 1 } }])),
+  });
+
+/** What a made-up fiber material may give of its own: the rest is the library's pheasant tail, without its barbules. */
+export interface FiberSizes {
+  readonly fiberLength_mm?: readonly [number, number];
+  readonly fiberRadius_mm?: number;
+  readonly barbuleDensity?: number;
+}
+
+/** The library's materials and some made-up fibers, parsed through the schema like every other fixture. */
+export const withFibers = (fibers: Record<string, FiberSizes>): MaterialLibrary =>
+  MaterialLibrary.parse({
+    ...materials,
+    ...Object.fromEntries(Object.entries(fibers).map(([id, sizes]) => [id, { ...materials[LIBRARY_FIBERS]!, barbuleDensity: undefined, label: { en: `Test fibers ${id}` }, ...sizes }])),
   });
 
 /** The library's armatures and some made-up ones, parsed through the schema. */
@@ -193,6 +208,22 @@ export const shellCases: readonly ShellCase[] = patterns.flatMap((pattern) =>
       : [],
   ),
 );
+
+export interface TailCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: TailTieInStep;
+}
+
+/** Every tail_tie_in step of every pattern whose fibers are a bundle and whose armature is round: the ones a tail is built for so far. */
+export const tailCases: readonly TailCase[] = patterns.flatMap((pattern) => {
+  const armature = library[pattern.armature.model]!;
+  const round = armature.kind === "hook" || armature.crossSection === "round";
+  return pattern.steps.flatMap((step) =>
+    step.op === "tail_tie_in" && round && materials[step.params.material]?.kind === "fiber_bundle" ? [{ name: `${pattern.id} ${step.id}`, armature, size: pattern.armature.size, step }] : [],
+  );
+});
 
 export interface BeadCase {
   readonly name: string;

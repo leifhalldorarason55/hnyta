@@ -17,7 +17,9 @@ export function makeRing(surfaceRadius_mm: number): DrawnRing {
     return new TorusGeometry(ring.radius_mm, ring.thickness_mm, 10, 64);
   };
   let round_mm = surfaceRadius_mm;
-  const mesh = new Mesh(torus(round_mm), new MeshBasicMaterial({ color: FOCUS_RING_COLOR, depthTest: false }));
+  // As transparent, though nothing shows through it: three.js draws everything transparent after the rest, and the faint fibers
+  // (FiberMesh.ts) would else be drawn over the ring.
+  const mesh = new Mesh(torus(round_mm), new MeshBasicMaterial({ color: FOCUS_RING_COLOR, depthTest: false, transparent: true }));
   // A torus lies in the plane of the screen; the ring stands across the armature.
   mesh.rotation.y = Math.PI / 2;
   mesh.renderOrder = 1;
