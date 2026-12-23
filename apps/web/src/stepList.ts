@@ -33,6 +33,8 @@ export type ListEvent =
   | { readonly type: "chosen" }
   /** A key was pressed in it. */
   | { readonly type: "key"; readonly key: string }
+  /** A key pressed Back, Pause or Play, or Next (keys.ts), with the focus in the list or on its button (`inside`) or anywhere else. */
+  | { readonly type: "player"; readonly inside: boolean }
   /** A pointer came down on the page, on the list or its button (`inside`) or anywhere else. */
   | { readonly type: "press"; readonly inside: boolean }
   /** The keyboard's focus moved to another control. */
@@ -48,7 +50,8 @@ const STAYS: ListAfter = { open: true, focusButton: false };
 
 /**
  * What an event does to the open list. A step chosen in it shows on the fly,
- * and its instruction and the buttons are under the list, so the list goes. A
+ * and its instruction and the buttons are under the list, so the list goes. So
+ * it does when a key presses one of those buttons, as when a finger does. A
  * press or the focus going anywhere else puts it away too, and takes the focus
  * along by itself.
  */
@@ -58,6 +61,8 @@ export function listAfter(event: ListEvent): ListAfter {
       return { open: false, focusButton: true };
     case "key":
       return event.key === "Escape" ? { open: false, focusButton: true } : STAYS;
+    case "player":
+      return { open: false, focusButton: event.inside };
     case "press":
     case "focus":
       return event.inside ? STAYS : { open: false, focusButton: false };

@@ -31,6 +31,9 @@ const en = {
   "play.play": "Play",
   "play.back": "Back",
   "play.next": "Next",
+  "play.repeat": "Replay step",
+  "play.speed": "Speed",
+  "play.speed.value": "{speed}×",
   "play.slider": "Tying progress",
   "play.at.slide": "Step {step} of {steps}, {operation}: {share} of the way on",
   "play.at.wind": "Step {step} of {steps}, {operation}: turn {turn} of {turns}",
@@ -53,7 +56,8 @@ const en = {
   "step.bare.tube": "The bare tube, with nothing on it yet.",
   "step.finished": "The finished fly",
   "step.finished.soFar": "The fly so far, with {drawn} of its {total} steps drawn",
-  "steps.summary": "Steps drawn: {drawn} of {total}",
+  // It stands on a button, and breaks only after its colon where a phone has no room for it on one line.
+  "steps.summary": "Steps\u00a0drawn: {drawn}\u00a0of\u00a0{total}",
   "steps.list": "Steps",
   "step.drawn": "Drawn",
   "step.notDrawn": "Not drawn yet",
@@ -104,6 +108,9 @@ const is: Catalog = {
   "play.play": "Spila",
   "play.back": "Til baka",
   "play.next": "Áfram",
+  "play.repeat": "Endurtaka skref",
+  "play.speed": "Hraði",
+  "play.speed.value": "{speed}×",
   "play.slider": "Framvinda hnýtingar",
   "play.at.slide": "Skref {step} af {steps}, {operation}: {share} af leiðinni",
   "play.at.wind": "Skref {step} af {steps}, {operation}: vafningur {turn} af {turns}",
@@ -126,7 +133,7 @@ const is: Catalog = {
   "step.bare.tube": "Ber túpa, ekkert komið á hana enn.",
   "step.finished": "Fullhnýtt fluga",
   "step.finished.soFar": "Flugan hingað til. Teiknuð skref: {drawn} af {total}",
-  "steps.summary": "Teiknuð skref: {drawn} af {total}",
+  "steps.summary": "Teiknuð\u00a0skref: {drawn}\u00a0af\u00a0{total}",
   "steps.list": "Skref",
   "step.drawn": "Teiknað",
   "step.notDrawn": "Ekki teiknað enn",
@@ -153,6 +160,14 @@ export const CATALOGS = { en, is } as const satisfies Record<string, Catalog>;
 export type Locale = keyof typeof CATALOGS;
 export const LOCALES = Object.keys(CATALOGS) as readonly Locale[];
 export const DEFAULT_LOCALE: Locale = "en";
+
+/**
+ * The locales to ask Intl for when a number with decimals is written, the
+ * first it knows being used. Chromium knows no Icelandic and would write such a
+ * number as the browser's own language does. Danish writes them as Icelandic
+ * does, with a comma.
+ */
+export const DECIMALS: { readonly [L in Locale]: readonly string[] } = { en: ["en"], is: ["is", "da"] };
 
 /** The interface locale for a browser's preferred languages: the first whose language we have, else English. */
 export function pickLocale(preferred: readonly string[]): Locale {

@@ -1,13 +1,13 @@
 import { buildArmature, stackSteps, type StepOutcome } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern, resolveText, Step } from "@hnyta/schema";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
 import { CATALOGS, LOCALES, type Locale } from "../src/i18n/catalog";
-import { inTurn, nextPlay, slideOn, THREAD_TURNS_PER_SECOND, timelineOf, whereAt, windOn, type PlayState, type Timeline } from "../src/play";
-import { arrivalWords, drawnCount, finishedWords, listWords, materialOf, MOVE_TEXT, noteLines, OP_NAME, progressWords, SEATED_TEXT, seatedLines, sliderWords, stateLine, STATE_TEXT, stationsOf, stepLines, stepNames, stillSaid, wordsOf, type Said, type StepName, type Words } from "../src/steps";
+import { inTurn, nextPlay, slideOn, SPEEDS, THREAD_TURNS_PER_SECOND, timelineOf, whereAt, windOn, type PlayState, type Timeline } from "../src/play";
+import { arrivalWords, drawnCount, finishedWords, listWords, materialOf, MOVE_TEXT, noteLines, OP_NAME, progressWords, SEATED_TEXT, seatedLines, sliderWords, speedWords, stateLine, STATE_TEXT, stationsOf, stepLines, stepNames, stillSaid, wordsOf, type Said, type StepName, type Words } from "../src/steps";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
@@ -289,8 +289,10 @@ describe("the nymph's list, line by line", () => {
   it("has a button over it that counts the steps drawn as long as one of them is not, and says no more than what the list is once they all are", () => {
     const [en, is] = [wordsOf("en"), wordsOf("is")];
     expect([en, is].map((words) => listWords(outcomesOf(nymph), words))).toEqual(["Steps", "Skref"]);
-    expect([en, is].map((words) => listWords(outcomesOf(frances), words))).toEqual(["Steps drawn: 2 of 9", "Teiknuð skref: 2 af 9"]);
-    expect(listWords([...outcomesOf(nymph), notBuilt], en)).toBe("Steps drawn: 11 of 12");
+    // Split where a phone may break it onto a second line: the count stays whole, and so does what it counts.
+    const lines = (text: string) => text.split(" ").map((line) => line.replaceAll("\u00a0", " "));
+    expect([en, is].map((words) => lines(listWords(outcomesOf(frances), words)))).toEqual([["Steps drawn:", "2 of 9"], ["Teiknuð skref:", "2 af 9"]]);
+    expect(lines(listWords([...outcomesOf(nymph), notBuilt], en))).toEqual(["Steps drawn:", "11 of 12"]);
   });
 });
 
@@ -383,6 +385,33 @@ describe("the step being tied", () => {
   });
 });
 
+describe("numbers with decimals", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const inEnglishAndIcelandic = () => {
+    const [en, is] = [wordsOf("en"), wordsOf("is")];
+    expect(SPEEDS.map((speed) => speedWords(speed, en))).toEqual(["0.25×", "0.5×", "1×", "2×"]);
+    expect(SPEEDS.map((speed) => speedWords(speed, is))).toEqual(["0,25×", "0,5×", "1×", "2×"]);
+    expect([0, 0.5, 0.07, 1].map((station) => en.hundredths.format(station))).toEqual(["0.00", "0.50", "0.07", "1.00"]);
+    expect([0, 0.5, 0.07, 1].map((station) => is.hundredths.format(station))).toEqual(["0,00", "0,50", "0,07", "1,00"]);
+  };
+
+  it("are written as the language writes them: a speed with no more decimals than it needs, a station always with two", () => {
+    inEnglishAndIcelandic();
+  });
+
+  it("are written so too in a browser that knows no Icelandic, as Chromium, and so passes it over", () => {
+    const Known = Intl.NumberFormat;
+    vi.spyOn(Intl, "NumberFormat").mockImplementation(function (locales?: Intl.LocalesArgument, options?: Intl.NumberFormatOptions) {
+      const asked = [locales ?? []].flat().map(String);
+      return new Known([...asked.filter((locale) => locale !== "is"), "en"], options);
+    } as typeof Intl.NumberFormat);
+    expect(new Intl.NumberFormat("is", { maximumFractionDigits: 2 }).format(0.25)).toBe("0.25");
+    inEnglishAndIcelandic();
+  });
+});
+
 describe("the stations a step is tied at", () => {
   it("are its span from the front to the rear, whichever way it is wound, or its one station twice", () => {
     expect(nymph.steps.map((step) => stationsOf(step))).toEqual([[0, 0], [0.08, 0.54], [0.55, 1], [1, 1], [0.55, 1], [0.4, 1], [0.4, 1], [0.4, 0.4], [0.1, 0.4], [0.1, 0.4], [0.08, 0.08]]);
@@ -394,7 +423,7 @@ describe("what is read out when a button moves the tying", () => {
   const says = (state: PlayState, locale: (typeof LOCALES)[number] = "en", kind: "hook" | "tube" = "hook") =>
     arrivalWords(state, timeline, linesOf(nymph, timeline, wordsOf(locale)), finishedWords(outcomesOf(nymph), wordsOf(locale)), kind, wordsOf(locale));
   const press = (state: PlayState, way: 1 | -1, reducedMotion = true) => nextPlay(state, { type: "step", way, timeline, reducedMotion });
-  const bare: PlayState = { playing: false, progress: 0, held_s: 0, finished: false };
+  const bare: PlayState = { playing: false, progress: 0, held_s: 0, finished: false, speed: 1 };
   const start: PlayState = { ...bare, playing: true };
 
   it("is the step's place and the pattern's own text, on the way on and on the way back, whether the step repeats or is shown still", () => {
@@ -509,7 +538,7 @@ describe("what the progress slider says", () => {
   });
 
   it("at rest after the last step, says what the panel says, and not that the last step is still going on", () => {
-    const last: PlayState = { playing: true, progress: 1, held_s: 0, finished: false };
+    const last: PlayState = { playing: true, progress: 1, held_s: 0, finished: false, speed: 1 };
     const rest = nextPlay(last, { type: "step", way: 1, timeline, reducedMotion: false });
     for (const locale of LOCALES) {
       const words = wordsOf(locale);

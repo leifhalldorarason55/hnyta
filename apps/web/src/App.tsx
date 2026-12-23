@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { PatternEntry } from "./content";
 import { CONTENT } from "./content-files";
 import { CATALOGS, DEFAULT_LOCALE, LOCALES, pickLocale, type Locale } from "./i18n/catalog";
+import { SHORTCUTS, type PlayerKey } from "./keys";
 import {
   hereAt,
   initialPlay,
@@ -12,8 +13,10 @@ import {
   SLIDER_STEP,
   sliderKey,
   sliderMoved,
+  SPEEDS,
   type Here,
   type PlayEvent,
+  type Speed,
   type Timeline,
   type Way,
 } from "./play";
@@ -21,7 +24,8 @@ import { Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
 import { scenePatternOf, type ScenePattern } from "./scene/sceneArmature";
 import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
 import { listAfter, scrollOnOpen, type ListEvent } from "./stepList";
-import { arrivalWords, finishedWords, listWords, materialOf, noteLines, OP_NAME, sliderWords, stateLine, stationsOf, stepLines, stepNames, stillSaid, wordsOf, type Said } from "./steps";
+import { arrivalWords, drawnCount, finishedWords, listWords, materialOf, noteLines, OP_NAME, sliderWords, speedWords, stateLine, stationsOf, stepLines, stepNames, stillSaid, wordsOf, type Said } from "./steps";
+import { usePlayerKeys } from "./usePlayerKeys";
 
 const isLocale = (value: string): value is Locale => (LOCALES as readonly string[]).includes(value);
 
@@ -81,6 +85,8 @@ export function App() {
   const player = useRef<PlayerLink>({ state: initialPlay(reducedMotion), last_ms: null, redraw: null, inPicture: null, show: null, showFps: null, fpsCount: NO_FRAMES });
   /** Mirrors player.state.playing, which changes only when the tier or the system acts, for the button's label. */
   const [playing, setPlaying] = useState(player.current.state.playing);
+  /** Mirrors player.state.speed, which only the tier changes, for the picker. */
+  const [speed, setSpeed] = useState(player.current.state.speed);
   const progressInput = useRef<HTMLInputElement>(null);
   /** The value the progress slider was last given, as it holds it, and whether a pointer is down on it (play.ts, sliderMoved). */
   const slider = useRef({ value: 0, held: false });
@@ -120,6 +126,7 @@ export function App() {
     }
   }, [built, entry]);
 
+  const showScene = hasWebgl && !sceneFailed && built?.ok === true && entry?.ok === true;
   const timeline = built?.ok ? built.scene.timeline : NOTHING_DRAWN;
   const patternSteps = entry?.ok ? entry.pattern.steps : null;
   const names = useMemo(() => stepNames(patternSteps ?? [], CONTENT.materials, words), [patternSteps, words]);
@@ -142,6 +149,7 @@ export function App() {
     if (next === link.state) return;
     link.state = next;
     setPlaying(next.playing);
+    setSpeed(next.speed);
     link.show?.(next.progress);
     link.redraw?.();
   }, []);
@@ -156,8 +164,8 @@ export function App() {
     if (at !== null && patternSteps && player.current.inPicture?.(stationsOf(patternSteps[at]!)) === false) showWhole();
   };
 
-  /** Applies Back, Next or a step chosen in the list, and has what it leads to read out, once: a step that repeats is not said again. */
-  const goBy = (event: Extract<PlayEvent, { type: "step" | "goTo" }>) => {
+  /** Applies Back, Next, a step chosen in the list or "Replay step", and has what it leads to read out, once: a step that repeats by itself is not said again. */
+  const goBy = (event: Extract<PlayEvent, { type: "step" | "goTo" | "repeat" }>) => {
     const before = player.current.state;
     send(event);
     const now = player.current.state;
@@ -168,6 +176,11 @@ export function App() {
     setLastSaid(text === null ? null : { id: saidIds.current, words, text });
   };
   const step = (way: Way) => goBy({ type: "step", way, timeline, reducedMotion });
+  /** Applies the speed picked, by the value of its option. */
+  const pickSpeed = (value: string) => {
+    const picked = SPEEDS.find((one): one is Speed => String(one) === value);
+    if (picked !== undefined) send({ type: "speed", speed: picked });
+  };
   /** Applies the button that is Pause or Play. From the fly at rest, Play leads to the first step. */
   const pauseOrPlay = () => {
     const { finished: atRest } = player.current.state;
@@ -296,6 +309,14 @@ export function App() {
     setFocus({ station: s, id: focusIds.current });
   }, []);
 
+  /** A key of a page-turner does what the button does (keys.ts). */
+  const onPlayerKey = (key: PlayerKey) => {
+    tellList({ type: "player", inside: !!stepList.current?.contains(document.activeElement) });
+    if (key === "pauseOrPlay") pauseOrPlay();
+    else step(key);
+  };
+  const moveFocus = usePlayerKeys(showScene && lines.length > 0 ? onPlayerKey : null);
+
   /** Puts the open list of steps away when an event says so (stepList.ts). */
   const tellList = useCallback((event: ListEvent) => {
     const list = stepList.current;
@@ -303,8 +324,9 @@ export function App() {
     const after = listAfter(event);
     if (after.open) return;
     list.open = false;
-    if (after.focusButton) list.querySelector("summary")?.focus();
-  }, []);
+    const button = list.querySelector("summary");
+    if (after.focusButton && button) moveFocus(button);
+  }, [moveFocus]);
   /** Has the list show the step being tied as it opens (stepList.ts). Only the list scrolls: the page stays where it is. */
   const showCurrentStep = () => {
     const list = stepList.current?.open ? stepList.current.querySelector("ol") : null;
@@ -319,12 +341,11 @@ export function App() {
     return () => window.removeEventListener("pointerdown", onPress, true);
   }, [tellList]);
 
-  const numbers = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [locale]);
   const onSceneError = useCallback(() => setSceneFailed(true), []);
 
-  const showScene = hasWebgl && !sceneFailed && built?.ok === true && entry?.ok === true;
   const kind = entry?.ok ? entry.armature.kind : null;
   const steps = built?.ok ? built.scene.steps : [];
+  const { drawn, total } = drawnCount(steps);
   const notice = !hasWebgl || sceneFailed ? t("webgl.missing") : patterns.length === 0 ? t("pattern.none") : t("pattern.invalid");
 
   return (
@@ -350,6 +371,7 @@ export function App() {
             className="view scene"
             role="group"
             tabIndex={0}
+            data-keys="view"
             aria-label={t(kind === "tube" ? "view.label.tube" : "view.label.hook")}
           >
             <SceneBoundary fallback={null} onError={onSceneError}>
@@ -419,18 +441,22 @@ export function App() {
                       onKeyDown={onSliderKey}
                       onChange={(e) => onSliderChange(e.currentTarget)}
                     />
+                    {/* Like Back and Next it stays in reach of the keyboard where it does nothing. */}
+                    <button type="button" className="replay" aria-disabled={here.step === null} onClick={() => goBy({ type: "repeat", timeline })}>
+                      {t("play.repeat")}
+                    </button>
                     {/* Back and Next stay in reach of the keyboard at their ends, where they do nothing: a button that is switched off
                         while it has the focus loses it. */}
                     <div className="moves">
-                      <button type="button" aria-disabled={!here.back} onClick={() => step(-1)}>
+                      <button type="button" aria-disabled={!here.back} aria-keyshortcuts={SHORTCUTS.back} onClick={() => step(-1)}>
                         {t("play.back")}
                       </button>
                       {/* Both labels take the same cell, so the button is as wide as the wider one and its neighbours never move. */}
-                      <button type="button" className="toggle" onClick={pauseOrPlay}>
+                      <button type="button" className="toggle" aria-keyshortcuts={SHORTCUTS.pauseOrPlay} onClick={pauseOrPlay}>
                         <span className={playing ? undefined : "off"}>{t("play.pause")}</span>
                         <span className={playing ? "off" : undefined}>{t("play.play")}</span>
                       </button>
-                      <button type="button" aria-disabled={!here.next} onClick={() => step(1)}>
+                      <button type="button" aria-disabled={!here.next} aria-keyshortcuts={SHORTCUTS.next} onClick={() => step(1)}>
                         {t("play.next")}
                       </button>
                     </div>
@@ -440,7 +466,7 @@ export function App() {
               <div className="station">
                 <label htmlFor="station">{t("station.label")}</label>
                 <span className="value" aria-hidden="true">
-                  {numbers.format(station)}
+                  {words.hundredths.format(station)}
                 </span>
                 {/* Right to left, so the slider's ends match the side view: the front of the fly is on the right. */}
                 <div className="slider">
@@ -453,7 +479,7 @@ export function App() {
                     max={1}
                     step={0.01}
                     value={station}
-                    aria-valuetext={t("station.valuetext", { value: numbers.format(station) })}
+                    aria-valuetext={t("station.valuetext", { value: words.hundredths.format(station) })}
                     onChange={(e) => focusOn(Number(e.target.value))}
                   />
                   <span aria-hidden="true">{t("station.front")}</span>
@@ -475,9 +501,13 @@ export function App() {
                   <span className="size">{t("armature.size", { size: entry.pattern.armature.size })}</span>
                 </span>
               </p>
+            </>
+          )}
+          <div className="last">
+            {showScene && (
               <details
                 ref={stepList}
-                className="steps"
+                className={drawn === total ? "steps" : "steps counted"}
                 onToggle={showCurrentStep}
                 onKeyDown={(e) => tellList({ type: "key", key: e.key })}
                 onBlur={(e) => e.relatedTarget && tellList({ type: "focus", inside: e.currentTarget.contains(e.relatedTarget) })}
@@ -488,7 +518,7 @@ export function App() {
                   {listWords(steps, words)}
                 </summary>
                 {/* A list taller than its box scrolls, so it takes focus: keyboards can scroll it in every browser. */}
-                <ol tabIndex={0} aria-label={t("steps.list")}>
+                <ol tabIndex={0} data-keys="list" aria-label={t("steps.list")}>
                   {steps.map((outcome, i) => {
                     const material = materialOf(outcome.step, CONTENT.materials);
                     const state = stateLine(outcome, steps);
@@ -536,18 +566,30 @@ export function App() {
                   })}
                 </ol>
               </details>
-            </>
-          )}
-          <label className="pick locale">
-            <span className="sr-only">{t("locale.picker")}</span>
-            <select value={locale} onChange={(e) => isLocale(e.target.value) && setLocale(e.target.value)}>
-              {LOCALES.map((l) => (
-                <option key={l} value={l} lang={l}>
-                  {CATALOGS[l]["locale.self"]}
-                </option>
-              ))}
-            </select>
-          </label>
+            )}
+            {showScene && lines.length > 0 && (
+              <label className="speed">
+                <span>{t("play.speed")}</span>
+                <select value={speed} onChange={(e) => pickSpeed(e.target.value)}>
+                  {SPEEDS.map((one) => (
+                    <option key={one} value={one}>
+                      {speedWords(one, words)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="pick locale">
+              <span className="sr-only">{t("locale.picker")}</span>
+              <select value={locale} onChange={(e) => isLocale(e.target.value) && setLocale(e.target.value)}>
+                {LOCALES.map((l) => (
+                  <option key={l} value={l} lang={l}>
+                    {CATALOGS[l]["locale.self"]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
       </main>
     </div>

@@ -71,6 +71,17 @@
  * the next, because the tier at the vise needs to see the step for as long as
  * it takes to tie it.
  *
+ * THE SPEED
+ * The tier picks how fast the fly is tied (SPEEDS). The speed scales how fast
+ * time runs through the timeline, and nothing else: the paces above, progress,
+ * the slider's notches and what the slider says are the same at every speed. The
+ * hold after a step is a rest for the eye and no part of the tying, so HOLD_S
+ * stays in real seconds. The speed is part of the state. It holds for every step
+ * until the tier picks another one: going to another step, pausing, moving the
+ * slider and choosing another pattern all keep it. A new speed goes on from the
+ * same place, and while nothing moves it moves nothing: a hold that has begun
+ * ends when it would have.
+ *
  * HOW A NEW OPERATION JOINS (a hackle, a dubbed body)
  * Give it a plan in planOf, which does not compile until every kind of built
  * step has one: a list of stretches, each with its duration. If it goes on in
@@ -94,6 +105,10 @@
  *   (`finished`). Back goes from there to the last step, and Play to the first.
  * - Pause stops the fly where it is, and Play goes on from there with the same
  *   step. Moving the slider pauses it at the slider's place.
+ * - "Replay step" starts the step going on from its beginning, whether it was
+ *   playing, staying finished or paused. It never leads to another step, and on
+ *   the fly at rest, where no step is going on, it does nothing. Under reduced
+ *   motion it plays, as Play does: the tier has asked for it.
  * - Under reduced motion nothing is to move, so Next, Back and a step chosen in
  *   the list show a step finished instead: Next one more, and Back one fewer.
  *   Back from the first step shows the bare armature, and Next from there the
@@ -150,10 +165,23 @@ export const TIE_S_PER_TURN = 0.3;
 /** How long its tips take to be set in place, in seconds. */
 export const SET_S = 1;
 
+/**
+ * How fast the tier can have the fly tied, as so many times the paces above. At
+ * a quarter, thread goes on at 1.25 turns a second, which the eye can follow
+ * round. Slower than that a step takes too long to wait for: the nymph's thread
+ * already takes 27 s. Twice as fast is for a tier who knows the step and wants to
+ * see where it ends.
+ */
+export const SPEEDS = [0.25, 0.5, 1, 2] as const;
+export type Speed = (typeof SPEEDS)[number];
+
+/** The speed the app starts at: the paces as they are. */
+export const START_SPEED: Speed = 1;
+
 /** The gap on the slider between the end of one step and the start of the next, in seconds. */
 export const PAUSE_S = 0.6;
 
-/** How long a step stays finished before it starts again, in seconds. */
+/** How long a step stays finished before it starts again, in real seconds at every speed. */
 export const HOLD_S = 1.5;
 
 /** How many notches the slider's keys have along a stretch that does not count turns. */
@@ -542,6 +570,8 @@ export interface PlayState {
    * which looks the same: Back leads to the last step, and Play to the first.
    */
   readonly finished: boolean;
+  /** How fast time runs through the timeline. Only the tier changes it. */
+  readonly speed: Speed;
 }
 
 export type PlayEvent =
@@ -555,57 +585,71 @@ export type PlayEvent =
   | { readonly type: "step"; readonly way: Way; readonly timeline: Timeline; readonly reducedMotion: boolean }
   /** A step was chosen in the step list, by its index in the pattern's steps. A step that is not drawn changes nothing. */
   | { readonly type: "goTo"; readonly step: number; readonly timeline: Timeline; readonly reducedMotion: boolean }
+  /** The button that starts the step going on from its beginning. */
+  | { readonly type: "repeat"; readonly timeline: Timeline }
+  /** The tier picked how fast the fly is tied. */
+  | { readonly type: "speed"; readonly speed: Speed }
   /** The tier's system asked for reduced motion. */
   | { readonly type: "reducedMotion" }
   /** Another pattern was chosen. */
   | { readonly type: "patternChanged" }
-  /** `dt_s` seconds passed. */
+  /** `dt_s` real seconds passed. */
   | { readonly type: "tick"; readonly dt_s: number; readonly timeline: Timeline }
   /** The step has stayed finished for as long as holdLeft_s said, timed by the clock while no frames were drawn. */
   | { readonly type: "holdEnded"; readonly timeline: Timeline };
 
+/** What a new state keeps of the one before it, wherever the tying goes. Every new state is made from it here, so none is made without. */
+type Kept = Pick<PlayState, "speed">;
+
 /** A step playing from a place on. */
-const playingFrom = (progress: number): PlayState => ({ playing: true, progress, held_s: 0, finished: false });
+const playingFrom = ({ speed }: Kept, progress: number): PlayState => ({ playing: true, progress, held_s: 0, finished: false, speed });
 
 /** The fly paused at a place. */
-const stillAt = (progress: number): PlayState => ({ playing: false, progress, held_s: 0, finished: false });
+const stillAt = ({ speed }: Kept, progress: number): PlayState => ({ playing: false, progress, held_s: 0, finished: false, speed });
 
 /** The fly at rest after its last step. */
-const AT_REST: PlayState = { playing: false, progress: 1, held_s: 0, finished: true };
+const atRest = ({ speed }: Kept): PlayState => ({ playing: false, progress: 1, held_s: 0, finished: true, speed });
 
 /** Where playing starts: with the first step, or, with reduced motion, still and finished. */
-export const initialPlay = (reducedMotion: boolean): PlayState => (reducedMotion ? AT_REST : playingFrom(0));
+export const initialPlay = (reducedMotion: boolean): PlayState => (reducedMotion ? atRest({ speed: START_SPEED }) : playingFrom({ speed: START_SPEED }, 0));
 
 /** What an event does to the state. */
 export function nextPlay(state: PlayState, event: PlayEvent): PlayState {
   switch (event.type) {
     case "play":
-      if (state.finished) return playingFrom(0);
-      return playingFrom(isAtEnd(event.timeline, state) ? startOf(event.timeline, partOn(event.timeline, state)) : state.progress);
+      if (state.finished) return playingFrom(state, 0);
+      return isAtEnd(event.timeline, state) ? fromStart(event.timeline, state) : playingFrom(state, state.progress);
     case "pause":
     case "reducedMotion":
       return state.playing ? { ...state, playing: false } : state;
     case "seek":
-      return stillAt(clamp01(event.progress));
+      return stillAt(state, clamp01(event.progress));
     case "step":
       return (event.reducedMotion ? stepStill : stepOn)(event.timeline, state, event.way);
     case "goTo": {
       const part = event.timeline.parts.findIndex(({ step }) => step === event.step);
       if (part < 0) return state;
-      return event.reducedMotion ? stillAt(endOf(event.timeline, part)) : playingFrom(startOf(event.timeline, part));
+      return event.reducedMotion ? stillAt(state, endOf(event.timeline, part)) : playingFrom(state, startOf(event.timeline, part));
     }
+    case "repeat":
+      return state.finished || event.timeline.parts.length === 0 ? state : fromStart(event.timeline, state);
+    case "speed":
+      return state.speed === event.speed ? state : { ...state, speed: event.speed };
     case "patternChanged":
       // Playing, the new fly starts with its first step. Paused, it shows finished, as it would under reduced motion.
-      return state.playing ? playingFrom(0) : AT_REST;
+      return state.playing ? playingFrom(state, 0) : atRest(state);
     case "tick":
       return tick(state, event.dt_s, event.timeline);
     case "holdEnded":
-      return holdLeft_s(event.timeline, state) === null ? state : playingFrom(startOf(event.timeline, partOn(event.timeline, state)));
+      return holdLeft_s(event.timeline, state) === null ? state : fromStart(event.timeline, state);
   }
 }
 
 /** The part going on in a state, as an index into the timeline's parts. */
 const partOn = (timeline: Timeline, state: PlayState): number => partAt(timeline, secondsAt(timeline, state.progress));
+
+/** The step going on, playing from its start. There is one: the timeline has parts, and the fly is not at rest. */
+const fromStart = (timeline: Timeline, state: PlayState): PlayState => playingFrom(state, startOf(timeline, partOn(timeline, state)));
 
 /** Whether the step going on is finished: at its end, or in the gap after it. False with nothing to play. */
 function isAtEnd(timeline: Timeline, state: PlayState): boolean {
@@ -618,7 +662,7 @@ function stepOn(timeline: Timeline, state: PlayState, way: Way): PlayState {
   const last = timeline.parts.length - 1;
   const to = (state.finished ? last + 1 : partOn(timeline, state)) + way;
   if (last < 0 || to < 0 || to > last + 1) return state;
-  return to > last ? AT_REST : playingFrom(startOf(timeline, to));
+  return to > last ? atRest(state) : playingFrom(state, startOf(timeline, to));
 }
 
 /**
@@ -629,10 +673,10 @@ function stepOn(timeline: Timeline, state: PlayState, way: Way): PlayState {
  */
 function stepStill(timeline: Timeline, state: PlayState, way: Way): PlayState {
   if (timeline.parts.length === 0) return state;
-  if (state.finished) return way > 0 ? state : stillAt(1);
+  if (state.finished) return way > 0 ? state : stillAt(state, 1);
   const from = state.playing ? endOf(timeline, partOn(timeline, state)) : state.progress;
-  if (canStep(timeline, from, way)) return stillAt(stepShown(timeline, from, way));
-  return way > 0 ? AT_REST : state;
+  if (canStep(timeline, from, way)) return stillAt(state, stepShown(timeline, from, way));
+  return way > 0 ? atRest(state) : state;
 }
 
 /** Whether the Next button (1) or the Back button (-1) is offered: it is while it leads anywhere. */
@@ -644,7 +688,7 @@ export const isBare = (state: PlayState): boolean => !state.playing && state.pro
 
 /** What the page shows of where the tying is, outside the slider. It changes only when the tier goes to another step or on or off the bare armature, and not while a step repeats, so React may keep it. */
 export interface Here {
-  /** The index of the step being tied, in the pattern's steps, or null for the fly at rest after its last step, and with nothing to play. */
+  /** The index of the step being tied, in the pattern's steps, or null for the fly at rest after its last step, and with nothing to play. "Replay step" is offered while there is one. */
   readonly step: number | null;
   readonly bare: boolean;
   /** Whether Back and Next are offered. */
@@ -662,29 +706,44 @@ export const hereAt = (timeline: Timeline, state: PlayState, reducedMotion: bool
 /** Whether the tying has come to another step, or on or off the bare armature. What was read out before is then no longer so. */
 export const isElsewhere = (now: Here, before: Here): boolean => now.step !== before.step || now.bare !== before.bare;
 
+/**
+ * The state `dt_s` real seconds later. The way to the step's end goes at the
+ * speed, the hold there in real time, and what is left after it at the speed
+ * again, so one tick across all three shares its time out as many short ones
+ * would.
+ */
 function tick(state: PlayState, dt_s: number, timeline: Timeline): PlayState {
   const at = partOn(timeline, state);
   const part = timeline.parts[at];
   if (!state.playing || !part || !(timeline.total_s > 0) || !(dt_s > 0)) return state;
-  const toEnd_s = isAtEnd(timeline, state) ? 0 : part.end_s - secondsAt(timeline, state.progress);
-  if (dt_s < toEnd_s - SAME_S) return playingFrom(state.progress + dt_s / timeline.total_s);
+  const { speed } = state;
+  const toEnd_s = isAtEnd(timeline, state) ? 0 : (part.end_s - secondsAt(timeline, state.progress)) / speed;
+  if (dt_s < toEnd_s - SAME_S) return playingFrom(state, state.progress + (dt_s * speed) / timeline.total_s);
   const held_s = state.held_s + Math.max(0, dt_s - toEnd_s);
-  if (held_s < HOLD_S) return { ...playingFrom(endOf(timeline, at)), held_s };
+  if (held_s < HOLD_S) return { ...playingFrom(state, endOf(timeline, at)), held_s };
   // Past the hold it starts again, the time left over already playing. It never runs into the next step.
-  return playingFrom(progressAt(timeline, Math.min(part.start_s + held_s - HOLD_S, part.end_s)));
+  return playingFrom(state, progressAt(timeline, Math.min(part.start_s + (held_s - HOLD_S) * speed, part.end_s)));
 }
 
 /** True while the fly moves on screen: playing, and not staying finished before it starts again. */
 export const isMoving = (timeline: Timeline, state: PlayState): boolean => state.playing && timeline.total_s > 0 && !isAtEnd(timeline, state);
 
 /**
- * While a step stays finished before it starts again, the seconds it has still
+ * While a step stays finished before it starts again, the real seconds it has still
  * to stay; null when it does not. Nothing moves then, so the scene draws no
  * frames, and a timer of this length ends it.
  */
 export function holdLeft_s(timeline: Timeline, state: PlayState): number | null {
   return state.playing && timeline.total_s > 0 && isAtEnd(timeline, state) ? Math.max(0, HOLD_S - state.held_s) : null;
 }
+
+/**
+ * Whether two states are of the same hold, so that a timer set for one still
+ * ends the other: they are the same but for the speed, which the hold does not
+ * go by. Without this, picking a speed during the hold would start it over.
+ */
+export const isSameHold = (a: PlayState, b: PlayState): boolean =>
+  a === b || (a.playing === b.playing && a.progress === b.progress && a.held_s === b.held_s && a.finished === b.finished);
 
 /* ------------------------------------------------------------------ */
 /* Frames                                                              */

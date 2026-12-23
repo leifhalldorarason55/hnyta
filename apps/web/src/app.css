@@ -75,7 +75,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
  * squeezing the slider or running text into its neighbour. Upright, what is used while tying
  * comes first, right under the view: the step being tied, the progress of the tying, and Back,
  * Pause and Next. Then the station and "Whole fly", the hint, the pattern and its armature, and
- * the steps and the language picker. It is a container, so the list of steps can be as wide as it is,
+ * the steps, the speed and the language picker. It is a container, so the list of steps can be as wide as it is,
  * and what is placed inside it for screen readers alone scrolls and is clipped with it.
  */
 .panel {
@@ -124,25 +124,34 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .now .gap { color: var(--soft); font-size: 14px; }
 .now .text { font-size: 15px; line-height: 1.35; }
 
-/* The progress of the tying on a line of its own, as long as the panel is wide, and under it Back, Pause or Play, and Next, a third of the line each. */
-.play { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
-.play input { flex: 1 1 100%; min-width: 6.5rem; min-height: 44px; accent-color: var(--accent); margin: 0; }
+/*
+ * The progress of the tying with "Replay step" beside it, and under them Back, Pause or Play, and Next, a third of the line
+ * each. The gap between the two lines keeps a finger meant for Next off "Replay step".
+ */
+.play { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.play input { flex: 1 1 6.5rem; min-width: 6.5rem; min-height: 44px; accent-color: var(--accent); margin: 0; }
+/* Quieter than Back, Pause and Next, as the steps' button is. */
+.replay { flex: none; padding: 0 10px; font-size: 14px; font-weight: 400; }
 /* Where three words and their buttons are wider than the line, as in large text, the last button goes under the others. */
 .moves { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
 .moves button { flex: 1 1 0; min-width: max-content; min-height: 48px; }
-/* Back or Next with nowhere to go. It is still there for the keyboard, so it is dimmed and not switched off. */
-.moves button[aria-disabled="true"] { color: var(--soft); background: transparent; cursor: default; }
-.moves button[aria-disabled="true"] { opacity: 0.55; }
+/* Back or Next with nowhere to go, or no step to start again. It is still there for the keyboard, so it is dimmed and not switched off. */
+.play button[aria-disabled="true"] { color: var(--soft); background: transparent; cursor: default; }
+.play button[aria-disabled="true"] { opacity: 0.55; }
 /* Both labels share one cell, the one not shown kept invisible, so the button keeps one width as its label changes. */
 .toggle { display: inline-grid; align-items: center; }
 .toggle > span { grid-area: 1 / 1; }
 .toggle > .off { visibility: hidden; }
 
+/* The panel's last line: the steps, the speed and the language. */
+.last { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 /*
- * The steps, closed until asked for, on the language picker's line. Open, the list hangs over the controls above it, and
- * scrolls inside, so the view keeps its place and size. It goes away when a step is chosen or anything else is touched.
+ * The steps, closed until asked for. Open, the list hangs over the controls above it, and scrolls inside, so the view keeps
+ * its place and size. It goes away when a step is chosen or anything else is touched. The button is as wide as its words,
+ * or as the room beside the speed and the language, where a phone has less: how many steps are drawn then stands under
+ * "Steps drawn". On a line of its own the language would take its height from the view.
  */
-.steps { position: relative; flex: 0 1 auto; font-size: 14px; }
+.steps { position: relative; flex: 1 1 0; min-width: min-content; max-width: max-content; font-size: 14px; }
 .steps summary {
   display: flex;
   align-items: center;
@@ -153,6 +162,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
   border-radius: 8px;
   background: var(--field);
   cursor: pointer;
+  line-height: 1.2;
   list-style-position: inside;
 }
 .steps summary::-webkit-details-marker { display: none; }
@@ -193,6 +203,17 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .hint { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--soft); }
 /* Where the panel has no room for that line, a shorter hint lies over the foot of the view instead, under the fly, and lets every touch through. It is one line on a phone: a second would lie over a bead on its way onto the hook. */
 .view .hint { display: none; position: absolute; inset: auto 0 0; padding: 2px 16px 3px; line-height: 1.2; text-align: center; color: var(--stage-ink); pointer-events: none; }
+/* How fast the fly is tied, as wide as its longest number, so that it never moves what is beside it. */
+.speed { flex: none; display: flex; align-items: center; gap: 8px; }
+.speed span { font-size: 14px; color: var(--soft); }
+.speed select, .locale select { padding-inline: 8px 4px; }
+/* On a narrow phone, and on any phone while the steps' button counts the drawn steps, the three stay on one line without the word, which a screen reader still says. */
+@container (max-width: 335px) {
+  .speed span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@container (max-width: 430px) {
+  .counted + .speed span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .locale { flex: none; margin-inline-start: auto; }
 
 /*
@@ -209,39 +230,42 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 
 /*
  * Wide: the controls in a grid of three columns, as on a tablet. The first row has the step being tied, then the
- * progress of the tying with Back, Pause and Next; the second the pattern, the station slider and "Whole fly"; the
- * third the hint, the steps and the language.
+ * progress of the tying with "Replay step", Back, Pause and Next; the second the pattern, the station slider and
+ * "Whole fly"; the third the hint, and the steps, the speed and the language.
  */
 @media (min-width: 760px) and (min-height: 520.02px), (min-width: 760px) and (orientation: portrait) {
   .panel {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    grid-template-areas: "now play play" "what station reset" "hint steps locale";
+    grid-template-areas: "now play play" "what station reset" "hint last last";
     align-items: center;
     gap: 6px 16px;
   }
   .now { grid-area: now; align-self: start; }
   .what { grid-area: what; flex-direction: column; }
   .play { grid-area: play; }
-  .play input { flex: 1 1 12rem; }
   /* As wide as they need, and all three as wide as the widest. */
   .moves { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); }
   .station { grid-area: station; }
   .reset { grid-area: reset; }
   .hint { grid-area: hint; }
-  .steps { grid-area: steps; justify-self: start; }
-  .locale { grid-area: locale; margin: 0; }
+  .last { grid-area: last; }
+  .speed { margin-inline-start: auto; }
+  .speed + .locale { margin: 0; }
   /* The station's name and value sit beside its slider when there is room, and the ends' names beside that. */
-  .slider { flex: 1 0 14rem; display: flex; align-items: center; }
+  .slider { flex: 1 1 14rem; min-width: min-content; display: flex; align-items: center; }
   .slider input { flex: 1; }
   .steps ol { max-height: 60dvh; }
 }
-/* Wider still, the steps and the language have a column of their own, and the hint a line of its own. */
+/* Wider still, the steps, the speed and the language stand under each other in a column of their own, and the hint has a line of its own. */
 @media (min-width: 1080px) and (min-height: 520.02px) {
   .panel {
-    grid-template-columns: 26rem minmax(0, 1fr) auto auto;
-    grid-template-areas: "now play play steps" "what station reset locale" ". hint hint hint";
+    grid-template-columns: minmax(16rem, 26rem) minmax(min-content, 1fr) auto auto;
+    grid-template-areas: "now play play last" "what station reset last" ". hint hint last";
   }
+  .last { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .speed { margin: 0; }
+  .speed select { flex: 1; }
   .steps ol { left: auto; right: 0; }
 }
 
@@ -255,7 +279,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
   .app { height: 100dvh; }
   .bar { padding-block: 4px; flex-wrap: nowrap; }
   .main { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) clamp(17rem, 38vw, 22rem); }
-  .panel { align-content: start; overflow-y: auto; border-top: 0; border-inline-start: 1px solid var(--line); padding-block: 8px; }
+  .panel { align-content: start; overflow-y: auto; border-top: 0; border-inline-start: 1px solid var(--line); padding-block: 8px; row-gap: 4px; }
   .panel .hint, .what strong { display: none; }
   .view .hint { display: block; }
   .moves button { padding-inline: 6px; }

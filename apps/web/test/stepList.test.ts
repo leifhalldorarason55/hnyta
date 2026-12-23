@@ -41,6 +41,11 @@ describe("the open list of steps", () => {
     for (const key of ["Tab", "Enter", " ", "ArrowDown", "PageDown"]) expect(listAfter({ type: "key", key }).open, key).toBe(true);
   });
 
+  it("goes away when a key presses one of the player's buttons, as when a finger does, and gives the focus to its button only if the focus was in it", () => {
+    expect(listAfter({ type: "player", inside: true })).toEqual({ open: false, focusButton: true });
+    expect(listAfter({ type: "player", inside: false })).toEqual({ open: false, focusButton: false });
+  });
+
   it("goes away when a pointer comes down anywhere else, or the focus goes anywhere else, and leaves the focus there", () => {
     for (const type of ["press", "focus"] as const) {
       expect(listAfter({ type, inside: false }), type).toEqual({ open: false, focusButton: false });
