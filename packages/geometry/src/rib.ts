@@ -96,7 +96,7 @@
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { isWithin, materialOf } from "./bind";
-import { clearOf } from "./clear";
+import { clearOf, pointClear } from "./clear";
 import type { FiberBundle, FiberSet } from "./fibers";
 import { figure, shown } from "./shown";
 import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
@@ -309,9 +309,9 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
   const beyond = to + (sign * 1.5) / last;
   const front_mm = Math.min(restAt(to * zone_mm), beyond >= 0 && beyond <= 1 ? highestBetween(under, Math.min(beyond, to + sign / last), Math.max(beyond, to + sign / last)) : bare_mm);
   const tucked_mm = Math.max(bare_mm + half, front_mm - half - TUCKED_MM);
-  /** How far from the axis the wire's middle would be if its end did not go down, and how far it goes down. */
+  /** How far from the axis the wire's middle would be if its end did not go down, and how far it goes down from there. */
   const ridesAt = (gone: number): number => middleOver(restAt(alongAt(gone), near_mm));
-  const downAt = (gone: number): number => Math.max(0, ridesAt(gone) - tucked_mm) * smooth((gone - (turns - TUCK_TURNS)) / TUCK_TURNS);
+  const downAt = (gone: number, rides_mm: number): number => Math.max(0, rides_mm - tucked_mm) * smooth((gone - (turns - TUCK_TURNS)) / TUCK_TURNS);
   const sense = direction === "standard" ? 1 : -1;
   /** A place on the wire: so far along the zone, so many turns on from under the hook, and so far from the axis. */
   const placeAt = (along_mm: number, gone: number, radius_mm: number): Vec3 => {
@@ -394,9 +394,10 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
   const onGrid = Math.ceil(turns * WIRE_SECTIONS_PER_TURN - 1e-3) - 1;
   for (let k = LEAD_TURNS * WIRE_SECTIONS_PER_TURN; k <= onGrid + 1; k++) {
     const at = k > onGrid ? turns : k / WIRE_SECTIONS_PER_TURN;
-    const down_mm = downAt(at);
-    rides.push(ridesAt(at));
-    middles.push(placeAt(alongAt(at), at, ridesAt(at) - down_mm));
+    const rides_mm = ridesAt(at);
+    const down_mm = downAt(at, rides_mm);
+    rides.push(rides_mm);
+    middles.push(placeAt(alongAt(at), at, rides_mm - down_mm));
     gone.push(at);
     stands.push(Math.max(0, 1 - down_mm / Math.max(half, (1 - embed) * d)));
   }
@@ -444,13 +445,13 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
  */
 function clearPast(geometry: ArmatureGeometry, under: RadiusProfile, sign: 1 | -1, half: number): (placeAt: (radius_mm: number) => Vec3) => number {
   const zone_mm = geometry.tyingZone.length_mm;
-  const { point } = clearOf(geometry, under, 1, sign < 0 ? "rear" : "front");
+  const clear = clearOf(geometry, under, 1, sign < 0 ? "rear" : "front");
   return (placeAt) => {
     let radius_mm = geometry.bareRadius_mm + half;
     for (let moves = 0; moves < MOST_CLEARS; moves++) {
       const [x, y, z] = placeAt(radius_mm);
       const at: Vec3 = [sign < 0 ? x : zone_mm - x, y, z];
-      const out = at[0] > zone_mm ? point(at, half, 0) : at;
+      const out = at[0] > zone_mm ? pointClear(clear, at, half, 0) : at;
       if (out === at) break;
       // The nearest way out may go aside, and the wire goes straight out from the axis: further, by as much as the two ways differ.
       const deep = sub(out, at);
@@ -630,105 +631,125 @@ interface Pass {
 }
 const passed = (): Pass => ({ gone: 0, off_mm: 0, stands: 0, aside_mm: 0 });
 
-/** The passes of a rib's wire over the body, found from where a place is along the zone and how far round it is from where the wire starts, in turns, the way the wire goes: which of its turns is nearest, and where that one passes. `passAt` says whether the wire goes by there at all. */
-function passesOf({ gone, middles_mm, rides_mm, stands, ways, leads, turns }: RibMotion): { readonly nearest: (along_mm: number, round: number) => number; readonly passAt: (along_mm: number, g: number, pass: Pass) => boolean } {
-  // Along the zone the wire goes evenly, but for its way out from under the body.
-  const [first, second] = [middles_mm[3 * leads]!, middles_mm[middles_mm.length - 3]!];
-  const pitch = (second - first) / (turns - LEAD_TURNS);
-  const passOn = (k: number, share: number, aside_mm: number, pass: Pass): true => {
-    pass.gone = gone[k]! + (gone[k + 1]! - gone[k]!) * share;
-    pass.off_mm = rides_mm[k]! + (rides_mm[k + 1]! - rides_mm[k]!) * share;
-    pass.stands = stands[k]! + (stands[k + 1]! - stands[k]!) * share;
-    pass.aside_mm = aside_mm;
-    return true;
-  };
-  return {
-    nearest: (along_mm, round) => {
-      const g = round + Math.round(LEAD_TURNS + (along_mm - first) / pitch - round);
-      return g < -BEHIND ? g + 1 : g > turns ? g - 1 : g;
-    },
-    passAt: (along_mm, g, pass) => {
-      if (g > turns || g < -BEHIND) return false;
-      if (g >= LEAD_TURNS) {
-        const k = Math.min(gone.length - 2, leads + Math.floor((g - LEAD_TURNS) * WIRE_SECTIONS_PER_TURN));
-        const share = (g - gone[k]!) / (gone[k + 1]! - gone[k]!);
-        const along = ways[3 * k]! + (ways[3 * k + 3]! - ways[3 * k]!) * share;
-        const passes_mm = middles_mm[3 * k]! + (middles_mm[3 * k + 3]! - middles_mm[3 * k]!) * share;
-        return passOn(k, share, (along_mm - passes_mm) * Math.sqrt(Math.max(0, 1 - along * along)), pass);
-      }
-      // On its way out from under the body the wire turns, so the nearest of its pieces is looked for, on the body unrolled.
-      let nearest_mm = Infinity;
-      let on = 0;
-      let at = 0;
-      let side = 1;
-      for (let k = 0; k < leads; k++) {
-        const round_mm = TWO_PI * rides_mm[k]!;
-        const px = along_mm - middles_mm[3 * k]!;
-        const pr = (g - gone[k]!) * round_mm;
-        const dx = middles_mm[3 * k + 3]! - middles_mm[3 * k]!;
-        const dr = (gone[k + 1]! - gone[k]!) * round_mm;
-        const share = Math.min(1, Math.max(0, (px * dx + pr * dr) / (dx * dx + dr * dr)));
-        const ox = px - share * dx;
-        const or = pr - share * dr;
-        const off_mm = Math.sqrt(ox * ox + or * or);
-        if (!(off_mm < nearest_mm)) continue;
-        nearest_mm = off_mm;
-        on = k;
-        at = share;
-        side = px * dr - pr * dx < 0 ? -1 : 1;
-      }
-      return passOn(on, at, side * nearest_mm, pass);
-    },
-  };
+/** A rib's wire as it lies down on a body: how it goes, where along the zone its winding starts, how far it goes in a turn, and how far on its front is, in turns. */
+interface Laying {
+  readonly motion: RibMotion;
+  readonly first_mm: number;
+  readonly pitch_mm: number;
+  readonly front: number;
 }
+
+/** How far round a place is from where the wire starts, in turns, the way it goes. */
+const roundOf = ({ sense }: RibMotion, y: number, z: number): number => turnOf(-y, -sense * z);
+
+/** Which turn of the wire passes nearest to a place, from where it is along the zone and how far round (roundOf). */
+function nearestTurn({ motion: { turns }, first_mm, pitch_mm }: Laying, along_mm: number, round: number): number {
+  // Along the zone the wire goes evenly, but for its way out from under the body.
+  const g = round + Math.round(LEAD_TURNS + (along_mm - first_mm) / pitch_mm - round);
+  return g < -BEHIND ? g + 1 : g > turns ? g - 1 : g;
+}
+
+/** The same turn of the wire at another place, so far round from the first. */
+const sameTurn = (g: number, round: number, other: number): number => g + (other - round) - Math.round(other - round);
+
+/** Finds where a turn of the wire passes a place so far along the zone, and says whether the wire goes by there at all. */
+function passAt({ gone, middles_mm, rides_mm, ways, stands, leads, turns }: RibMotion, along_mm: number, g: number, pass: Pass): boolean {
+  if (g > turns || g < -BEHIND) return false;
+  let on = 0;
+  let share = 0;
+  if (g >= LEAD_TURNS) {
+    on = Math.min(gone.length - 2, leads + Math.floor((g - LEAD_TURNS) * WIRE_SECTIONS_PER_TURN));
+    share = (g - gone[on]!) / (gone[on + 1]! - gone[on]!);
+    const along = ways[3 * on]! + (ways[3 * on + 3]! - ways[3 * on]!) * share;
+    const passes_mm = middles_mm[3 * on]! + (middles_mm[3 * on + 3]! - middles_mm[3 * on]!) * share;
+    pass.aside_mm = (along_mm - passes_mm) * Math.sqrt(Math.max(0, 1 - along * along));
+  } else {
+    // On its way out from under the body the wire turns, so the nearest of its pieces is looked for, on the body unrolled.
+    let nearest_mm = Infinity;
+    let side = 1;
+    for (let k = 0; k < leads; k++) {
+      const round_mm = TWO_PI * rides_mm[k]!;
+      const px = along_mm - middles_mm[3 * k]!;
+      const pr = (g - gone[k]!) * round_mm;
+      const dx = middles_mm[3 * k + 3]! - middles_mm[3 * k]!;
+      const dr = (gone[k + 1]! - gone[k]!) * round_mm;
+      const at = Math.min(1, Math.max(0, (px * dx + pr * dr) / (dx * dx + dr * dr)));
+      const ox = px - at * dx;
+      const or = pr - at * dr;
+      const off_mm = Math.sqrt(ox * ox + or * or);
+      if (!(off_mm < nearest_mm)) continue;
+      nearest_mm = off_mm;
+      on = k;
+      share = at;
+      side = px * dr - pr * dx < 0 ? -1 : 1;
+    }
+    pass.aside_mm = side * nearest_mm;
+  }
+  pass.gone = gone[on]! + (gone[on + 1]! - gone[on]!) * share;
+  pass.off_mm = rides_mm[on]! + (rides_mm[on + 1]! - rides_mm[on]!) * share;
+  pass.stands = stands[on]! + (stands[on + 1]! - stands[on]!) * share;
+  return true;
+}
+
+/** How far the fibers have lain down where the wire passes so many turns on, 0 to 1. */
+const laidAt = (front: number, g: number): number => smooth((front + LIES_AHEAD + LIES_OVER - g) / LIES_OVER);
+
+/** How dark a place is so far from the wire's middle line. */
+const shadeOf = (wire_mm: number, { aside_mm, stands }: Pass): number => SHADED * stands * smooth(1 - (Math.abs(aside_mm) - wire_mm) / (SHADED_FROM * wire_mm));
 
 /**
  * The fibers of a body the rib is wound over, once the rib is so far on (R8):
  * all of them, in the order they had, with those near the wire laid down.
  * `bundle` holds them as they were before the rib, and is not written to.
  */
-export function caughtUnder({ motion: m }: Pick<RibResult, "motion">, bundle: FiberBundle, { take, wind }: RibPose): FiberBundle {
-  const { wire_mm } = m;
-  // How far on the front is. Before the free end is taken it is so far back that nothing has lain down yet.
+export function caughtUnder({ motion }: Pick<RibResult, "motion">, bundle: FiberBundle, { take, wind }: RibPose): FiberBundle {
+  const { middles_mm, leads, turns } = motion;
+  const [first_mm, end_mm] = [middles_mm[3 * leads]!, middles_mm[middles_mm.length - 3]!];
+  // Before the free end is taken the front is so far back that nothing has lain down yet.
   const waits = -(LIES_AHEAD + LIES_OVER + BEHIND);
-  const front = take < 1 ? waits + (LEAD_TURNS - waits) * Math.max(0, take) : LEAD_TURNS + (m.turns - LEAD_TURNS) * Math.max(0, wind);
-  const laidAt = (g: number): number => smooth((front + LIES_AHEAD + LIES_OVER - g) / LIES_OVER);
-  const { nearest, passAt } = passesOf(m);
-  /** How far round a place is from where the wire starts, in turns, the way it goes. */
-  const roundOf = (y: number, z: number): number => turnOf(-y, -m.sense * z);
-  /** The same turn of the wire at another place, so far round from the first. */
-  const sameTurn = (g: number, round: number, other: number): number => g + (other - round) - Math.round(other - round);
-  /** How dark a place is so far from the wire's middle line. */
-  const shadeOf = ({ aside_mm, stands }: Pass): number => SHADED * stands * smooth(1 - (Math.abs(aside_mm) - wire_mm) / (SHADED_FROM * wire_mm));
+  const front = take < 1 ? waits + (LEAD_TURNS - waits) * Math.max(0, take) : LEAD_TURNS + (turns - LEAD_TURNS) * Math.max(0, wind);
+  const laying = { motion, first_mm, pitch_mm: (end_mm - first_mm) / (turns - LEAD_TURNS), front };
+  return { barbs: barbsUnder(laying, bundle.barbs), barbules: barbulesUnder(laying, bundle.barbules) };
+}
 
-  const lay = (set: FiberSet, laid: (fiber: number, positions: Float32Array, depth: Float32Array) => void): FiberSet => {
-    const [positions, depth] = [Float32Array.from(set.positions), Float32Array.from(set.depth)];
-    for (let f = 0; f < set.fiberCount; f++) laid(f, positions, depth);
-    return { ...set, positions, depth };
-  };
-  const [pass, stood] = [passed(), passed()];
-  const barbs = lay(bundle.barbs, (f, positions, depth) => {
-    for (let p = bundle.barbs.starts[f]!; p < bundle.barbs.starts[f + 1]!; p++) {
-      const x = positions[3 * p]!;
-      const y = positions[3 * p + 1]!;
-      const z = positions[3 * p + 2]!;
-      if (!passAt(x, nearest(x, roundOf(y, z)), pass) || !(pass.stands > 0)) continue;
-      const share = laidAt(pass.gone);
-      if (!(share > 0)) continue;
-      depth[p] = Math.max(depth[p]!, share * shadeOf(pass));
-      const least_mm = wire_mm + bundle.barbs.radii_mm[p]!;
-      const under2 = least_mm * least_mm - pass.aside_mm * pass.aside_mm;
-      if (!(under2 > 0)) continue;
-      // Down along the wire's side, and no further than to the body itself: there the wire hides it.
-      const off = Math.sqrt(y * y + z * z);
-      const lies_mm = pass.off_mm - Math.min(Math.sqrt(under2), wire_mm - m.sunk_mm);
-      const to = off + Math.min(0, lies_mm - off) * share * pass.stands;
-      positions[3 * p + 1] = (y * to) / off;
-      positions[3 * p + 2] = (z * to) / off;
-    }
-  });
-  const barbules = lay(bundle.barbules, (f, positions, depth) => {
-    const { starts, radii_mm } = bundle.barbules;
+/** The fibers themselves under the wire. */
+function barbsUnder(laying: Laying, set: FiberSet): FiberSet {
+  const { motion: m, front } = laying;
+  const { wire_mm, sunk_mm } = m;
+  const positions = Float32Array.from(set.positions);
+  const depth = Float32Array.from(set.depth);
+  const pass = passed();
+  for (let p = set.starts[0]!; p < set.starts[set.fiberCount]!; p++) {
+    const x = positions[3 * p]!;
+    const y = positions[3 * p + 1]!;
+    const z = positions[3 * p + 2]!;
+    if (!passAt(m, x, nearestTurn(laying, x, roundOf(m, y, z)), pass) || !(pass.stands > 0)) continue;
+    const share = laidAt(front, pass.gone);
+    if (!(share > 0)) continue;
+    depth[p] = Math.max(depth[p]!, share * shadeOf(wire_mm, pass));
+    const least_mm = wire_mm + set.radii_mm[p]!;
+    const under2 = least_mm * least_mm - pass.aside_mm * pass.aside_mm;
+    if (!(under2 > 0)) continue;
+    // Down along the wire's side, and no further than to the body itself: there the wire hides it.
+    const off = Math.sqrt(y * y + z * z);
+    const lies_mm = pass.off_mm - Math.min(Math.sqrt(under2), wire_mm - sunk_mm);
+    const to = off + Math.min(0, lies_mm - off) * share * pass.stands;
+    positions[3 * p + 1] = (y * to) / off;
+    positions[3 * p + 2] = (z * to) / off;
+  }
+  return { ...set, positions, depth };
+}
+
+/** The barbules of those fibers under the wire. */
+function barbulesUnder(laying: Laying, set: FiberSet): FiberSet {
+  const { motion: m, front } = laying;
+  const { wire_mm } = m;
+  const { starts, radii_mm } = set;
+  const positions = Float32Array.from(set.positions);
+  const depth = Float32Array.from(set.depth);
+  const pass = passed();
+  const stood = passed();
+  for (let f = 0; f < set.fiberCount; f++) {
     const root = starts[f]!;
     // The point before, as it lies in the end: where it is along the zone and round it, how far from the axis, and which turn of the wire passes nearest to it.
     let beforeAlong_mm = 0;
@@ -740,27 +761,27 @@ export function caughtUnder({ motion: m }: Pick<RibResult, "motion">, bundle: Fi
       const y = positions[3 * p + 1]!;
       const z = positions[3 * p + 2]!;
       const off = Math.sqrt(y * y + z * z);
-      const round = roundOf(y, z);
+      const round = roundOf(m, y, z);
       const least_mm = wire_mm + radii_mm[p]!;
       let along_mm = x;
       let off_mm = off;
       let share = 0;
       // The turn of the wire that passes nearest to this point, and before it the one that did to the point before.
-      const near = nearest(x, round);
+      const near = nearestTurn(laying, x, round);
       const same = p > root ? sameTurn(beforeNear, beforeRound, round) : near;
       for (let turn = Math.abs(same - near) > 0.5 ? 0 : 1; turn < 2; turn++) {
         const g = turn === 0 ? same : near;
-        if (!passAt(along_mm, g, pass) || !(pass.stands > 0)) continue;
-        const laid = laidAt(pass.gone);
+        if (!passAt(m, along_mm, g, pass) || !(pass.stands > 0)) continue;
+        const laid = laidAt(front, pass.gone);
         share = Math.max(share, laid);
-        depth[p] = Math.max(depth[p]!, laid * shadeOf(pass));
-        const follows = p > root && passAt(beforeAlong_mm, sameTurn(g, round, beforeRound), stood);
+        depth[p] = Math.max(depth[p]!, laid * shadeOf(wire_mm, pass));
+        const follows = p > root && passAt(m, beforeAlong_mm, sameTurn(g, round, beforeRound), stood);
         if (follows && Math.abs(stood.aside_mm) >= least_mm) {
           // It stands beside the wire, and is laid down on that side of it.
           const side = stood.aside_mm < 0 ? -1 : 1;
           for (let tries = 0; tries < 4 && side * pass.aside_mm < least_mm + BESIDE_MM; tries++) {
             along_mm += side * (least_mm + 2 * BESIDE_MM - side * pass.aside_mm) * pass.stands;
-            passAt(along_mm, g, pass);
+            passAt(m, along_mm, g, pass);
           }
         }
         const beside_mm = Math.abs(pass.aside_mm) - least_mm;
@@ -780,15 +801,15 @@ export function caughtUnder({ motion: m }: Pick<RibResult, "motion">, bundle: Fi
       beforeAlong_mm = along_mm;
       beforeRound = round;
       beforeOff_mm = off_mm;
-      beforeNear = along_mm === x ? near : nearest(along_mm, round);
+      beforeNear = along_mm === x ? near : nearestTurn(laying, along_mm, round);
       if (!(share > 0) || (along_mm === x && off_mm === off)) continue;
       const to = off + (off_mm - off) * share;
       positions[3 * p] = x + (along_mm - x) * share;
       positions[3 * p + 1] = (y * to) / off;
       positions[3 * p + 2] = (z * to) / off;
     }
-  });
-  return { barbs, barbules };
+  }
+  return { ...set, positions, depth };
 }
 
 /** Whether a straight piece between two places beside a wire is clear of it: no part of it is nearer to the wire's middle than `least_mm`, but for rounding. */

@@ -29,12 +29,28 @@ export const turnedRound = ({ radii_mm, cornerRadii_mm }: RadiusProfile): Radius
   cornerRadii_mm: Float64Array.from(cornerRadii_mm).reverse(),
 });
 
-/** What a fiber may not lie in, past the place it is tied down at. */
+/** Some points seen from the other end of the zone, 3 numbers for each, written over. */
+export function turnRound(points: Float64Array, zone_mm: number): void {
+  for (let i = 0; i < points.length; i += 3) points[i] = zone_mm - points[i]!;
+}
+
+/** What a fiber may not lie in, past the place it is tied down at: a surface from a station on, and past the tying zone pieces of wire. */
 export interface Clear {
-  /** Moves a point out of it, and gives a point that is clear back as it is. `radius_mm` is the fiber's, and `reach_mm` how far along the zone it runs straight to either side. */
-  readonly point: (at: Vec3, radius_mm: number, reach_mm: number) => Vec3;
-  /** Where the straight piece between two points is deepest in it: how far along the piece, 0 to 1, and the way out from there. Nothing for a piece that is clear. */
-  readonly piece: (from: Vec3, to: Vec3, radius_mm: number) => { readonly share: number; readonly out: Vec3 } | undefined;
+  readonly zone_mm: number;
+  readonly under: RadiusProfile;
+  readonly station: number;
+  /** The armature past the zone as straight pieces of wire, 7 numbers for each: x, y, z of one end, x, y, z from there to the other, and the radius of the thicker end. */
+  readonly wires: Float64Array;
+  /** How far back and how high those pieces reach. */
+  readonly rearmost_mm: number;
+  readonly highest_mm: number;
+}
+
+/** A place where a straight piece of fiber lies in it: how deep, how far along the piece, 0 to 1, and the way out from there. */
+interface Met {
+  readonly deep_mm: number;
+  readonly share: number;
+  readonly out: Vec3;
 }
 
 /** Closer to clear than this, in millimetres, a fiber is left where it is. */
@@ -51,15 +67,17 @@ const MOST_MOVES = 200;
  * half pieces.
  */
 export function laidClear(at: Vec3, way: Vec3, piece_mm: number, radius_mm: number, clear: Clear, ahead_mm = 1.5 * piece_mm): Vec3 {
-  /** The end of the piece that sets off toward a point, back at its length. */
-  const toward = (point: Vec3): Vec3 => addScaled(at, normalize(sub(point, at)), piece_mm);
   let end = addScaled(at, way, piece_mm);
   for (let moves = 0; moves < MOST_MOVES; moves++) {
-    const out = clear.point(end, radius_mm, ahead_mm);
-    const met = clear.piece(at, out, radius_mm);
+    const out = pointClear(clear, end, radius_mm, ahead_mm);
+    const met = pieceMeets(clear, at, out, radius_mm);
     if (out === end && met === undefined) break;
-    // The piece turns about where it sets off, so its end goes further than the place that has to come out.
-    end = toward(met === undefined ? out : addScaled(out, met.out, 1 / Math.max(met.share, 0.1)));
+    // The piece turns about where it sets off and keeps its length, so its end goes further than the place that has to come out.
+    const toward = met === undefined ? out : addScaled(out, met.out, 1 / Math.max(met.share, 0.1));
+    const moved = addScaled(at, normalize(sub(toward, at)), piece_mm);
+    // Some pieces have no clear place, and are moved to where they are already. They would be every time from then on: where a piece is moved to depends on nothing but where its end is.
+    if (moved.every((value, axis) => Object.is(value, end[axis]))) break;
+    end = moved;
   }
   return end;
 }
@@ -73,7 +91,6 @@ export function laidClear(at: Vec3, way: Vec3, piece_mm: number, radius_mm: numb
 export function clearOf(geometry: ArmatureGeometry, under: RadiusProfile, station: number, pointing: Pointing = "rear"): Clear {
   const zone = geometry.tyingZone;
   const toRear = pointing === "rear";
-  // The armature past the zone, as straight pieces of wire: x, y, z of one end, x, y, z to the other, and the radius of the thicker end.
   const pieces: number[] = [];
   let rearmost_mm = zone.length_mm;
   let highest_mm = -Infinity;
@@ -93,97 +110,128 @@ export function clearOf(geometry: ArmatureGeometry, under: RadiusProfile, statio
       highest_mm = Math.max(highest_mm, ay + wire_mm, p[3 * k + 4]! + wire_mm);
     }
   });
-  return clearOfAll(zone.length_mm, under, station, Float64Array.from(pieces), rearmost_mm, highest_mm);
+  return { zone_mm: zone.length_mm, under, station, wires: Float64Array.from(pieces), rearmost_mm, highest_mm };
 }
 
 /** What a fiber may not lie in where nothing but a surface is in its way. */
-export const clearOfSurface = (zone_mm: number, under: RadiusProfile): Clear => clearOfAll(zone_mm, under, 0, new Float64Array(0), zone_mm, -Infinity);
+export const clearOfSurface = (zone_mm: number, under: RadiusProfile): Clear => ({ zone_mm, under, station: 0, wires: new Float64Array(0), rearmost_mm: zone_mm, highest_mm: -Infinity });
 
-/** The two together: a surface from a station on, and past the tying zone pieces of wire, which reach as far back as `rearmost_mm` and as high as `highest_mm`. */
-function clearOfAll(zone_mm: number, under: RadiusProfile, station: number, wires: Float64Array, rearmost_mm: number, highest_mm: number): Clear {
+/** Moves a point out of it, and gives a point that is clear back as it is. `radius_mm` is the fiber's, and `reach_mm` how far along the zone it runs straight to either side. */
+export function pointClear(clear: Clear, at: Vec3, radius_mm: number, reach_mm: number): Vec3 {
+  const { zone_mm, under, station } = clear;
+  const x = at[0];
+  const y = at[1];
+  const z = at[2];
+  if (!(x <= zone_mm)) return outOfWires(clear, at, radius_mm);
+  const front = Math.min(1, Math.max(station, (x - reach_mm) / zone_mm));
+  const least_mm = highestBetween(under, front, Math.min(1, Math.max(front, (x + reach_mm) / zone_mm))) + radius_mm;
+  const off = Math.sqrt(y * y + z * z);
+  return off < least_mm - TOUCHES_MM ? [x, (y * least_mm) / off, (z * least_mm) / off] : at;
+}
+
+/** Moves the points of a barbule out of it (fibers.ts, barbulesOn): 3 numbers for each, written over where they lie in it. It is pointClear with no reach, and makes no new point for each, because there are thousands of them. */
+export function barbuleClear(clear: Clear, points: Float64Array, radius_mm: number): void {
+  const { zone_mm, under, station } = clear;
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i]!;
+    const y = points[i + 1]!;
+    const z = points[i + 2]!;
+    if (!(x <= zone_mm)) {
+      points.set(outOfWires(clear, [x, y, z], radius_mm), i);
+      continue;
+    }
+    const least_mm = profileRadiusAt(under, Math.min(1, Math.max(station, x / zone_mm))) + radius_mm;
+    const off = Math.sqrt(y * y + z * z);
+    if (!(off < least_mm - TOUCHES_MM)) continue;
+    points[i + 1] = (y * least_mm) / off;
+    points[i + 2] = (z * least_mm) / off;
+  }
+}
+
+/** Moves a point past the zone out of the piece of wire it is deepest in, and gives a point that is clear of them all back as it is. */
+function outOfWires({ wires, rearmost_mm, highest_mm }: Clear, at: Vec3, radius_mm: number): Vec3 {
+  const x = at[0];
+  const y = at[1];
+  const z = at[2];
+  if (x > rearmost_mm + radius_mm || y > highest_mm + radius_mm) return at;
+  let moved = at;
+  let deepest = TOUCHES_MM;
+  for (let w = 0; w < wires.length; w += 7) {
+    const dx = wires[w + 3]!;
+    const dy = wires[w + 4]!;
+    const dz = wires[w + 5]!;
+    let ox = x - wires[w]!;
+    let oy = y - wires[w + 1]!;
+    let oz = z - wires[w + 2]!;
+    const share = Math.min(1, Math.max(0, (ox * dx + oy * dy + oz * dz) / (dx * dx + dy * dy + dz * dz)));
+    ox -= share * dx;
+    oy -= share * dy;
+    oz -= share * dz;
+    const off = Math.sqrt(ox * ox + oy * oy + oz * oz);
+    const least_mm = wires[w + 6]! + radius_mm;
+    if (!(least_mm - off > deepest) || off === 0) continue;
+    deepest = least_mm - off;
+    const more = least_mm / off - 1;
+    moved = [x + more * ox, y + more * oy, z + more * oz];
+  }
+  return moved;
+}
+
+/** The deeper of two places on a piece: `met`, if there is one yet, and the one so far from the nearest middle of what is there by (ox, oy, oz), where it may not be nearer than `least_mm`. */
+function deeper(met: Met | undefined, share: number, ox: number, oy: number, oz: number, least_mm: number): Met | undefined {
+  const off = Math.sqrt(ox * ox + oy * oy + oz * oz);
+  const deep_mm = least_mm - off;
+  if (!(deep_mm > (met === undefined ? TOUCHES_MM : met.deep_mm)) || off === 0) return met;
+  const more = least_mm / off - 1;
+  return { deep_mm, share, out: [more * ox, more * oy, more * oz] };
+}
+
+/** The deeper of `met` and the place a share of the way along the piece from `from` by (bx, by, bz), in the surface. */
+function deeperInSurface(met: Met | undefined, { zone_mm, under, station }: Clear, share: number, from: Vec3, bx: number, by: number, bz: number, radius_mm: number): Met | undefined {
+  const x = from[0] + share * bx;
+  if (!(share >= 0 && share <= 1) || x > zone_mm + TOUCHES_MM) return met;
+  return deeper(met, share, 0, from[1] + share * by, from[2] + share * bz, profileRadiusAt(under, Math.min(1, Math.max(station, x / zone_mm))) + radius_mm);
+}
+
+/** The deepest of `met` and the places where the piece from `from` by (bx, by, bz) comes nearest to each of some pieces of wire. */
+function deepestInWires(met: Met | undefined, wires: Float64Array, from: Vec3, bx: number, by: number, bz: number, radius_mm: number): Met | undefined {
+  const long2 = bx * bx + by * by + bz * bz;
+  let deepest = met;
+  for (let w = 0; w < wires.length; w += 7) {
+    const dx = wires[w + 3]!;
+    const dy = wires[w + 4]!;
+    const dz = wires[w + 5]!;
+    const rx = from[0] - wires[w]!;
+    const ry = from[1] - wires[w + 1]!;
+    const rz = from[2] - wires[w + 2]!;
+    const wire2 = dx * dx + dy * dy + dz * dz;
+    const across = bx * dx + by * dy + bz * dz;
+    const c = bx * rx + by * ry + bz * rz;
+    const f = dx * rx + dy * ry + dz * rz;
+    const flat = long2 * wire2 - across * across;
+    let share = flat > 1e-12 * long2 * wire2 ? Math.min(1, Math.max(0, (across * f - c * wire2) / flat)) : 1;
+    const along = Math.min(1, Math.max(0, (across * share + f) / wire2));
+    share = Math.min(1, Math.max(0, (across * along - c) / long2));
+    deepest = deeper(deepest, share, rx + share * bx - along * dx, ry + share * by - along * dy, rz + share * bz - along * dz, wires[w + 6]! + radius_mm);
+  }
+  return deepest;
+}
+
+/** Where the straight piece between two points is deepest in it. Nothing for a piece that is clear. */
+function pieceMeets(clear: Clear, from: Vec3, to: Vec3, radius_mm: number): Met | undefined {
+  const { zone_mm, under, wires, rearmost_mm } = clear;
+  const [ax, ay, az] = from;
+  const [bx, by, bz] = [to[0] - ax, to[1] - ay, to[2] - az];
+  const front = Math.min(ax, ax + bx);
+  const rear = Math.max(ax, ax + bx);
+  let met: Met | undefined;
+  // The surface, at each of its samples along the piece, and where the piece comes nearest to the axis: between two samples the one is straight, and the other all but.
   const last = under.radii_mm.length - 1;
-  const point = (at: Vec3, radius_mm: number, reach_mm: number): Vec3 => {
-    const x = at[0];
-    const y = at[1];
-    const z = at[2];
-    if (x <= zone_mm) {
-      const front = Math.min(1, Math.max(station, (x - reach_mm) / zone_mm));
-      const least_mm = highestBetween(under, front, Math.min(1, Math.max(front, (x + reach_mm) / zone_mm))) + radius_mm;
-      const off = Math.sqrt(y * y + z * z);
-      return off < least_mm - TOUCHES_MM ? [x, (y * least_mm) / off, (z * least_mm) / off] : at;
-    }
-    if (x > rearmost_mm + radius_mm || y > highest_mm + radius_mm) return at;
-    let moved = at;
-    let deepest = TOUCHES_MM;
-    for (let w = 0; w < wires.length; w += 7) {
-      const dx = wires[w + 3]!;
-      const dy = wires[w + 4]!;
-      const dz = wires[w + 5]!;
-      let ox = x - wires[w]!;
-      let oy = y - wires[w + 1]!;
-      let oz = z - wires[w + 2]!;
-      const share = Math.min(1, Math.max(0, (ox * dx + oy * dy + oz * dz) / (dx * dx + dy * dy + dz * dz)));
-      ox -= share * dx;
-      oy -= share * dy;
-      oz -= share * dz;
-      const off = Math.sqrt(ox * ox + oy * oy + oz * oz);
-      const least_mm = wires[w + 6]! + radius_mm;
-      if (!(least_mm - off > deepest) || off === 0) continue;
-      deepest = least_mm - off;
-      const more = least_mm / off - 1;
-      moved = [x + more * ox, y + more * oy, z + more * oz];
-    }
-    return moved;
-  };
-  const piece = (from: Vec3, to: Vec3, radius_mm: number): { share: number; out: Vec3 } | undefined => {
-    const ax = from[0];
-    const ay = from[1];
-    const az = from[2];
-    const bx = to[0] - ax;
-    const by = to[1] - ay;
-    const bz = to[2] - az;
-    let deepest = TOUCHES_MM;
-    let met: { share: number; out: Vec3 } | undefined;
-    /** Takes note of a place on the piece, so far from the nearest middle of what is there by (ox, oy, oz), where it may not be nearer than `least_mm`. */
-    const note = (share: number, ox: number, oy: number, oz: number, least_mm: number): void => {
-      const off = Math.sqrt(ox * ox + oy * oy + oz * oz);
-      if (!(least_mm - off > deepest) || off === 0) return;
-      deepest = least_mm - off;
-      const more = least_mm / off - 1;
-      met = { share, out: [more * ox, more * oy, more * oz] };
-    };
-    // The surface, at each of its samples along the piece, and where the piece comes nearest to the axis: between two samples the one is straight, and the other all but.
-    const lowest = Math.min(ax, ax + bx);
-    const highest = Math.min(zone_mm, Math.max(ax, ax + bx));
-    const onZone = (share: number): void => {
-      const x = ax + share * bx;
-      if (!(share >= 0 && share <= 1) || x > zone_mm + TOUCHES_MM) return;
-      note(share, 0, ay + share * by, az + share * bz, profileRadiusAt(under, Math.min(1, Math.max(station, x / zone_mm))) + radius_mm);
-    };
-    if (bx !== 0) for (let i = Math.max(0, Math.ceil((lowest / zone_mm) * last)); i <= (highest / zone_mm) * last; i++) onZone(((i / last) * zone_mm - ax) / bx);
-    if (by !== 0 || bz !== 0) onZone(-(ay * by + az * bz) / (by * by + bz * bz));
-    // The wires past the zone: where two straight pieces come nearest to each other.
-    if (Math.max(ax, ax + bx) > zone_mm && Math.min(ax, ax + bx) < rearmost_mm + radius_mm) {
-      const long2 = bx * bx + by * by + bz * bz;
-      for (let w = 0; w < wires.length; w += 7) {
-        const dx = wires[w + 3]!;
-        const dy = wires[w + 4]!;
-        const dz = wires[w + 5]!;
-        const rx = ax - wires[w]!;
-        const ry = ay - wires[w + 1]!;
-        const rz = az - wires[w + 2]!;
-        const wire2 = dx * dx + dy * dy + dz * dz;
-        const across = bx * dx + by * dy + bz * dz;
-        const c = bx * rx + by * ry + bz * rz;
-        const f = dx * rx + dy * ry + dz * rz;
-        const flat = long2 * wire2 - across * across;
-        let share = flat > 1e-12 * long2 * wire2 ? Math.min(1, Math.max(0, (across * f - c * wire2) / flat)) : 1;
-        const along = Math.min(1, Math.max(0, (across * share + f) / wire2));
-        share = Math.min(1, Math.max(0, (across * along - c) / long2));
-        note(share, rx + share * bx - along * dx, ry + share * by - along * dy, rz + share * bz - along * dz, wires[w + 6]! + radius_mm);
-      }
-    }
-    return met;
-  };
-  return { point, piece };
+  if (bx !== 0) {
+    const end = (Math.min(zone_mm, rear) / zone_mm) * last;
+    for (let i = Math.max(0, Math.ceil((front / zone_mm) * last)); i <= end; i++) met = deeperInSurface(met, clear, ((i / last) * zone_mm - ax) / bx, from, bx, by, bz, radius_mm);
+  }
+  if (by !== 0 || bz !== 0) met = deeperInSurface(met, clear, -(ay * by + az * bz) / (by * by + bz * bz), from, bx, by, bz, radius_mm);
+  // The wires past the zone: where two straight pieces come nearest to each other.
+  return rear > zone_mm && front < rearmost_mm + radius_mm ? deepestInWires(met, wires, from, bx, by, bz, radius_mm) : met;
 }

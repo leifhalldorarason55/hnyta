@@ -68,7 +68,7 @@
  * accepts is never refused for its fibers.
  */
 import { profileRadiusAt } from "./armature";
-import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, type FiberBundle, type FiberMaterial } from "./fibers";
+import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBundle, type FiberMaterial } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { highestBetween } from "./surface";
 import { sinCos } from "./trig";
@@ -246,33 +246,53 @@ export function woundFibers({ from, to, turns, twist, over }: Band, geometry: Ar
     }
   }
 
-  const barbules = barbulesOn(
-    barbs,
-    barbulesOf(material),
-    0,
-    childSeed(seed, BARBULES),
-    ({ fiber, at, tangent: t, u, side, depth }, random) => {
-      if (depth > BURIED) return undefined;
-      // Out of the body and square to the fiber, and leant over to its own side of it, on to the neighbours.
-      const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
-      const [y, z] = [at[1] / off, at[2] / off];
-      const along = y * t[1] + z * t[2];
-      const lean = twist ? (to > from ? SWEPT_BACK : -SWEPT_BACK) + side * TWISTED_LEAN * random() : side * FLAT_LEAN * (0.4 + 0.6 * random());
-      const out = normalize([lean * (t[1] * z - t[2] * y) - along * t[0], y - along * t[1] - lean * t[0] * z, z - along * t[2] + lean * t[0] * y]);
-      // A6: and along the fiber, more often back toward its tip than forward.
-      const way = normalize(addScaled(out, t, ALONG[0] + (ALONG[1] - ALONG[0]) * random()));
-      const tuft = (1 + sinCos(TWO_PI * (TUFTS_PER_TURN * turns * u + tufts[Math.floor(fiber / each)]!))[0]) / 2;
-      return { out, way, full: tuft * tuft };
-    },
-    (at) => {
-      if (at[0] < 0 || at[0] > zone_mm) return at;
-      const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
-      const floor_mm = profileRadiusAt(over, at[0] / zone_mm);
-      return off < floor_mm ? [at[0], (at[1] * floor_mm) / off, (at[2] * floor_mm) / off] : at;
-    },
-    FREE,
-  );
-  return { barbs, barbules };
+  const fuzz = { over, zone_mm, turns, twist, back: to > from ? SWEPT_BACK : -SWEPT_BACK, each, tufts };
+  return { barbs, barbules: barbulesOn(barbs, barbulesOf(material), 0, childSeed(seed, BARBULES), fuzz, leansOver, movedOut, FREE) };
+}
+
+/** What the barbules of a band need to know (A6): the body they lie on and how it is wound, which way they are swept back, and where the tufts of each rope begin. */
+interface Fuzz {
+  readonly over: RadiusProfile;
+  readonly zone_mm: number;
+  readonly turns: number;
+  readonly twist: boolean;
+  readonly back: number;
+  /** How many fibers one rope has. */
+  readonly each: number;
+  readonly tufts: readonly number[];
+}
+
+/** Stands a barbule on its fiber (A6), unless the fiber is buried there. */
+function leansOver({ turns, twist, back, each, tufts }: Fuzz, { fiber, at, tangent: t, u, side, depth }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
+  if (depth > BURIED) return false;
+  // Out of the body and square to the fiber, and leant over to its own side of it, on to the neighbours.
+  const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
+  const y = at[1] / off;
+  const z = at[2] / off;
+  const along = y * t[1] + z * t[2];
+  const lean = twist ? back + side * TWISTED_LEAN * random() : side * FLAT_LEAN * (0.4 + 0.6 * random());
+  const out = normalize([lean * (t[1] * z - t[2] * y) - along * t[0], y - along * t[1] - lean * t[0] * z, z - along * t[2] + lean * t[0] * y]);
+  write(pose.out, out);
+  // And along the fiber, more often back toward its tip than forward.
+  write(pose.way, normalize(addScaled(out, t, ALONG[0] + (ALONG[1] - ALONG[0]) * random())));
+  const tuft = (1 + sinCos(TWO_PI * (TUFTS_PER_TURN * turns * u + tufts[Math.floor(fiber / each)]!))[0]) / 2;
+  pose.full = tuft * tuft;
+  return true;
+}
+
+/** Moves a barbule's points out of the body, straight away from the axis. */
+function movedOut({ over, zone_mm }: Fuzz, points: Float64Array): void {
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i]!;
+    const y = points[i + 1]!;
+    const z = points[i + 2]!;
+    if (x < 0 || x > zone_mm) continue;
+    const off = Math.sqrt(y * y + z * z);
+    const floor_mm = profileRadiusAt(over, x / zone_mm);
+    if (!(off < floor_mm)) continue;
+    points[i + 1] = (y * floor_mm) / off;
+    points[i + 2] = (z * floor_mm) / off;
+  }
 }
 
 /**
