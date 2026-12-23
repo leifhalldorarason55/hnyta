@@ -4,16 +4,16 @@ import type { PatternEntry } from "./content";
 import { CONTENT } from "./content-files";
 import { CATALOGS, DEFAULT_LOCALE, LOCALES, pickLocale, type Locale } from "./i18n/catalog";
 import {
+  hereAt,
   initialPlay,
-  isOffered,
+  isElsewhere,
   nextPlay,
   NO_FRAMES,
   SLIDER_STEP,
   sliderKey,
   sliderMoved,
-  whereAt,
+  type Here,
   type PlayEvent,
-  type PlayState,
   type Timeline,
   type Way,
 } from "./play";
@@ -21,7 +21,7 @@ import { Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
 import { scenePatternOf, type ScenePattern } from "./scene/sceneArmature";
 import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
 import { listAfter, scrollOnOpen, type ListEvent } from "./stepList";
-import { arrivalWords, drawnCount, materialOf, noteLines, OP_NAME, progressWords, STATE_TEXT, stepLines, stillSaid, wordsOf, type Said } from "./steps";
+import { arrivalWords, drawnCount, finishedWords, materialOf, noteLines, OP_NAME, sliderWords, STATE_TEXT, stationsOf, stepLines, stillSaid, wordsOf, type Said } from "./steps";
 
 const isLocale = (value: string): value is Locale => (LOCALES as readonly string[]).includes(value);
 
@@ -46,21 +46,6 @@ const START_STATION = 0.5;
 
 /** The timeline of a pattern that could not be drawn. */
 const NOTHING_DRAWN: Timeline = { parts: [], total_s: 0 };
-
-/** What the page shows of where the tying is, outside the slider. It changes a few times in a whole play, so React may keep it. */
-interface Here {
-  /** The index of the step being tied, in the pattern's steps, or null with nothing to play. */
-  readonly step: number | null;
-  /** Whether Back and Next are offered. */
-  readonly back: boolean;
-  readonly next: boolean;
-}
-
-const hereAt = (timeline: Timeline, state: PlayState): Here => ({
-  step: whereAt(timeline, state.progress)?.step ?? null,
-  back: isOffered(timeline, state, -1),
-  next: isOffered(timeline, state, 1),
-});
 
 /** True while the page's address ends in #fps, which shows the frame rate while the fly is played. */
 function useFpsAsked(): boolean {
@@ -93,7 +78,7 @@ export function App() {
   const words = useMemo(() => wordsOf(locale), [locale]);
   const { t } = words;
   const fpsAsked = useFpsAsked();
-  const player = useRef<PlayerLink>({ state: initialPlay(reducedMotion), last_ms: null, redraw: null, show: null, showFps: null, fpsCount: NO_FRAMES });
+  const player = useRef<PlayerLink>({ state: initialPlay(reducedMotion), last_ms: null, redraw: null, inPicture: null, show: null, showFps: null, fpsCount: NO_FRAMES });
   /** Mirrors player.state.playing, which changes only when the tier or the system acts, for the button's label. */
   const [playing, setPlaying] = useState(player.current.state.playing);
   const progressInput = useRef<HTMLInputElement>(null);
@@ -138,8 +123,11 @@ export function App() {
   const timeline = built?.ok ? built.scene.timeline : NOTHING_DRAWN;
   const patternSteps = entry?.ok ? entry.pattern.steps : null;
   const lines = useMemo(() => (entry?.ok ? stepLines(entry.pattern, timeline, words) : []), [entry, timeline, words]);
-  const [here, setHere] = useState<Here>(() => hereAt(timeline, player.current.state));
-  /** What a screen reader was told after the tier moved the tying with a button. Null again once the tying comes to another step. */
+  const finished = useMemo(() => finishedWords(built?.ok ? built.scene.steps : [], words), [built, words]);
+  const [here, setHere] = useState<Here>(() => hereAt(timeline, player.current.state, reducedMotion));
+  /** The same, as it is at this moment: React's own follows when it next draws the page. */
+  const hereNow = useRef(here);
+  /** What a screen reader was told after the tier moved the tying with a button. Null again once that is no longer so (play.ts, isElsewhere). */
   const [lastSaid, setLastSaid] = useState<Said | null>(null);
   const said = stillSaid(lastSaid, words);
   const saidIds = useRef(0);
@@ -157,19 +145,36 @@ export function App() {
     link.redraw?.();
   }, []);
 
-  /** Applies Back, Next or a step chosen in the list, and has what it leads to read out. */
+  const showWhole = () => {
+    setFocus(null);
+    setResetId((id) => id + 1);
+  };
+  /** Goes back to the whole fly when the step a button has led to is out of the picture, as when the tier has zoomed in elsewhere: the view would stand still for as long as that step repeats. */
+  const showStep = () => {
+    const { step: at } = hereNow.current;
+    if (at !== null && patternSteps && player.current.inPicture?.(stationsOf(patternSteps[at]!)) === false) showWhole();
+  };
+
+  /** Applies Back, Next or a step chosen in the list, and has what it leads to read out, once: a step that repeats is not said again. */
   const goBy = (event: Extract<PlayEvent, { type: "step" | "goTo" }>) => {
     const before = player.current.state;
     send(event);
     const now = player.current.state;
     if (now === before || !entry?.ok) return;
-    const text = arrivalWords(now, timeline, lines, entry.armature.kind, words);
+    showStep();
+    const text = arrivalWords(now, timeline, lines, finished, entry.armature.kind, words);
     saidIds.current += 1;
     setLastSaid(text === null ? null : { id: saidIds.current, words, text });
   };
   const step = (way: Way) => goBy({ type: "step", way, timeline, reducedMotion });
+  /** Applies the button that is Pause or Play. From the fly at rest, Play leads to the first step. */
+  const pauseOrPlay = () => {
+    const { finished: atRest } = player.current.state;
+    send(playing ? { type: "pause" } : { type: "play", timeline });
+    if (atRest) showStep();
+  };
 
-  // Reduced motion switched on pauses the fly. Switched off, it stays as it is until the tier presses Play.
+  // Reduced motion switched on pauses the fly. Switched off, it stays as it is until the tier presses Play, Back or Next, or chooses a step.
   useEffect(() => {
     if (reducedMotion) send({ type: "reducedMotion" });
   }, [reducedMotion, send]);
@@ -187,30 +192,27 @@ export function App() {
    * Shows where the tying is, outside the scene. The slider's thumb and spoken
    * value are set here, not by React, because they change every frame while
    * the fly is played; the spoken value is rewritten only when its words
-   * change. React hears only of another step, or of Back or Next coming or
-   * going.
+   * change. React hears only of another step, of the armature being bare or no
+   * longer bare, or of Back or Next coming or going.
    */
-  const hereNow = useRef(here);
   const showProgress = useCallback(
     (progress: number) => {
-      const next = hereAt(timeline, player.current.state);
+      const next = hereAt(timeline, player.current.state, reducedMotion);
       const last = hereNow.current;
-      if (next.step !== last.step || next.back !== last.back || next.next !== last.next) {
+      if (isElsewhere(next, last) || next.back !== last.back || next.next !== last.next) {
         hereNow.current = next;
         setHere(next);
-        // What was read out is about another step now, or about a bare armature that is bare no more: Back is off only there.
         // goBy, which moves the tying through here, says the new one after this.
-        if (next.step !== last.step || next.back !== last.back) setLastSaid(null);
+        if (isElsewhere(next, last)) setLastSaid(null);
       }
       const input = progressInput.current;
-      const where = whereAt(timeline, progress);
-      if (!input || !where || !patternSteps) return;
+      const text = patternSteps && sliderWords(player.current.state, timeline, patternSteps, finished, words);
+      if (!input || text === null) return;
       input.value = String(progress);
       slider.current.value = Number(input.value);
-      const text = progressWords(where, patternSteps, words);
       if (input.getAttribute("aria-valuetext") !== text) input.setAttribute("aria-valuetext", text);
     },
-    [patternSteps, timeline, words],
+    [finished, patternSteps, reducedMotion, timeline, words],
   );
   // Before the page is painted, so another pattern never shows the last one's step for a moment.
   useLayoutEffect(() => {
@@ -316,11 +318,6 @@ export function App() {
     return () => window.removeEventListener("pointerdown", onPress, true);
   }, [tellList]);
 
-  const showWhole = () => {
-    setFocus(null);
-    setResetId((id) => id + 1);
-  };
-
   const numbers = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [locale]);
   const onSceneError = useCallback(() => setSceneFailed(true), []);
 
@@ -369,9 +366,9 @@ export function App() {
                 keyTarget={viewElement}
               />
             </SceneBoundary>
-            {/* On small screens, which have no room for the hint under the view: it lies over the view until the first focus. The
-                style sheet shows one of the two hints, never both. */}
-            {unfocused && <p className="hint">{t(kind === "tube" ? "station.hint.tube" : "station.hint.hook")}</p>}
+            {/* On small screens, which have no room for the hint under the view: a shorter one lies over the view until the first
+                focus. The style sheet shows one of the two hints, never both. */}
+            {unfocused && <p className="hint">{t(kind === "tube" ? "station.hint.short.tube" : "station.hint.short.hook")}</p>}
             {/* Its words are written by fpsRef and showFps, not by React. */}
             {fpsAsked && <p className="fps" ref={fpsRef} />}
           </div>
@@ -397,6 +394,9 @@ export function App() {
                         {text !== null && <p className="text">{text}</p>}
                       </div>
                     ))}
+                    <div className={here.step === null ? undefined : "off"}>
+                      <p className="place">{finished}</p>
+                    </div>
                   </div>
                   <p className="sr-only" role="status">
                     {said && <span key={said.id}>{said.text}</span>}
@@ -422,7 +422,7 @@ export function App() {
                         {t("play.back")}
                       </button>
                       {/* Both labels take the same cell, so the button is as wide as the wider one and its neighbours never move. */}
-                      <button type="button" className="toggle" onClick={() => send({ type: playing ? "pause" : "play" })}>
+                      <button type="button" className="toggle" onClick={pauseOrPlay}>
                         <span className={playing ? undefined : "off"}>{t("play.pause")}</span>
                         <span className={playing ? "off" : undefined}>{t("play.play")}</span>
                       </button>

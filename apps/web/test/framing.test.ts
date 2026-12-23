@@ -27,6 +27,7 @@ import {
   PASSING_SMALLER,
   halfFov,
   isDoubleTap,
+  isInPicture,
   isTap,
   MOST_SMALLER,
   MOVE_TAU_MS,
@@ -50,6 +51,7 @@ import { ringSurface } from "../src/scene/reach";
 import { makeRing } from "../src/scene/ring";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { sceneBox, wingWay } from "../src/scene/sceneBox";
+import { stationsOf } from "../src/steps";
 
 const FOV = 35;
 const ASPECTS = [0.45, 0.6, 1, 16 / 9, 3.9];
@@ -378,6 +380,58 @@ describe("focus", () => {
     const fit = fitDistance(box, SIDE_VIEW, FOV, aspect);
     expect(ringNeeds).toBeGreaterThan(fit);
     expect(focusDistance(box, L, r, FOV, aspect)).toBeCloseTo(ringNeeds, 9);
+  });
+});
+
+describe("whether a step is in the picture", () => {
+  /** Where three.js's own camera has a place, in depth too, looking square on to a station from so far. */
+  const seenFrom = (target: V3, distance: number, aspect: number, dir: V3 = [0, 0, -1]) => {
+    const camera = new PerspectiveCamera(FOV, aspect, 0.01, 1000);
+    camera.position.set(target[0] + dir[0] * distance, target[1] + dir[1] * distance, target[2] + dir[2] * distance);
+    camera.lookAt(new Vector3(...target));
+    camera.updateMatrixWorld();
+    return (place: V3): V3 => new Vector3(...place).project(camera).toArray();
+  };
+  const steps = Pattern.parse(nymphJson).steps;
+  const DRAWN = [0, 1, 2, 3, 5, 7, 8, 9];
+  /** The nymph's drawn steps that are in the picture with a station focused, on a phone held upright. */
+  const inFocus = (station: number) => {
+    const distance = focusDistance(NYMPH.viewAt(UPRIGHT_ASPECT), NYMPH.L, profileRadiusAt(NYMPH.surface, station), FOV, UPRIGHT_ASPECT);
+    return DRAWN.filter((i) => isInPicture(stationsOf(steps[i]!), NYMPH.L, seenFrom(stationPoint(station, NYMPH.L), distance, UPRIGHT_ASPECT)));
+  };
+
+  it("with a station focused, is so for the steps tied near it and for no other", () => {
+    // Focused near the front, the thread, the tail and the body behind it are out of sight.
+    expect(inFocus(0.1)).toEqual([0, 1, 8, 9]);
+    expect(inFocus(0.25)).toEqual([1, 5, 7, 8, 9]);
+    // In the middle, the bead in front and the tail at the bend.
+    expect(inFocus(0.5)).toEqual([1, 2, 5, 7, 8, 9]);
+    expect(inFocus(1)).toEqual([2, 3, 5]);
+  });
+
+  it("in the whole-fly view, is so for every step, in every window", () => {
+    for (const aspect of ASPECTS) {
+      const box = NYMPH.viewAt(aspect);
+      const project = seenFrom(centerOf(box), fitDistance(box, SIDE_VIEW, FOV, aspect), aspect);
+      for (const step of steps) expect(isInPicture(stationsOf(step), NYMPH.L, project), `aspect ${aspect}, ${step.id}`).toBe(true);
+    }
+  });
+
+  it("is not so for what lies behind the camera, nor above or below the picture", () => {
+    const [front, rear] = [stationPoint(0, 10), stationPoint(1, 10)];
+    // Looking rearward along the axis from its middle, and forward.
+    expect(isInPicture([0, 0.4], 10, seenFrom(rear, 5, 1.6, [-1, 0, 0]))).toBe(false);
+    expect(isInPicture([0, 0.4], 10, seenFrom(front, 5, 1.6, [1, 0, 0]))).toBe(true);
+    expect(isInPicture([0, 1], 10, seenFrom([5, 9, 0], 10, 1.6))).toBe(false);
+  });
+
+  it("misses no stretch that crosses the picture, however near the camera comes: it always shows more of the axis than lies between two places looked at", () => {
+    for (const a of LIBRARY) {
+      for (const aspect of ASPECTS) {
+        const { minDistance } = cameraLimits(a.box, a.r, a.reach.largest_mm, null, FOV, aspect);
+        for (let i = 0; i <= 200; i++) expect(isInPicture([0, 1], a.L, seenFrom(stationPoint(i / 200, a.L), minDistance, aspect)), `${a.name}, aspect ${aspect}, station ${i / 200}`).toBe(true);
+      }
+    }
   });
 });
 
