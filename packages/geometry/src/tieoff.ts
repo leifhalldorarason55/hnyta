@@ -22,14 +22,14 @@
  *   band is inside the tying zone and clear of every bead, and the surface
  *   under it is nowhere higher than the body's end: a thread wound against
  *   something higher would climb it. On the nymph that is the abdomen, tied
- *   off from 5.999 to 6.359 mm along the zone, on the rear end of the lead and
+ *   off from 5.548 to 5.908 mm along the zone, on the rear end of the lead and
  *   just past it, at 0.62 mm from the axis.
  * - O3. Else in a notch, on the body's own last turns: from its end back over
  *   the body. The turns press those turns down, so they lie on what was under
  *   the body there and not on its outline. They take that much from its length,
  *   so they lie there only where they are at most BODY_SHARE of it. On the
  *   nymph that is the thorax, which ends against the bead: its band is from
- *   2.48 to 2.84 mm, at 0.65 mm from the axis: on the thread that was led ahead
+ *   2.30 to 2.66 mm, at 0.65 mm from the axis: on the thread that was led ahead
  *   there (hold.ts), and that lies on the lead.
  * - O4. What they hold is one layer of the body's material, pressed to half as
  *   thick as it is: `layer_mm`, a fiber's or a herl's radius. The ends are cut

@@ -35,8 +35,11 @@
  *   - `slotted`: lathed as countersunk. The slot is not modelled, like the
  *     hook's barb.
  *   `length_mm`, `span`, `keepOut` and `over` all come from the length as
- *   built. The library's bead (3.0 / 1.1, countersunk) has a mouth 2.1 mm
- *   across and is 2.467 mm long, 0.2145 of the size 14 hook's tying zone.
+ *   built. The library's 3.0 mm bead (3.0 / 1.1, countersunk) has a mouth
+ *   2.1 mm across and is 2.467 mm long, 0.2145 of the size 14 hook's tying
+ *   zone. Its 2.8 mm bead (2.8 / 1.1, countersunk), which the Pheasant Tail
+ *   Nymph has, has a mouth 1.96 mm across and is 2.287 mm long, 0.1989 of
+ *   that zone.
  * - B4. Which way it faces. The small hole faces the front (the pattern's
  *   text says "small hole first"). A countersink opens to the rear.
  * - B5. In its place it is centred on the armature's axis. A real bead hangs
@@ -62,7 +65,7 @@
  *     by its two rims: the wire's middle goes through the middle of each, or
  *     within a few hundredths of a millimetre of it, and the bead lies along
  *     the straight line between them. So its centre passes inside the bend.
- *     Held by its centre instead, the library's bead would have the wire come
+ *     Held by its centre instead, the library's 3.0 mm bead would have the wire come
  *     out through its side, up to 0.15 mm past the edge of the small hole on
  *     the size 14 hook. Held by its rims it has the wire well inside both
  *     holes. Between them, where the wire bows furthest from the bead's axis
@@ -72,7 +75,8 @@
  *   - It faces the same way all along (B4). So on a hook the small hole leads,
  *     as the nymph's own text says, and on a tube, where the bead comes from
  *     the other end, the countersink does.
- *   On the size 14 hook the library's bead slides 22.63 mm to station 0.
+ *   On the size 14 hook the library's 3.0 mm bead slides 22.63 mm to station
+ *   0, and its 2.8 mm bead 22.54 mm.
  *   How fast it goes is the player's business.
  *
  * SEATING (a working assumption for the owner to confirm or replace)
@@ -121,10 +125,11 @@
  * three points: the front rim, the place where the cone starts, and the rear
  * rim at the radius of the cone's mouth. These are the bore and the cone of
  * B3, as lathed. The runner reads them to slide a wire wrap into the bead as
- * far as it fits (seating.ts, seatSlidSpan). The library's bead gives
+ * far as it fits (seating.ts, seatSlidSpan). The library's 3.0 mm bead gives
  * station 0 at 0.55 mm, station 0.1287 at 0.55 mm and station 0.2145 at
- * 1.05 mm on the size 14 hook. The countersink's size is a placeholder, so
- * how far a coil goes into this bead is one too.
+ * 1.05 mm on the size 14 hook, and its 2.8 mm bead station 0 at 0.55 mm,
+ * station 0.1193 at 0.55 mm and station 0.1989 at 0.98 mm. The countersink's
+ * size is a placeholder, so how far a coil goes into a bead is one too.
  *
  * THE MESH
  * The outline of B2 and B3 turned about the axis in BEAD_SEGMENTS steps, in
@@ -138,8 +143,9 @@
  * The rims and the cone's inner edge are creases, with their vertices there
  * twice, once for each face. The sphere is smooth. Normals point out of the
  * solid, so on the bore they point at the axis. The surface is closed: every
- * edge is shared by exactly two triangles. The library's bead has 22 rings of
- * 48 vertices, 1056 in all, and 19 bands of 96 triangles, 1824 in all. No
+ * edge is shared by exactly two triangles. The library's 3.0 mm bead has 22
+ * rings of 48 vertices, 1056 in all, and 19 bands of 96 triangles, 1824 in
+ * all, and its 2.8 mm bead 21 rings, 1008 vertices, and 18 bands, 1728. No
  * bead has more than 29 rings and 26 bands, 1392 vertices and 2496 triangles:
  * the arc has at most 11 steps either side of the equator.
  * A bead whose wall is thinner than about a ten-millionth of its width can

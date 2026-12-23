@@ -666,7 +666,7 @@ describe("S5: the surface it leaves", () => {
   it("the samples inside the span take the shell's radius there, and with the ends on samples no other is touched", () => {
     const { result } = wrap({ from: 100 / last, to: 150 / last, profile: { type: "linear", r0_mm: 0.5, r1_mm: 0.7 } });
     for (let i = 0; i <= last; i++) expect(result.over.radii_mm[i]!).toBeCloseTo(i < 100 || i > 150 ? BARE : 0.5 + (0.2 * (i - 100)) / 50, 12);
-    // The seat behind the nymph's bead is sample 55. Multiplied back by 255 a station may fall a rounding step short of its
+    // The seat behind the nymph's bead is sample 51. Multiplied back by 255 a station may fall a rounding step short of its
     // sample, and the sample in front, which is the bead's, must still be left alone.
     for (let i = 1; i < last; i++) {
       const { over } = wrap({ from: 1, to: i / last, profile: { type: "constant", r_mm: 0.6 } }).result;
@@ -1132,8 +1132,8 @@ describe("R7: more rings than one step may have", () => {
 });
 
 describe("R8: the shell has no thickness anywhere", () => {
-  /** The nymph's lead, wound without a bead: 0.62 mm from the axis from station 0.08 to 0.54. */
-  const weight: Step = { id: "weight", op: "wire_wrap", params: { material: LIBRARY_LEAD, from: 0.08, to: 0.54 } };
+  /** The nymph's lead, wound without a bead: 0.62 mm from the axis from station 0.08 to 0.5. */
+  const weight: Step = { id: "weight", op: "wire_wrap", params: { material: LIBRARY_LEAD, from: 0.08, to: 0.5 } };
 
   it("builds a body that shows on part of its way, in a pattern the schema's checks accept", () => {
     // 0.6 mm is under the lead's crests, and shows on the shank behind them.

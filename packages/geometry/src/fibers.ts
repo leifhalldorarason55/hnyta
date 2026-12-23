@@ -56,7 +56,7 @@
  *   BARBULE_RADIUS_MM in radius at its root. Its length also swells and
  *   shrinks along the barb, so the fuzz comes in tufts and not as an even
  *   brush. It is then bent a little, and moved out of what is under it, so a
- *   few end shorter or longer: those wound on the nymph are 0.11 to 0.63 mm.
+ *   few end shorter or longer: those wound on the nymph are 0.10 to 0.64 mm.
  * - F4. `colorRamp` has no direction in the library. Here its first colour is
  *   at a fiber's root and its last toward the tip: a fiber goes from
  *   SHADE_ROOT to SHADE_TIP on the ramp, as the square of the way along it.

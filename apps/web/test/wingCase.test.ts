@@ -138,7 +138,7 @@ describe("a wing case made ready to draw", () => {
     expect(drawn.reachAt(middle, { fold: 0.9, tie: 0, set: 0 })).toBe(0);
     expect(drawn.reachAt(middle, { fold: 1, tie: 0, set: 0 })).toBe(wing.thread.radiusAt(middle));
     expect(drawn.reachAt(collar, { fold: 1, tie: 1, set: 1 })).toBe(wing.thread.radiusAt(collar));
-    expect(wing.thread.radiusAt(middle) - herl.radiusAt(middle)).toBeCloseTo(0.143, 3);
+    expect(wing.thread.radiusAt(middle) - herl.radiusAt(middle)).toBeCloseTo(0.1375, 3);
     for (const x_mm of [front - 0.3, rear + 0.3]) expect(drawn.reachAt(x_mm, { fold: 1, tie: 1, set: 1 })).toBe(0);
   });
 
@@ -317,7 +317,7 @@ describe("the layers of a pattern as they are played", () => {
     };
     const [abdomen, thorax] = [5, 8].map((step) => layers.findIndex((layer) => layer.step === step)) as [number, number];
     // The fibers of each body, those that its thread holds, and its free end; and the thread that ties it in and is taken ahead, and the turns that tie it off.
-    for (const [i, sets, threads] of [[abdomen, [19_144, 504, 3_504], [576, 720]], [thorax, [25_152, 72, 3_148], [512, 720]]] as const) {
+    for (const [i, sets, threads] of [[abdomen, [21_668, 360, 2_516], [640, 720]], [thorax, [23_280, 72, 3_152], [512, 720]]] as const) {
       const { bound, tiedOff } = bodyParts(drawn[i]!, layers[i] as typeof herl);
       expect([setsOf(layers[i]!, drawn[i]!).map(wholeOf), [bound!, tiedOff!].map(wholeOf)]).toEqual([sets, threads]);
     }
@@ -340,7 +340,7 @@ describe("the layers of a pattern as they are played", () => {
     expect(mostFibers).toBeLessThanOrEqual(90_000);
     expect(mostFibers).toBeGreaterThan(75_000);
     expect(mostOfAll).toBeLessThanOrEqual(130_000);
-    expect(mostOfAll).toBeGreaterThan(125_000);
+    expect(mostOfAll).toBeGreaterThan(120_000);
   });
 });
 

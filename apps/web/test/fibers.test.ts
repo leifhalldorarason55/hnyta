@@ -384,15 +384,15 @@ describe("a body of fibers being wound", () => {
     const all = [mesh, solid, faint].map(shadersOf);
     for (const shaders of all) {
       // With the free end that it goes round with, and no further.
-      expect(valueOf(shaders, "wound")).toBeCloseTo(0.4 * 5, 12);
-      expect(valueOf(shaders, "turns")).toBe(5);
+      expect(valueOf(shaders, "wound")).toBeCloseTo(0.4 * 8, 12);
+      expect(valueOf(shaders, "turns")).toBe(8);
     }
     expect(all[0]!.fragmentShader).toContain(`if (vLead < ${SHELL_BEHIND.toFixed(4)}) discard;`);
     // The first colour of the ramp, #3b2a1a, at seven tenths of its light.
     expect(underFibersLook(abdomen.fibers.ramp)).toEqual({ color: "#291d12", ...SHELL_FINISH });
     expect(mesh.material.color.getHexString()).toBe("291d12");
     // From the bend to the bead, which is toward the front.
-    expect(valueOf(all[1]!, "span_mm")).toBeCloseTo(-0.44 * L, 4);
+    expect(valueOf(all[1]!, "span_mm")).toBeCloseTo(-0.48 * L, 4);
   });
 
   it("has a shell that mirrors nothing, since its front is lit as if it were seen edge on, and a lamp behind it would show on it", () => {
@@ -417,10 +417,10 @@ describe("a body of fibers being wound", () => {
 
   it("comes down at its front to the thread on every side while it is wound, and not to the wire under the hook, so nobody looks in between the two", () => {
     // The thread of the base is 0.27 mm out, and the turns that bind the tail and the wire are 0.03 more each. The body's own fibers lie on that in two layers of 0.04 with one more thread round them, and in front of them the thread led ahead is one over it.
-    // The rib's wire is 0.18 thick. The wing case's bunch stands out right behind the turns that bind the thorax's own herls, where the thorax starts. In front of that it is lower than they are.
+    // The rib's wire is 0.15 thick, so with the thread that binds it it is 0.04 mm further out than the body's own fibers under their thread, and 0.12 further than the thread in front of those. The wing case's bunch stands out right behind the turns that bind the thorax's own herls, where the thorax starts. In front of that it is lower than they are.
     for (const [body, places, higher_mm] of [
-      [abdomen, [[0.95, 0.27 + 2 * 0.03 + 2 * 0.04 + 0.03], [0.8, 0.27 + 2 * 0.03], [0.6, 0.27 + 2 * 0.03]], 0.06],
-      [thorax, [[0.55, 0.72]], 0.05],
+      [abdomen, [[0.95, 0.27 + 2 * 0.03 + 2 * 0.04 + 0.03], [0.8, 0.27 + 2 * 0.03], [0.6, 0.27 + 2 * 0.03]], 0.03],
+      [thorax, [[0.51, 0.72]], 0.05],
     ] as const) {
       const { shell: made, wound } = bodyParts(makeBody(body), body);
       for (const [station, core_mm] of places) {
@@ -473,12 +473,12 @@ describe("a body of fibers being wound", () => {
       const covered = coveredAt(grow * turns, turns);
       for (let k = 0; k <= 50; k++) {
         const station = k / 50;
-        const past = covered - (1 - station) / 0.44;
+        const past = covered - (1 - station) / 0.48;
         // Within a ring of the front either answer will do.
-        if (Math.abs(past) < 0.02 || Math.abs(station - 0.56) < 1e-9) continue;
+        if (Math.abs(past) < 0.02 || Math.abs(station - 0.52) < 1e-9) continue;
         const reach = drawn.reachAt(station * L, grown(grow));
         const bound = thread.reachAt(station * L, {});
-        if (past > 0 && station > 0.56) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(abdomen.radiusAt(station * L), 9);
+        if (past > 0 && station > 0.52) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(abdomen.radiusAt(station * L), 9);
         else expect(reach, `${grow} grown, station ${station}`).toBe(bound);
       }
       expect(segmentsFor(u, ringCount, covered, sides)).toBeLessThanOrEqual(ringCount - 1);
@@ -491,15 +491,15 @@ describe("a body of fibers being wound", () => {
     expect(ringsAt({ bind: 1, lead: 0.6 })).toEqual([true, true, false]);
     expect(ringsAt({ bind: 1, lead: 1 })).toEqual([true, true, true]);
     expect(drawn.reachAt(bend, { lay: 1, bind: 1, lead: 0, grow: 0, tie: 0 })).toBe(hold!.thread.radiusAt(bend));
-    // The three turns lie in front of the abdomen's end, from about 6.00 to 6.36 mm. They are wound back towards it, and the first of them is on after a third of the tying.
-    const [front, first, last] = [5.9, 6.05, 6.3];
+    // The three turns lie in front of the abdomen's end, from about 5.55 to 5.91 mm. They are wound back towards it, and the first of them is on after a third of the tying.
+    const [front, first, last] = [5.45, 5.6, 5.85];
     expect([front, first, last].map((x_mm) => drawn.reachAt(x_mm, grown(1, 0)))).toEqual([0, 0, 0]);
     expect([front, first, last].map((x_mm) => drawn.reachAt(x_mm, grown(1, 0.4)))).toEqual([0, off!.thread.radiusAt(first), 0]);
     expect([front, first, last].map((x_mm) => drawn.reachAt(x_mm, grown(1, 1)))).toEqual([0, off!.thread.radiusAt(first), off!.thread.radiusAt(last)]);
     expect(off!.thread.radiusAt(last)).toBeCloseTo(0.69, 6);
     // Over the thorax's end, in the notch, the body's own height, which is what the surface keeps there, once its last edge has closed.
     const held = makeBody(thorax);
-    for (const x_mm of [2.55, 2.7, 2.8]) for (const tie of [0.5, 1]) expect(held.reachAt(x_mm, grown(1, tie))).toBe(thorax.radiusAt(x_mm));
+    for (const x_mm of [2.35, 2.5, 2.6]) for (const tie of [0.5, 1]) expect(held.reachAt(x_mm, grown(1, tie))).toBe(thorax.radiusAt(x_mm));
     held.dispose();
   });
 
@@ -527,7 +527,7 @@ describe("a body of fibers being wound", () => {
       expect(at(1, 1, 0.5)).toEqual(at(1, 1));
       expect(at(1, 1)[3]).toBe(flat);
       expect(ofShell.tied.value).toEqual([BEGINS, settledAt(1), shellFlat]);
-      if (flat > 0) expect(shellFlat - flat).toBeCloseTo(0.0757, 4);
+      if (flat > 0) expect(shellFlat - flat).toBeCloseTo(0.0637, 4);
       else expect(shellFlat).toBe(0);
       // Tied off is what it is with nothing said, and with the tying taken back it is flat no more.
       made.show({});
@@ -542,8 +542,8 @@ describe("a body of fibers being wound", () => {
     /** What a tap straight down on the body at a station hits, and one from the tier's side at its free end, which stands up there. */
     const hits = (from: Vector3, to: Vector3) => new Raycaster(from, to).intersectObject(drawn.mesh, true).map(({ object }) => object);
     const tapAt = (station: number) => hits(new Vector3(station * L, 5, 0.01), new Vector3(0, -1, 0));
-    // Two turns of its five.
-    drawn.show(grown(0.4));
+    // Two turns of its eight.
+    drawn.show(grown(0.25));
     drawn.mesh.updateMatrixWorld(true);
     expect(tapAt(0.95)).toContain(mesh);
     expect(tapAt(0.95).every((object) => object === mesh || object === parts.bound)).toBe(true);
@@ -558,11 +558,11 @@ describe("a body of fibers being wound", () => {
 
   it("goes on past the thread at the bend and down to the bare wire there, and at its other end down to the turns that bind the rib's wire", () => {
     const [first, last] = abdomen.ends;
-    // The turns that bind the rib's wire under the tail's are 0.48 mm out, those that tie the body's own fibers in 0.51, and the hook's own wire 0.24.
-    expect(first).toEqual({ past_mm: expect.closeTo(0.27, 9), radius_mm: expect.closeTo(0.24, 9) });
-    // Those are 0.45 mm out there. The body ends 0.8 of the way from the last sample in front of it, which is as it was, to the first that the thread led ahead has raised, by 0.03.
-    expect(last).toEqual({ past_mm: expect.closeTo(-0.8 * 0.03, 6), radius_mm: expect.closeTo(0.45, 9) });
-    expect(abdomen.underAt(0.56 * L)).toBeCloseTo(0.45 + 0.8 * 0.03, 6);
+    // The turns that bind the rib's wire under the tail's are 0.45 mm out at the bend, where those that tie the body's own fibers in do not reach, and the hook's own wire 0.24.
+    expect(first).toEqual({ past_mm: expect.closeTo(0.21, 9), radius_mm: expect.closeTo(0.24, 9) });
+    // Those are 0.42 mm out there. The body ends 0.6 of the way from the last sample in front of it, which is as it was, to the first that the thread led ahead has raised, by 0.03.
+    expect(last).toEqual({ past_mm: expect.closeTo(-0.6 * 0.03, 6), radius_mm: expect.closeTo(0.42, 9) });
+    expect(abdomen.underAt(0.52 * L)).toBeCloseTo(0.42 + 0.6 * 0.03, 6);
     const uniform = (shadersOf(solid).uniforms.ends as { value: readonly number[] }).value;
     expect(uniform).toEqual([first.past_mm, first.radius_mm, last.past_mm, last.radius_mm]);
     expect(shadersOf(mesh).uniforms.ends).toBe(shadersOf(solid).uniforms.ends);
@@ -576,8 +576,8 @@ describe("a body of fibers being wound", () => {
     };
     const backward = makeBody(made(0.4, 1, 0.8, 0.45));
     expect(valueOf(shadersOf(backward.shell.children[0] as Drawable), "span_mm")).toBeCloseTo(0.6 * L, 4);
-    // The nymph's abdomen lies on the wire of its rib at the bend.
-    expect([mesh.material.polygonOffset, backward.shell.material.polygonOffset]).toEqual([true, false]);
+    // The nymph's abdomen stands over the wire of its rib all the way to the bend, so it is left where it is, as a body is that is thicker than what it is wound on.
+    expect([abdomen.level, mesh.material.polygonOffset, backward.shell.material.polygonOffset]).toEqual([false, false, false]);
     // A taper that starts under the shank lies on it until it comes out.
     expect(makeBody(made(1, 0.4, 0.1, 0.8)).shell.material.polygonOffset).toBe(true);
     // The factor is what grows with the slope. With one the shell comes through its own fibers and the rib along the body's outline.
@@ -694,7 +694,7 @@ describe("a body of fibers being wound", () => {
       return bound!.visible ? bound!.geometry.drawRange.count : 0;
     };
     const all = drawnAt({ slide: 1 });
-    expect([drawnAt(during("lay", 1)), drawnAt(during("bind", 1)) / all, drawnAt(during("lead", 0.5)) / all, drawnAt(during("lead", 1)), drawnAt(during("tie", 0.5))]).toEqual([0, expect.closeTo(5 / 9, 2), expect.closeTo(7 / 9, 2), all, all]);
+    expect([drawnAt(during("lay", 1)), drawnAt(during("bind", 1)) / all, drawnAt(during("lead", 0.5)) / all, drawnAt(during("lead", 1)), drawnAt(during("tie", 0.5))]).toEqual([0, expect.closeTo(5 / 10, 2), expect.closeTo(7.5 / 10, 2), all, all]);
     expect(drawnAt(during("lead", 0.01))).toBeGreaterThanOrEqual(drawnAt(during("bind", 1)));
     expect(drawnAt(during("bind", 1))).toBeGreaterThan(drawnAt(during("bind", 0.8)));
   });

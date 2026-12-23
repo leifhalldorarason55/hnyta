@@ -298,7 +298,7 @@ describe("a tap on the coil", () => {
     show({ wind: 1, push: 1 });
     mesh.updateMatrixWorld();
     const L = hook.tyingZone.length_mm;
-    for (const station of [0.25, 0.3, 0.4, 0.5]) {
+    for (const station of [0.25, 0.3, 0.4, 0.46]) {
       // Looking along +Z from the tier's seat, as the side view does.
       const hits = new Raycaster(new Vector3(station * L, 0, -20), new Vector3(0, 0, 1)).intersectObject(mesh);
       expect(hits.length, `station ${station}`).toBeGreaterThan(0);

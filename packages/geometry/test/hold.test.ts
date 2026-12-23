@@ -49,7 +49,7 @@ const TWO_PI = 2 * Math.PI;
 const hook = buildArmature(nymph, "14");
 const bare = bareRadiusProfile(hook);
 const at = (mm: number): number => mm / ZONE;
-/** A wire as thick as the nymph's rib. */
+/** A wire 0.18 mm thick, a little thicker than the nymph's rib. */
 const WIRE = 0.18;
 const BAND: FiberBand = { count: 24, radius_mm: FIBER, along: [0.63, 0.25], shaded: true };
 
@@ -230,7 +230,7 @@ describe("G3: where the bind lies", () => {
     expect(into(holdOn(8, 4, plain(bare), () => 0.3)!)).toBe(0);
   });
 
-  it.each(["14", "16"].flatMap((size) => [1.1, 1.275].map((rMax_mm) => ({ size, rMax_mm }))))("in the nymph, size $size with a thorax of $rMax_mm mm: all of the thorax's is inside it as it is drawn; the abdomen's, which has no more than the tail's thread there, is too on size 16, and on size 14, where no place for it hides it, it is at its start", ({ size, rMax_mm }) => {
+  it.each(["14", "16"].flatMap((size) => [1.1, 1.17].map((rMax_mm) => ({ size, rMax_mm }))))("in the nymph, size $size with a thorax of $rMax_mm mm: all of the thorax's is inside it as it is drawn, and all of the abdomen's, which has no more than the tail's thread and the wire's there", ({ size, rMax_mm }) => {
     const steps = NYMPH.steps.map((step) => (step.id === "thorax" && step.op === "herl_wrap" ? { ...step, params: { ...step.params, profile: { type: "bulb" as const, rMax_mm } } } : step));
     const geometry = buildArmature(library[NYMPH.armature.model]!, size);
     const zone_mm = geometry.tyingZone.length_mm;
@@ -251,13 +251,12 @@ describe("G3: where the bind lies", () => {
       return { hold: ties!.hold!, from_mm: from * zone_mm, drawnAt };
     };
     const [thorax, abdomen] = [bodyOf("thorax"), bodyOf("abdomen")];
-    for (const { hold, from_mm, drawnAt } of size === "16" ? [thorax, abdomen] : [thorax]) {
+    for (const { hold, from_mm, drawnAt } of [thorax, abdomen]) {
       expect(hold.exit_mm).toBeLessThan(from_mm);
       for (const i of samplesOf(hold)) expect(hold.wrap.over.radii_mm[i]).toBeLessThanOrEqual(drawnAt(i) + 0.005 + 1e-9);
     }
-    if (size === "16") return;
-    expect(abdomen.hold.exit_mm).toBe(abdomen.from_mm);
-    expect(samplesOf(abdomen.hold).some((i) => abdomen.hold.wrap.over.radii_mm[i]! > abdomen.drawnAt(i) + 0.005)).toBe(true);
+    // The abdomen's is moved in by a sixth of its own length on size 14, 0.145 mm, and by less on size 16.
+    expect(abdomen.from_mm - abdomen.hold.exit_mm).toBeCloseTo(size === "14" ? 0.145 : 0.054, 3);
   });
 });
 

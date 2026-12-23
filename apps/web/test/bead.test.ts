@@ -63,8 +63,8 @@ describe("a bead's place", () => {
     ]);
     const m = frameMatrix(bead.frameAt(1));
     expect(new Vector3(0, 0, 0).applyMatrix4(m).toArray()).toEqual([...position]);
-    expect(position[0]).toBeGreaterThan(1.39);
-    expect(position[0]).toBeLessThan(1.4);
+    expect(position[0]).toBeGreaterThan(1.28);
+    expect(position[0]).toBeLessThan(1.29);
     expect([position[1], position[2]]).toEqual([0, 0]);
     // The front rim, the bead's frontmost ring, lands on station 0, and nothing of the bead is in front of it.
     const xs: number[] = [];
@@ -204,17 +204,18 @@ describe("a bead made ready to draw", () => {
     const { reachAt } = makeBead(bead, sky);
     const seat = placed.bead.seat.frame.position[0];
     const rear = placed.bead.geometry.length_mm;
-    expect(reachAt(seat, { slide: 1 })).toBeCloseTo(1.5, 9);
-    expect(reachAt(seat + 0.9, { slide: 1 })).toBeCloseTo(1.2, 9);
+    expect(reachAt(seat, { slide: 1 })).toBeCloseTo(1.4, 9);
+    expect(reachAt(seat + 0.9, { slide: 1 })).toBeCloseTo(Math.sqrt(1.4 * 1.4 - 0.9 * 0.9), 9);
     // It is cut off at its two rims.
     expect(reachAt(-0.01, { slide: 1 })).toBe(0);
     expect(reachAt(rear + 0.01, { slide: 1 })).toBe(0);
-    expect(reachAt(rear - 0.01, { slide: 1 })).toBeGreaterThan(1);
+    // Its rear rim is 0.98 mm out, the mouth of its countersink.
+    expect(reachAt(rear - 0.01, { slide: 1 })).toBeGreaterThan(0.98);
     // On its way along the shank it is there and not at its seat.
     const passing = bead.frameAt(0.8).position;
     expect([passing[1], passing[2]]).toEqual([0, 0]);
     expect(passing[0]).toBeGreaterThan(4);
-    expect(reachAt(passing[0], { slide: 0.8 })).toBeCloseTo(1.5, 9);
+    expect(reachAt(passing[0], { slide: 0.8 })).toBeCloseTo(1.4, 9);
     expect(reachAt(seat, { slide: 0.8 })).toBe(0);
     // Under the shank, on its way to the point and round the low part of the bend, the axis does not go through it.
     for (const slide of [1e-6, 0.1, 0.2, 0.3]) for (let x = 0; x <= 11.5; x += 0.25) expect(reachAt(x, { slide }), `slide ${slide}, x ${x}`).toBe(0);

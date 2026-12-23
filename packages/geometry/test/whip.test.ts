@@ -205,12 +205,12 @@ const whole = tied();
 const own = finished(whole);
 
 describe("K1 and K2: where the turns lie", () => {
-  it("the nymph's four are 0.48 mm, right behind the bead, which its station 0.08 is under: from 2.480 to 2.960 mm, with what was moved on the outcome", () => {
-    expect(own.whip.band_mm[0]).toBeCloseTo((55 / 255) * ZONE, 9);
-    expect(own.whip.band_mm[1]).toBeCloseTo((55 / 255) * ZONE + 4 * W, 9);
-    expect(own.whip.band_mm[1]).toBeCloseTo(2.96, 3);
-    const to = 55 / 255 + (4 * W) / ZONE;
-    expect(own.whip.span).toEqual({ from: 55 / 255, to: expect.closeTo(to, 12) });
+  it("the nymph's four are 0.48 mm, right behind the bead, which its station 0.08 is under: from 2.300 to 2.780 mm, with what was moved on the outcome", () => {
+    expect(own.whip.band_mm[0]).toBeCloseTo((51 / 255) * ZONE, 9);
+    expect(own.whip.band_mm[1]).toBeCloseTo((51 / 255) * ZONE + 4 * W, 9);
+    expect(own.whip.band_mm[1]).toBeCloseTo(2.78, 3);
+    const to = 51 / 255 + (4 * W) / ZONE;
+    expect(own.whip.span).toEqual({ from: 51 / 255, to: expect.closeTo(to, 12) });
     expect(own.seated).toEqual([{ field: "station", asked: 0.08, at: expect.closeTo(to, 12), against: "bead", by: "bead" }]);
   });
 
@@ -252,9 +252,9 @@ describe("K1 and K2: where the turns lie", () => {
     const before = own.before[9]!;
     if (before.status !== "built" || before.kind !== "wing_case") throw new Error("the nymph's wing case is built");
     let highest = 0;
-    for (let i = 55; i <= Math.ceil((own.whip.band_mm[1] / ZONE) * 255); i++) highest = Math.max(highest, before.wingCase.over.radii_mm[i]!);
+    for (let i = 51; i <= Math.ceil((own.whip.band_mm[1] / ZONE) * 255); i++) highest = Math.max(highest, before.wingCase.over.radii_mm[i]!);
     expect(own.whip.level_mm).toBeLessThanOrEqual(highest + 1e-12);
-    expect(own.whip.level_mm).toBeCloseTo(1.159, 3);
+    expect(own.whip.level_mm).toBeCloseTo(1.103, 3);
   });
 });
 
@@ -315,7 +315,7 @@ describe("K4: the level they lie on", () => {
     const { whip, holds } = finished(tied({ params: { wingcase: { legsFromTips: 0 } } }));
     expect(holds).toBe(9);
     expect(whip.level_mm).toBeCloseTo(own.whip.level_mm, 9);
-    expect(whip.over.radii_mm[55]).toBeCloseTo(whip.level_mm + T, 6);
+    expect(whip.over.radii_mm[51]).toBeCloseTo(whip.level_mm + T, 6);
   });
 
   it("follows a hex tube's flats and goes round its corners, a thread's thickness out", () => {
@@ -334,7 +334,7 @@ describe("K4: the level they lie on", () => {
 
 describe("K5: the shape of a turn", () => {
   /** Where the nymph's first turn ends on its bead: at this sample of the surface, 0.23 mm in front of the band. */
-  const ON_BEAD = 50;
+  const ON_BEAD = 46;
   const case_ = own.before[9]!;
   if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
   const under = case_.wingCase.over;
@@ -430,9 +430,9 @@ describe("K5: the shape of a turn", () => {
     const bead = own.before[0]!;
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the nymph begins with its bead");
     const [front, rear] = own.whip.band_mm;
-    // The rim is 0.014 mm in front of the turns, and the lead was seen between them.
+    // The rim is 0.013 mm in front of the turns, and the lead was seen between them.
     const rim_mm = bead.bead.span.to * ZONE;
-    expect(front - rim_mm).toBeCloseTo(0.0137, 3);
+    expect(front - rim_mm).toBeCloseTo(0.0128, 3);
     const look = seen(own.whip);
     const ends_mm = (ON_BEAD / 255) * ZONE;
     for (let k = 0; k < 40; k++) {
@@ -444,7 +444,7 @@ describe("K5: the shape of a turn", () => {
         if (x < ends_mm + W / 2) expect(out_mm).toBeLessThan(2 * T);
       }
     }
-    // What is seen of the thread is 0.705 mm long, 0.235 of the bead's width.
+    // What is seen of the thread is 0.705 mm long, 0.252 of the bead's width.
     expect(rear - ends_mm).toBeCloseTo(0.705, 3);
     const fuzz = [wingCaseAt(own.wingCase!, WING_DONE, { by: own.whip, wound: 4 }).fibers.barbules, own.presses[0]!.fibers.barbules];
     for (const { positions } of fuzz) expect(positions.reduce((least, at, v) => (v % 3 === 0 ? Math.min(least, at) : least), Infinity)).toBeGreaterThan(front - EPS);
@@ -510,16 +510,16 @@ describe("K6: what they leave", () => {
     if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
     const [under, over] = [case_.wingCase.over, own.whip.over];
     for (let i = 0; i <= 255; i++) {
-      if (i >= 50 && i < 55) continue;
-      const covered = i >= 55 && i <= Math.ceil((own.whip.band_mm[1] / ZONE) * 255);
-      expect(over.radii_mm[i]).toBe(covered ? over.radii_mm[55] : under.radii_mm[i]);
-      expect(over.cornerRadii_mm[i]).toBe(covered ? over.cornerRadii_mm[55] : under.cornerRadii_mm[i]);
+      if (i >= 46 && i < 51) continue;
+      const covered = i >= 51 && i <= Math.ceil((own.whip.band_mm[1] / ZONE) * 255);
+      expect(over.radii_mm[i]).toBe(covered ? over.radii_mm[51] : under.radii_mm[i]);
+      expect(over.cornerRadii_mm[i]).toBe(covered ? over.cornerRadii_mm[51] : under.cornerRadii_mm[i]);
     }
-    expect(over.radii_mm[55]).toBeCloseTo(own.whip.level_mm + LEG + T, 6);
-    expect(over.radii_mm[55]).toBeCloseTo(1.269, 3);
+    expect(over.radii_mm[51]).toBeCloseTo(own.whip.level_mm + LEG + T, 6);
+    expect(over.radii_mm[51]).toBeCloseTo(1.213, 3);
     // In front of the band no triangle of the first turn stands out over it, and it is a tenth of a thread's thickness out from that at most.
     const look = seen(own.whip);
-    for (let i = 50; i < 55; i++) {
+    for (let i = 46; i < 51; i++) {
       const out_mm = [0.1, 1.1, 2.1, 3.1, 4.1, 5.1].map((angle) => over.radii_mm[i]! - look((i / 255) * ZONE + 1e-6, Math.cos(angle), Math.sin(angle)));
       expect(Math.min(...out_mm)).toBeGreaterThan(-EPS);
       expect(Math.max(...out_mm)).toBeLessThan(0.3 * T);
@@ -563,11 +563,12 @@ describe("what goes down beside them", () => {
     const before = pressedUnder(case_.wingCase, woundAt(own.before, 8), WING_DONE);
     const after = pressedByTurns(own.whip, before, 4);
     const [front, rear] = own.whip.band_mm;
-    let [moved, tucked] = [0, 0];
+    let [moved, tucked, against] = [0, 0, 0];
     for (const which of ["barbs", "barbules"] as const) {
       expect({ ...after[which], positions: 0 }).toEqual({ ...before[which], positions: 0 });
       for (let p = 0; p < before[which].pointCount; p++) {
         const [a, b] = [vec(before[which].positions, p), vec(after[which].positions, p)];
+        if (Math.abs(a[0] - front) < EPS) against++;
         if (norm(sub(a, b)) === 0) continue;
         // The barbules against the bead stand just where the band begins, and go back by no more than their own thickness.
         if (Math.abs(a[0] - front) < EPS && b[0] - a[0] > 0) {
@@ -581,7 +582,8 @@ describe("what goes down beside them", () => {
     }
     expect(moved).toBeGreaterThan(10);
     expect(moved).toBeLessThan(200);
-    expect(tucked).toBeGreaterThan(100);
+    // Where the band begins stand 95 points of barbules, and every one of them goes in behind it. The other three points there are the ends of the three quills, which stay.
+    expect([tucked, against]).toEqual([95, 98]);
   });
 
   it("herl right under them, with no wing case between: down to what they lie on, and beside them no higher than twice as far out as it is beside", () => {
@@ -681,20 +683,29 @@ describe("a whip finish over the middle of a body", () => {
 
   it("presses a long fiber point by point, as the thread comes over each: half a turn on, what is on the far side of the hook is as it was", () => {
     // The herl of the thorax, whose strands go round under the turns: the thread sinks into them.
-    const over = finished(tied({ without: ["bead", "wingcase_tiein", "wingcase"], params: { whip: { station: 0.38 } } }));
-    const [herl, done] = [fibersNow(over.before, 6)!.barbs, over.presses[0]!.fibers.barbs];
-    const half = pressedByTurns(over.whip, fibersNow(over.before, 6)!, 0.5).barbs;
+    // The rule is the one in the title, and it is asked with the turns at eight stations along the thorax. How many points
+    // it is asked of is a figure of this fly and of where its herl lies: at a station by itself as few as 4 have gone down
+    // half a turn on and as few as 7 are still, so the count is taken over all eight, where it is 45 and 88.
     let [down, still] = [0, 0];
-    for (let p = 0; p < herl.pointCount; p++) {
-      const [was, now] = [vec(herl.positions, p), vec(half.positions, p)];
-      if (norm(sub(was, vec(done.positions, p))) === 0) continue;
-      const round = roundFromBelow(was[1], was[2]);
-      if (round > 0.66) {
-        expect(now).toEqual(was);
-        still++;
-      } else if (round < 0.45 && offAxis(was) - offAxis(now) > 0) down++;
+    for (const station of [0.32, 0.33, 0.34, 0.35, 0.36, 0.37, 0.38, 0.39]) {
+      const over = finished(tied({ without: ["bead", "wingcase_tiein", "wingcase"], params: { whip: { station } } }));
+      const [herl, done] = [fibersNow(over.before, 6)!.barbs, over.presses[0]!.fibers.barbs];
+      const half = pressedByTurns(over.whip, fibersNow(over.before, 6)!, 0.5).barbs;
+      let [downHere, stillHere] = [0, 0];
+      for (let p = 0; p < herl.pointCount; p++) {
+        const [was, now] = [vec(herl.positions, p), vec(half.positions, p)];
+        if (norm(sub(was, vec(done.positions, p))) === 0) continue;
+        const round = roundFromBelow(was[1], was[2]);
+        if (round > 0.66) {
+          expect(now, `station ${station}`).toEqual(was);
+          stillHere++;
+        } else if (round < 0.45 && offAxis(was) - offAxis(now) > 0) downHere++;
+      }
+      expect(Math.min(downHere, stillHere), `station ${station}: ${downHere} ${stillHere}`).toBeGreaterThan(0);
+      down += downHere;
+      still += stillHere;
     }
-    expect(Math.min(down, still), `${down} ${still}`).toBeGreaterThan(5);
+    expect(Math.min(down, still), `${down} ${still}`).toBeGreaterThan(40);
   });
 });
 
@@ -785,7 +796,7 @@ describe("W8: the legs under them", () => {
     // One that other turns hold already lies under those.
     const again = finished(tied({ then: [{ id: "again", op: "whip_finish", params: { station: 0.08, turns: 3 } }] }));
     expect(again.holds).toBeUndefined();
-    expect(again.whip.level_mm).toBeCloseTo(own.whip.over.radii_mm[55]!, 9);
+    expect(again.whip.level_mm).toBeCloseTo(own.whip.over.radii_mm[51]!, 9);
   });
 });
 
@@ -815,9 +826,9 @@ describe("what is refused, each beside one that is built", () => {
     expect(reasonOf({ turns: 2.5 })).toBe("turns is a whole number from 1 to 2000, got 2.5");
   });
 
-  it("more turns than there is room for: behind the nymph's bead there is room for 75, and on the Red Frances for 83", () => {
-    expect(last({ turns: 75 }).outcome.status).toBe("built");
-    expect(reasonOf({ turns: 76 })).toBe("76 turns of this thread are 9.12 mm wide, and there is no room for them at station 0.08");
+  it("more turns than there is room for: behind the nymph's bead there is room for 76, and on the Red Frances for 83", () => {
+    expect(last({ turns: 76 }).outcome.status).toBe("built");
+    expect(reasonOf({ turns: 77 })).toBe("77 turns of this thread are 9.24 mm wide, and there is no room for them at station 0.08");
     expect(finished(tied({ params: { head: { turns: 83 } } }, FRANCES)).whip.band_mm).toEqual([0, expect.closeTo(9.96, 9)]);
     expect(() => finished(tied({ params: { head: { turns: 84 } } }, FRANCES))).toThrow("84 turns of this thread are 10.08 mm wide, and there is no room for them at station 0.07");
   });

@@ -28,7 +28,7 @@ import {
   type StepOutcome,
   type TieOff,
 } from "../src/index";
-import { accepted, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, materials, nymph, patterns, withBeads } from "./fixtures";
+import { accepted, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, materials, nymph, NYMPH_BEAD, patterns, withBeads } from "./fixtures";
 
 const THREAD = "thread_8_0_black";
 /** The size 14 hook's tying length and bare radius, the thread's width and thickness, a fiber's radius, and how far apart two samples of the surface are. */
@@ -67,8 +67,8 @@ const changed = (before: RadiusProfile, after: RadiusProfile): number[] => [...a
 
 const NYMPH = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
 type Body = Extract<StepOutcome, { kind: "shell" }>;
-/** The nymph with another bead or in another size, its steps as built. */
-const nymphWith = (bead = LIBRARY_BEAD, size = "14", lib: MaterialLibrary = materials) => {
+/** The nymph with its own bead or another, in its own size or another, its steps as built. */
+const nymphWith = (bead = NYMPH_BEAD, size = "14", lib: MaterialLibrary = materials) => {
   const steps = NYMPH.steps.map((step) => (step.op === "bead" ? { ...step, params: { ...step.params, material: bead } } : step));
   const geometry = buildArmature(library[NYMPH.armature.model]!, size);
   return { ...stackSteps({ seed: NYMPH.seed, steps: accepted({ ...NYMPH.armature, size }, steps, lib).steps }, geometry, lib), zone_mm: geometry.tyingZone.length_mm };
@@ -204,13 +204,13 @@ describe("the runner", () => {
   it("ties off both bodies of the nymph: the abdomen past its end on the lead, and the thorax in a notch behind the bead", () => {
     const [abdomen, thorax] = [offOf(bodyOf(own.steps, "abdomen")), offOf(bodyOf(own.steps, "thorax"))];
     expect(abdomen.past).toBe(true);
-    // The abdomen ends at 6.44 mm, between samples 142 and 143, and the turns end at the sample in front of those. The lead is 0.38 mm of wire on a hook of 0.24.
-    expect(abdomen.wrap.band_mm).toEqual([expect.closeTo(141 * SAMPLE - 3 * W, 6), expect.closeTo(141 * SAMPLE, 6)]);
+    // The abdomen ends at 5.98 mm, between samples 132 and 133, and the turns end at the sample in front of those. The lead is 0.38 mm of wire on a hook of 0.24.
+    expect(abdomen.wrap.band_mm).toEqual([expect.closeTo(131 * SAMPLE - 3 * W, 6), expect.closeTo(131 * SAMPLE, 6)]);
     expect(abdomen.wrap.level_mm).toBeCloseTo(0.62, 9);
-    expect(abdomen.over.radii_mm[136]).toBeCloseTo(0.69, 6);
+    expect(abdomen.over.radii_mm[126]).toBeCloseTo(0.69, 6);
     expect(thorax.past).toBe(false);
-    // The bead keeps the zone as far as sample 55.
-    expect(thorax.wrap.band_mm).toEqual([expect.closeTo(55 * SAMPLE, 6), expect.closeTo(55 * SAMPLE + 3 * W, 6)]);
+    // The bead keeps the zone as far as sample 51.
+    expect(thorax.wrap.band_mm).toEqual([expect.closeTo(51 * SAMPLE, 6), expect.closeTo(51 * SAMPLE + 3 * W, 6)]);
     // On the thread that was led ahead over the lead.
     expect(thorax.wrap.level_mm).toBeCloseTo(0.62 + T, 7);
   });
@@ -221,7 +221,7 @@ describe("the runner", () => {
       const { shell, wound } = body;
       expect(shell.over).toBe(offOf(body).over);
       const { params, op } = NYMPH.steps.find((step) => step.id === id)! as Extract<Step, { op: "fiber_wrap" | "herl_wrap" }>;
-      const span = { from: params.from, to: id === "thorax" ? 55 / last : params.to };
+      const span = { from: params.from, to: id === "thorax" ? 51 / last : params.to };
       const make = op === "fiber_wrap" ? (fiberWrap as typeof herlWrap) : herlWrap;
       const plain = make({ ...params, ...span } as HerlWrapParams, hook, foundAt(id), stepSeed(NYMPH.seed, id), materials, () => shell.under);
       expect(same(plain.fibers!.barbs.positions, wound!.barbs.positions) && same(plain.fibers!.barbules.positions, wound!.barbules.positions)).toBe(true);
@@ -234,12 +234,12 @@ describe("the runner", () => {
     const thorax = bodyOf(own.steps, "thorax");
     const [{ shell }, off] = [thorax, offOf(thorax)];
     const { from, to: _to, ...rest } = NYMPH.steps.find(({ id }) => id === "thorax")!.params as HerlWrapParams;
-    const plain = herlWrap({ ...rest, from, to: 55 / last }, hook, foundAt("thorax"), 0, materials, () => shell.under);
+    const plain = herlWrap({ ...rest, from, to: 51 / last }, hook, foundAt("thorax"), 0, materials, () => shell.under);
     const inside = changed(plain.over, shell.over);
-    for (const i of inside) expect(i > 55 && i * SAMPLE < off.wrap.band_mm[1]).toBe(true);
+    for (const i of inside) expect(i > 51 && i * SAMPLE < off.wrap.band_mm[1]).toBe(true);
     for (const i of inside) expect(shell.over.radii_mm[i]).toBeGreaterThan(plain.over.radii_mm[i]!);
     // The turns' own surface raises the bead's sample there: that one is not handed on.
-    expect(off.wrap.over.radii_mm[55]).not.toBe(shell.over.radii_mm[55]);
+    expect(off.wrap.over.radii_mm[51]).not.toBe(shell.over.radii_mm[51]);
   });
 
   /** Every point of a bundle between two places along the zone: how far out its outside is. */
@@ -254,9 +254,9 @@ describe("the runner", () => {
     }
     const [notch, beside] = [offOf(thorax).wrap, offOf(abdomen).wrap];
     expect(reach(thorax.wound!, ...notch.band_mm)).toBeGreaterThan(notch.level_mm + FIBER + T);
-    // The abdomen begins at 6.44 mm, not two samples behind its turns.
-    expect(reach(abdomen.wound!, 0, 6.54)).toBeGreaterThan(beside.level_mm + FIBER + T);
-    expect(reach(abdomen.shell.fibers!, 0, 6.54)).toBeLessThanOrEqual(beside.level_mm + 2 * (6.54 - beside.band_mm[1]) + EPS);
+    // The abdomen begins at 5.98 mm, not two samples behind its turns.
+    expect(reach(abdomen.wound!, 0, 6.08)).toBeGreaterThan(beside.level_mm + FIBER + T);
+    expect(reach(abdomen.shell.fibers!, 0, 6.08)).toBeLessThanOrEqual(beside.level_mm + 2 * (6.08 - beside.band_mm[1]) + EPS);
   });
 
   it("has a body with no thread in hand as its generator makes it, field for field, and one after a thread tied off", () => {
@@ -275,7 +275,7 @@ describe("the runner", () => {
   it("builds a body with no room for its turns without them: 1.0 mm that ends at the bead, and one of 1.2 has them", () => {
     const [bead, , base] = NYMPH.steps;
     const short = (mm: number): Body => {
-      const step: Step = { id: "short", op: "herl_wrap", params: { material: LIBRARY_HERL, from: at(55 * SAMPLE + mm), to: 0.1, turns: 2, profile: { type: "constant", r_mm: 1 } } };
+      const step: Step = { id: "short", op: "herl_wrap", params: { material: LIBRARY_HERL, from: at(51 * SAMPLE + mm), to: 0.1, turns: 2, profile: { type: "constant", r_mm: 1 } } };
       return bodyOf(stackSteps(accepted(NYMPH.armature, [bead!, base!, step]), hook, materials).steps, "short");
     };
     expect(short(1).ties).not.toHaveProperty("off");
@@ -309,20 +309,22 @@ describe("the whip finish over a tied off body is where it was without the tie-o
     plain_3_25: { od_mm: 3.25, bore_mm: 1.1 },
   });
   it.each([
-    { size: "14", bead: LIBRARY_BEAD, front_mm: 2.25490189, level_mm: 1.15905763 },
-    { size: "14", bead: "sunk_2_0", front_mm: 1.44313729, level_mm: 1.12456239 },
-    { size: "14", bead: "sunk_2_5", front_mm: 1.84901965, level_mm: 1.14077119 },
-    { size: "14", bead: "sunk_3_5", front_mm: 2.88627458, level_mm: 1.19008655 },
-    { size: "14", bead: "plain_2_5", front_mm: 2.34509802, level_mm: 1.15270569 },
-    { size: "14", bead: "plain_3_5", front_mm: 3.337255, level_mm: 1.20668831 },
-    { size: "16", bead: LIBRARY_BEAD, front_mm: 2.26745105, level_mm: 1.21063734 },
-    { size: "16", bead: "sunk_2_5", front_mm: 1.84470594, level_mm: 1.18341992 },
-    { size: "14", bead: "sunk_1_75", front_mm: 1.082353, level_mm: 1.11161142 },
-    { size: "14", bead: "plain_3_0", front_mm: 2.57058835, level_mm: 1.17500262 },
-    { size: "14", bead: "plain_3_25", front_mm: 2.84117651, level_mm: 1.19008655 },
-    { size: "16", bead: "sunk_1_8", front_mm: 1.15294123, level_mm: 1.1465783 },
-    { size: "16", bead: "plain_2_8", front_mm: 2.34431362, level_mm: 1.21605389 },
-    { size: "16", bead: "plain_2_45", front_mm: 1.96000004, level_mm: 1.19043878 },
+    { size: "14", bead: NYMPH_BEAD, front_mm: 2.07450986, level_mm: 1.10328793 },
+    { size: "14", bead: LIBRARY_BEAD, front_mm: 2.34509802, level_mm: 1.11150529 },
+    { size: "14", bead: "sunk_2_0", front_mm: 1.44313729, level_mm: 1.07804175 },
+    { size: "14", bead: "sunk_2_5", front_mm: 1.84901965, level_mm: 1.09368593 },
+    { size: "14", bead: "sunk_3_5", front_mm: 2.93137264, level_mm: 1.14212365 },
+    { size: "14", bead: "plain_2_5", front_mm: 2.34509802, level_mm: 1.10529556 },
+    { size: "14", bead: "plain_3_5", front_mm: 3.337255, level_mm: 1.15866898 },
+    { size: "16", bead: NYMPH_BEAD, front_mm: 2.07529402, level_mm: 1.145892 },
+    { size: "16", bead: LIBRARY_BEAD, front_mm: 2.26745105, level_mm: 1.15849693 },
+    { size: "16", bead: "sunk_2_5", front_mm: 1.84470594, level_mm: 1.13192107 },
+    { size: "14", bead: "sunk_1_75", front_mm: 1.082353, level_mm: 1.0656452 },
+    { size: "14", bead: "plain_3_0", front_mm: 2.57058835, level_mm: 1.12718324 },
+    { size: "14", bead: "plain_3_25", front_mm: 2.84117651, level_mm: 1.14212365 },
+    { size: "16", bead: "sunk_1_8", front_mm: 1.15294123, level_mm: 1.09632148 },
+    { size: "16", bead: "plain_2_8", front_mm: 2.34431362, level_mm: 1.16380289 },
+    { size: "16", bead: "plain_2_45", front_mm: 1.96000004, level_mm: 1.1387566 },
   ])("size $size, $bead", ({ size, bead, front_mm, level_mm }) => {
     const { steps } = nymphWith(bead, size, beads);
     expect(offOf(bodyOf(steps, "thorax")).past).toBe(false);

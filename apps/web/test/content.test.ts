@@ -188,8 +188,9 @@ describe("scenePatternOf", () => {
     if (material?.kind !== "bead") throw new Error("a bead step places a bead");
     expect(material.pbr).toEqual({ color: "#c46a32", metalness: 1 });
     expect(drawn.look).toEqual({ color: "#c46a32", metalness: 1, roughness: BEAD_FINISH.roughness });
-    // The surface the view is framed by holds the bead: half its width at its thickest.
-    expect(Math.max(...surface.radii_mm)).toBeCloseTo(material.od_mm / 2, 5);
+    // The surface the view is framed by holds the bead: half its width at its thickest, or as much less as a ball falls away over half a sample of the surface, which is under 0.0002 mm.
+    expect(Math.max(...surface.radii_mm)).toBeLessThanOrEqual(material.od_mm / 2);
+    expect(Math.max(...surface.radii_mm)).toBeGreaterThan(material.od_mm / 2 - 0.0002);
   });
 
   it("draws the nymph's lead wire where the runner built it, in the library's own colour, metalness and roughness", () => {
@@ -262,7 +263,7 @@ describe("scenePatternOf", () => {
     const [abdomen, thorax] = [bodies[0]!, bodies[1]!];
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
     const expected = [
-      { drawn: abdomen, step: 5, turns: 5, led: 4 },
+      { drawn: abdomen, step: 5, turns: 8, led: 5 },
       { drawn: thorax, step: 8, turns: 4, led: 3 },
     ];
     expected.forEach(({ drawn, step, turns, led }) => {
@@ -292,11 +293,11 @@ describe("scenePatternOf", () => {
     if (feather?.kind !== "fiber_bundle" || herl?.kind !== "herl") throw new Error("the abdomen is wound from fibers and the thorax from herl");
     expect(abdomen.fibers.bundle).toBe(wound.wound);
     expect(abdomen.fibers.ramp).toEqual(feather.colorRamp);
-    expect(abdomen.turns).toBe(5);
+    expect(abdomen.turns).toBe(8);
     // It is wound on the rib's wire all the way, which lies higher where the tail is pinned near the rear, and over the thread that ties its fibers in and is taken ahead. Its front comes down to the same without the wire: to the turns that tie its own fibers in, over the thread of the base, the turns that bind the tail and the wire, and two layers of those fibers, and in front of them to the thread taken ahead over the turns that bind the wire.
-    expect(abdomen.underAt(0.97 * L)).toBeCloseTo(0.48 + 0.03, 9);
+    expect(abdomen.underAt(0.97 * L)).toBeCloseTo(0.45 + 0.03, 9);
     expect(abdomen.coreAt(0.97 * L)).toBeCloseTo(0.27 + 2 * 0.03 + 2 * 0.04 + 0.03, 9);
-    expect([abdomen.underAt, abdomen.coreAt].map((at) => at(0.6 * L))).toEqual([expect.closeTo(0.45 + 0.03, 9), expect.closeTo(0.27 + 2 * 0.03, 9)]);
+    expect([abdomen.underAt, abdomen.coreAt].map((at) => at(0.6 * L))).toEqual([expect.closeTo(0.42 + 0.03, 9), expect.closeTo(0.27 + 2 * 0.03, 9)]);
     // The thorax is wound on the lead, over the thread taken ahead, and comes down to that.
     for (const at of [thorax.underAt, thorax.coreAt]) expect(at(0.4 * L)).toBeCloseTo(0.24 + 0.38 + 0.03, 6);
     // So are the thorax's herls and their flue.
@@ -310,11 +311,11 @@ describe("scenePatternOf", () => {
     expect(thorax.turns).toBe(4);
     // The thorax stands out from the abdomen, and the finished fly is framed by both, with the wire of the rib over the one
     // and the wing case over the other.
-    expect(profileRadiusAt(wound.shell.over, 0.7)).toBeCloseTo(0.596, 3);
-    expect(profileRadiusAt(surface, 0.7)).toBeGreaterThan(0.596 + 0.1);
-    expect(profileRadiusAt(surface, 0.7)).toBeLessThan(0.596 + 0.18);
-    expect(profileRadiusAt(ofHerl.shell.over, 0.383)).toBeCloseTo(1.275, 3);
-    expect(profileRadiusAt(surface, 0.383)).toBeGreaterThan(1.275 + 0.1);
+    expect(profileRadiusAt(wound.shell.over, 0.7)).toBeCloseTo(0.586, 3);
+    expect(profileRadiusAt(surface, 0.7)).toBeGreaterThan(0.586 + 0.1);
+    expect(profileRadiusAt(surface, 0.7)).toBeLessThan(0.586 + 0.15);
+    expect(profileRadiusAt(ofHerl.shell.over, 0.355)).toBeCloseTo(1.17, 3);
+    expect(profileRadiusAt(surface, 0.355)).toBeGreaterThan(1.17 + 0.1);
   });
 
   it("draws the turns that tie the nymph's bodies off where the runner has them, in the colour of the thread in hand, beside the abdomen's end and on the thorax's, which goes down flat under them", () => {
@@ -335,7 +336,7 @@ describe("scenePatternOf", () => {
       expect(flat).toBeCloseTo((off.flat_mm * built.shell.totalTurns) / Math.abs((built.shell.span.to - built.shell.span.from) * L), 6);
       return { past: off.past, flat };
     });
-    expect(drawn).toEqual([{ past: true, flat: 0 }, { past: false, flat: expect.closeTo(0.375, 3) }]);
+    expect(drawn).toEqual([{ past: true, flat: 0 }, { past: false, flat: expect.closeTo(0.404, 3) }]);
   });
 
   it("draws what the nymph's bodies are wound with as the runner ties it in, coloured as the body is, with the turns that hold it and those that are taken ahead in the colour of the thread in hand, and its free end in any pose", () => {
@@ -505,7 +506,7 @@ describe("scenePatternOf", () => {
     if (lead.status !== "built" || lead.kind !== "wire") throw new Error("the lead is built, as a wire");
     if (base.status !== "built" || base.kind !== "thread") throw new Error("the thread base is built, as a thread");
     if (base.step.op !== "thread_wrap") throw new Error("the nymph's third step is its thread base");
-    expect(base.step.params.from).toBe(0.55);
+    expect(base.step.params.from).toBe(0.51);
     expect("seated" in base).toBe(false);
     // No vertex of the thread is in front of the lead's rear end, so the thread never covers it. The bare shank between
     // them is a tenth of a millimetre or so.
@@ -535,7 +536,7 @@ describe("scenePatternOf", () => {
     // The pattern asks for a start under the bead. The thread is built from the first place behind it.
     expect(base.step.params.from).toBe(0.08);
     expect(base.step.params.from).toBeLessThan(bead.bead.span.to);
-    expect(base.seated).toEqual([{ field: "from", asked: 0.08, at: 55 / 255, against: "bead", by: "bead" }]);
+    expect(base.seated).toEqual([{ field: "from", asked: 0.08, at: 51 / 255, against: "bead", by: "bead" }]);
     expect(base.seated![0]!.at).toBeGreaterThan(bead.bead.span.to);
     // No vertex of the thread is in front of the bead's rear rim.
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);

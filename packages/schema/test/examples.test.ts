@@ -108,7 +108,7 @@ describe("a wire wrap that gives its turns", () => {
   });
 
   it("the same 10 turns wound toward the eye", () => {
-    const r = variant(PTN, (p) => { Object.assign(p.steps[1].params, { from: 0.54, to: 0.08, turns: 10 }); });
+    const r = variant(PTN, (p) => { Object.assign(p.steps[1].params, { from: 0.5, to: 0.08, turns: 10 }); });
     expect(r.ok, show(r.issues)).toBe(true);
     expect(r.issues, show(r.issues)).toEqual([]);
   });

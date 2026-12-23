@@ -52,9 +52,9 @@ describe("a bead's finish", () => {
     expect(wire.pbr.roughness).toBe(BEAD_FINISH.roughness);
   });
 
-  it("gives the library's bead its copper at full metalness", () => {
-    expect(beads.map((bead) => bead.id)).toEqual(["tungsten_bead_copper_3_0"]);
-    expect(beadLook(beads[0]!.material.pbr)).toEqual({ color: "#c46a32", metalness: 1, roughness: 0.35 });
+  it("gives the library's two beads their copper at full metalness", () => {
+    expect(beads.map((bead) => bead.id)).toEqual(["tungsten_bead_copper_3_0", "tungsten_bead_copper_2_8"]);
+    for (const bead of beads) expect(beadLook(bead.material.pbr)).toEqual({ color: "#c46a32", metalness: 1, roughness: 0.35 });
   });
 });
 

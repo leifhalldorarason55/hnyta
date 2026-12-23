@@ -66,7 +66,7 @@ vi.mock("../src/whip", async (original) => {
 
 const { buildArmature, HOOK_SHAPE_PLACEHOLDERS, profileRadiusAt, restack, stackSteps } = await import("../src/index");
 const { written } = await import("../src/written");
-const { library, LIBRARY_BEAD, LIBRARY_WIRE, materials, nymph, patterns, plasticTube, withBeads, withFibers } = await import("./fixtures");
+const { library, LIBRARY_WIRE, materials, nymph, NYMPH_BEAD, patterns, plasticTube, withBeads, withFibers } = await import("./fixtures");
 
 /** What a build is made from. */
 interface Tying {
@@ -329,7 +329,7 @@ describe("what a change reaches on the nymph", () => {
     const at = nymphs.steps.findIndex(({ id }) => id === "abdomen");
     expect(after.steps.slice(0, at).every((outcome, index) => outcome === before.steps[index])).toBe(true);
     const higher = (now: { readonly radii_mm: Float64Array }, was: { readonly radii_mm: Float64Array }, station: number) => profileRadiusAt(now, station) - profileRadiusAt(was, station);
-    expect(higher(builtOf(after, "abdomen", "shell").shell.over, builtOf(before, "abdomen", "shell").shell.over, 0.7)).toBeCloseTo(0.277, 3);
+    expect(higher(builtOf(after, "abdomen", "shell").shell.over, builtOf(before, "abdomen", "shell").shell.over, 0.7)).toBeCloseTo(0.264, 3);
     expect(higher(builtOf(after, "rib", "rib").rib.over, builtOf(before, "rib", "rib").rib.over, 0.7)).toBeGreaterThan(0.1);
     expect(higher(after.surface, before.surface, 0.7)).toBeGreaterThan(0.1);
     // The whip finish is clear of the abdomen, and its turns are where they were. The rib took the same wire, which was tied in before.
@@ -345,9 +345,9 @@ describe("what a change reaches on the nymph", () => {
     expect(built.steps.every(({ status }) => status === "built")).toBe(true);
     expect(outline(built)).toEqual(outline(build(looser)));
     // Lead that lies wholly under the bead is refused, and what comes after is built on the bare hook.
-    const under = change("weight", { to: 0.2 });
+    const under = change("weight", { to: 0.19 });
     const refused = rebuild(built, under);
-    expect(plain(refused.steps[1]!)).toEqual({ step: "weight", status: "refused", reason: expect.stringMatching(/^from 0\.08 to 0\.2 lies under the bead "bead"/) });
+    expect(plain(refused.steps[1]!)).toEqual({ step: "weight", status: "refused", reason: expect.stringMatching(/^from 0\.08 to 0\.19 lies under the bead "bead"/) });
     expect(refused.steps.filter(({ status }) => status === "built")).toHaveLength(10);
     expect(outline(refused)).toEqual(outline(build(under)));
     // Back again: the bead has been the same object all along.
@@ -423,13 +423,13 @@ describe("what a caller may do with what it gave", () => {
     let before = build(own);
     const bead = before.steps[0]!;
     const inPlace: readonly (() => unknown)[] = [
-      () => Object.assign(pattern.steps[5]!.params, { turns: 5 }),
+      () => Object.assign(pattern.steps[5]!.params, { turns: 6 }),
       () => Object.assign((pattern.steps[5]!.params as { profile: object }).profile, { r1_mm: 0.9 }),
       () => pattern.steps.splice(3, 1),
       () => pattern.steps.push(structuredClone(ADDED)),
       () => pattern.steps.reverse(),
       () => (pattern.seed = 5),
-      () => Object.assign(materials[LIBRARY_BEAD]!, { od_mm: 2.8 }),
+      () => Object.assign(materials[NYMPH_BEAD]!, { od_mm: 2.6 }),
       () => Object.assign(geometry, buildArmature(nymph, "16")),
     ];
     inPlace.forEach((change, k) => {
