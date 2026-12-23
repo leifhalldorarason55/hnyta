@@ -83,7 +83,7 @@ const { whipFinish } = await import("../src/whip");
 const { tieOffAt } = await import("../src/tieoff");
 const { holdAt } = await import("../src/hold");
 const { strandOf } = await import("../src/strand");
-const { beadThenThread, library, materials, patterns } = await import("./fixtures");
+const { beadThenThread, library, materials, NYMPH_THREAD, patterns } = await import("./fixtures");
 
 const byId = (id: string) => {
   const pattern = patterns.find((candidate) => candidate.id === id);
@@ -315,7 +315,7 @@ describe("the params and the surface each generator is given", () => {
       expect(given).toBe(asWound);
       expect(layer_mm).toBeCloseTo(radius_mm, 7);
       expect(library_).toBe(materials);
-      expect(thread).toBe("thread_8_0_black");
+      expect(thread).toBe(NYMPH_THREAD);
       expect(keepOuts).toEqual(result.keepOuts);
       const off = ties.mock.results[call]!.value!;
       expect(body.ties!.off).toBe(off);
@@ -335,7 +335,7 @@ describe("the params and the surface each generator is given", () => {
     expect([holds.mock.calls.length, strands.mock.calls.length]).toEqual([2, 2]);
     for (const [call, body, surface] of [[0, abdomen, wire.tieIn.over], [1, thorax, bunch.tieIn.over]] as const) {
       const [span, on, found, drawnAt, band, seed, library_, thread] = holds.mock.calls[call]!;
-      expect([on, library_, thread, seed]).toEqual([geometry, materials, "thread_8_0_black", stepSeed(pattern.seed, body.step.id)]);
+      expect([on, library_, thread, seed]).toEqual([geometry, materials, NYMPH_THREAD, stepSeed(pattern.seed, body.step.id)]);
       expect(found.surface).toBe(surface);
       // What its front comes down to is what was there without what is tied in on one side, and its own tie-in on that.
       expect(body.core).toBe(body.ties!.hold!.core);
@@ -398,7 +398,7 @@ describe("the params and the surface each generator is given", () => {
     expect(underWire).toBe(tail.tail.over);
     // Under the hook the tail has left nothing but its thread, and the rest is as it was before the tail.
     expect(surface(belowWire)).toEqual(surface(tail.tail.below));
-    expect(wireThread).toBe("thread_8_0_black");
+    expect(wireThread).toBe(NYMPH_THREAD);
     expect(ties.mock.results[0]!.value).toBe(wire.tieIn);
 
     expect(ribs).toHaveBeenCalledTimes(1);
@@ -432,7 +432,7 @@ describe("the params and the surface each generator is given", () => {
     const [bunchParams, , underBunch, , , bunchThread] = bunches.mock.calls[0]!;
     expect(bunchParams).toBe(bunchStep.params);
     expect(underBunch).toBe(rib.rib.over);
-    expect(bunchThread).toBe("thread_8_0_black");
+    expect(bunchThread).toBe(NYMPH_THREAD);
     expect(bunches.mock.results[0]!.value).toBe(bunch.tieIn);
 
     expect(cases).toHaveBeenCalledTimes(1);
@@ -441,7 +441,7 @@ describe("the params and the surface each generator is given", () => {
     expect(caseParams).toEqual({ ...before, to: 51 / 255 });
     expect(caseStep.params).toEqual(before);
     expect(underCase).toBe(thorax.shell.over);
-    expect(caseThread).toBe("thread_8_0_black");
+    expect(caseThread).toBe(NYMPH_THREAD);
     expect(tied).toBe(bunch.tieIn);
     expect(cases.mock.results[0]!.value).toBe(folded.wingCase);
 
@@ -453,7 +453,7 @@ describe("the params and the surface each generator is given", () => {
     const [whipParams, , underWhip, , , whipThread, place, legs_mm] = whips.mock.calls[2]!;
     expect(whipParams).toBe(whipStep.params);
     expect(underWhip).toBe(folded.wingCase.over);
-    expect(whipThread).toBe("thread_8_0_black");
+    expect(whipThread).toBe(NYMPH_THREAD);
     expect(place!.from).toBe(51 / 255);
     expect(place!.to).toBeCloseTo(51 / 255 + (4 * 0.12) / 11.5, 12);
     // Two of the 0.04 mm the library's fibers are in radius.
@@ -475,7 +475,7 @@ describe("the params and the surface each generator is given", () => {
     const [params, , under, , , thread] = tails.mock.calls[0]!;
     expect(params).toBe(pattern.steps.find((step) => step.op === "tail_tie_in")!.params);
     expect(under).toBe(laid.wrap.over);
-    expect(thread).toBe("thread_8_0_black");
+    expect(thread).toBe(NYMPH_THREAD);
     expect(tails.mock.results[0]!.value).toBe(tail.tail);
   });
 
@@ -494,9 +494,9 @@ describe("the params and the surface each generator is given", () => {
       return tails.mock.calls.map((call) => call[5]);
     };
     expect(given(base, red, tail)).toEqual(["thread_red"]);
-    expect(given(red, base, tail)).toEqual(["thread_8_0_black"]);
+    expect(given(red, base, tail)).toEqual([NYMPH_THREAD]);
     expect(given(red, refused, tail)).toEqual(["thread_red"]);
-    expect(given(base, tail, red)).toEqual(["thread_8_0_black"]);
+    expect(given(base, tail, red)).toEqual([NYMPH_THREAD]);
     // Without a thread the step is refused before the generator is reached.
     expect(given(tail, base)).toEqual([]);
   });

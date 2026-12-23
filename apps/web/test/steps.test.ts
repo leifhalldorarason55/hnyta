@@ -252,9 +252,9 @@ describe("the nymph's list, line by line", () => {
 
   it("says in English what each step is tied with, and that the lead was pushed into the bead and the thorax, the wing case and the whip finish moved to rest against it, and not that they are drawn, since all of them are", () => {
     expect(outcomesOf(nymph).map((outcome) => saysOf(outcome, "en"))).toEqual([
-      ["Bead", "Tungsten bead, copper, 2.8 mm"],
+      ["Bead", "Tungsten bead, matte copper, 2.8 mm"],
       ["Wire wrap", "Lead wire, 0.38 mm", "Pushed into the bead"],
-      ["Thread wrap", "Thread 8/0, black"],
+      ["Thread wrap", "Thread 8/0, dark brown"],
       ["Tail tie-in", "Pheasant tail fibers, natural"],
       ["Tie-in", "Copper wire, small"],
       ["Fiber wrap", "Pheasant tail fibers, natural"],
@@ -268,7 +268,7 @@ describe("the nymph's list, line by line", () => {
 
   it("says the same in Icelandic", () => {
     expect(saysOf(nymphLead, "is")).toEqual(["Vírvafningur", "Blývír, 0,38 mm", "Ýtt inn í kúluna"]);
-    expect(saysOf(nymphBase, "is")).toHaveLength(2);
+    expect(saysOf(nymphBase, "is")).toEqual([CATALOGS.is[OP_NAME.thread_wrap], "Tvinni 8/0, dökkbrúnn"]);
     expect(saysOf(nymphAbdomen, "is").slice(-1)).toEqual(["Fasanafanir, náttúrulegar"]);
     expect(saysOf(nymphThorax, "is").slice(-2)).toEqual(["Páfuglsfanir", CATALOGS.is["step.seated.bead"]]);
     expect(saysOf(nymphBunch, "is").slice(-1)).toEqual(["Fasanafanir, náttúrulegar"]);

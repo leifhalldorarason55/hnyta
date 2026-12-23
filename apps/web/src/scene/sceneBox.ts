@@ -36,8 +36,8 @@ export function wingWay({ lineAt }: Pick<SceneWingCase, "lineAt">): Float64Array
 
 /**
  * The whole fly is the armature, everything wound on its tying zone, and the
- * fibers, which stand out past both: a tail reaches as far behind the bend as
- * the body is long. The view holds the way of whatever comes onto it too: a
+ * fibers, which stand out past both: a tail can reach nearly as far behind the
+ * bend as the body is long. The view holds the way of whatever comes onto it too: a
  * bead's slide, and a tail held over its place. What only swings past is the
  * bunch a wing case is folded from, held over its place and then on its way
  * over the fly. The free end of a wire is not asked about: it is short, and is

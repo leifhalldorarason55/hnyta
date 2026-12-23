@@ -6,7 +6,7 @@ import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import { frameMatrix, makeBead, type SceneBead } from "../src/scene/BeadMesh";
-import { beadLook, SKY, skyPixels } from "../src/scene/look";
+import { BEAD_FINISH, beadLook, SKY, skyPixels } from "../src/scene/look";
 import { isMetal, makeSky, sharedSky, skyFor } from "../src/scene/sky";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
@@ -227,9 +227,19 @@ describe("a bead made ready to draw", () => {
     expect(drawn).toBeInstanceOf(MeshStandardMaterial);
     expect(drawn.color.getHexString()).toBe("c46a32");
     expect(drawn.metalness).toBe(1);
-    expect(drawn.roughness).toBe(0.35);
+    expect(drawn.roughness).toBe(0.55);
     expect(isMetal(bead.look)).toBe(true);
     expect(drawn.envMap).toBe(sky);
+  });
+
+  it("is drawn less polished than a bead whose material gives no roughness, and is metal as that one is: the nymph's bead is matte", () => {
+    const { roughness, ...silent } = material.pbr;
+    expect(roughness).toBeDefined();
+    const [matte, polished] = [bead, { ...bead, look: beadLook(silent) }].map((each) => makeBead(each, sky).mesh.material);
+    expect(polished!.roughness).toBe(BEAD_FINISH.roughness);
+    expect(matte!.roughness).toBeGreaterThan(polished!.roughness);
+    // Nothing else tells the two apart.
+    expect([matte!.color.getHex(), matte!.metalness, matte!.envMap]).toEqual([polished!.color.getHex(), polished!.metalness, polished!.envMap]);
   });
 
   it("takes no sky when it is not metal, so it is lit by the lamps alone", () => {

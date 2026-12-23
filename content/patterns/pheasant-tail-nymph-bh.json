@@ -27,7 +27,7 @@
     {
       "id": "base",
       "op": "thread_wrap",
-      "params": { "material": "thread_8_0_black", "from": 0.51, "to": 1.0, "pitch_mm": 0.15, "layers": 1 },
+      "params": { "material": "thread_8_0_dark_brown", "from": 0.51, "to": 1.0, "pitch_mm": 0.15, "layers": 1 },
       "text": {
         "en": "Start the thread behind the lead and lay a base to the bend.",
         "is": "Festu tvinnann aftan við blýið og vefðu undirlag aftur að bugnum."

@@ -59,6 +59,8 @@ export type WhipFinishStep = Extract<Step, { op: "whip_finish" }>;
 export const LIBRARY_BEAD = "tungsten_bead_copper_3_0";
 /** The Pheasant Tail Nymph's bead: 2.8 mm across, a 1.1 mm bore, countersunk. */
 export const NYMPH_BEAD = "tungsten_bead_copper_2_8";
+/** The Pheasant Tail Nymph's thread. It had the black one at first, which is as wide and as thick, and the made-up cases are written with that. */
+export const NYMPH_THREAD = "thread_8_0_dark_brown";
 
 /** The library's lead wire: 0.38 mm across. */
 export const LIBRARY_LEAD = "lead_wire_0_38";
