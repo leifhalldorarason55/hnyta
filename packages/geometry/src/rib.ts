@@ -29,7 +29,7 @@
  *   wire's diameters, rest on the highest as far as the next section. So where
  *   the surface changes along its length the wire is nowhere sunk in deeper.
  *   It never sinks into the armature itself. On the nymph the wire stands
- *   0.126 mm over the abdomen, whose fibers reach up to 0.088 mm over it.
+ *   0.126 mm over the abdomen, whose fibers reach up to 0.090 mm over it.
  * - R4. Its start. The wire comes from under the body. It goes out past `from`
  *   as far as it has to go up, bends round and over the body's edge, and is on
  *   the helix LEAD_TURNS of a turn on. On the nymph it bends no tighter than
@@ -45,14 +45,18 @@
  *   armature.
  * - R5. Its end. Over the last TUCK_TURNS of a turn the wire goes down into the
  *   body, until it is wholly under what is in front of `to` and under the
- *   body's own surface. So nothing shows of the end the tier breaks off. As at
- *   the start, it stays out of the armature, and shows where there is no body
- *   to go into. This is the one place where it is sunk in deeper than `embed`.
+ *   body's own surface, TUCKED_MM below the lower of the two. So nothing shows
+ *   of the end the tier breaks off where the body stands higher than what is in
+ *   front of it. As at the start, it stays out of the armature, and shows where
+ *   there is no body to go into. This is the one place where it is sunk in
+ *   deeper than `embed`. A known limit: where the body is the lower of the two,
+ *   as on the nymph, the wire lies so little under it that close up some copper
+ *   shows between the last fibers from below, and at the abdomen's front edge.
  * - R6. What it leaves. `over` is round, and at every sample as high as the
  *   wire's outside is within half a diameter and one sample of it. So later
  *   steps rest on its crests, and not in the valleys between them, as on a
- *   coil (W5). At `to` the wire has gone down into the body, and the surface
- *   is as it was: on the nymph 0.80 mm.
+ *   coil (W5). At `to` the wire has gone down into the body, and in front of
+ *   that the surface is as it was: on the nymph 0.65 mm.
  * - R7. The poses. First the free end is taken from where it stands to the line
  *   on which the winding starts. It swings to the side the winding sets off to,
  *   and turns evenly on the way. If it stood on the other side it crosses
@@ -63,7 +67,7 @@
  *   until nothing is left at `to`. It keeps most of its length until the last
  *   turn, because a wire that runs to a tier's hand looks as long all the way,
  *   and is then gone, as when the tier breaks it off. Its way round the edge is
- *   taken from the free end's own length, and on the nymph that leaves 3.30 mm
+ *   taken from the free end's own length, and on the nymph that leaves 3.29 mm
  *   of 5. When the winding starts at least FREE_LEFT of it still stands free,
  *   for a tier has more wire in hand than is drawn. A rib without a tied-in
  *   wire has FREE_MM of it, as if it had been tied in.
@@ -96,7 +100,7 @@
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { isWithin, materialOf } from "./bind";
-import { clearOf, pointClear } from "./clear";
+import { clearOf, laidClear, pointClear, roomPast } from "./clear";
 import type { FiberBundle, FiberSet } from "./fibers";
 import { figure, shown } from "./shown";
 import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
@@ -182,6 +186,12 @@ const LEAD_EASES = 4;
 
 /** How often a section of it is moved out of the armature past the zone, at the most. Each time leaves less to do. */
 const MOST_CLEARS = 12;
+
+/** How far off the armature past the zone its wire is laid as it stood, in millimetres. It lies against a hook's bend there, and with so much room it comes clear of that as it sets off as well. */
+const STANDS_OFF_MM = 1e-3;
+
+/** How much less room than the place it sets off from has a piece of it is asked for, in millimetres, so that rounding does not put that place in the armature. */
+const A_HAIR_MM = 1e-6;
 
 /** How much of the free end is left when the winding starts, at the least, as a share of its length. On a thick body the way round the edge takes more, and more wire comes out of the tier's hand. */
 const FREE_LEFT = 0.5;
@@ -425,7 +435,7 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
     span: { from: lowest, to: highest },
     totalTurns: turns,
     over: raisedOver(under, middles, half, zone_mm, sampleAtOrBefore(lowest, last), sampleAtOrAfter(highest, last)),
-    motion: { ...winds, stood: tied ? stoodOf(winds, tied) : new Float64Array(0) },
+    motion: { ...winds, stood: tied ? stoodOf(winds, tied, geometry, sign) : new Float64Array(0) },
   };
 }
 
@@ -509,8 +519,16 @@ function lineOf(m: Pick<RibMotion, "middles_mm" | "ways" | "outs" | "gone" | "le
   return Array.from({ length: count }, (_, k) => (k <= on ? at3(m.middles_mm, k) : addScaled(at, way, (left_mm * (k - on)) / (count - 1 - on))));
 }
 
-/** The way each piece of the wire goes as it was tied in (RibMotion.stood). */
-function stoodOf(m: Omit<RibMotion, "stood">, tied: WireTieInResult): Float64Array {
+/**
+ * The way each piece of the wire goes as it was tied in (RibMotion.stood). The
+ * rib's pieces are not the free end's own, and where that lies against a
+ * hook's bend they would cut the corner and go a hair into the steel. So each
+ * goes on from where the last one ended, the way the free end itself goes
+ * there, and is laid clear of the armature past the zone. No piece can be
+ * clearer than the place it sets off from, and none is asked to be: it would
+ * turn straight away from the steel.
+ */
+function stoodOf(m: Omit<RibMotion, "stood">, tied: WireTieInResult, geometry: ArmatureGeometry, sign: 1 | -1): Float64Array {
   const line = lineOf(m, frontAt(m, LEAD_TURNS));
   const ways = new Float64Array(3 * (line.length - 1));
   const count = tied.free_mm.length / 3;
@@ -528,11 +546,21 @@ function stoodOf(m: Omit<RibMotion, "stood">, tied: WireTieInResult): Float64Arr
     const share = (at_mm - before_mm) / piece_mm;
     return combine(at3(tied.free_mm, on), 1 - share, at3(tied.free_mm, on + 1), share);
   };
-  let from = placeAt(0);
+  // What is under the wire in the zone is the tie-in's to keep out of. Seen the way the free end points, as clear.ts does.
+  const nothing: RadiusProfile = { radii_mm: Float64Array.of(0, 0), cornerRadii_mm: Float64Array.of(0, 0) };
+  const clear = clearOf(geometry, nothing, 1, sign < 0 ? "rear" : "front");
+  const seen = ([x, y, z]: Vec3): Vec3 => (sign < 0 ? [x, y, z] : [geometry.tyingZone.length_mm - x, y, z]);
+  let own = seen(placeAt(0));
+  let from = own;
   for (let k = 1; k < line.length; k++) {
-    gone_mm += m.stoodLong * distance(line[k]!, line[k - 1]!);
-    const to = placeAt(gone_mm);
-    ways.set(normalize(sub(to, from)), 3 * k - 3);
+    const long_mm = m.stoodLong * distance(line[k]!, line[k - 1]!);
+    gone_mm += long_mm;
+    const next = seen(placeAt(gone_mm));
+    const room_mm = Math.min(m.wire_mm + STANDS_OFF_MM, roomPast(clear, from) - A_HAIR_MM);
+    const to = laidClear(from, normalize(sub(next, own)), long_mm, room_mm, clear, 0);
+    const way = normalize(sub(to, from));
+    ways.set([-sign * way[0], way[1], way[2]], 3 * k - 3);
+    own = next;
     from = to;
   }
   return ways;

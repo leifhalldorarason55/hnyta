@@ -314,10 +314,10 @@ export const CLOSEST_ZOOM_RING_THICKNESSES = 20;
  * holds it further back still. It does not stay outside a bead beside the
  * point looked at once the view is turned towards that bead: focused at the
  * front end of the nymph's bead, the camera at its closest is inside the bead
- * from a turn of about 36 degrees, and just behind the bead from about 76,
+ * from a turn of about 36 degrees, and just behind the bead from about 78,
  * and the bead is drawn cut open or not at all. Nor does it stay outside a
  * body seen nearly end on: focused on the nymph's abdomen, it is inside the
- * body from a turn of about 50 degrees near the front and 69 at the rear end,
+ * body from a turn of about 46 degrees near the front and 69 at the rear end,
  * and then its shell is not drawn, its fibers are seen from inside, and the
  * thread and the lead under it show.
  * The same was true before there were beads, of the wire and the thread, and

@@ -68,7 +68,7 @@ const offAxis = ([, y, z]: Vec3): number => Math.hypot(y, z);
 const lengthOf = (points: readonly Vec3[]): number => points.slice(1).reduce((sum, point, k) => sum + norm(sub(point, points[k]!)), 0);
 
 describe("the sets", () => {
-  it("a bunch like the nymph's: 10 fibers of 26 points, one more where they go up over an edge, and about 4,700 barbules", () => {
+  it("a bunch whose step gives no count: 10 fibers of 26 points, one more where they go up over an edge, and about 4,300 barbules", () => {
     const flat = tie();
     expect(DEFAULT_TIE_IN_COUNT).toBe(10);
     expect([flat.fibers.barbs.fiberCount, flat.fibers.barbs.pointCount]).toEqual([10, 260]);
@@ -158,19 +158,19 @@ describe("B1 to B3: the station, the bind and the edge", () => {
     expect(offAxis(vec(tie({}, { under }).fibers.barbs.positions, 0))).toBeCloseTo(0.27 + 0.05 + FIBER_R, 5);
   });
 
-  it("the Pheasant Tail Nymph's: the bind lies on the turns that tie the abdomen off, at 0.69 mm from 3.57 to 4.44 mm along the zone, and the fibers leave over the abdomen's end and its rib at 0.85", () => {
+  it("the Pheasant Tail Nymph's: the bind lies on the turns that tie the abdomen off, at 0.69 mm from 5.50 to 6.37 mm along the zone, and the fibers leave over the abdomen's end and its rib at 0.76", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const outcome = stackSteps(pattern, hook, materials).steps[7]!;
     if (outcome.status !== "built" || outcome.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
     const { span, leaves_mm, leavesAt, fibers } = outcome.tieIn;
-    // Of each fiber 9.4 to 9.9 mm stand free.
+    // Of each fiber 10.5 to 11.0 mm stand free.
     const free = fibersOf(fibers.barbs).map((points) => lengthOf(points.slice(leavesAt)));
-    expect(Math.min(...free)).toBeCloseTo(9.4, 1);
-    expect(Math.max(...free)).toBeCloseTo(9.9, 1);
-    expect(span.from * ZONE).toBeCloseTo(3.57, 2);
-    expect(span.to * ZONE).toBeCloseTo(4.44, 2);
-    // The station is between two samples: 0.80 at the one in front, the abdomen's own, and up to the rib's crest behind it.
-    expect(leaves_mm).toBeCloseTo(0.8517 + FIBER_R, 4);
+    expect(Math.min(...free)).toBeCloseTo(10.5, 1);
+    expect(Math.max(...free)).toBeCloseTo(11, 1);
+    expect(span.from * ZONE).toBeCloseTo(5.5, 2);
+    expect(span.to * ZONE).toBeCloseTo(6.37, 2);
+    // The station is between two samples: 0.65 at the one in front, the abdomen's own, and up to the rib's crest behind it.
+    expect(leaves_mm).toBeCloseTo(0.7591 + FIBER_R, 4);
     // The bind is level, on the highest of what it lies on: the front of it is over the lead, at 0.62, and 0.07 clear of that.
     expect(offAxis(vec(fibers.barbs.positions, 0))).toBeCloseTo(0.69 + FIBER_R, 5);
   });
@@ -215,7 +215,7 @@ describe("B1 to B3: the station, the bind and the edge", () => {
 describe("B5: how long", () => {
   it("the longest fiber is as long as the middle of the material's, butt and all, and the others up to 0.08 shorter", () => {
     expect(TIE_IN_VARIES).toBe(0.08);
-    for (const [library, material, whole_mm] of [[materials, LIBRARY_FIBERS, 11], [withFibers({ made: { fiberLength_mm: [4, 6] } }), "made", 5]] as const) {
+    for (const [library, material, whole_mm] of [[materials, LIBRARY_FIBERS, 12], [withFibers({ made: { fiberLength_mm: [4, 6] } }), "made", 5]] as const) {
       let shortest = 1;
       for (const seed of [0, 1, 2, 3]) {
         const result = tie({ material }, { library, seed });
@@ -271,7 +271,7 @@ describe("B6: the free fibers", () => {
       }
     }
     expect(nearest).toBeGreaterThan(-1e-5);
-    expect(Math.max(...fibersOf(fibers.barbs).map(lengthOf))).toBeCloseTo(11, 4);
+    expect(Math.max(...fibersOf(fibers.barbs).map(lengthOf))).toBeCloseTo(12, 4);
   });
 
   it("a bunch that points to the front keeps clear of the hook's own eye, and not of a mirror image of its bend", () => {

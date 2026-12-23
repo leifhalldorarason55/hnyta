@@ -56,7 +56,7 @@ interface Body {
 }
 const body = (name: string, g: ArmatureGeometry, params: Partial<HerlWrapParams>): Body => ({ name, g, params: { material: LIBRARY_HERL, from: 0.4, to: 0.21, turns: 4, profile: bulb, ...params } });
 const BODIES: readonly Body[] = [
-  body("the nymph's thorax", hook, {}),
+  body("a short thorax", hook, {}),
   body("one herl to the rear", hook, { from: 0.3, to: 0.7, turns: 6.5, strands: 1 }),
   body("a cigar over the whole tube, five herls", tube, { from: 1, to: 0, turns: 8, profile: { type: "cigar", rMax_mm: 2.4 }, strands: 5 }),
   body("a level body that ends in steps", hook, { from: 0.8, to: 0.5, profile: { type: "constant", r_mm: 0.9 } }),
@@ -129,7 +129,7 @@ describe("H3: the quill", () => {
 });
 
 describe("H4: the flue", () => {
-  it("stands free for 0.14 to 0.7 of its length, more often little than much: 5,000 barbules on the nymph, half of them within 0.2 mm of the shell and none 0.77 out", () => {
+  it("stands free for 0.14 to 0.7 of its length, more often little than much: 5,000 barbules on a short thorax, half of them within 0.2 mm of the shell and none 0.77 out", () => {
     const { fibers, over } = thorax();
     const { barbules } = fibers;
     expect(FLUE_FREE).toEqual([0.14, 0.7]);
@@ -345,7 +345,7 @@ describe("a large step", () => {
     expect(barbs.fiberCount).toBe(6);
     expect(barbules.fiberCount).toBeLessThanOrEqual(MAX_BARBULES);
     expect(barbules.fiberCount).toBeGreaterThan(0.95 * MAX_BARBULES);
-    // The nymph's is not thinned.
+    // A short thorax is not thinned.
     expect(thorax().fibers.barbules.fiberCount).toBeLessThan(0.7 * MAX_BARBULES);
     const long = wind(body("", tube, { from: 0, to: 1, turns: 100, strands: 12, profile: { type: "constant", r_mm: 2.5 } })).fibers.barbs;
     expect(long.fiberCount).toBeLessThan(12);

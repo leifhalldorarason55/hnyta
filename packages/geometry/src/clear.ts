@@ -18,7 +18,7 @@ import { profileRadiusAt } from "./armature";
 import { samplePath } from "./path";
 import { highestBetween } from "./surface";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { addScaled, normalize, sub, type Vec3 } from "./vec3";
+import { addScaled, length, normalize, sub, type Vec3 } from "./vec3";
 
 /** The end of the armature a bunch's tips point to. */
 export type Pointing = "front" | "rear";
@@ -127,6 +127,18 @@ export function pointClear(clear: Clear, at: Vec3, radius_mm: number, reach_mm: 
   const least_mm = highestBetween(under, front, Math.min(1, Math.max(front, (x + reach_mm) / zone_mm))) + radius_mm;
   const off = Math.sqrt(y * y + z * z);
   return off < least_mm - TOUCHES_MM ? [x, (y * least_mm) / off, (z * least_mm) / off] : at;
+}
+
+/** How far a place is from the outside of the nearest piece of wire past the zone. It is less than nothing inside one. */
+export function roomPast({ wires }: Clear, [x, y, z]: Vec3): number {
+  let room_mm = Infinity;
+  for (let w = 0; w < wires.length; w += 7) {
+    const [dx, dy, dz] = [wires[w + 3]!, wires[w + 4]!, wires[w + 5]!];
+    const [ox, oy, oz] = [x - wires[w]!, y - wires[w + 1]!, z - wires[w + 2]!];
+    const share = Math.min(1, Math.max(0, (ox * dx + oy * dy + oz * dz) / (dx * dx + dy * dy + dz * dz)));
+    room_mm = Math.min(room_mm, length([ox - share * dx, oy - share * dy, oz - share * dz]) - wires[w + 6]!);
+  }
+  return room_mm;
 }
 
 /** Moves the points of a barbule out of it (fibers.ts, barbulesOn): 3 numbers for each, written over where they lie in it. It is pointClear with no reach, and makes no new point for each, because there are thousands of them. */

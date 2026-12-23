@@ -50,7 +50,7 @@ const taper: Profile = { type: "linear", r0_mm: 0.45, r1_mm: 0.8 };
 const body = (name: string, g: ArmatureGeometry, params: Partial<FiberWrapParams>): Body => ({ name, g, params: { material: LIBRARY_FIBERS, from: 1, to: 0.4, turns: 6, profile: taper, ...params } });
 
 const BODIES: readonly Body[] = [
-  body("the nymph's abdomen, twisted", hook, { twistFibers: true }),
+  body("a taper of six turns to station 0.4, twisted", hook, { twistFibers: true }),
   body("the same, flat", hook, { twistFibers: false }),
   body("a taper wound to the rear, twisted", hook, { from: 0.31, to: 0.87, turns: 4.3, twistFibers: true }),
   body("a bulb over the whole tube, flat", tube, { from: 0, to: 1, turns: 12, profile: { type: "bulb", rMax_mm: 2.5 } }),
@@ -113,15 +113,15 @@ describe("the sets", () => {
     }
   });
 
-  it("the nymph's abdomen: 24 fibers 25.6 mm long and about 2650 barbules", () => {
+  it("the taper of six turns: 24 fibers 25.6 mm long and about 2200 barbules", () => {
     const { barbs, barbules } = build(BODIES[0]!).fibers;
     expect([barbs.fiberCount, barbs.pointCount]).toEqual([24, 24 * 209]);
     for (const points of fibersOf(barbs)) expect(lengthOf(points)).toBeCloseTo(25.6, 0);
-    expect(barbules.fiberCount).toBeGreaterThan(2550);
-    expect(barbules.fiberCount).toBeLessThan(2750);
+    expect(barbules.fiberCount).toBeGreaterThan(2100);
+    expect(barbules.fiberCount).toBeLessThan(2300);
     expect(barbules.pointCount).toBe(BARBULE_POINTS * barbules.fiberCount);
     // Drawn with four triangles for each piece of a barb, and two for each of a barbule.
-    expect(4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount)).toBeLessThan(31_500);
+    expect(4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount)).toBeLessThan(29_500);
   });
 });
 
@@ -384,12 +384,12 @@ describe("A6 and F2 to F4: the barbules", () => {
   it("there are as many on each millimetre as the density says, spread evenly, and each stands on its barb with the barb's u", () => {
     const { barbs, barbules } = build(BODIES[1]!).fibers;
     const barbLengths = fibersOf(barbs).map(lengthOf);
-    // 0.6 of 40 to the millimetre on each of two sides, and 0.13 of those stand free: 6.24.
-    expect(barbules.fiberCount).toBe(barbLengths.reduce((sum, length) => sum + Math.floor(length * 2 * 0.6 * BARBULES_PER_MM * 0.13), 0));
+    // 0.5 of 40 to the millimetre on each of two sides, and 0.13 of those stand free: 5.2.
+    expect(barbules.fiberCount).toBe(barbLengths.reduce((sum, length) => sum + Math.floor(length * 2 * 0.5 * BARBULES_PER_MM * 0.13), 0));
     const barbPoints = fibersOf(barbs).flat();
     let j = 0;
     fibersOf(barbs).forEach((points, f) => {
-      const count = Math.floor(barbLengths[f]! * 6.24);
+      const count = Math.floor(barbLengths[f]! * 5.2);
       let k = 1;
       for (const last = j + count; j < last; j++) {
         const foot = vec(barbules.positions, BARBULE_POINTS * j);
@@ -411,7 +411,7 @@ describe("A6 and F2 to F4: the barbules", () => {
 
   it("of a twisted band, those on a strand low in its rope are caught there and not made: a third of them", () => {
     const { barbs, barbules } = build(BODIES[0]!).fibers;
-    const all = fibersOf(barbs).reduce((sum, points) => sum + Math.floor(lengthOf(points) * 6.24), 0);
+    const all = fibersOf(barbs).reduce((sum, points) => sum + Math.floor(lengthOf(points) * 5.2), 0);
     // A strand is lower than a quarter of its rope's height for a third of each twist.
     expect(barbules.fiberCount / all).toBeGreaterThan(0.64);
     expect(barbules.fiberCount / all).toBeLessThan(0.71);
@@ -477,7 +477,7 @@ describe("A6 and F2 to F4: the barbules", () => {
   });
 
   it("a material without a density, or with 0, has none, and half the density half as many", () => {
-    const library = withFibers({ bare: {}, none: { barbuleDensity: 0 }, half: { barbuleDensity: 0.3 } });
+    const library = withFibers({ bare: {}, none: { barbuleDensity: 0 }, half: { barbuleDensity: 0.25 } });
     const of = (material: string) => build(body("", hook, { material, twistFibers: true }), 4127, library).fibers;
     const full = build(BODIES[0]!).fibers;
     for (const id of ["bare", "none"]) {

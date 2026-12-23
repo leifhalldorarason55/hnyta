@@ -8,7 +8,7 @@
  * thread_wrap makes them (wrap.ts). A fiber starts at its butt, in front, and
  * ends at its tip. It is straight under the thread, in BUTT_PIECES pieces, and
  * curved behind it, in FREE_PIECES, shorter near the thread where it bends.
- * The Pheasant Tail Nymph's tail, as the step runner builds it, is 6 fibers of
+ * The Pheasant Tail Nymph's tail, as the step runner builds it, is 10 fibers of
  * 24 points each.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the

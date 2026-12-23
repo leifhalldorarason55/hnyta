@@ -142,13 +142,13 @@ describe("the sets", () => {
     }
   });
 
-  it("a tail like the nymph's: 6 fibers of 24 points and about 2400 barbules", () => {
-    const { barbs, barbules } = tie().fibers;
-    expect([barbs.fiberCount, barbs.pointCount]).toEqual([6, 144]);
-    expect(barbules.fiberCount).toBeGreaterThan(2350);
-    expect(barbules.fiberCount).toBeLessThan(2500);
+  it("a tail like the nymph's: 10 fibers of 24 points and about 3250 barbules", () => {
+    const { barbs, barbules } = tie({ count: 10 }).fibers;
+    expect([barbs.fiberCount, barbs.pointCount]).toEqual([10, 240]);
+    expect(barbules.fiberCount).toBeGreaterThan(3150);
+    expect(barbules.fiberCount).toBeLessThan(3350);
     // Drawn with four triangles for each piece of a barb, and two for each of a barbule.
-    expect(4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount)).toBeLessThan(10_600);
+    expect(4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount)).toBeLessThan(14_000);
   });
 });
 

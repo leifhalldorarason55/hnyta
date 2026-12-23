@@ -230,7 +230,7 @@ describe("G3: where the bind lies", () => {
     expect(into(holdOn(8, 4, plain(bare), () => 0.3)!)).toBe(0);
   });
 
-  it.each(["14", "16"].flatMap((size) => [1.1, 1.2].map((rMax_mm) => ({ size, rMax_mm }))))("in the nymph, size $size with a thorax of $rMax_mm mm: all of the thorax's is inside it as it is drawn, and the abdomen's, which has no more than the tail's thread there, is at its start", ({ size, rMax_mm }) => {
+  it.each(["14", "16"].flatMap((size) => [1.1, 1.275].map((rMax_mm) => ({ size, rMax_mm }))))("in the nymph, size $size with a thorax of $rMax_mm mm: all of the thorax's is inside it as it is drawn; the abdomen's, which has no more than the tail's thread there, is too on size 16, and on size 14, where no place for it hides it, it is at its start", ({ size, rMax_mm }) => {
     const steps = NYMPH.steps.map((step) => (step.id === "thorax" && step.op === "herl_wrap" ? { ...step, params: { ...step.params, profile: { type: "bulb" as const, rMax_mm } } } : step));
     const geometry = buildArmature(library[NYMPH.armature.model]!, size);
     const zone_mm = geometry.tyingZone.length_mm;
@@ -250,10 +250,12 @@ describe("G3: where the bind lies", () => {
       };
       return { hold: ties!.hold!, from_mm: from * zone_mm, drawnAt };
     };
-    const thorax = bodyOf("thorax");
-    expect(thorax.hold.exit_mm).toBeLessThan(thorax.from_mm);
-    for (const i of samplesOf(thorax.hold)) expect(thorax.hold.wrap.over.radii_mm[i]).toBeLessThanOrEqual(thorax.drawnAt(i) + 0.005 + 1e-9);
-    const abdomen = bodyOf("abdomen");
+    const [thorax, abdomen] = [bodyOf("thorax"), bodyOf("abdomen")];
+    for (const { hold, from_mm, drawnAt } of size === "16" ? [thorax, abdomen] : [thorax]) {
+      expect(hold.exit_mm).toBeLessThan(from_mm);
+      for (const i of samplesOf(hold)) expect(hold.wrap.over.radii_mm[i]).toBeLessThanOrEqual(drawnAt(i) + 0.005 + 1e-9);
+    }
+    if (size === "16") return;
     expect(abdomen.hold.exit_mm).toBe(abdomen.from_mm);
     expect(samplesOf(abdomen.hold).some((i) => abdomen.hold.wrap.over.radii_mm[i]! > abdomen.drawnAt(i) + 0.005)).toBe(true);
   });

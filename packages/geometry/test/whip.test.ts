@@ -254,7 +254,7 @@ describe("K1 and K2: where the turns lie", () => {
     let highest = 0;
     for (let i = 55; i <= Math.ceil((own.whip.band_mm[1] / ZONE) * 255); i++) highest = Math.max(highest, before.wingCase.over.radii_mm[i]!);
     expect(own.whip.level_mm).toBeLessThanOrEqual(highest + 1e-12);
-    expect(own.whip.level_mm).toBeCloseTo(1.138, 3);
+    expect(own.whip.level_mm).toBeCloseTo(1.159, 3);
   });
 });
 
@@ -333,8 +333,8 @@ describe("K4: the level they lie on", () => {
 });
 
 describe("K5: the shape of a turn", () => {
-  /** Where the nymph's first turn ends on its bead: at this sample of the surface, 0.18 mm in front of the band. */
-  const ON_BEAD = 51;
+  /** Where the nymph's first turn ends on its bead: at this sample of the surface, 0.23 mm in front of the band. */
+  const ON_BEAD = 50;
   const case_ = own.before[9]!;
   if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
   const under = case_.wingCase.over;
@@ -444,8 +444,8 @@ describe("K5: the shape of a turn", () => {
         if (x < ends_mm + W / 2) expect(out_mm).toBeLessThan(2 * T);
       }
     }
-    // What is seen of the thread is 0.66 mm long, 0.22 of the bead's width.
-    expect(rear - ends_mm).toBeCloseTo(0.66, 2);
+    // What is seen of the thread is 0.705 mm long, 0.235 of the bead's width.
+    expect(rear - ends_mm).toBeCloseTo(0.705, 3);
     const fuzz = [wingCaseAt(own.wingCase!, WING_DONE, { by: own.whip, wound: 4 }).fibers.barbules, own.presses[0]!.fibers.barbules];
     for (const { positions } of fuzz) expect(positions.reduce((least, at, v) => (v % 3 === 0 ? Math.min(least, at) : least), Infinity)).toBeGreaterThan(front - EPS);
   });
@@ -510,16 +510,16 @@ describe("K6: what they leave", () => {
     if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
     const [under, over] = [case_.wingCase.over, own.whip.over];
     for (let i = 0; i <= 255; i++) {
-      if (i >= 51 && i < 55) continue;
+      if (i >= 50 && i < 55) continue;
       const covered = i >= 55 && i <= Math.ceil((own.whip.band_mm[1] / ZONE) * 255);
       expect(over.radii_mm[i]).toBe(covered ? over.radii_mm[55] : under.radii_mm[i]);
       expect(over.cornerRadii_mm[i]).toBe(covered ? over.cornerRadii_mm[55] : under.cornerRadii_mm[i]);
     }
     expect(over.radii_mm[55]).toBeCloseTo(own.whip.level_mm + LEG + T, 6);
-    expect(over.radii_mm[55]).toBeCloseTo(1.248, 3);
+    expect(over.radii_mm[55]).toBeCloseTo(1.269, 3);
     // In front of the band no triangle of the first turn stands out over it, and it is a tenth of a thread's thickness out from that at most.
     const look = seen(own.whip);
-    for (let i = 51; i < 55; i++) {
+    for (let i = 50; i < 55; i++) {
       const out_mm = [0.1, 1.1, 2.1, 3.1, 4.1, 5.1].map((angle) => over.radii_mm[i]! - look((i / 255) * ZONE + 1e-6, Math.cos(angle), Math.sin(angle)));
       expect(Math.min(...out_mm)).toBeGreaterThan(-EPS);
       expect(Math.max(...out_mm)).toBeLessThan(0.3 * T);
@@ -636,7 +636,7 @@ describe("what goes down beside them", () => {
 });
 
 describe("a whip finish over the middle of a body", () => {
-  const { whip, presses, before } = finished(tied({ params: { whip: { station: 0.8 } } }));
+  const { whip, presses, before } = finished(tied({ params: { whip: { station: 0.7 } } }));
   const wound = fibersNow(before, 5)!;
   const [front, rear] = whip.band_mm;
 
@@ -681,7 +681,7 @@ describe("a whip finish over the middle of a body", () => {
 
   it("presses a long fiber point by point, as the thread comes over each: half a turn on, what is on the far side of the hook is as it was", () => {
     // The herl of the thorax, whose strands go round under the turns: the thread sinks into them.
-    const over = finished(tied({ without: ["bead", "wingcase_tiein", "wingcase"], params: { whip: { station: 0.3 } } }));
+    const over = finished(tied({ without: ["bead", "wingcase_tiein", "wingcase"], params: { whip: { station: 0.38 } } }));
     const [herl, done] = [fibersNow(over.before, 6)!.barbs, over.presses[0]!.fibers.barbs];
     const half = pressedByTurns(over.whip, fibersNow(over.before, 6)!, 0.5).barbs;
     let [down, still] = [0, 0];
@@ -712,6 +712,9 @@ describe("two whip finishes beside each other", () => {
 });
 
 describe("W8: the legs under them", () => {
+  /** The nymph with a longer abdomen: its thorax starts at station 0.4, is 1.1 mm thick, and is so short that there is no wing case behind a large bead. */
+  const SHORT = { abdomen: { to: 0.4 }, rib: { to: 0.4 }, wingcase_tiein: { station: 0.4 }, thorax: { from: 0.4, profile: { type: "bulb", rMax_mm: 1.1 } }, wingcase: { from: 0.4 } };
+
   it.each([1, 4, 6])("%i turns: no leg, no barbule and no herl shows through the thread, at 16 moments on the way round", (turns) => {
     const outcome = turns === 4 ? own : finished(tied({ params: { whip: { turns } } }));
     expect(outcome.holds).toBe(9);
@@ -730,8 +733,10 @@ describe("W8: the legs under them", () => {
     { name: "behind a 2.0 mm bead", change: { params: { bead: { material: "bead_2_0" } } }, holds: true },
     { name: "behind a 2.5 mm bead", change: { params: { bead: { material: "bead_2_5" } } }, holds: true },
     { name: "behind a 3.5 mm bead", change: { params: { bead: { material: "bead_3_5" } } }, holds: true },
-    { name: "behind a 4.0 mm bead, which leaves no room for a wing case", change: { params: { bead: { material: "bead_4_0" } } }, holds: false },
-    { name: "behind a 4.6 mm bead, over the thorax and the abdomen", change: { params: { bead: { material: "bead_4_6" } } }, holds: false },
+    { name: "behind a 4.0 mm bead", change: { params: { bead: { material: "bead_4_0" } } }, holds: true },
+    { name: "behind a 4.6 mm bead", change: { params: { bead: { material: "bead_4_6" } } }, holds: true },
+    { name: "behind a 4.0 mm bead that leaves a short thorax no room for a wing case", change: { params: { ...SHORT, bead: { material: "bead_4_0" } } }, holds: false },
+    { name: "behind a 4.6 mm bead, over a short thorax and the abdomen", change: { params: { ...SHORT, bead: { material: "bead_4_6" } } }, holds: false },
     { name: "with no bead, at station 0.14", change: { without: ["bead"], params: { whip: { station: 0.14 } } }, holds: true },
     { name: "with no bead, at the pattern's own station, on the bare hook in front of the fly", change: { without: ["bead"] }, holds: false },
     { name: "one leg on each side", change: { params: { wingcase: { legsFromTips: 1 } } }, holds: true },
@@ -749,7 +754,7 @@ describe("W8: the legs under them", () => {
   });
 
   it.each([7, 777])("nor with the flue as another seed has it: %i, with the wing case, and on the herl alone", (seed) => {
-    for (const change of [{}, { params: { bead: { material: "bead_4_6" } } }]) expect(showsThrough(finished(tied(change, { ...NYMPH, seed })), [0.6, 4], 2)).toBe(0);
+    for (const change of [{}, { params: { ...SHORT, bead: { material: "bead_4_6" } } }]) expect(showsThrough(finished(tied(change, { ...NYMPH, seed })), [0.6, 4], 2)).toBe(0);
   });
 
   it.each([

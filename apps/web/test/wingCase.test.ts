@@ -138,7 +138,7 @@ describe("a wing case made ready to draw", () => {
     expect(drawn.reachAt(middle, { fold: 0.9, tie: 0, set: 0 })).toBe(0);
     expect(drawn.reachAt(middle, { fold: 1, tie: 0, set: 0 })).toBe(wing.thread.radiusAt(middle));
     expect(drawn.reachAt(collar, { fold: 1, tie: 1, set: 1 })).toBe(wing.thread.radiusAt(collar));
-    expect(wing.thread.radiusAt(middle)).toBeGreaterThan(herl.radiusAt(middle) + 0.15);
+    expect(wing.thread.radiusAt(middle) - herl.radiusAt(middle)).toBeCloseTo(0.143, 3);
     for (const x_mm of [front - 0.3, rear + 0.3]) expect(drawn.reachAt(x_mm, { fold: 1, tie: 1, set: 1 })).toBe(0);
   });
 
@@ -165,7 +165,7 @@ describe("a wing case made ready to draw", () => {
     made.mesh.updateMatrixWorld(true);
     for (const reveal of [{ fold: 0, tie: 0, set: 0 }, { fold: 0.5, tie: 0, set: 0 }, { fold: 0.99, tie: 0, set: 0 }]) {
       made.show(reveal);
-      expect([tapAt(middle, top_mm - 0.05), tapOver(middle)], JSON.stringify(reveal)).toEqual([[], []]);
+      expect([tapAt(middle, top_mm - 0.03), tapOver(middle)], JSON.stringify(reveal)).toEqual([[], []]);
     }
     for (const reveal of [{ fold: 1, tie: 0, set: 0 }, { fold: 1, tie: 1, set: 1 }]) {
       made.show(reveal);
@@ -173,8 +173,8 @@ describe("a wing case made ready to draw", () => {
       expect(above!.point.y).toBeCloseTo(top_mm, 1);
       expect(above!.point.x).toBeCloseTo(middle, 6);
       // From the side: over the body's own height, where there is nothing else to take it.
-      expect(top_mm - 0.05).toBeGreaterThan(herl.radiusAt(middle) + 0.1);
-      expect(tapAt(middle, top_mm - 0.05).length).toBeGreaterThan(0);
+      expect(top_mm - 0.03).toBeGreaterThan(herl.radiusAt(middle) + 0.1);
+      expect(tapAt(middle, top_mm - 0.03).length).toBeGreaterThan(0);
       expect(tapAt(middle, top_mm + 0.05)).toEqual([]);
       for (const x_mm of [front - 0.3, rear + 0.3]) expect(tapOver(x_mm)).toEqual([]);
     }
@@ -317,7 +317,7 @@ describe("the layers of a pattern as they are played", () => {
     };
     const [abdomen, thorax] = [5, 8].map((step) => layers.findIndex((layer) => layer.step === step)) as [number, number];
     // The fibers of each body, those that its thread holds, and its free end; and the thread that ties it in and is taken ahead, and the turns that tie it off.
-    for (const [i, sets, threads] of [[abdomen, [30_476, 576, 4_452], [704, 720]], [thorax, [21_888, 72, 3_136], [384, 720]]] as const) {
+    for (const [i, sets, threads] of [[abdomen, [19_144, 504, 3_504], [576, 720]], [thorax, [25_152, 72, 3_148], [512, 720]]] as const) {
       const { bound, tiedOff } = bodyParts(drawn[i]!, layers[i] as typeof herl);
       expect([setsOf(layers[i]!, drawn[i]!).map(wholeOf), [bound!, tiedOff!].map(wholeOf)]).toEqual([sets, threads]);
     }

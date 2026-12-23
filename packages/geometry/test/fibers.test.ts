@@ -52,8 +52,8 @@ describe("F2: the density", () => {
     expect(tail({ material: "full", length }, 0, library).barbules.fiberCount).toBe(712);
     expect(tail({ material: "half", length }, 0, library).barbules.fiberCount).toBe(356);
     for (const material of ["none", "unsaid"]) expect(tail({ material, length }, 0, library).barbules.fiberCount).toBe(0);
-    // The library's pheasant tail: 0.6.
-    expect(tail({ length }).barbules.fiberCount).toBe(427);
+    // The library's pheasant tail: 0.5 too.
+    expect(tail({ length }).barbules.fiberCount).toBe(356);
   });
 
   it("they are spread evenly: every millimetre has its share, and they stand on two sides in turn", () => {

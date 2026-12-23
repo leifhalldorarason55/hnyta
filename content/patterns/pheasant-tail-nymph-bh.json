@@ -36,10 +36,10 @@
     {
       "id": "tail",
       "op": "tail_tie_in",
-      "params": { "material": "pt_fibers_natural", "station": 1.0, "count": 6, "length": { "ratio": 0.78 }, "splay_deg": 8 },
+      "params": { "material": "pt_fibers_natural", "station": 1.0, "count": 10, "length": { "ratio": 0.78 }, "splay_deg": 8 },
       "text": {
-        "en": "Tie in 6 pheasant tail fibers with the tips to the rear. The tail should be as long as the body, from bead to bend.",
-        "is": "Hnýttu inn 6 fasanafanir sem skott með oddana aftur. Skottið á að vera jafnlangt og búkurinn, frá kúlu að bug."
+        "en": "Tie in 10 pheasant tail fibers, tips to the rear. The tail should be as long as the body, from bead to bend.",
+        "is": "Hnýttu inn 10 fasanafanir sem skott með oddana aftur. Skottið á að vera jafnlangt og búkurinn, frá kúlu að bug."
       }
     },
     {
@@ -57,9 +57,9 @@
       "params": {
         "material": "pt_fibers_natural",
         "from": 1.0,
-        "to": 0.4,
-        "turns": 6,
-        "profile": { "type": "linear", "r0_mm": 0.45, "r1_mm": 0.8 },
+        "to": 0.56,
+        "turns": 5,
+        "profile": { "type": "linear", "r0_mm": 0.48, "r1_mm": 0.65 },
         "twistFibers": true
       },
       "text": {
@@ -70,7 +70,7 @@
     {
       "id": "rib",
       "op": "rib_helix",
-      "params": { "material": "copper_wire_small", "from": 1.0, "to": 0.4, "turns": 6, "direction": "counter", "embed": 0.3 },
+      "params": { "material": "copper_wire_small", "from": 1.0, "to": 0.56, "turns": 6, "direction": "counter", "embed": 0.3 },
       "text": {
         "en": "Counter-wrap the wire in 6 evenly spaced turns.",
         "is": "Vefðu vírinn á móti í 6 jöfnum vafningum."
@@ -79,10 +79,10 @@
     {
       "id": "wingcase_tiein",
       "op": "tie_in",
-      "params": { "material": "pt_fibers_natural", "station": 0.4, "count": 10, "pointing": "rear" },
+      "params": { "material": "pt_fibers_natural", "station": 0.56, "count": 12, "pointing": "rear" },
       "text": {
-        "en": "Tie in 10 pheasant tail fibers on top, with the tips to the rear. They become the wing case and the legs.",
-        "is": "Hnýttu inn 10 fasanafanir ofan á með oddana aftur. Þær verða að vængslíðri og fótum."
+        "en": "Tie in 12 pheasant tail fibers on top, with the tips to the rear. They become the wing case and the legs.",
+        "is": "Hnýttu inn 12 fasanafanir ofan á með oddana aftur. Þær verða að vængslíðri og fótum."
       }
     },
     {
@@ -91,10 +91,10 @@
       "params": {
         "material": "peacock_herl",
         "strands": 3,
-        "from": 0.4,
+        "from": 0.55,
         "to": 0.1,
         "turns": 4,
-        "profile": { "type": "bulb", "rMax_mm": 1.1 }
+        "profile": { "type": "bulb", "rMax_mm": 1.275 }
       },
       "text": {
         "en": "Tie in 3 herls and take the thread to the bead. Wrap a full thorax, tie off and trim.",
@@ -104,7 +104,7 @@
     {
       "id": "wingcase",
       "op": "wing_case",
-      "params": { "tieIn": "wingcase_tiein", "from": 0.4, "to": 0.1, "arch": 0.25, "legsFromTips": 3 },
+      "params": { "tieIn": "wingcase_tiein", "from": 0.56, "to": 0.1, "arch": 0.05, "legsFromTips": 6 },
       "text": {
         "en": "Pull the fibers over the thorax, tie them down and split the tips as legs.",
         "is": "Leggðu fanirnar fram yfir frambúkinn, hnýttu þær niður og skiptu oddunum í fætur."

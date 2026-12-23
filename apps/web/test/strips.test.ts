@@ -157,7 +157,7 @@ describe("strips of fibers", () => {
     expect(solidAt(none, 20)).toBe(0);
   });
 
-  it.each([{ name: "tail", bundle: tail!, triangles: 9736 }, { name: "abdomen", bundle: abdomen!, triangles: 30_476 }])("the nymph's $name: every point once, no number that is none, and the triangles the budget counts", ({ bundle: { barbs, barbules }, triangles }) => {
+  it.each([{ name: "tail", bundle: tail!, triangles: 13_768 }, { name: "abdomen", bundle: abdomen!, triangles: 19_144 }])("the nymph's $name: every point once, no number that is none, and the triangles the budget counts", ({ bundle: { barbs, barbules }, triangles }) => {
     const made = stripsOf({ barbs, barbules }, RAMP);
     expect(made.vertexCount).toBe(3 * barbs.pointCount + 2 * barbules.pointCount);
     expect(made.pieceCount).toBe(2 * (barbs.pointCount - barbs.fiberCount) + (barbules.pointCount - barbules.fiberCount));

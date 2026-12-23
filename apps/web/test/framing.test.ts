@@ -428,7 +428,7 @@ describe("whether a step is in the picture", () => {
   it("with a station focused, is so for the steps tied near it and for no other", () => {
     // Focused near the front, the thread, the tail and the body behind it are out of sight.
     expect(inFocus(0.1)).toEqual([0, 1, 8, 9]);
-    expect(inFocus(0.25)).toEqual([1, 5, 7, 8, 9]);
+    expect(inFocus(0.25)).toEqual([1, 8, 9]);
     // In the middle, the bead in front and the tail at the bend.
     expect(inFocus(0.5)).toEqual([1, 2, 5, 7, 8, 9]);
     expect(inFocus(1)).toEqual([2, 3, 5]);
@@ -581,17 +581,14 @@ describe("the whole fly's box", () => {
     expect(only.framed.held.max[2]).toBeCloseTo(side, 6);
   });
 
-  it("reaches as far behind as the nymph's tail does, and to the other sides as far as the bead or the longest of its thorax's flue, which the thread that ties it off leaves standing out a little past the bead on top and on one side", () => {
+  it("reaches as far behind as the nymph's tail does, and to the other sides as far as the bead or the longest of its thorax's flue, which the thread that ties it off leaves standing out a little past the bead on top and on both sides", () => {
     const tip = Math.max(...NYMPH.fibers.map(([x]) => x));
     // The tail is as long as the body, so it stands well out behind the bend.
     expect(tip).toBeGreaterThan(NYMPH.wound.max[0] + 6);
     // The hook's bend is still its lowest point and the bead its front.
     expect([NYMPH.box.min[0], NYMPH.box.min[1], NYMPH.box.max[0]]).toEqual([NYMPH.wound.min[0], NYMPH.wound.min[1], tip]);
-    for (const past of [NYMPH.box.max[1] - BEAD.R, -NYMPH.box.min[2] - BEAD.R]) {
-      expect(past).toBeGreaterThan(0.04);
-      expect(past).toBeLessThan(0.15);
-    }
-    expect(NYMPH.box.max[2]).toBeCloseTo(BEAD.R, 5);
+    // On top, away from the tier and toward the tier.
+    expect([NYMPH.box.max[1] - BEAD.R, -NYMPH.box.min[2] - BEAD.R, NYMPH.box.max[2] - BEAD.R]).toEqual([expect.closeTo(0.27, 2), expect.closeTo(0.29, 2), expect.closeTo(0.22, 2)]);
     // Without the thorax the bead is the widest: the abdomen's fibers and the tail lie inside its breadth.
     const before = flyOf(nymphJson, 7);
     expect(before.box).toEqual({ min: before.wound.min, max: [tip, before.wound.max[1], before.wound.max[2]] });
@@ -776,7 +773,7 @@ describe("the box the view holds", () => {
     expect(before.framed.held).toEqual(before.ways.reduce(boxOfBoth, before.box));
     expect(before.framed.passing).toEqual(before.framed.held);
     // The tail is held higher than anything on the fly.
-    expect(NYMPH.framed.held.max[1]).toBeGreaterThan(NYMPH.box.max[1] + 2);
+    expect(NYMPH.framed.held.max[1] - NYMPH.box.max[1]).toBeCloseTo(1.87, 2);
     const at = BEAD.geometry.mesh.positions;
     for (const aspect of VIEWS) {
       const seen = seenIn(NYMPH, aspect);
@@ -807,15 +804,15 @@ describe("the box the view holds", () => {
         aside = Math.max(aside, Math.abs(x), -y);
       }
       expect(size, `aspect ${aspect}`).toBeGreaterThan(0.9499);
-      // The legs are why it is a hair more beside the fly before it had the bunch.
-      expect(sizeIn(NYMPH.viewAt(aspect), before.viewAt(aspect), aspect), `aspect ${aspect}`).toBeGreaterThan(0.945);
+      // The legs and the flue of the thorax are why it is more beside the fly before it had the bunch: 6.2 percent at the most.
+      expect(sizeIn(NYMPH.viewAt(aspect), before.viewAt(aspect), aspect), `aspect ${aspect}`).toBeGreaterThan(0.9378);
       // What there is no room for goes out at the top, and nowhere else.
       // In the widest window the fly is drawn a twentieth smaller already, which is as much as it may be, and some tips pass the edge behind the fly by about half a pixel of 1280.
       expect(aside, `aspect ${aspect}`).toBeLessThan(aspect > 2 ? 1.002 : 1);
       if (highest > 1) expect(size, `aspect ${aspect}`).toBeLessThan(0.9501);
-      // On a phone upright on the whole screen it is all in view, and in one of its lower views the tips are out by about a tenth of half its height.
+      // On a phone upright on the whole screen it is all in view, and in its lower views the tips are out by less than a quarter of half its height.
       if (aspect < 1.2) expect(highest, `aspect ${aspect}`).toBeLessThan(1);
-      if (aspect < 2) expect(highest, `aspect ${aspect}`).toBeLessThan(1.12);
+      if (aspect < 2) expect(highest, `aspect ${aspect}`).toBeLessThan(1.23);
       if (aspect < 2) for (const point of NYMPH.passing) expect(Math.max(...seen(point).map(Math.abs)), `aspect ${aspect}, the held bunch`).toBeLessThan(0.95);
       // Finished, it is as far from the edge as the rest of the fly is.
       const finished = Math.max(...done.map((point) => Math.max(...seen(point).map(Math.abs))));
@@ -986,7 +983,7 @@ describe("the box the view holds", () => {
     const { held, passing } = sceneBox(scene.armature, scene.layers, surfaceReach(scene.surface), FOV);
     expect(scene.layers.filter(({ kind }) => kind === "tail")).toHaveLength(1);
     expect(held.max[1]).toBeGreaterThan(1.4);
-    expect(held.max[1]).toBeLessThan(1.7);
+    expect(held.max[1]).toBeCloseTo(NYMPH.box.max[1], 6);
     expect(passing.max[1]).toBeGreaterThan(8);
   });
 });
@@ -1163,24 +1160,24 @@ describe("focus on the nymph's bead", () => {
     for (const aspect of PHONE) {
       const at = (station: number, way: 1 | -1) => firstInside(NYMPH, station, aspect, way);
       // At the bead's front rim, turned to the rear, and just behind the bead, turned to the front. The whip finish's ring
-      // holds the camera at 2.57 mm there, and not at the bead's 1.8.
+      // holds the camera at 2.59 mm there, and not at the bead's 1.8.
       expect(focusedAt(0, aspect).minDistance).toBeCloseTo(1.8, 5);
       expect(at(0, -1)).toEqual({ deg: 36, of: "bead" });
-      expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.57, 2);
-      expect(at(0.22, 1)).toEqual({ deg: 76, of: "bead" });
+      expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.59, 2);
+      expect(at(0.22, 1)).toEqual({ deg: 78, of: "bead" });
       // In the middle of the thorax the bead is still what the camera meets first. At its rear end it is the wing case, for the
       // ring there goes round the thorax beside it, and holds the camera far enough out to pass the bead.
-      expect(at(0.3, 1)).toEqual({ deg: 58, of: "bead" });
-      expect(at(0.4, 1)).toEqual({ deg: 60, of: "body" });
+      expect(at(0.38, 1)).toEqual({ deg: 60, of: "bead" });
+      expect(at(0.55, 1)).toEqual({ deg: 54, of: "body" });
       // Along the abdomen it is the body: right behind the thorax the wing case over it, which stands high, and then the body
       // itself with the crests of its rib, seen more and more nearly end on towards the rear, where it is thinner.
-      expect(at(0.46, 1)).toEqual({ deg: 50, of: "body" });
-      expect(at(0.7, 1)).toEqual({ deg: 65, of: "body" });
+      expect(at(0.57, 1)).toEqual({ deg: 46, of: "body" });
+      expect(at(0.7, 1)).toEqual({ deg: 59, of: "body" });
       expect(at(1, 1)).toEqual({ deg: 69, of: "body" });
-      // Those are the least turns: from no stop of the slider is the camera inside the bead before 36 degrees or the body before 50.
+      // Those are the least turns: from no stop of the slider is the camera inside the bead before 36 degrees or the body before 46.
       const all = Array.from({ length: 101 }, (_, k) => [at(k / 100, 1), at(k / 100, -1)]).flat();
       const least = (what: "bead" | "body") => Math.min(...all.flatMap((met) => (met?.of === what ? [met.deg] : [])));
-      expect([least("bead"), least("body")]).toEqual([36, 50]);
+      expect([least("bead"), least("body")]).toEqual([36, 46]);
     }
   });
 
@@ -1375,7 +1372,7 @@ describe("the closest zoom while a station is focused", () => {
   });
 
   it("goes round what steps up right beside its station too: by the station alone it would run into the thorax, right behind its rear end", () => {
-    const station = 0.404;
+    const station = 0.5648;
     expect(profileRadiusAt(NYMPH.surface, station)).toBeLessThan(0.81);
     const beside = finishedReach(NYMPH.surface, station, NYMPH.L);
     expect(beside).toBeCloseTo(profileRadiusAt(NYMPH.surface, station - 0.06 / NYMPH.L), 12);
@@ -1427,9 +1424,9 @@ describe("the closest zoom while a station is focused", () => {
         // Where the body is more than 0.7 mm from the axis, at the thorax and along the abdomen as far as the crests of its
         // rib are that high, its own ring holds the camera further out. Along the thinner rest of the abdomen the bead
         // decides, as it does all along a fly that ends at its thread.
-        for (const station of [0.25, 0.3, 0.5, 0.8, 0.9]) {
+        for (const station of [0.25, 0.3, 0.5, 0.7, 0.8, 0.9]) {
           const clearance = focusRingClearance_mm(finishedReach(fly.surface, station, fly.L));
-          expect(clearance > 1.8, `aspect ${aspect}, station ${station}`).toBe(fly === NYMPH && station < 0.85);
+          expect(clearance > 1.8, `aspect ${aspect}, station ${station}`).toBe(fly === NYMPH && station < 0.75);
           expect(at(station), `aspect ${aspect}, station ${station}`).toBeCloseTo(Math.max(1.2 * 1.5, clearance), 5);
         }
       }

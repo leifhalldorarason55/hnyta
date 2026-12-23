@@ -329,7 +329,7 @@ describe("what a change reaches on the nymph", () => {
     const at = nymphs.steps.findIndex(({ id }) => id === "abdomen");
     expect(after.steps.slice(0, at).every((outcome, index) => outcome === before.steps[index])).toBe(true);
     const higher = (now: { readonly radii_mm: Float64Array }, was: { readonly radii_mm: Float64Array }, station: number) => profileRadiusAt(now, station) - profileRadiusAt(was, station);
-    expect(higher(builtOf(after, "abdomen", "shell").shell.over, builtOf(before, "abdomen", "shell").shell.over, 0.7)).toBeCloseTo(0.175, 3);
+    expect(higher(builtOf(after, "abdomen", "shell").shell.over, builtOf(before, "abdomen", "shell").shell.over, 0.7)).toBeCloseTo(0.277, 3);
     expect(higher(builtOf(after, "rib", "rib").rib.over, builtOf(before, "rib", "rib").rib.over, 0.7)).toBeGreaterThan(0.1);
     expect(higher(after.surface, before.surface, 0.7)).toBeGreaterThan(0.1);
     // The whip finish is clear of the abdomen, and its turns are where they were. The rib took the same wire, which was tied in before.
@@ -370,7 +370,8 @@ describe("what a change reaches on the nymph", () => {
 
   it("a wing case is built, waits or is refused by what becomes of the bunch it folds, though its own step is as it was", () => {
     const wing = (tying: Tying) => rebuild(before, tying).steps[9]!;
-    expect(wing(change("wingcase_tiein", { count: 8 }))).toMatchObject({ status: "built", folds: 7 });
+    expect(wing(change("wingcase_tiein", { count: 14 }))).toMatchObject({ status: "built", folds: 7 });
+    expect(wing(change("wingcase_tiein", { count: 8 }))).toMatchObject({ status: "refused", reason: expect.stringContaining("8") });
     expect(wing(change("wingcase_tiein", { material: "tinsel_oval_gold_small" }))).toMatchObject({ status: "not_built" });
     expect(wing(change("wingcase_tiein", { material: LIBRARY_WIRE, count: undefined }))).toMatchObject({ status: "refused", reason: expect.stringContaining("ties in a wire") });
   });

@@ -329,7 +329,7 @@ describe("the step being tied", () => {
       { step: 0, place: "Step 1 of 11: Bead", text: "Slide the bead onto the hook, small hole first." },
       { step: 1, place: "Step 2 of 11: Wire wrap", text: "Wind touching turns of lead wire on the shank, then push them forward into the back of the bead." },
       { step: 2, place: "Step 3 of 11: Thread wrap", text: "Start the thread behind the lead and lay a base to the bend." },
-      { step: 3, place: "Step 4 of 11: Tail tie-in", text: "Tie in 6 pheasant tail fibers with the tips to the rear. The tail should be as long as the body, from bead to bend." },
+      { step: 3, place: "Step 4 of 11: Tail tie-in", text: "Tie in 10 pheasant tail fibers, tips to the rear. The tail should be as long as the body, from bead to bend." },
       { step: 4, place: "Step 5 of 11: Tie-in", material: "(Copper wire, small)", text: "Tie in the copper wire under the hook, from the lead back to the bend. It becomes the rib." },
       { step: 5, place: "Step 6 of 11: Fiber wrap", text: nymph.steps[5]!.text!.en },
       { step: 6, place: "Step 7 of 11: Rib", text: "Counter-wrap the wire in 6 evenly spaced turns." },
@@ -414,7 +414,7 @@ describe("numbers with decimals", () => {
 
 describe("the stations a step is tied at", () => {
   it("are its span from the front to the rear, whichever way it is wound, or its one station twice", () => {
-    expect(nymph.steps.map((step) => stationsOf(step))).toEqual([[0, 0], [0.08, 0.54], [0.55, 1], [1, 1], [0.55, 1], [0.4, 1], [0.4, 1], [0.4, 0.4], [0.1, 0.4], [0.1, 0.4], [0.08, 0.08]]);
+    expect(nymph.steps.map((step) => stationsOf(step))).toEqual([[0, 0], [0.08, 0.54], [0.55, 1], [1, 1], [0.55, 1], [0.56, 1], [0.56, 1], [0.56, 0.56], [0.1, 0.55], [0.1, 0.56], [0.08, 0.08]]);
   });
 });
 
@@ -525,20 +525,20 @@ describe("what the progress slider says", () => {
     const inAbdomen = (time_s: number) => says(abdomen!.start_s + time_s, "en");
     expect(inAbdomen(0)).toBe("Step 6 of 11, Fiber wrap: fibers laid in place, 0%");
     expect(inAbdomen(1.2 + 0.3)).toBe("Step 6 of 11, Fiber wrap: tied in, turn 2 of 5");
-    expect(inAbdomen(2.2 + 0.3)).toBe("Step 6 of 11, Fiber wrap: thread taken ahead, turn 2 of 6");
-    expect(inAbdomen(3.4 + 0.3)).toBe("Step 6 of 11, Fiber wrap: free end taken up, 50%");
-    expect(inAbdomen(4 + 0.7)).toBe("Step 6 of 11, Fiber wrap: body built up, turn 2 of 6");
-    expect(inAbdomen(7.6)).toBe("Step 6 of 11, Fiber wrap: body built up, turn 6 of 6");
-    expect(inAbdomen(8.4)).toBe("Step 6 of 11, Fiber wrap: tied down, turn 3 of 3");
-    expect(inAbdomen(8.5 + 0.3)).toBe("Step 6 of 11, Fiber wrap: excess trimmed, 50%");
+    expect(inAbdomen(2.2 + 0.3)).toBe("Step 6 of 11, Fiber wrap: thread taken ahead, turn 2 of 4");
+    expect(inAbdomen(3 + 0.3)).toBe("Step 6 of 11, Fiber wrap: free end taken up, 50%");
+    expect(inAbdomen(3.6 + 0.7)).toBe("Step 6 of 11, Fiber wrap: body built up, turn 2 of 5");
+    expect(inAbdomen(6.6)).toBe("Step 6 of 11, Fiber wrap: body built up, turn 5 of 5");
+    expect(inAbdomen(7.4)).toBe("Step 6 of 11, Fiber wrap: tied down, turn 3 of 3");
+    expect(inAbdomen(7.5 + 0.3)).toBe("Step 6 of 11, Fiber wrap: excess trimmed, 50%");
     expect(says(abdomen!.end_s, "en")).toBe("Step 6 of 11, Fiber wrap: excess trimmed, 100%");
     expect(says(thorax!.start_s + 0.6, "en")).toBe("Step 9 of 11, Herl wrap: fibers laid in place, 50%");
-    expect(says(thorax!.start_s + 2.3, "en")).toBe("Step 9 of 11, Herl wrap: thread taken ahead, turn 1 of 1");
-    expect(says(thorax!.start_s + 3 + 0.1, "en")).toBe("Step 9 of 11, Herl wrap: body built up, turn 1 of 4");
+    expect(says(thorax!.start_s + 2.3, "en")).toBe("Step 9 of 11, Herl wrap: thread taken ahead, turn 1 of 3");
+    expect(says(thorax!.start_s + 3.4 + 0.1, "en")).toBe("Step 9 of 11, Herl wrap: body built up, turn 1 of 4");
     expect(says(bunch!.start_s + 0.6, "en")).toBe("Step 8 of 11, Tie-in (Pheasant tail fibers, natural): fibers laid in place, 50%");
     expect(says(bunch!.end_s, "en")).toBe("Step 8 of 11, Tie-in (Pheasant tail fibers, natural): turn 5 of 5");
-    expect(says(thorax!.start_s + 5.4, "en")).toBe("Step 9 of 11, Herl wrap: body built up, turn 4 of 4");
-    expect(says(thorax!.start_s + 5.4 + 0.1, "en")).toBe("Step 9 of 11, Herl wrap: tied down, turn 1 of 3");
+    expect(says(thorax!.start_s + 5.8, "en")).toBe("Step 9 of 11, Herl wrap: body built up, turn 4 of 4");
+    expect(says(thorax!.start_s + 5.8 + 0.1, "en")).toBe("Step 9 of 11, Herl wrap: tied down, turn 1 of 3");
     expect(says(wing!.start_s + 0.75, "en")).toBe("Step 10 of 11, Wing case: folded over the body, 50%");
     expect(says(wing!.start_s + 1.5 + 0.1, "en")).toBe("Step 10 of 11, Wing case: tied down, turn 1 of 2");
     expect(says(wing!.start_s + 2.1 + 0.5, "en")).toBe("Step 10 of 11, Wing case: tips set in place and trimmed, 50%");
@@ -582,11 +582,11 @@ describe("what the progress slider says", () => {
     expect(says(rib!.start_s + 0.3, "is")).toMatch(/^Skref 7 af 11, Vöf: lausi endinn tekinn upp, 50\s?%$/);
     expect(says(rib!.start_s + 0.6 + 1.2, "is")).toBe("Skref 7 af 11, Vöf: vafningur 3 af 6");
     expect(says(abdomen!.start_s + 1.2 + 0.3, "is")).toBe("Skref 6 af 11, Trefjavafningur: hnýtt inn, vafningur 2 af 5");
-    expect(says(abdomen!.start_s + 2.2 + 0.3, "is")).toBe("Skref 6 af 11, Trefjavafningur: tvinninn færður fram, vafningur 2 af 6");
-    expect(says(abdomen!.start_s + 8.5 + 0.3, "is")).toMatch(/^Skref 6 af 11, Trefjavafningur: afgangur klipptur, 50\s?%$/);
-    expect(says(abdomen!.start_s + 4 + 0.7, "is")).toBe("Skref 6 af 11, Trefjavafningur: búkur byggður upp, vafningur 2 af 6");
-    expect(says(thorax!.start_s + 5.4, "is")).toBe("Skref 9 af 11, Fanavafningur: búkur byggður upp, vafningur 4 af 4");
-    expect(says(thorax!.start_s + 6.3, "is")).toBe("Skref 9 af 11, Fanavafningur: hnýtt niður, vafningur 3 af 3");
+    expect(says(abdomen!.start_s + 2.2 + 0.3, "is")).toBe("Skref 6 af 11, Trefjavafningur: tvinninn færður fram, vafningur 2 af 4");
+    expect(says(abdomen!.start_s + 7.5 + 0.3, "is")).toMatch(/^Skref 6 af 11, Trefjavafningur: afgangur klipptur, 50\s?%$/);
+    expect(says(abdomen!.start_s + 3.6 + 0.7, "is")).toBe("Skref 6 af 11, Trefjavafningur: búkur byggður upp, vafningur 2 af 5");
+    expect(says(thorax!.start_s + 5.8, "is")).toBe("Skref 9 af 11, Fanavafningur: búkur byggður upp, vafningur 4 af 4");
+    expect(says(thorax!.start_s + 6.7, "is")).toBe("Skref 9 af 11, Fanavafningur: hnýtt niður, vafningur 3 af 3");
     expect(says(wing!.start_s + 0.75, "is")).toMatch(/^Skref 10 af 11, Vængslíður: lagt fram yfir búkinn, 50\s?%$/);
     expect(says(wing!.start_s + 1.5 + 0.1, "is")).toBe("Skref 10 af 11, Vængslíður: hnýtt niður, vafningur 1 af 2");
     expect(says(wing!.end_s, "is")).toMatch(/^Skref 10 af 11, Vængslíður: oddum komið fyrir og þeir snyrtir, 100\s?%$/);

@@ -76,10 +76,19 @@ const asks = (changes: Partial<WingCaseParams> = {}): WingCaseParams => ({ tieIn
 const fold = (changes: Partial<WingCaseParams> = {}, { under = bodied(), tied = bunch, seed = 4127, library = materials }: On = {}): WingCaseResult => wingCase(asks(changes), hook, under, seed, library, THREAD, tied);
 
 /** The nymph as the step runner builds it: its thorax and its wing case. Its thorax is given with its herl as it was wound, and `tiedOff` is that herl under the turns that tie it off. Its thorax may be given another thickness, and it may be tied on another size of the hook. */
-const nymphs = (seed?: number, { size = "14", thorax_mm = undefined as number | undefined } = {}) => {
+const nymphs = (seed?: number, { size = "14", thorax_mm = undefined as number | undefined, further = false } = {}) => {
   const own = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
   const pattern = structuredClone(seed === undefined ? own : { ...own, seed });
   for (const step of pattern.steps) if (thorax_mm !== undefined && step.op === "herl_wrap" && step.params.profile.type === "bulb") step.params.profile.rMax_mm = thorax_mm;
+  // The bunch tied in further to the front, at 0.4, with the body behind it and the thorax in front, and its case arched by a quarter of the thorax.
+  if (further) {
+    for (const step of pattern.steps) {
+      if (step.op === "fiber_wrap" || step.op === "rib_helix") step.params.to = 0.4;
+      if (step.op === "tie_in" && step.id === "wingcase_tiein") step.params.station = 0.4;
+      if (step.op === "herl_wrap") step.params.from = 0.4;
+      if (step.op === "wing_case") Object.assign(step.params, { from: 0.4, arch: 0.25 });
+    }
+  }
   const on = buildArmature(nymph, size);
   const { steps, keepOuts } = stackSteps(pattern, on, materials);
   const [bead, tied, thorax, made] = [steps[0]!, steps[7]!, steps[8]!, steps[9]!];
@@ -142,12 +151,12 @@ const POSES: readonly WingPose[] = [
 ];
 
 describe("the sets", () => {
-  it("the nymph's: 10 fibers come forward, 6 of them end as legs and 4 are cut, and what is cut away is every fiber's tip", () => {
+  it("the nymph's: 12 fibers come forward, all of them end as legs, and what is cut away is every fiber's tip", () => {
     const { made, tied } = whole;
-    expect([made.fibers.barbs.fiberCount, made.spare.barbs.fiberCount]).toEqual([10, 10]);
+    expect([made.fibers.barbs.fiberCount, made.spare.barbs.fiberCount]).toEqual([12, 12]);
     expect(made.fibers.barbules.fiberCount + made.spare.barbules.fiberCount).toBe(tied.fibers.barbules.fiberCount);
     const legs = fibersOf(made.fibers.barbs).filter((points) => points.at(-1)![0] > 5);
-    expect(legs).toHaveLength(6);
+    expect(legs).toHaveLength(12);
     expect(made.material).toBe(LIBRARY_FIBERS);
     for (const bundle of [made.fibers, made.spare]) {
       for (const set of [bundle.barbs, bundle.barbules]) {
@@ -257,11 +266,11 @@ describe("W2: the case", () => {
     expect(Math.abs(caseAt(made, TIED * ZONE) - (0.9 + FIBER_R))).toBeLessThan(0.02);
   });
 
-  it("the nymph's stands 0.27 mm over the thorax, which is 1.09 mm there, and is nowhere more than 1.45 mm out: just under the bead", () => {
+  it("the nymph's stands 0.06 mm over the thorax, which is 1.27 mm there, and is nowhere more than 1.42 mm out: just under the bead", () => {
     const { made, thorax } = whole;
     const half = (made.motion.collar_mm[1] + made.span.to * ZONE) / 2;
-    expect(surfaceAt(thorax.over, half)).toBeCloseTo(1.09, 1);
-    expect(caseAt(made, half) - FIBER_R - surfaceAt(thorax.over, half)).toBeCloseTo(0.27, 1);
+    expect(surfaceAt(thorax.over, half)).toBeCloseTo(1.269, 2);
+    expect(caseAt(made, half) - FIBER_R - surfaceAt(thorax.over, half)).toBeCloseTo(0.063, 2);
     const [low, high] = [0, 1].map((side) => Math.max(...Array.from(made.over.radii_mm.slice(56), (r) => r)) + side * 0);
     expect(low).toBe(high);
     expect(high).toBeGreaterThan(1.4);
@@ -347,7 +356,7 @@ describe("W4: the legs", () => {
 
   it("are 0.56 of the tying zone long from the collar, or up to 0.12 of that less, and never longer than what the fiber has left", () => {
     expect([LEG_LENGTH, LEG_VARIES]).toEqual([0.56, 0.12]);
-    // The longest a leg may be is 6.44 mm. A span of 4 mm leaves this bunch 6.
+    // The longest a leg may be is 6.44 mm. A span of 4 mm leaves the shortest of this bunch no more than that.
     const near = { ...asks(), to: 0.45 };
     const under = withBody(0.45, TIED, () => 0.6, bunch.over);
     let [shortest, longest] = [Infinity, 0];
@@ -360,10 +369,10 @@ describe("W4: the legs", () => {
     expect(longest).toBeGreaterThan(0.98 * LEG_LENGTH * ZONE);
     expect(shortest).toBeGreaterThan((1 - LEG_VARIES) * LEG_LENGTH * ZONE - EPS);
     expect(shortest).toBeLessThan((1 - 0.8 * LEG_VARIES) * LEG_LENGTH * ZONE);
-    // The nymph's own are 6.1 to 6.2 mm long.
+    // The nymph's own are 5.9 to 6.4 mm long.
     const own = legsOf(whole.made).map(({ points }) => lengthOf(points));
-    expect(Math.min(...own)).toBeCloseTo(6.1, 1);
-    expect(Math.max(...own)).toBeCloseTo(6.2, 1);
+    expect(Math.min(...own)).toBeCloseTo(5.93, 2);
+    expect(Math.max(...own)).toBeCloseTo(6.41, 2);
     // With 8 mm of fiber, and most of it over the body, a leg is all that is left of its fiber, and only the four others have a tip to cut.
     const short = withFibers({ made: { fiberLength_mm: [8, 8] } });
     const tied = bunchOf({ material: "made" }, 1, short);
@@ -376,29 +385,46 @@ describe("W4: the legs", () => {
     }
   });
 
-  it("go out to their own side and back along the body, outside of the collar and of the body, with a tip on the side they came from", () => {
+  it("go out to their own side and back along the body, outside of the collar and of the body, in a fan with its middle at about 45 degrees as it is seen from above", () => {
     for (const seed of [undefined, 1, 2, 99]) {
       const { made } = seed === undefined ? whole : nymphs(seed);
       const legs = legsOf(made);
-      expect(legs).toHaveLength(6);
+      expect(legs).toHaveLength(12);
+      /** How far from straight back each side's legs go, as they are seen from above, the outermost of the bunch first. */
+      const fans: readonly [number[], number[]] = [[], []];
       for (const { j, points } of legs) {
-        const side = j < 5 ? -1 : 1;
+        const side = j < 6 ? -1 : 1;
         const tip = points.at(-1)!;
         expect(Math.sign(tip[2])).toBe(side);
-        // The tips lie a quarter of the way along the abdomen, well out to the side of it and not under it.
-        expect(tip[0]).toBeGreaterThan(5.4);
-        expect(tip[0]).toBeLessThan(6.8);
-        expect(side * tip[2]).toBeGreaterThan(3.8);
-        // From the collar to the tip a leg goes out about as far as it goes back, as it is seen from above.
+        // The tips lie beside the front end of the abdomen, more than twice as far out to the side as the thorax, and not under it.
+        expect(tip[0]).toBeGreaterThan(4.8);
+        expect(tip[0]).toBeLessThan(7.2);
+        expect(side * tip[2]).toBeGreaterThan(3.1);
         const collar = points.findIndex((at, k) => k > 3 && at[0] > made.motion.collar_mm[0]);
-        const share = (side * (tip[2] - points[collar]![2])) / (tip[0] - points[collar]![0]);
-        expect(share).toBeGreaterThan(0.8);
-        expect(share).toBeLessThan(1.25);
+        const angle = (Math.atan2(side * (tip[2] - points[collar]![2]), tip[0] - points[collar]![0]) * 180) / Math.PI;
+        if (side < 0) fans[0].push(angle);
+        else fans[1].unshift(angle);
         // Back all the way once they are out of the groove.
         for (let k = 1; k < points.length; k++) if (lengthOf(points.slice(0, k + 1)) > 1.2) expect(points[k]![0]).toBeGreaterThan(points[k - 1]![0]);
         for (const at of points.slice(1)) {
           const over_mm = at[0] >= made.motion.collar_mm[0] && at[0] <= made.motion.collar_mm[1] ? surfaceAt(made.wrap.over, at[0]) : 0;
           if (over_mm > 0) expect(offAxis(at)).toBeGreaterThan(over_mm + 0.1);
+        }
+      }
+      for (const fan of fans) {
+        expect(fan).toHaveLength(6);
+        // From the collar to the tip the legs go out about as far as they go back, taken together.
+        const mean = fan.reduce((sum, angle) => sum + angle, 0) / 6;
+        expect(mean).toBeGreaterThan(41);
+        expect(mean).toBeLessThan(47);
+        // The outermost goes furthest out, and the innermost furthest back: they are not one behind another.
+        expect(fan[0]!).toBeGreaterThan(49);
+        expect(fan[0]!).toBeLessThan(57);
+        expect(fan[5]!).toBeGreaterThan(32);
+        expect(fan[5]!).toBeLessThan(39);
+        for (const angle of fan.slice(1, 5)) {
+          expect(angle).toBeGreaterThan(32);
+          expect(angle).toBeLessThan(57);
         }
       }
     }
@@ -424,7 +450,7 @@ describe("W5: the moves", () => {
   it("starts as the bunch was tied in, and ends as the finished wing case", () => {
     const { made, tied } = whole;
     const start = wingCaseAt(made, { fold: 0, collar: 0, sweep: 0 });
-    for (let j = 0; j < 10; j++) {
+    for (let j = 0; j < 12; j++) {
       const before = pointsOf(tied.fibers.barbs, j);
       const now = [...pointsOf(start.fibers.barbs, j), ...pointsOf(start.spare.barbs, j)];
       // Every point the fiber had is on the line it now has, but for those next to a new one.
@@ -477,7 +503,7 @@ describe("W5: the moves", () => {
       return { inside: inside.map((p) => depth[p]!), past: Array.from(depth.subarray(held + 1, to)) };
     };
     const [half, end] = [at(0.5), at(1)];
-    const own = Array.from({ length: 10 }, (_, j) => {
+    const own = Array.from({ length: 12 }, (_, j) => {
       const [first, middle, last] = [start, half, end].map((each) => depthsOf(each, j)) as [ReturnType<typeof depthsOf>, ReturnType<typeof depthsOf>, ReturnType<typeof depthsOf>];
       const deep = last.inside[0]!;
       expect(first.inside.every((value) => value === 0)).toBe(true);
@@ -491,7 +517,7 @@ describe("W5: the moves", () => {
     expect(Math.min(...own)).toBeGreaterThanOrEqual(0.85);
     expect(Math.max(...own)).toBeLessThanOrEqual(1);
     expect(Math.max(...own) - Math.min(...own)).toBeGreaterThan(0.08);
-    expect(new Set(own).size).toBe(10);
+    expect(new Set(own).size).toBe(12);
     // Their barbules lie as deep, and what is cut away is as it was, but for the end it is held by.
     expect(Math.max(...end.fibers.barbules.depth)).toBeCloseTo(Math.max(...own), 6);
     const { starts, depth } = end.spare.barbs;
@@ -529,8 +555,10 @@ describe("W5: the moves", () => {
   it.each([
     ["on size 16", { size: "16" }],
     ["with a thorax of 1.2 mm", { thorax_mm: 1.2 }],
+    ["with its bunch tied in at 0.4 and a thorax of 1.25 mm", { thorax_mm: 1.25, further: true }],
+    ["on size 16 with its bunch tied in at 0.4 and a thorax of 1.2 mm", { size: "16", thorax_mm: 1.2, further: true }],
   ] as const)("the case's line goes to the front all the way from the fold, and the bunch swings over the fly and not under it: the nymph %s", (_, changes) => {
-    // Here a sample of the body lies nearer to the station than the end of the fold's circle does. Pulled over it in the wrong order, the case went a hair back to the rear, and the bunch right round the hook.
+    // With the bunch tied in at 0.4 a sample of the body lies nearer to the station than the end of the fold's circle does. Pulled over it in the wrong order, the case went a hair back to the rear, and the bunch right round the hook.
     const { made, tied, zone } = nymphs(undefined, changes);
     const line = lineOf(made);
     const rearmost = line.reduce((best, [x], k) => (x > line[best]![0] ? k : best), 0);
@@ -625,10 +653,10 @@ describe("W5: the moves", () => {
     expect(half.tip - before.tip).toBeGreaterThan(-20);
     expect(half.middle - before.middle).toBeLessThan(-1);
     expect(half.middle - before.middle).toBeGreaterThan(half.tip - before.tip);
-    // It is 9.6 mm long from 0.84 mm over the axis, and leans a little to the rear where it leaves: straight, it would reach about 10.7.
+    // It is 11.03 mm long from 0.80 mm over the axis, so standing straight up it would reach 11.83. It leans a little to the rear where it leaves.
     const highest = Math.max(...[0.3, 0.35, 0.4, 0.45, 0.5, 0.55].map((far) => Math.max(...pointsOf(wingCaseAt(made, { fold: far, collar: 0, sweep: 0 }).spare.barbs, 4).map(([, y]) => y))));
-    expect(highest).toBeGreaterThan(9.8);
-    expect(highest).toBeLessThan(10.7);
+    expect(highest).toBeGreaterThan(10.9);
+    expect(highest).toBeLessThan(11.7);
   });
 
   it("goes smoothly: no point goes further in a hundredth of a move than the tip of a bunch that turns right round", () => {
@@ -849,7 +877,7 @@ describe("W8: under later turns", () => {
     for (const [a, b] of [[before.fibers, none.fibers], [before.spare, none.spare]] as const) {
       for (const which of ["barbs", "barbules"] as const) for (const key of ["positions", "depth", "radii_mm"] as const) expect(a[which][key]).toEqual(b[which][key]);
     }
-    expect(legs).toHaveLength(6);
+    expect(legs).toHaveLength(12);
   });
 
   it("only the legs go down: the case, what the collar holds and what is cut away stay as they are, and every piece of a leg is as long as it was", () => {
@@ -912,7 +940,7 @@ describe("W8: under later turns", () => {
     }
   });
 
-  it("the finished nymph's come out 1.17 mm from the axis, 47 to 60 degrees round from the top on either side, and no two of them come closer than a fiber's thickness", () => {
+  it("the finished nymph's come out 1.19 mm from the axis, 38 to 70 degrees round from the top on either side", () => {
     const { barbs } = heldAt(4).fibers;
     const rear = whip.band_mm[1];
     const out = legs.map(({ j, from, to }) => {
@@ -922,25 +950,28 @@ describe("W8: under later turns", () => {
       return a.map((at, axis) => at + ((b[axis]! - at) * (rear - a[0])) / (b[0] - a[0])) as unknown as Vec3;
     });
     const round = out.map(([, y, z]) => (Math.atan2(z, y) * 180) / Math.PI);
-    expect(round.filter((angle) => angle < 0)).toHaveLength(3);
+    expect(round.filter((angle) => angle < 0)).toHaveLength(6);
     for (const angle of round) {
-      expect(Math.abs(angle)).toBeGreaterThan(47);
-      expect(Math.abs(angle)).toBeLessThan(60.5);
+      expect(Math.abs(angle)).toBeGreaterThan(37.5);
+      expect(Math.abs(angle)).toBeLessThan(70.5);
     }
-    for (const at of out) expect(offAxis(at)).toBeCloseTo(1.17, 1);
-    // Every leg keeps to its side of its neighbour, all along both of them.
-    const fine = (j: number, from: number, to: number) => {
-      const points = pointsOf(barbs, j).slice(from, to + 1);
-      return points.slice(1).flatMap((b, k) => [0, 0.5].map((share) => points[k]!.map((at, axis) => at + (b[axis]! - at) * share) as unknown as Vec3));
-    };
-    const lines = legs.map(({ j, from, to }) => fine(j, from, to));
-    lines.forEach((line, a) =>
-      lines.slice(a + 1).forEach((other) => {
-        let nearest = Infinity;
-        for (const p of line) for (const q of other) nearest = Math.min(nearest, norm(sub(p, q)));
-        expect(nearest).toBeGreaterThan(0.05);
-      }),
-    );
+    for (const at of out) expect(offAxis(at)).toBeCloseTo(1.19, 2);
+  });
+
+  it("no two of the finished nymph's legs come closer than 0.05 mm, middle to middle and all along both of them, with its own seed and with three others", () => {
+    for (const seed of [undefined, 1, 2, 99]) {
+      const each = seed === undefined ? whole : nymphs(seed);
+      const { barbs } = wingCaseAt(each.made, WING_DONE, { by: each.whip, wound: each.whip.turns }).fibers;
+      const { heldAt: from, starts } = each.made.motion;
+      const lines = legsOf(each.made).map(({ j }) => {
+        const points = pointsOf(barbs, j).slice(from[j]! - starts[j]!);
+        return points.slice(1).flatMap((b, k) => [0, 0.5].map((share) => points[k]!.map((at, axis) => at + (b[axis]! - at) * share) as unknown as Vec3));
+      });
+      expect(lines).toHaveLength(12);
+      let nearest = Infinity;
+      lines.forEach((line, a) => lines.slice(a + 1).forEach((other) => line.forEach((p) => other.forEach((q) => (nearest = Math.min(nearest, norm(sub(p, q))))))));
+      expect(nearest, `seed ${seed ?? "its own"}`).toBeGreaterThan(0.05);
+    }
   });
 
   it("goes smoothly: in a twentieth of a turn no point of a leg moves more than 0.11 mm, nor of its barbules more than 0.2", () => {
@@ -994,9 +1025,9 @@ describe("W8: under later turns", () => {
     expect(furthest).toBeLessThan(0.08);
   });
 
-  it("each leg of five on either side goes down on the side it was swept to", () => {
+  it("each leg of six on either side goes down on the side it was swept to", () => {
     const own = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
-    const steps = own.steps.map((step) => (step.op === "wing_case" ? { ...step, params: { ...step.params, legsFromTips: 5 } } : step));
+    const steps = own.steps.map((step) => (step.op === "wing_case" ? { ...step, params: { ...step.params, legsFromTips: 6 } } : step));
     const outcomes = stackSteps({ seed: own.seed, steps }, hook, materials).steps;
     const [case_, last] = [outcomes.at(-2)!, outcomes.at(-1)!];
     if (case_.status !== "built" || case_.kind !== "wing_case" || last.status !== "built" || last.kind !== "whip") throw new Error("both are built");
@@ -1009,9 +1040,9 @@ describe("W8: under later turns", () => {
       const out = points.find(([x]) => x > last.whip.band_mm[1])!;
       return [pointsOf(fibers.barbs, j)[b]![2], out[2], points.at(-1)![2]].map(Math.sign);
     });
-    expect(sides).toHaveLength(10);
+    expect(sides).toHaveLength(12);
     for (const [swept, leaves, tip] of sides) expect([leaves, tip]).toEqual([swept, swept]);
-    expect(sides.filter(([swept]) => swept! < 0)).toHaveLength(5);
+    expect(sides.filter(([swept]) => swept! < 0)).toHaveLength(6);
   });
 
   it("turns that lie over the case behind its collar hold nothing of it: which ones do is by the groove and the collar alone (a known limit)", () => {
