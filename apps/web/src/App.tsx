@@ -388,9 +388,10 @@ export function App() {
                   {/* Every step's lines take the same cell, all but the current one's kept invisible, so the cell is as tall as the
                       longest and nothing moves when the step changes. It is not a live region: while the fly plays, nothing reads it out. */}
                   <div className="now" role="group" aria-label={t("step.now")}>
-                    {lines.map(({ step: index, place, text }) => (
+                    {lines.map(({ step: index, place, gap, text }) => (
                       <div key={index} className={index === here.step ? undefined : "off"}>
                         <p className="place">{place}</p>
+                        {gap !== undefined && <p className="gap">{gap}</p>}
                         {text !== null && <p className="text">{text}</p>}
                       </div>
                     ))}

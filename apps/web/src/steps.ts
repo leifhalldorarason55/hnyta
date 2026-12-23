@@ -110,16 +110,21 @@ export interface StepLines {
   readonly step: number;
   /** Its place in the pattern and its operation, as "Step 2 of 11: Wire wrap". The place counts every step of the pattern, drawn or not. */
   readonly place: string;
+  /** That the steps right before it are not drawn yet, as "Steps 2 to 8 are not drawn yet.", where some are not: Next goes past them. */
+  readonly gap?: string;
   /** The pattern's own instruction, or null for a step that has none, which then shows its place alone. */
   readonly text: string | null;
 }
 
 /** The lines of every step that can be the one being tied, in the timeline's order: a step that is not drawn never is. */
 export function stepLines(pattern: Pick<Pattern, "defaultLocale" | "steps">, timeline: Timeline, { locale, t, whole }: Words): readonly StepLines[] {
-  return timeline.parts.map(({ step }) => {
+  return timeline.parts.map(({ step }, part) => {
     const { op, text } = pattern.steps[step]!;
     const place = t("step.place", { step: whole.format(step + 1), steps: whole.format(pattern.steps.length), operation: t(OP_NAME[op]) });
-    return { step, place, text: text === undefined ? null : resolveText(text, locale, pattern.defaultLocale) };
+    // The steps between the drawn one before it and this one, counted from 1.
+    const [first, last] = [(timeline.parts[part - 1]?.step ?? -1) + 2, step];
+    const gap = first === last ? t("step.gap.one", { step: whole.format(first) }) : t("step.gap.many", { first: whole.format(first), last: whole.format(last) });
+    return { step, place, ...(first <= last ? { gap } : {}), text: text === undefined ? null : resolveText(text, locale, pattern.defaultLocale) };
   });
 }
 
@@ -131,7 +136,8 @@ export function finishedWords(outcomes: readonly StepOutcome[], { t, whole }: Wo
 
 /**
  * What a screen reader is told once Back, Next or a step chosen in the list has
- * moved the tying to `state`: the step's place and its text, or, for the fly at
+ * moved the tying to `state`: the step's place, the steps before it that are
+ * not drawn, and its text, or, for the fly at
  * rest after its last step, `finished`, which is finishedWords'. When it has
  * come to rest with nothing on, it is that the armature is bare. The first step
  * is the current one there too, so its own words would say again what they said
@@ -143,8 +149,9 @@ export function arrivalWords(state: PlayState, timeline: Timeline, lines: readon
   if (!where) return null;
   if (state.finished) return finished;
   if (isBare(state)) return t(kind === "tube" ? "step.bare.tube" : "step.bare.hook");
-  const { place, text } = lines[where.part]!;
-  return text === null ? place : `${place}. ${text}`;
+  const { place, gap, text } = lines[where.part]!;
+  const more = [gap, text].filter((line) => line !== undefined && line !== null);
+  return more.length === 0 ? place : `${place}. ${more.join(" ")}`;
 }
 
 /** Something said to a screen reader, and the language it was said in. */

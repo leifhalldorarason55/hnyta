@@ -5,7 +5,8 @@
  * math on the layers' own buffers, so it is tested without a renderer.
  * Millimetres, in the armature's coordinates.
  */
-import { boundsOf, focusRingReach_mm, type V3 } from "./framing";
+import { profileRadiusAt, type RadiusProfile } from "@hnyta/geometry";
+import { boundsOf, focusRingReach_mm, stationAtX, type V3 } from "./framing";
 
 /** How far along the armature each part of a wrap has come: for each of its cross-sections, the least and the greatest x of all those up to it. */
 export interface WoundSpans {
@@ -60,6 +61,27 @@ export function ballReach({ radius_mm, front_mm, rear_mm }: CutBall, [x, y, z]: 
   const off = Math.hypot(y, z);
   return section > off ? section + off : 0;
 }
+
+/** How far to either side of its station the ring looks for what it has to go round: as far as the thickest ring reaches (framing.ts, focusRing). */
+export const BESIDE_MM = 0.06;
+
+/** How many equal parts that stretch is looked at in, on each side: closer together than the samples a surface is kept at. */
+const BESIDE_PARTS = 3;
+
+/**
+ * The furthest something reaches from the axis at a place and right beside it.
+ * The ring has a thickness, so what steps up beside its station, as the turns
+ * of a whip finish do from what they are wound on, can run into it.
+ */
+export function mostBeside(reachAt: (x_mm: number) => number, x_mm: number): number {
+  let most_mm = 0;
+  for (let i = -BESIDE_PARTS; i <= BESIDE_PARTS; i++) most_mm = Math.max(most_mm, reachAt(x_mm + (i * BESIDE_MM) / BESIDE_PARTS));
+  return most_mm;
+}
+
+/** The radius that the ring at a station goes round on the finished fly, and that the camera stands off: the surface's, at the station and right beside it. */
+export const finishedReach = (surface: RadiusProfile, station: number, tyingLength_mm: number): number =>
+  mostBeside((x_mm) => profileRadiusAt(surface, stationAtX(x_mm, tyingLength_mm)), station * tyingLength_mm);
 
 /**
  * The surface the ring goes round when the fly reaches `now_mm` from the axis

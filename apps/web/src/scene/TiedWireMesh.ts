@@ -27,8 +27,8 @@ export interface SceneTiedWire {
   readonly held_mm: V3;
   /** The turns of thread that bind the tag. */
   readonly thread: SceneThread;
-  /** The index of the rib step that takes the free end, if one does. */
-  readonly changedBy?: number;
+  /** The index of the rib step that takes the free end, alone in its list, if one does. */
+  readonly changedBy?: readonly number[];
 }
 
 /** A tied-in wire made ready to draw: `mesh` is its thread, and `wire`, which comes and goes with it, the wire. */

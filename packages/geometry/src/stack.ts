@@ -4,9 +4,9 @@
  *
  * Each step that an operation generator exists for is built on the surface
  * the steps before it left, and the surface it leaves is what the next step
- * is built on. Nine operations have a generator so far: bead, thread_wrap,
- * wire_wrap, tail_tie_in, tie_in, fiber_wrap, herl_wrap, rib_helix and
- * wing_case. Every other step is reported as not built yet and leaves the
+ * is built on. Ten operations have a generator so far: bead, thread_wrap,
+ * wire_wrap, tail_tie_in, tie_in, fiber_wrap, herl_wrap, rib_helix, wing_case
+ * and whip_finish. Every other step is reported as not built yet and leaves the
  * surface as it was, so a step after it lies where it would without it. A step
  * its generator refuses is reported with the generator's reason and also
  * leaves the surface as it was.
@@ -31,8 +31,8 @@
  * end behind it.
  *
  * A tail_tie_in is pinned with the thread the tier has in hand, which the
- * step does not name: the material of the last thread_wrap that was built
- * before it. Its own turns are wound over its butts, and what comes after lies
+ * step does not name: the material of the last thread_wrap or whip_finish that
+ * was built before it. Its own turns are wound over its butts, and what comes after lies
  * on them. It is not moved to rest against a bead: where it would lie under
  * one it is refused (seating.ts, heldClear). Two kinds of tail have no
  * generator yet, one of hair and one tied to a surface that is not round, as a
@@ -88,6 +88,24 @@
  *   app draws the body as the first left it. No pattern in the library has two
  *   over one body.
  *
+ * A whip_finish winds the last turns of the thread, in front of its station or
+ * as near to it as there is room (seating.ts, seatTurns). It names a thread or
+ * is wound with the one the tier has in hand, and is the thread in hand after
+ * it. Its turns can lie over what the steps before it made:
+ * - Over the roots of a wing case's legs. The last wing case with turns over its
+ *   groove or its collar, that no other whip_finish holds already, is the one
+ *   its outcome names in `holds`. The turns are wound over the legs, and the
+ *   legs go back under them (wingcase.ts, W8). That pose is made by whoever
+ *   draws it, from the wing case's own result.
+ * - Over a body, or right beside one. Its fibers go down, and are on the
+ *   whip_finish's outcome, as `presses`. They are made from the fibers as every
+ *   step before had left them (fibersNow), so what a rib or a wing case pressed
+ *   stays pressed.
+ *
+ * The first thread of a pattern is started over its own loose end. That is made
+ * beside the wrap, as `start` on its outcome, and nothing is built on it
+ * (threadend.ts).
+ *
  * A wire_wrap is a coil that is slid along the armature after it is wound, so
  * it meets a bead in another way: it goes into the bead's bore as far as it
  * fits (seating.ts, seatSlidSpan). For that the runner keeps a list of its
@@ -138,20 +156,31 @@ import { fiberWrap, herlWrap, type ShellResult } from "./shell";
 import { shown } from "./shown";
 import { sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { tailBind, tailTieIn, tailWaits, type TailResult } from "./tail";
+import { threadStart, type ThreadEnd } from "./threadend";
 import { tieIn, tieInHold, tieInWaits, type TieInResult } from "./tiein";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
+import { pressedByTurns, whipFinish, whipPlace, type WhipFinishResult } from "./whip";
+import { isHeldBy, legsUnder_mm, pressedUnder, WING_DONE, wingCase, type WingCaseResult } from "./wingcase";
 import { wireWrap, type WireWrapParams, type WireWrapResult } from "./wire";
 import { wireTieIn, wireTieInHold, wireTieInWaits, type WireTieInResult } from "./wiretie";
-import { pressedUnder, WING_DONE, wingCase, type WingCaseResult } from "./wingcase";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
 /** What became of one step. */
 export type StepOutcome =
   /**
-   * Built, a thread_wrap step: the thread it laid. `seated` lists what was
-   * moved to rest the step against a bead, and is absent when nothing was.
+   * Built, a thread_wrap step: the thread it laid. `start` is the loose end it
+   * is started over (threadend.ts), and is there on the first thread of the
+   * pattern only. `seated` lists what was moved to rest the step against a bead,
+   * and is absent when nothing was.
    */
-  | { readonly status: "built"; readonly kind: "thread"; readonly step: Step; readonly wrap: ThreadWrapResult; readonly seated?: readonly Seated[] }
+  | {
+      readonly status: "built";
+      readonly kind: "thread";
+      readonly step: Step;
+      readonly wrap: ThreadWrapResult;
+      readonly start?: ThreadEnd;
+      readonly seated?: readonly Seated[];
+    }
   /** Built, a bead step: the bead it placed. */
   | { readonly status: "built"; readonly kind: "bead"; readonly step: Step; readonly bead: BeadResult }
   /**
@@ -217,6 +246,25 @@ export type StepOutcome =
       readonly step: Step;
       readonly wingCase: WingCaseResult;
       readonly folds: number;
+      readonly presses: readonly PressedFibers[];
+      readonly seated?: readonly Seated[];
+    }
+  /**
+   * Built, a whip_finish step: the last turns of the thread. `holds` is the
+   * number, among the pattern's steps, of the wing case that is under them, and
+   * is absent when none is. Its legs then go back under the thread: a player
+   * makes that pose of it (wingcase.ts, wingCaseAt), and its own outcome keeps
+   * them as they were swept. `presses` holds the fibers of each step before it
+   * that the turns press down, with the number of that step, from where the
+   * steps before this one had left them. `seated` lists what was moved to rest
+   * the turns against a bead, and is absent when nothing was.
+   */
+  | {
+      readonly status: "built";
+      readonly kind: "whip";
+      readonly step: Step;
+      readonly whip: WhipFinishResult;
+      readonly holds?: number;
       readonly presses: readonly PressedFibers[];
       readonly seated?: readonly Seated[];
     }
@@ -315,6 +363,13 @@ function undersideAfter(below: RadiusProfile, before: RadiusProfile, after: Radi
   return { radii_mm, cornerRadii_mm };
 }
 
+/** The fibers of an earlier step as the steps built so far have left them: as it wound them, or as the last one that pressed them did. Undefined for a step that is no body with fibers. */
+export function fibersNow(steps: readonly StepOutcome[], step: number): FiberBundle | undefined {
+  const body = steps[step];
+  if (body?.status !== "built" || body.kind !== "shell") return undefined;
+  return steps.reduce((now, outcome) => ("presses" in outcome ? (outcome.presses.find((pressed) => pressed.step === step)?.fibers ?? now) : now), body.shell.fibers);
+}
+
 /** The bunch a wing case folds, from the step it names, or the reason there is none to fold. */
 function bunchOf(id: string, tied: StepOutcome | undefined, before: readonly StepOutcome[]): TieInResult {
   if (tied === undefined) throw new Error(`a wing case folds the fibers of an earlier tie_in, and no step before it has the id ${shown(id)}`);
@@ -391,7 +446,8 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         steps.push({ status: "refused", step, reason: reasonOf(error) + afterSeating, ...moved });
         continue;
       }
-      steps.push({ status: "built", kind: "thread", step, wrap, ...moved });
+      const start = thread === undefined ? threadStart(params, geometry, surface, materials, wrap) : undefined;
+      steps.push({ status: "built", kind: "thread", step, wrap, ...(start && { start }), ...moved });
       below = undersideAfter(below, surface, wrap.over);
       surface = wrap.over;
       thread = wrap.material;
@@ -566,6 +622,36 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
       below = undersideAfter(below, before, surface, true);
       const entered = new Set(seated.filter((move) => move.against === "bore").map((move) => move.by));
       if (entered.size > 0) beads = beads.map((placed) => (entered.has(placed.by) ? { ...placed, holds: true } : placed));
+      continue;
+    }
+    if (step.op === "whip_finish") {
+      let whip: WhipFinishResult;
+      let seated: readonly Seated[];
+      let holds = -1;
+      try {
+        const place = whipPlace(step.params, geometry, materials, thread, surface.radii_mm.length, keepOuts);
+        seated = place.seated;
+        const band_mm = [place.from * geometry.tyingZone.length_mm, place.to * geometry.tyingZone.length_mm] as const;
+        steps.forEach((earlier, index) => {
+          const under = earlier.status === "built" && earlier.kind === "wing_case" && isHeldBy(earlier.wingCase, band_mm);
+          // One that other turns hold already lies under those.
+          if (under && !steps.some((other) => other.status === "built" && other.kind === "whip" && other.holds === index)) holds = index;
+        });
+        const held = steps[holds];
+        whip = whipFinish(step.params, geometry, surface, seed, materials, thread, place, held?.status === "built" && held.kind === "wing_case" ? legsUnder_mm(held.wingCase) : 0);
+      } catch (error) {
+        steps.push({ status: "refused", step, reason: reasonOf(error) });
+        continue;
+      }
+      const presses = steps.flatMap((_, index) => {
+        const fibers = fibersNow(steps, index);
+        const pressed = fibers && pressedByTurns(whip, fibers, whip.turns);
+        return pressed === undefined || pressed === fibers ? [] : [{ step: index, fibers: pressed }];
+      });
+      steps.push({ status: "built", kind: "whip", step, whip, ...(holds >= 0 && { holds }), presses, ...movesOf(seated).moved });
+      below = undersideAfter(below, surface, whip.over);
+      surface = whip.over;
+      thread = whip.material;
       continue;
     }
     steps.push({ status: "not_built", step });

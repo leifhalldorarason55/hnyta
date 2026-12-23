@@ -48,6 +48,15 @@ export function lookOf(armature: Armature): Look {
 export const THREAD_FINISH = { metalness: 0, roughness: 0.8 } as const;
 
 /**
+ * How thread is drawn whose turns have a shape of their own, rounded across
+ * its width, as those of a whip finish have: with a soft shine. On a flat
+ * ribbon that would look like paint. On a rounded one it lies along the middle
+ * of each turn, and is what tells one turn from the next where the thread is
+ * dark.
+ */
+export const ROUNDED_THREAD_FINISH = { metalness: 0, roughness: 0.6 } as const;
+
+/**
  * How a body shell is drawn: a plain shape where a body has no fibers, and
  * what lies under them where it has. Nothing on it shines: fibers scatter the
  * light every way, and a highlight on so smooth a shape would make it look

@@ -17,8 +17,8 @@ export interface SceneTail {
   readonly held_mm: V3;
   /** The turns of thread that pin them. */
   readonly thread: SceneThread;
-  /** The index of the wing case step that folds the fibers over, if one does. */
-  readonly changedBy?: number;
+  /** The index of the wing case step that folds the fibers over, alone in its list, if one does. */
+  readonly changedBy?: readonly number[];
 }
 
 /** The fibers come into sight over this share of their way down, so that they are not there all at once. */

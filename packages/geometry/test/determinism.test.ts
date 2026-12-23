@@ -5,10 +5,12 @@ import {
   bead,
   buildArmature,
   caughtUnder,
+  fibersNow,
   fiberWrap,
   frameAtStation,
   herlWrap,
   MAX_WRAP_SEGMENTS,
+  pressedByTurns,
   pressedUnder,
   ribAt,
   ribHelix,
@@ -18,6 +20,7 @@ import {
   tailTieIn,
   threadWrap,
   tieIn,
+  whipFinish,
   WING_DONE,
   wingCase,
   wingCaseAt,
@@ -802,6 +805,20 @@ describe("speed", () => {
     expect(median_ms(() => [wingCaseAt(made, { fold: 0.7, collar: 0, sweep: 0 }), pressedUnder(made, herl.fibers!, { fold: 0.7, collar: 0, sweep: 0 })])).toBeLessThan(10);
   });
 
+  it("winds a whip finish in a part of a millisecond or two, and makes a frame of it, with the legs it holds and the herl it presses down, in under 10 ms", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
+    const { steps } = stackSteps(pattern, g, materials);
+    const [folded, last] = [steps[9]!, steps[10]!];
+    if (folded.status !== "built" || folded.kind !== "wing_case") throw new Error("the nymph's wing case is built");
+    if (last.status !== "built" || last.kind !== "whip") throw new Error("the nymph's whip finish is built");
+    expect(median_ms(() => whipFinish({ station: 0.08, turns: 4 }, g, folded.wingCase.over, 0, materials, TAIL_THREAD))).toBeLessThan(5);
+    const before = steps.slice(0, 10);
+    // What a player makes anew for a frame of the winding: the wing case with its legs on their way down, and the herl beside the turns.
+    const frame = (wound: number) => [wingCaseAt(folded.wingCase, WING_DONE, { by: last.whip, wound }), last.presses.map(({ step }) => pressedByTurns(last.whip, fibersNow(before, step)!, wound))];
+    for (const wound of [0.4, 2.5]) expect(median_ms(() => frame(wound))).toBeLessThan(10);
+  });
+
   it("ties in a wire and winds a rib, each in well under 50 ms, and makes one of its poses in a part of a frame", () => {
     const g = buildArmature(nymph, "14");
     const under = bareRadiusProfile(g);
@@ -843,7 +860,7 @@ describe("speed", () => {
     expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(90_000);
   });
 
-  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, and its two pieces of copper wire about 6,700 of them", () => {
+  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 6,700 of them and its whip finish 1,200, and the end its thread starts with 236 more until that is trimmed", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const triangles = ({ barbs, barbules }: FiberBundle) => 4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount);
@@ -860,6 +877,10 @@ describe("speed", () => {
       // The bunch itself is folded into the wing case, which has its fibers. Its turns of thread stay.
       if (outcome.kind === "tie_in") all += outcome.tieIn.wrap.geometry.indices.length / 3;
       if (outcome.kind === "wing_case") all += triangles(outcome.wingCase.fibers) + triangles(outcome.wingCase.spare) + outcome.wingCase.wrap.geometry.indices.length / 3;
+      // The legs that go under it and the herl beside it are the wing case's and the thorax's own fibers, in other places.
+      if (outcome.kind === "whip") all += outcome.whip.geometry.indices.length / 3;
+      if (outcome.kind === "whip") expect(outcome.whip.geometry.indices.length / 3).toBe(1200);
+      if (outcome.kind === "thread") expect(outcome.start!.cord.indices.length / 3).toBe(236);
     }
     expect(copper).toBe(1988 + 4676);
     expect(all + copper).toBeLessThan(140_000);
@@ -873,7 +894,7 @@ describe("speed", () => {
     }
   });
 
-  it("builds the nymph's bead, coil, thread, tail, wire, two shells, rib, bunch and wing case, fibers and all, as the step runner does, in under 50 ms", () => {
+  it("builds the nymph's bead, coil, thread, tail, wire, two shells, rib, bunch, wing case and whip finish, fibers and all, as the step runner does, in under 50 ms", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const build = () => stackSteps(pattern, g, materials);

@@ -120,6 +120,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .now > .off { visibility: hidden; }
 .now p { margin: 0; }
 .now .place { font-weight: 600; }
+.now .gap { color: var(--soft); font-size: 14px; }
 .now .text { font-size: 15px; line-height: 1.35; }
 
 /* The progress of the tying on a line of its own, as long as the panel is wide, and under it Back, Pause or Play, and Next, a third of the line each. */

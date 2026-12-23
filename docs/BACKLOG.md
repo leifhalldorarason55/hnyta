@@ -32,7 +32,7 @@ Done when: it runs on the owner's phone and the owner has recorded the result in
 
 The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 drew its shells in a stand-in look, and task 12 has given both of them their fibers since. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it.
 
-The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (task 10 and part 1 of task 12, built), then the herl, the wing case and the legs (part 2 of task 12, built), then the wire tie-in and the copper rib (tasks 6 and 8, built for wire), then the thread's start and the whip finish (task 9), which come next. Tasks 11 and 13 come last. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (task 10 and part 1 of task 12, built), then the herl, the wing case and the legs (part 2 of task 12, built), then the wire tie-in and the copper rib (tasks 6 and 8, built for wire), then the thread's start and the whip finish (task 9, built). What is left is task 11, and then task 13. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
 
 ### 5. Bead (built)
 
@@ -54,7 +54,7 @@ Give `fiber_wrap` and `herl_wrap` their shell: a closed surface whose outer radi
 
 The owner asked for them on 2026-12-22: "start the body shapes once the lead wire is done". The nymph's abdomen meets its lead wire, which reaches 0.62 mm from the axis as far back as station 0.54. The abdomen's front was 0.65 mm, which left it almost no thickness there, so it is now 0.8 mm: at least 0.098 mm over the lead. The thorax's `to`, station 0.1, lies under the bead, so it is seated to end right behind it. Both numbers, and how the generator reads `bulb` and `cigar` (`packages/geometry/src/shell.ts`, readings S1 to S6), are working assumptions awaiting the owner's confirmation.
 
-What waits: the thread that fills the groove between the thorax and the bead in the reference video (task 9). The abdomen's fibers, the thorax's herl and the legs have come since, with task 12. A body on a hex tube, which is refused until a pattern needs one, and `dubbing_body`, which comes with the Red Frances.
+What waits: a body on a hex tube, which is refused until a pattern needs one, and `dubbing_body`, which comes with the Red Frances.
 
 Done when: the nymph's abdomen and thorax show as plain shells that sit on the layers below them, and each operation has one example that builds and one that is refused.
 
@@ -102,11 +102,15 @@ What waits: a rib of tinsel, and one on a flat surface, which come with the Red 
 
 Done when: the nymph's copper rib counter-wraps the abdomen in six even turns and sits on it, and a rib over a surface that changes along its length never sinks below that surface.
 
-### 9. Thread start and whip finish
+### 9. Thread start and whip finish (built)
 
-Add the thread's own tie-in at the start of a pattern's first wrap, and `whip_finish`: a few tight turns and a small head at a station. Settle how the whip finish's `station` is read and seated: beside a bead it lies behind the bead, and it keeps clear of a body that ends at the same station.
+Add the thread's own tie-in at the start of a pattern's first wrap, and `whip_finish`: a few tight turns and a small head at a station.
 
-Behind a wing case the turns go over the roots of the legs and over the collar, and hold the legs back, so that the legs leave from the rear edge of the thread, as they do in the reference video. Task 12 lets the legs come up in the groove between the collar and the bead, with nothing over them, because this is the step that ties them down. That groove is a little wider than one fiber, 0.09 mm, and four turns need about 0.5 mm. The surface a wing case leaves holds nothing of its legs, so this task has to ask the wing case where they are.
+The turns lie in front of their station, and end short of a body that ends there. Beside a bead they lie right behind it. Behind a wing case they go over the roots of the legs and over the collar, and hold the legs back, so that the legs leave from the rear edge of the thread, as they do in the reference video. The herl beside them goes down as the thread comes by. The first thread of a pattern is started over its own loose end. How the generators read the steps (`packages/geometry/src/whip.ts`, K1 to K6, `wingcase.ts`, W8, and `threadend.ts`, E1) are working assumptions awaiting the owner's confirmation.
+
+The app winds the turns, with the step's instruction, as the last step of both flies. The legs go down under the first turn, one after another, and each later turn takes the place they come out at further back. The herl goes down beside them. The thread's loose end is there when the first thread starts, is covered turn by turn, and is trimmed once six turns hold it. With the whip finish every step of the nymph is drawn, and the app says that the fly is finished. On the Red Frances the first step and the last are drawn, and the seven between them wait for their generators.
+
+For the owner to say, beside the reference video: whether the nymph is to have more than 4 turns, which are 0.16 of the bead's width where the video's are about 0.23 (6 turns would be 0.24), whether its thread is to be rust brown as it is there, where the pattern's is black, whether the Red Frances's head is to lie further back than 0.03 mm from the tube's front end, and whether the thread's cut or the cement is ever to be shown.
 
 Done when: the nymph's whip finish sits right behind the bead, the Red Frances's sits at its own station, and the turns are revealed in order.
 
@@ -116,7 +120,9 @@ Keep each step's result and the surface it left, so that changing step k rebuild
 
 Done when: changing the bead or the abdomen profile re-seats every later layer, an unchanged earlier step is not rebuilt, and a pattern rebuilt this way is identical to one built from nothing.
 
-### 13. The whole fly (waits for task 9)
+### 13. The whole fly
+
+Every step of the nymph is built and drawn. What is left is to check it as a whole.
 
 Done when: the Pheasant Tail Nymph renders from its JSON with no hand-made assets, and the same seed gives the same image.
 

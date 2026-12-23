@@ -88,7 +88,7 @@ describe("scenePatternOf", () => {
       expect(scene.mesh.indices.length).toBeGreaterThan(0);
     });
 
-    it(`builds the steps of ${entry.file}: its beads, wire wraps, thread wraps, fiber wraps and herl wraps are built, and its tails, tie-ins and wing cases of fibers and its tie-ins and ribs of wire on a round armature, each as its own kind, and nothing else yet`, () => {
+    it(`builds the steps of ${entry.file}: its beads, wire wraps, thread wraps, fiber wraps, herl wraps and whip finishes are built, and its tails, tie-ins and wing cases of fibers and its tie-ins and ribs of wire on a round armature, each as its own kind, and nothing else yet`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { steps } = scenePatternOf(entry, content.materials);
       expect(steps.map((outcome) => outcome.step)).toEqual(entry.pattern.steps);
@@ -96,7 +96,7 @@ describe("scenePatternOf", () => {
       // where its fibers are hair, or the armature is not round, and so does a bunch that is tied in, which waits as well where it
       // is tinsel. Of wire it is built, and so is a rib. A wing case is folded from a bunch that is built.
       const became = (outcome: StepOutcome) => (outcome.status === "built" ? `built ${outcome.kind}` : outcome.status);
-      const kinds: Partial<Record<Step["op"], string>> = { bead: "built bead", wire_wrap: "built wire", thread_wrap: "built thread", fiber_wrap: "built shell", herl_wrap: "built shell" };
+      const kinds: Partial<Record<Step["op"], string>> = { bead: "built bead", wire_wrap: "built wire", thread_wrap: "built thread", fiber_wrap: "built shell", herl_wrap: "built shell", whip_finish: "built whip" };
       const round = entry.armature.kind === "hook" || entry.armature.crossSection === "round";
       const ofFibers = (step: Step | undefined) => (step?.op === "tail_tie_in" || step?.op === "tie_in") && round && content.materials[step.params.material]?.kind === "fiber_bundle";
       const expected = (step: Step) => {
@@ -107,18 +107,20 @@ describe("scenePatternOf", () => {
       expect(steps.map(became)).toEqual(entry.pattern.steps.map(expected));
     });
 
-    it(`draws the one thread of ${entry.file} in the library's colour`, () => {
+    it(`draws the thread base of ${entry.file} and its whip finish in the library's colour, each at its own pace, and no other thread`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { layers, timeline, steps } = scenePatternOf(entry, content.materials);
       const threads = layersOf(layers, "thread");
       const base = entry.pattern.steps.find((step) => step.op === "thread_wrap");
-      if (base?.op !== "thread_wrap") throw new Error("each library pattern has a thread base");
+      const finish = entry.pattern.steps.find((step) => step.op === "whip_finish");
+      if (base?.op !== "thread_wrap" || finish?.op !== "whip_finish") throw new Error("each library pattern has a thread base, and a whip finish");
       const thread = content.materials[base.params.material];
       if (thread?.kind !== "thread") throw new Error("a thread base is laid in thread");
       // The turns that pin a tail are drawn with the tail, and not as a thread of their own.
-      expect(threads).toHaveLength(1);
-      expect(threads[0]!.color).toBe(thread.color);
-      expect(threads[0]!.key).toBe(`${entry.file}|${base.id}`);
+      expect(threads.map(({ key }) => key)).toEqual([base, finish].map(({ id }) => `${entry.file}|${id}`));
+      // The whip finish names no thread, and is wound with the one the base was laid with.
+      expect(finish.params.material).toBeUndefined();
+      expect(threads.map(({ color }) => color)).toEqual([thread.color, thread.color]);
       expect(threads[0]!.wrap.segmentCount).toBeGreaterThan(0);
       // The thread drawn is the runner's own wrap, with the turns the player paces it by.
       const built = steps.find((outcome) => outcome.step === base);
@@ -127,14 +129,24 @@ describe("scenePatternOf", () => {
       expect(threads[0]!.step).toBe(entry.pattern.steps.indexOf(base));
       const part = timeline.parts[layers.indexOf(threads[0]!)]!;
       expect(part.stretches).toEqual([{ move: "wind", duration_s: built.wrap.totalTurns / 5, eased: false, turns: built.wrap.totalTurns }]);
+      // So is the whip finish, and it goes slower.
+      const last = steps.find((outcome) => outcome.step === finish);
+      if (last?.status !== "built" || last.kind !== "whip") throw new Error("the whip finish is built, as a whip");
+      expect(threads[1]!.wrap).toBe(last.whip.geometry);
+      expect(threads[1]!.step).toBe(entry.pattern.steps.indexOf(finish));
+      expect(timeline.parts[layers.indexOf(threads[1]!)]!.stretches).toEqual([{ move: "wind", duration_s: finish.params.turns! / 1.5, eased: false, turns: finish.params.turns }]);
+      // The ring that marks a station lies on the turns where they are.
+      const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
+      const middle = (last.whip.span.from + last.whip.span.to) / 2;
+      expect(threads[1]!.radiusAt(middle * L)).toBe(profileRadiusAt(last.whip.over, middle));
     });
 
     it(`draws a layer for each built step of ${entry.file}, and no other, in the pattern's order, each with its own part of the timeline`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { layers, timeline, steps } = scenePatternOf(entry, content.materials);
-      // A shell with fibers on it is drawn as a body of fibers, and a bunch of fibers that is tied in as a tail is. A wire that is tied in is a layer of its own kind.
+      // A shell with fibers on it is drawn as a body of fibers, a bunch of fibers that is tied in as a tail is, and the turns of a whip finish as any other thread. A wire that is tied in is a layer of its own kind.
       const kindOf = (outcome: Extract<StepOutcome, { status: "built" }>) =>
-        outcome.kind === "shell" && outcome.shell.fibers ? "body" : outcome.kind === "tie_in" ? "tail" : outcome.kind === "wire_tie_in" ? "tied_wire" : outcome.kind;
+        outcome.kind === "shell" && outcome.shell.fibers ? "body" : outcome.kind === "tie_in" ? "tail" : outcome.kind === "wire_tie_in" ? "tied_wire" : outcome.kind === "whip" ? "thread" : outcome.kind;
       const built = steps.flatMap((outcome, i) => (outcome.status === "built" ? [{ kind: kindOf(outcome), step: i, key: `${entry.file}|${outcome.step.id}` }] : []));
       expect(layers.map(({ kind, step, key }) => ({ kind, step, key }))).toEqual(built);
       expect(timeline.parts.map(({ step }) => step)).toEqual(layers.map(({ step }) => step));
@@ -201,8 +213,8 @@ describe("scenePatternOf", () => {
     expect(drawn.push_mm).toBe(built.push_mm);
     expect(drawn.push_mm).toBeGreaterThan(0);
     expect(timeline.parts[layers.indexOf(drawn)]!.stretches.map(({ move }) => move)).toEqual(["wind", "push"]);
-    // It is a wire and not a thread: the only thread is the base.
-    expect(threads.map((thread) => thread.key)).toEqual([`${entry.file}|base`]);
+    // It is a wire and not a thread: the only threads are the base and the whip finish.
+    expect(threads.map((thread) => thread.key)).toEqual([`${entry.file}|base`, `${entry.file}|whip`]);
     // It lies a wire's thickness out from the shank, half way along it, and the surface the view is framed by holds all of
     // it: the bead over its front end and the body over the rest stand further out.
     expect(drawn.radiusAt(0.4 * tyingLength_mm(entry.armature, entry.pattern.armature.size))).toBeCloseTo(0.24 + 0.38, 12);
@@ -307,9 +319,9 @@ describe("scenePatternOf", () => {
     expect(bunch!.thread.wrap).toBe(built.tieIn.wrap.geometry);
     expect(bunch!.thread.color).toBe(tail!.thread.color);
     expect(timeline.parts[layers.indexOf(bunch!)]!.stretches.map(({ move }) => move)).toEqual(["lay", "wind"]);
-    // The wing case folds the bunch, and presses down the herl. The rib lays down the fibers of the abdomen, and the tail stays as it is.
+    // The wing case folds the bunch, and presses down the herl, and the whip finish presses it again. The rib lays down the fibers of the abdomen, and the tail stays as it is.
     expect(steps[9]).toMatchObject({ status: "built", kind: "wing_case", folds: 7 });
-    expect([bunch, ...layersOf(layers, "body")].map((layer) => layer!.changedBy)).toEqual([9, 6, 9]);
+    expect([bunch, ...layersOf(layers, "body")].map((layer) => layer!.changedBy)).toEqual([[9], [6], [9, 10]]);
     expect(tail!.changedBy).toBeUndefined();
   });
 
@@ -340,11 +352,11 @@ describe("scenePatternOf", () => {
     for (const pose of [{ fold: 0.4, collar: 0, sweep: 0 }, { fold: 1, collar: 0.5, sweep: 0 }, { fold: 1, collar: 1, sweep: 0.3 }]) {
       const [drawn, made] = [wing.at(pose), wingCaseAt(built.wingCase, pose)];
       expect(same(drawn.fibers, made.fibers) && same(drawn.spare, made.spare), JSON.stringify(pose)).toBe(true);
-      expect(same(herl.press!.at(pose.fold, pose.collar), pressedUnder(built.wingCase, fibers, pose)), JSON.stringify(pose)).toBe(true);
+      expect(same(herl.presses![0]!.at(pose.fold, pose.collar), pressedUnder(built.wingCase, fibers, pose)), JSON.stringify(pose)).toBe(true);
     }
     // Finished, the herl is the copy the runner has made already, and it is not made again while the legs go back.
-    expect(herl.press!.poseOf({ fold: 1, tie: 1, set: 0.5 })).toEqual([1, 1]);
-    expect(herl.press!.at(WING_DONE.fold, WING_DONE.collar)).toBe(built.presses[0]!.fibers);
+    expect(herl.presses![0]!.poseOf({ fold: 1, tie: 1, set: 0.5 })).toEqual([1, 1]);
+    expect(herl.presses![0]!.at(WING_DONE.fold, WING_DONE.collar)).toBe(built.presses[0]!.fibers);
   });
 
   it("draws the nymph's wire and its rib where the runner has them, in the library's copper, and the abdomen's fibers laid down beside the wire, in every pose", () => {
@@ -363,18 +375,18 @@ describe("scenePatternOf", () => {
     if (copper.kind !== "wire") throw new Error("the rib is of the library's copper wire");
     for (const { look } of [wire, rib]) expect(look).toEqual({ color: copper.pbr.color, metalness: copper.pbr.metalness, roughness: copper.pbr.roughness });
     // The rib takes the wire's free end, so that step's layer goes by it, and so does the abdomen's.
-    expect([wire.changedBy, abdomen.changedBy]).toEqual([6, 6]);
+    expect([wire.changedBy, abdomen.changedBy]).toEqual([[6], [6]]);
     expect(timeline.parts[layers.indexOf(rib)]!.stretches.map(({ move }) => move)).toEqual(["take", "wind"]);
     const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
     for (const pose of [{ take: 0.4, wind: 0 }, { take: 1, wind: 0.3 }]) {
       expect(same(rib.at(pose).positions, ribAt(built.rib, pose).positions), JSON.stringify(pose)).toBe(true);
-      expect(abdomen.press!.poseOf(pose)).toEqual([pose.take, pose.wind]);
-      const [laid, made] = [abdomen.press!.at(pose.take, pose.wind), caughtUnder(built.rib, wound.shell.fibers, pose)];
+      expect(abdomen.presses![0]!.poseOf(pose)).toEqual([pose.take, pose.wind]);
+      const [laid, made] = [abdomen.presses![0]!.at(pose.take, pose.wind), caughtUnder(built.rib, wound.shell.fibers, pose)];
       expect(same(laid.barbules.positions, made.barbules.positions) && same(laid.barbs.positions, made.barbs.positions), JSON.stringify(pose)).toBe(true);
     }
     // Finished, both are what the runner has made already.
     expect(rib.at({ take: 1, wind: 1 })).toBe(built.rib.geometry);
-    expect(abdomen.press!.at(1, 1)).toBe(built.presses[0]!.fibers);
+    expect(abdomen.presses![0]!.at(1, 1)).toBe(built.presses[0]!.fibers);
   });
 
   it("starts the nymph's thread behind its lead, on the bare shank, where the pattern asks for it", () => {
@@ -406,7 +418,7 @@ describe("scenePatternOf", () => {
     const entry = only(without.patterns, "old-nymph.json");
     if (!entry.ok) throw new Error("expected the pattern to load");
     const { steps, layers } = scenePatternOf(entry, without.materials);
-    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "tail", "tied_wire", "body", "rib", "tail", "body", "wing_case"]);
+    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "tail", "tied_wire", "body", "rib", "tail", "body", "wing_case", "thread"]);
     const bead = steps[0]!;
     const base = steps[1]!;
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the bead is built, as a bead");
@@ -426,7 +438,7 @@ describe("scenePatternOf", () => {
 
   it("draws no bead and no wire on the Red Frances, and moves none of its steps", () => {
     const { layers, steps } = scenePatternOf(loaded("red-frances-tube.json"), content.materials);
-    expect(layers.map(({ kind }) => kind)).toEqual(["thread"]);
+    expect(layers.map(({ kind }) => kind)).toEqual(["thread", "thread"]);
     for (const outcome of steps) expect("seated" in outcome, outcome.step.id).toBe(false);
   });
 });

@@ -15,10 +15,10 @@ export interface Drawn {
   /**
    * Shows the layer this far on. With nothing of it on, it is not drawn, and a
    * tap goes past it. A move that `reveal` leaves out is done. `later` is how
-   * far the step is that changes this layer after it was made (layers.ts,
-   * showLayers), or absent where there is none.
+   * far each step is that changes this layer after it was made, in their order
+   * (layers.ts, showLayers). Most layers have none.
    */
-  readonly show: (reveal: Reveal, later?: Reveal) => void;
+  readonly show: (reveal: Reveal, ...later: readonly Reveal[]) => void;
   /** How far the layer, this far on, reaches from the armature's axis at `x_mm` along it, or 0 where nothing of it is yet. The focus ring goes round it (reach.ts). */
   readonly reachAt: (x_mm: number, reveal: Reveal) => number;
   readonly dispose: () => void;

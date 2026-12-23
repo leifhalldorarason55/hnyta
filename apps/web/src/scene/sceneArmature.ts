@@ -4,6 +4,7 @@ import {
   buildArmature,
   caughtUnder,
   LEAD_TURNS,
+  pressedByTurns,
   pressedUnder,
   profileRadiusAt,
   ribAt,
@@ -14,7 +15,6 @@ import {
   wingCaseAt,
   type ArmatureGeometry,
   type FiberBundle,
-  type PressedFibers,
   type RadiusProfile,
   type ShellResult,
   type StepOutcome,
@@ -26,7 +26,7 @@ import { timelineOf, type Reveal, type Timeline } from "../play";
 import { stationAtX, type V3 } from "./framing";
 import type { SceneLayer } from "./layers";
 import { beadLook, lookOf, shellLook, wireLook } from "./look";
-import { ribPoseOf, wingPoseOf, type Pressing } from "./poses";
+import { ribPoseOf, whipPoseOf, wingPoseOf, type Pressing } from "./poses";
 import type { SceneArmature } from "./Scene";
 import type { BodyEnds } from "./windingFront";
 
@@ -68,42 +68,63 @@ export function bodyEnds(geometry: ArmatureGeometry, { geometry: { positions, ri
   return [endAt(first, away), endAt(last, -away)];
 }
 
-/** The step that changes what an earlier one laid down, as its layer takes it: a wing case that folds its fibers, or a rib that winds its wire. Nothing where there is none. */
-function changedBy(steps: readonly StepOutcome[], step: number): { readonly changedBy?: number } {
-  const by = steps.findIndex((outcome) => outcome.status === "built" && ((outcome.kind === "wing_case" && outcome.folds === step) || (outcome.kind === "rib" && outcome.takes === step)));
-  return by < 0 ? {} : { changedBy: by };
+/** The step that changes what an earlier one laid down, as its layer takes it: a wing case that folds its fibers, a rib that winds its wire, or a whip finish that holds its legs. Nothing where there is none. */
+function changedBy(steps: readonly StepOutcome[], step: number): { readonly changedBy?: readonly number[] } {
+  const by = steps.findIndex(
+    (outcome) => outcome.status === "built" && ((outcome.kind === "wing_case" && outcome.folds === step) || (outcome.kind === "rib" && outcome.takes === step) || (outcome.kind === "whip" && outcome.holds === step)),
+  );
+  return by < 0 ? {} : { changedBy: [by] };
+}
+
+/** How a rib or a wing case lays down the fibers of a body from how they were wound. `finished` is how it leaves them, which the runner has made already. */
+function pressingOf(outcome: Extract<StepOutcome, { kind: "rib" | "wing_case" }>, wound: FiberBundle, finished: FiberBundle): Pressing {
+  if (outcome.kind === "rib") {
+    const { rib } = outcome;
+    const poseOf = (later: Reveal) => {
+      const { take, wind } = ribPoseOf(later);
+      return [take, wind];
+    };
+    return { poseOf, at: (take, wind) => (take === RIB_DONE.take && wind === RIB_DONE.wind ? finished : caughtUnder(rib, wound, { take, wind })) };
+  }
+  const { wingCase } = outcome;
+  // Its legs do not press them.
+  const poseOf = (later: Reveal) => {
+    const { fold, collar } = wingPoseOf(later);
+    return [fold, collar];
+  };
+  return { poseOf, at: (fold, collar) => (fold === WING_DONE.fold && collar === WING_DONE.collar ? finished : pressedUnder(wingCase, wound, { fold, collar, sweep: 0 })) };
 }
 
 /**
- * The rib or the wing case that lays down the fibers of a body, as the body's
- * layer takes it, and how it does. Of two over one body it is the first: the
- * runner makes the second's from the fibers as they were wound too, so neither
- * knows of the other (stack.ts).
+ * The later steps that lay down the fibers of a body, as the body's layer takes
+ * them, and how each does. Of two ribs or wing cases over one body it is the
+ * first: the runner makes the second's from the fibers as they were wound too,
+ * so neither knows of the other (stack.ts). A whip finish goes on from where
+ * the one before it here has left them.
  */
-function pressedBy(steps: readonly StepOutcome[], step: number, wound: FiberBundle): { readonly changedBy?: number; readonly press?: Pressing } {
-  const on = ({ presses }: { readonly presses: readonly PressedFibers[] }): FiberBundle | undefined => presses.find((pressed) => pressed.step === step)?.fibers;
-  for (const [by, outcome] of steps.entries()) {
-    if (outcome.status !== "built" || (outcome.kind !== "wing_case" && outcome.kind !== "rib")) continue;
-    // The runner has made the finished pose already.
-    const finished = on(outcome);
-    if (!finished) continue;
-    if (outcome.kind === "rib") {
-      const { rib } = outcome;
-      const poseOf = (later: Reveal) => {
-        const { take, wind } = ribPoseOf(later);
-        return [take, wind] as const;
-      };
-      return { changedBy: by, press: { poseOf, at: (take, wind) => (take === RIB_DONE.take && wind === RIB_DONE.wind ? finished : caughtUnder(rib, wound, { take, wind })) } };
+function pressedBy(steps: readonly StepOutcome[], step: number, wound: FiberBundle): { readonly changedBy?: readonly number[]; readonly presses?: readonly Pressing[] } {
+  const by: number[] = [];
+  const presses: Pressing[] = [];
+  /** The fibers as the last of them leaves them. */
+  let now = wound;
+  steps.forEach((outcome, index) => {
+    if (outcome.status !== "built" || !("presses" in outcome)) return;
+    const finished = outcome.presses.find((pressed) => pressed.step === step)?.fibers;
+    if (!finished) return;
+    if (outcome.kind === "whip") {
+      const { whip } = outcome;
+      const before = now;
+      const after = pressedByTurns(whip, before, whip.turns);
+      presses.push({ poseOf: (later) => [whipPoseOf(later)], at: (wind) => (wind === 1 ? after : pressedByTurns(whip, before, wind * whip.turns)) });
+      now = after;
+    } else {
+      if (by.length > 0) return;
+      presses.push(pressingOf(outcome, wound, finished));
+      now = finished;
     }
-    const { wingCase } = outcome;
-    // Its legs do not press them.
-    const poseOf = (later: Reveal) => {
-      const { fold, collar } = wingPoseOf(later);
-      return [fold, collar] as const;
-    };
-    return { changedBy: by, press: { poseOf, at: (fold, collar) => (fold === WING_DONE.fold && collar === WING_DONE.collar ? finished : pressedUnder(wingCase, wound, { fold, collar, sweep: 0 })) } };
-  }
-  return {};
+    by.push(index);
+  });
+  return by.length > 0 ? { changedBy: by, presses } : {};
 }
 
 /**
@@ -132,7 +153,15 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
     switch (outcome.kind) {
       case "thread": {
         const material = materials[outcome.wrap.material];
-        if (material?.kind === "thread") layers.push({ kind: "thread", key, step, wrap: outcome.wrap.geometry, radiusAt: radiusOf(outcome.wrap.over), color: material.color });
+        const { wrap, start } = outcome;
+        if (material?.kind !== "thread") break;
+        layers.push({ kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: material.color, ...(start && { start: { end: start, turns: wrap.totalTurns } }) });
+        break;
+      }
+      case "whip": {
+        const { whip } = outcome;
+        const material = materials[whip.material];
+        if (material?.kind === "thread") layers.push({ kind: "thread", key, step, wrap: whip.geometry, radiusAt: radiusOf(whip.over), color: material.color });
         break;
       }
       case "bead": {
@@ -200,13 +229,17 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         if (material?.kind !== "fiber_bundle" || pinned?.kind !== "thread") break;
         const { length_mm } = geometry.tyingZone;
         const ramp = material.colorRamp;
+        const holding = changedBy(steps, step);
+        const holder = steps[holding.changedBy?.[0] ?? -1];
+        const whip = holder?.status === "built" && holder.kind === "whip" ? holder.whip : undefined;
         layers.push({
           kind: "wing_case",
           key,
           step,
           fibers: { bundle: wingCase.fibers, ramp },
           spare: { bundle: wingCase.spare, ramp },
-          at: (pose) => wingCaseAt(wingCase, pose),
+          at: (pose, held = 0) => wingCaseAt(wingCase, pose, whip && { by: whip, wound: held * whip.turns }),
+          ...holding,
           thread: { kind: "thread", key, step, wrap: wingCase.wrap.geometry, radiusAt: radiusOf(wingCase.over), color: pinned.color },
           span_mm: [wingCase.span.from * length_mm, wingCase.span.to * length_mm],
           around: Math.max(...wingCase.motion.around.map(Math.abs)),

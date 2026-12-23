@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshStandardMaterial
 import type { Drawn } from "./drawn";
 import { makeFibers, type SceneFibers } from "./FiberMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
-import { onChange, wingPoseOf } from "./poses";
+import { onChange, whipPoseOf, wingPoseOf } from "./poses";
 
 /** One drawn wing case with its legs, as the scene gets it. */
 export interface SceneWingCase {
@@ -16,8 +16,10 @@ export interface SceneWingCase {
   readonly fibers: SceneFibers;
   /** What is cut away at the end. */
   readonly spare: SceneFibers;
-  /** Where both are in a pose. */
-  readonly at: (pose: WingPose) => { readonly fibers: FiberBundle; readonly spare: FiberBundle };
+  /** Where both are in a pose. `held` is how much of the turns is wound that a later step lays over the legs, from 0 to 1, and is 0 where it is left out. */
+  readonly at: (pose: WingPose, held?: number) => { readonly fibers: FiberBundle; readonly spare: FiberBundle };
+  /** The index of the whip finish step whose turns hold the legs, alone in its list, if one does. */
+  readonly changedBy?: readonly number[];
   /** The turns of thread that tie it down. */
   readonly thread: SceneThread;
   /** Where the case is along the armature, in millimetres, front first. */
@@ -67,7 +69,8 @@ function tappedSheet({ span_mm: [front, rear], around, thread }: SceneWingCase):
  * tied in: that step draws them until this one begins, and this one from then
  * on (TailMesh.ts). The geometry package says where they are in every pose, and
  * nothing of that is made up here. The turns that tie them down are wound as
- * any thread is.
+ * any thread is. As a whip finish is wound over the roots of the legs, they go
+ * down and back under it, and are still drawn here.
  */
 export function makeWingCase(layer: SceneWingCase): Drawn {
   const thread = makeThread(layer.thread);
@@ -81,21 +84,21 @@ export function makeWingCase(layer: SceneWingCase): Drawn {
     if (lies && thread.mesh.visible) Mesh.prototype.raycast.call(sheet, raycaster, hits);
   };
   const move = onChange(
-    (fold: number, collar: number, sweep: number) => {
-      const at = layer.at({ fold, collar, sweep });
+    (fold: number, collar: number, sweep: number, held: number) => {
+      const at = layer.at({ fold, collar, sweep }, held);
       fibers.move(at.fibers);
       spare.move(at.spare);
     },
-    [1, 1, 1],
+    [1, 1, 1, 0],
   );
   const [front, rear] = layer.span_mm;
   return {
     mesh: thread.mesh,
-    show: (reveal) => {
+    show: (reveal, later) => {
       const { fold, collar, sweep } = wingPoseOf(reveal);
       lies = fold >= 1;
       thread.show({ ...reveal, wind: collar });
-      if (thread.mesh.visible) move(fold, collar, sweep);
+      if (thread.mesh.visible) move(fold, collar, sweep, later ? whipPoseOf(later) : 0);
       const wide = spareWideAt(sweep);
       spare.wide.value = wide;
       for (const mesh of spare.meshes) mesh.visible = wide > 0;
