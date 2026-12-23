@@ -235,8 +235,9 @@ export function tubeAlong(middle: readonly MiddlePoint[], radius_mm: number, sid
   const positions = new Float32Array(3 * vertexCount);
   const normals = new Float32Array(3 * vertexCount);
   const u = new Float32Array(vertexCount);
-  middle.forEach((point, k) => {
-    const side = cross(point.direction, point.out);
+  for (let k = 0; k < sectionCount; k++) {
+    const { position, direction, out, u: gone } = middle[k]!;
+    const side = cross(direction, out);
     // The start cap faces back along the wire and the end cap along it: out of the solid.
     const cap = k === 0 ? sectionCount : k === segmentCount ? sectionCount + 1 : -1;
     const facing = k === 0 ? -1 : 1;
@@ -244,22 +245,23 @@ export function tubeAlong(middle: readonly MiddlePoint[], radius_mm: number, sid
       const c = circle[2 * j]!;
       const s = circle[2 * j + 1]!;
       const v = k * sides + j;
-      u[v] = point.u;
+      u[v] = gone;
       for (let i = 0; i < 3; i++) {
-        const normal = c * point.out[i]! + s * side[i]!;
-        positions[3 * v + i] = point.position[i]! + radius_mm * normal;
+        const normal = c * out[i]! + s * side[i]!;
+        positions[3 * v + i] = position[i]! + radius_mm * normal;
         normals[3 * v + i] = normal;
       }
       if (cap < 0) continue;
       const w = cap * sides + j;
-      u[w] = point.u;
+      u[w] = gone;
       for (let i = 0; i < 3; i++) {
         positions[3 * w + i] = positions[3 * v + i]!;
-        normals[3 * w + i] = facing * point.direction[i]!;
+        normals[3 * w + i] = facing * direction[i]!;
       }
     }
-  });
+  }
 
+  // Each index is written by itself: there are thousands of triangles, and to make an array of each and copy it in took as long as all the vertices.
   const indices = new Uint32Array(6 * sides * segmentCount + 6 * (sides - 2));
   let at = 0;
   for (let k = 0; k < segmentCount; k++) {
@@ -267,19 +269,25 @@ export function tubeAlong(middle: readonly MiddlePoint[], radius_mm: number, sid
       const a = k * sides + j;
       const a1 = k * sides + ((j + 1) % sides);
       // This section's two vertices and the next one's, counter-clockwise seen from outside.
-      indices.set([a, a1, a + sides, a1, a1 + sides, a + sides], at);
-      at += 6;
+      indices[at++] = a;
+      indices[at++] = a1;
+      indices[at++] = a + sides;
+      indices[at++] = a1;
+      indices[at++] = a1 + sides;
+      indices[at++] = a + sides;
     }
   }
   const start = sectionCount * sides;
   const end = start + sides;
   for (let j = 1; j < sides - 1; j++) {
-    indices.set([start, start + j + 1, start + j], at);
-    at += 3;
+    indices[at++] = start;
+    indices[at++] = start + j + 1;
+    indices[at++] = start + j;
   }
   for (let j = 1; j < sides - 1; j++) {
-    indices.set([end, end + j, end + j + 1], at);
-    at += 3;
+    indices[at++] = end;
+    indices[at++] = end + j;
+    indices[at++] = end + j + 1;
   }
 
   return { vertexCount, positions, normals, u, indices, sectionCount, segmentCount, sides };

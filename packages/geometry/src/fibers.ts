@@ -147,7 +147,10 @@ const BARBULE_DARKER = 0.32;
 /** A barbule that bends only by chance. */
 const STRAIGHT: Vec3 = [0, 0, 0];
 
-/** Where a barbule stands on its barb. */
+/** The same record or tuple, for the one who fills it. */
+export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** Where a barbule stands on its barb. It is written over from barbule to barbule, its two vectors too, because there are thousands of them. So read it, and do not keep it. */
 export interface BarbulePlace {
   /** The number of the barb in its set. */
   readonly fiber: number;
@@ -167,20 +170,18 @@ export interface BarbulePlace {
   readonly side: 1 | -1;
 }
 
-/** How a barbule stands on its barb: two unit vectors. */
+/** How a barbule stands on its barb. It is written over in the same way, by the function that says how each one stands (barbulesOn). */
 export interface BarbulePose {
-  /** From the barb's middle to the barbule's foot, square to the barb. */
-  readonly out: Vec3;
-  /** The way it sets off. */
-  readonly way: Vec3;
-  /** How full the tuft it stands in is, 0 to 1: the fuller, the longer it is. Without it the tufts are the barb's own, one to a millimetre (F3). */
-  readonly full?: number;
-  /** How freely it bends aside, 0 to 1. Without it, 1. */
-  readonly loose?: number;
-  /** Which way it bends, and how far at its tip, as a share of its length. Without it, it bends only by chance. */
-  readonly bend?: Vec3;
-  /** Its place on the colour ramp. Without it, its barb's or a darker one (F4). */
-  readonly shade?: number;
+  /** From the barb's middle to the barbule's foot, square to the barb. A unit vector. */
+  readonly out: Mutable<Vec3>;
+  /** The way it sets off. A unit vector. */
+  readonly way: Mutable<Vec3>;
+  /** Which way it bends, and how far at its tip, as a share of its length. Left as it is, it bends only by chance. */
+  readonly bend: Mutable<Vec3>;
+  /** How full the tuft it stands in is, 0 to 1: the fuller, the longer it is. Left as it is, the tufts are the barb's own, one to a millimetre (F3). */
+  full: number;
+  /** Its place on the colour ramp, before it is made darker. Left as it is, its barb's (F4). */
+  shade: number;
 }
 
 /** What the barbules of one material are like. */
@@ -191,17 +192,30 @@ export interface BarbuleKind {
   /** At the root, and at the tip as a share of that. */
   readonly radius_mm: number;
   readonly tip: number;
+  /** How freely they bend aside, 0 to 1. */
+  readonly loose: number;
+  /** The most one is darker than its place on the colour ramp says. */
+  readonly darker: number;
 }
 
 /** The barbules of a bundle of fibers (F2 and F3). */
-export const barbulesOf = ({ barbuleDensity }: FiberMaterial): BarbuleKind => ({
+export const barbulesOf = ({ barbuleDensity }: FiberMaterial, loose = 1): BarbuleKind => ({
   perMm: BARBULES_PER_MM * (barbuleDensity ?? 0),
   length_mm: BARBULE_LENGTH_MM,
   radius_mm: BARBULE_RADIUS_MM,
   tip: BARBULE_TIP,
+  loose,
+  darker: BARBULE_DARKER,
 });
 
 const unit = (value: number): number => Math.min(1, Math.max(0, value));
+
+/** Writes one vector over another. */
+export function write(over: Mutable<Vec3>, vector: Vec3): void {
+  over[0] = vector[0];
+  over[1] = vector[1];
+  over[2] = vector[2];
+}
 
 /** A value of a set a share of the way from point a to the next. */
 const between = (values: Float32Array, a: number, share: number): number => values[a]! + (values[a + 1]! - values[a]!) * share;
@@ -245,21 +259,25 @@ export function roomForEach(points: readonly number[]): FiberSet {
 /**
  * The barbules of some barbs, spaced as F2 says from `clear_mm` along each
  * barb to its tip.
- * `poseOf` says how one stands, from its place and random numbers, or gives
- * nothing where none can stand. `outside` moves a point that lies in
- * something out of it, and gives any other back. It is also told where the
- * barbule's point before that one is, which has been moved already. `free` is the share of the
- * barbules that are there to be seen, for fibers that lie on some of theirs.
+ * `poseOf` writes down how one stands, from its place and random numbers, or
+ * says that none can stand there. `outside` is given a barbule's points, 3
+ * numbers for each from its foot on, and moves those that lie in something out
+ * of it. Both are functions of their module, and are handed `about`, all they
+ * need to know of the step: what an engine learns of a function made for one
+ * step it has to learn again for the next, and these are asked thousands of
+ * times. `free` is the share of the barbules that are there to be seen, for
+ * fibers that lie on some of theirs.
  * Each barb's barbules come from a seed of its own, so a barb more or less
  * does not change the others'.
  */
-export function barbulesOn(
+export function barbulesOn<About>(
   barbs: FiberSet,
-  { perMm: density, length_mm: [shortest, longest], radius_mm: root_mm, tip: tipShare }: BarbuleKind,
+  { perMm: density, length_mm: [shortest, longest], radius_mm: root_mm, tip: tipShare, loose, darker: mostDarker }: BarbuleKind,
   clear_mm: number,
   seed: number,
-  poseOf: (place: BarbulePlace, random: () => number) => BarbulePose | undefined,
-  outside: (at: Vec3, before: Vec3 | undefined) => Vec3,
+  about: About,
+  poseOf: (about: About, place: BarbulePlace, random: () => number, pose: BarbulePose) => boolean,
+  outside: (about: About, points: Float64Array) => void,
   free = 1,
 ): FiberSet {
   const { fiberCount, starts, positions: from } = barbs;
@@ -280,6 +298,12 @@ export function barbulesOn(
   const counts = room_mm.map((each) => Math.floor(each * perMm));
   const most = counts.reduce((sum, each) => sum + each, 0);
   const set = roomFor(most, BARBULE_POINTS);
+  const at: Mutable<Vec3> = [0, 0, 0];
+  const tangent: Mutable<Vec3> = [0, 0, 0];
+  const place: Mutable<BarbulePlace> = { fiber: 0, at, on: 0, gone_mm: 0, tangent, along: 0, u: 0, depth: 0, side: 1 };
+  const pose: BarbulePose = { out: [0, 0, 0], way: [0, 0, 0], bend: [0, 0, 0], full: 0, shade: 0 };
+  const { out, way, bend } = pose;
+  const points = new Float64Array(3 * BARBULE_POINTS);
   let q = 0;
   for (let fiber = 0; fiber < fiberCount; fiber++) {
     const random = randomFrom(childSeed(seed, fiber));
@@ -297,36 +321,46 @@ export function barbulesOn(
       const dx = from[3 * b]! - from[3 * a]!;
       const dy = from[3 * b + 1]! - from[3 * a + 1]!;
       const dz = from[3 * b + 2]! - from[3 * a + 2]!;
-      const at: Vec3 = [from[3 * a]! + share * dx, from[3 * a + 1]! + share * dy, from[3 * a + 2]! + share * dz];
-      const along = between(barbs.along, a, share);
       const u = between(barbs.u, a, share);
       const depth = between(barbs.depth, a, share);
-      const pose = poseOf({ fiber, at, on: a + share, gone_mm: s, tangent: [dx / long, dy / long, dz / long], along, u, depth, side: j % 2 === 0 ? 1 : -1 }, random);
-      if (!pose) continue;
+      at[0] = from[3 * a]! + share * dx;
+      at[1] = from[3 * a + 1]! + share * dy;
+      at[2] = from[3 * a + 2]! + share * dz;
+      tangent[0] = dx / long;
+      tangent[1] = dy / long;
+      tangent[2] = dz / long;
+      place.fiber = fiber;
+      place.on = a + share;
+      place.gone_mm = s;
+      place.along = between(barbs.along, a, share);
+      place.u = u;
+      place.depth = depth;
+      place.side = j % 2 === 0 ? 1 : -1;
+      write(bend, STRAIGHT);
+      pose.full = Math.abs(1 - 2 * (s + tuft - Math.floor(s + tuft)));
+      pose.shade = between(barbs.shade, a, share);
+      if (!poseOf(about, place, random, pose)) continue;
       // F3: more often short than long, and longest where its tuft is full.
-      const { out, way, full = Math.abs(1 - 2 * (s + tuft - Math.floor(s + tuft))), loose = 1, bend = STRAIGHT } = pose;
-      const length_mm = shortest + (longest - shortest) * random() * (0.35 + 0.65 * random()) * (0.2 + 0.8 * full);
+      const length_mm = shortest + (longest - shortest) * random() * (0.35 + 0.65 * random()) * (0.2 + 0.8 * pose.full);
       const swayX = bend[0] + loose * BARBULE_SWAY * (2 * random() - 1);
       const swayY = bend[1] + loose * BARBULE_SWAY * (2 * random() - 1);
       const swayZ = bend[2] + loose * BARBULE_SWAY * (2 * random() - 1);
-      const darker = BARBULE_DARKER * random();
-      const shade = pose.shade ?? unit(between(barbs.shade, a, share) - darker);
+      const darker = mostDarker * random();
+      const shade = unit(pose.shade - darker);
       const foot = BARBULE_FOOT * between(barbs.radii_mm, a, share);
-      let point: Vec3 | undefined;
-      for (let i = 0; i < BARBULE_POINTS; i++, q++) {
+      for (let i = 0; i < BARBULE_POINTS; i++) {
         const t = i / (BARBULE_POINTS - 1);
         const far = length_mm * t;
-        point = outside(
-          [
-            at[0] + foot * out[0] + far * (way[0] + t * swayX),
-            at[1] + foot * out[1] + far * (way[1] + t * swayY),
-            at[2] + foot * out[2] + far * (way[2] + t * swayZ),
-          ],
-          point,
-        );
-        set.positions[3 * q] = point[0];
-        set.positions[3 * q + 1] = point[1];
-        set.positions[3 * q + 2] = point[2];
+        points[3 * i] = at[0] + foot * out[0] + far * (way[0] + t * swayX);
+        points[3 * i + 1] = at[1] + foot * out[1] + far * (way[1] + t * swayY);
+        points[3 * i + 2] = at[2] + foot * out[2] + far * (way[2] + t * swayZ);
+      }
+      outside(about, points);
+      for (let i = 0; i < BARBULE_POINTS; i++, q++) {
+        const t = i / (BARBULE_POINTS - 1);
+        set.positions[3 * q] = points[3 * i]!;
+        set.positions[3 * q + 1] = points[3 * i + 1]!;
+        set.positions[3 * q + 2] = points[3 * i + 2]!;
         set.radii_mm[q] = root_mm * (1 - (1 - tipShare) * t);
         set.u[q] = u;
         set.along[q] = t;

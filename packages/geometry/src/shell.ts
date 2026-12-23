@@ -389,10 +389,12 @@ function revolve(geometry: ArmatureGeometry, stations: Float64Array, radii_mm: F
   const zone_mm = geometry.tyingZone.length_mm;
   const sign = stations[ringCount - 1]! > stations[0]! ? 1 : -1;
   // Unit circle, tabulated once: [cos, sin] of each vertex's place round the armature, from +Y toward +Z.
-  const circle = Array.from({ length: sides }, (_, j) => {
+  const circle = new Float64Array(2 * sides);
+  for (let j = 0; j < sides; j++) {
     const [s, c] = sinCos((TWO_PI * j) / sides);
-    return [c, s] as const;
-  });
+    circle[2 * j] = c;
+    circle[2 * j + 1] = s;
+  }
   // Each piece of the outline's direction out of the shell: [toward the rear, away from the axis], unit length.
   const facing = Array.from({ length: ringCount - 1 }, (_, k) => {
     const along = sign * (stations[k + 1]! - stations[k]!) * zone_mm;
@@ -417,22 +419,25 @@ function revolve(geometry: ArmatureGeometry, stations: Float64Array, radii_mm: F
     // The disc at the start faces back along the way the shell grows, and the one at the end along it: out of the solid.
     const disc = k === 0 ? ringCount : k === ringCount - 1 ? ringCount + 1 : -1;
     const discFacing = k === 0 ? -sign : sign;
-    circle.forEach(([c, s], j) => {
+    const radius_mm = radii_mm[k]!;
+    for (let j = 0; j < sides; j++) {
+      const c = circle[2 * j]!;
+      const s = circle[2 * j + 1]!;
       const v = k * sides + j;
       u[v] = share;
       for (let i = 0; i < 3; i++) {
         const out = c * nn[i]! + s * bb[i]!;
-        positions[3 * v + i] = p[i]! + radii_mm[k]! * out;
+        positions[3 * v + i] = p[i]! + radius_mm * out;
         normals[3 * v + i] = toRear * t[i]! + outward * out;
       }
-      if (disc < 0) return;
+      if (disc < 0) continue;
       const w = disc * sides + j;
       u[w] = share;
       for (let i = 0; i < 3; i++) {
         positions[3 * w + i] = positions[3 * v + i]!;
         normals[3 * w + i] = discFacing * t[i]!;
       }
-    });
+    }
   }
 
   const indices = new Uint32Array(6 * (sides - 2) + 6 * sides * (ringCount - 1));

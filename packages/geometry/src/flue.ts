@@ -55,7 +55,7 @@
  */
 import type { Material } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
-import { barbulesOn, roomFor, type FiberBundle } from "./fibers";
+import { barbulesOn, roomFor, write, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { clearOfWalls, WALL_MM } from "./surface";
 import { sinCos } from "./trig";
@@ -171,69 +171,86 @@ export function woundHerl({ from, to, turns, strands, over }: Rope, geometry: Ar
     }
   }
 
-  // The tuft each side of each quill is at: its barbules come in order, so the last one made is all there is to keep.
-  const tufts: Tuft[] = [];
-  const tuftAt = (row: number, gone_mm: number): Tuft => {
-    // The rows' tufts do not begin side by side.
-    const number = Math.floor(gone_mm / TUFT_MM + 0.37 * row);
-    const kept = tufts[row];
-    if (kept?.number === number) return kept;
-    const random = randomFrom(childSeed(childSeed(seed, TUFTS + row), number));
-    const tuft = { number, middle_mm: (number + 0.5 - 0.37 * row) * TUFT_MM, leans: random(), sweeps: random(), long: random(), glints: random(), curls: random() };
-    tufts[row] = tuft;
-    return tuft;
-  };
-  const slopeAt = (x_mm: number): number => {
-    const [before, after] = [Math.max(0, (x_mm - SLOPE_MM) / zone_mm), Math.min(1, (x_mm + SLOPE_MM) / zone_mm)];
-    return (profileRadiusAt(over, after) - profileRadiusAt(over, before)) / ((after - before) * zone_mm);
-  };
   const [shortest, longest] = FLUE_FREE;
-  const [front_mm, rear_mm] = [Math.min(from, to) * zone_mm, Math.max(from, to) * zone_mm];
+  const kind = { perMm: FLUE_PER_MM, length_mm: [shortest * material.flueLength_mm, longest * material.flueLength_mm], radius_mm: FLUE_RADIUS_MM, tip: FLUE_TIP, loose: LOOSE, darker: 0 } as const;
+  const flue: Flue = { over, zone_mm, front_mm: Math.min(from, to) * zone_mm, rear_mm: Math.max(from, to) * zone_mm, seed, tufts: [] };
+  return { barbs, barbules: barbulesOn(barbs, kind, 0, childSeed(seed, BARBULES), flue, standsInTuft, bentOut) };
+}
+
+/** What the barbules of the flue need to know: the body they stand on, which is the surface with it and where it begins and ends along the zone, and their tufts. */
+interface Flue {
+  readonly over: RadiusProfile;
+  readonly zone_mm: number;
+  readonly front_mm: number;
+  readonly rear_mm: number;
+  readonly seed: number;
+  /** The tuft each side of each quill is at. Its barbules come in order, so the last one made is all there is to keep. */
+  readonly tufts: Tuft[];
+}
+
+/** The tuft at a place on one side of a quill, a row of them. Its random numbers are its own. */
+function tuftAt({ seed, tufts }: Flue, row: number, gone_mm: number): Tuft {
+  // The rows' tufts do not begin side by side.
+  const number = Math.floor(gone_mm / TUFT_MM + 0.37 * row);
+  const kept = tufts[row];
+  if (kept?.number === number) return kept;
+  const random = randomFrom(childSeed(childSeed(seed, TUFTS + row), number));
+  const tuft = { number, middle_mm: (number + 0.5 - 0.37 * row) * TUFT_MM, leans: random(), sweeps: random(), long: random(), glints: random(), curls: random() };
+  tufts[row] = tuft;
+  return tuft;
+}
+
+/** How steeply a body rises at a place along the zone. */
+function slopeAt({ over, zone_mm }: Flue, x_mm: number): number {
+  const before = Math.max(0, (x_mm - SLOPE_MM) / zone_mm);
+  const after = Math.min(1, (x_mm + SLOPE_MM) / zone_mm);
+  return (profileRadiusAt(over, after) - profileRadiusAt(over, before)) / ((after - before) * zone_mm);
+}
+
+/** Stands a barbule on its quill, with its tuft (H4 to H6). */
+function standsInTuft(flue: Flue, { fiber, at, tangent: t, side, gone_mm }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
+  const tuft = tuftAt(flue, 2 * fiber + (side > 0 ? 1 : 0), gone_mm);
+  const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
+  const out: Vec3 = [0, at[1] / off, at[2] / off];
+  const leans = side * (LEANS[0] + (LEANS[1] - LEANS[0]) * tuft.leans) + LEANS_BY * (random() - 0.5) - slopeAt(flue, at[0]);
+  const sweeps = SWEEPS * (2 * tuft.sweeps - 1) + SWEEPS_BY * (random() - 0.5) - (gone_mm - tuft.middle_mm) / MEETS_MM;
+  const curls = CURLS * (2 * tuft.curls - 1);
+  write(pose.out, out);
+  write(pose.way, normalize(combine([leans, out[1], out[2]], 1, t, sweeps)));
+  write(pose.bend, combine(t, curls, out, -DROOPS));
+  pose.full = LEAST_FULL + (1 - LEAST_FULL) * tuft.long * tuft.long;
+  pose.shade = GLINTS * tuft.glints * tuft.glints * tuft.glints * tuft.glints + GLINTS_BY * random();
+  return true;
+}
+
+/** Moves the points of a barbule out of the body, and out of what is beside it. */
+function bentOut({ over, zone_mm, front_mm, rear_mm }: Flue, points: Float64Array): void {
   const step_mm = zone_mm / (over.radii_mm.length - 1) / 4;
-  const barbules = barbulesOn(
-    barbs,
-    { perMm: FLUE_PER_MM, length_mm: [shortest * material.flueLength_mm, longest * material.flueLength_mm], radius_mm: FLUE_RADIUS_MM, tip: FLUE_TIP },
-    0,
-    childSeed(seed, BARBULES),
-    ({ fiber, at, tangent: t, side, gone_mm }, random) => {
-      const tuft = tuftAt(2 * fiber + (side > 0 ? 1 : 0), gone_mm);
-      const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
-      const out: Vec3 = [0, at[1] / off, at[2] / off];
-      const leans = side * (LEANS[0] + (LEANS[1] - LEANS[0]) * tuft.leans) + LEANS_BY * (random() - 0.5) - slopeAt(at[0]);
-      const sweeps = SWEEPS * (2 * tuft.sweeps - 1) + SWEEPS_BY * (random() - 0.5) - (gone_mm - tuft.middle_mm) / MEETS_MM;
-      const curls = CURLS * (2 * tuft.curls - 1);
-      return {
-        out,
-        way: normalize(combine([leans, out[1], out[2]], 1, t, sweeps)),
-        full: LEAST_FULL + (1 - LEAST_FULL) * tuft.long * tuft.long,
-        bend: combine(t, curls, out, -DROOPS),
-        loose: LOOSE,
-        shade: GLINTS * tuft.glints * tuft.glints * tuft.glints * tuft.glints + GLINTS_BY * random(),
-      };
-    },
-    (point, before) => {
-      const x = point[0];
-      const y = point[1];
-      const z = point[2];
-      if (x < 0 || x > zone_mm) return point;
-      const off = Math.sqrt(y * y + z * z);
-      let at = x;
-      let floor_mm = profileRadiusAt(over, at / zone_mm);
-      // Past an end of the shell, what stands far over the flue is a wall. The flue bends up against it, and does not lie over it, nor go through its edge to a place over it.
-      const away = at < front_mm ? -1 : at > rear_mm ? 1 : 0;
-      if (away !== 0) {
-        const end_mm = away < 0 ? front_mm : rear_mm;
-        while (at !== end_mm && floor_mm > off + WALL_MM) {
-          at = away < 0 ? Math.min(end_mm, at + step_mm) : Math.max(end_mm, at - step_mm);
-          floor_mm = profileRadiusAt(over, at / zone_mm);
-        }
-        at = clearOfWalls(over, zone_mm, end_mm, before ?? point, [at, y, z], away);
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i]!;
+    const y = points[i + 1]!;
+    const z = points[i + 2]!;
+    if (x < 0 || x > zone_mm) continue;
+    const off = Math.sqrt(y * y + z * z);
+    let at = x;
+    let floor_mm = profileRadiusAt(over, at / zone_mm);
+    // Past an end of the shell, what stands far over the flue is a wall. The flue bends up against it, and does not lie over it, nor go through its edge to a place over it.
+    const away = at < front_mm ? -1 : at > rear_mm ? 1 : 0;
+    if (away !== 0) {
+      const end_mm = away < 0 ? front_mm : rear_mm;
+      while (at !== end_mm && floor_mm > off + WALL_MM) {
+        at = away < 0 ? Math.min(end_mm, at + step_mm) : Math.max(end_mm, at - step_mm);
         floor_mm = profileRadiusAt(over, at / zone_mm);
       }
-      if (at === x && !(off < floor_mm)) return point;
-      const to = off < floor_mm ? floor_mm / off : 1;
-      return [at, y * to, z * to];
-    },
-  );
-  return { barbs, barbules };
+      // The piece comes from the point before, which is out already. Its foot has none.
+      const before: Vec3 = i === 0 ? [x, y, z] : [points[i - 3]!, points[i - 2]!, points[i - 1]!];
+      at = clearOfWalls(over, zone_mm, end_mm, before, [at, y, z], away);
+      floor_mm = profileRadiusAt(over, at / zone_mm);
+    }
+    if (at === x && !(off < floor_mm)) continue;
+    const to = off < floor_mm ? floor_mm / off : 1;
+    points[i] = at;
+    points[i + 1] = y * to;
+    points[i + 2] = z * to;
+  }
 }

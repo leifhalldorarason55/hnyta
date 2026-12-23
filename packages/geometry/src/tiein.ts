@@ -76,8 +76,8 @@
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { BIND_PITCH, bindLength, BIND_TURNS, checkCount, drawnTight, isStation, materialOf, pinningWidth, sideBySide, undersideOf } from "./bind";
-import { clearOf, laidClear, turnedRound, type Pointing } from "./clear";
-import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, type FiberBundle } from "./fibers";
+import { barbuleClear, clearOf, laidClear, turnedRound, turnRound, type Clear, type Pointing } from "./clear";
+import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
 import { checkProfile, checkRound, highestBetween, isRoundAt, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
@@ -365,22 +365,7 @@ export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: Ra
   }
 
   const stands: number[] = [];
-  const barbules = barbulesOn(
-    barbs,
-    barbulesOf(material),
-    held_mm + CLEAR_MM,
-    childSeed(seed, BARBULES),
-    ({ tangent, side, along, on }, random) => {
-      stands.push(on);
-      // Level beside its fiber, to one side of it or the other, so that a flat bunch is a flat sheet.
-      const up = orthonormalize(Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1], tangent);
-      const [s, c] = sinCos(LEVEL_DEG * (2 * random() - 1) * DEG_TO_RAD);
-      const out = combine(up, s, cross(tangent, up), side * c);
-      const [ls, lc] = sinCos((OPENS_DEG[0] + (OPENS_DEG[1] - OPENS_DEG[0]) * along + OPENS_BY_DEG * random()) * DEG_TO_RAD);
-      return { out, way: combine(tangent, lc, out, ls), loose: LOOSE };
-    },
-    (at) => own(clear.point(own(at), BARBULE_RADIUS_MM, 0)),
-  );
+  const barbules = barbulesOn(barbs, barbulesOf(material, LOOSE), held_mm + CLEAR_MM, childSeed(seed, BARBULES), { stands, clear, toFront }, standsBeside, movedOut);
 
   // The turns. They are wound over the round surface that holds the butts, which gives the surface they leave, and then drawn tight.
   const span = toFront ? { from: 1 - place.to, to: 1 - place.from } : { from: place.from, to: place.to };
@@ -403,4 +388,30 @@ export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: Ra
   const below = undersideOf(under, over, wrap.over, rest_mm, radius_mm, middle * apart);
   const length_mm = Math.max(...lengths) - held_mm;
   return { fibers: { barbs, barbules }, material: params.material, wrap, span, station: params.station, pointing, around, leaves_mm, leavesAt, stands: Float64Array.from(stands), held_mm: [0, HELD_UP * length_mm, 0], length_mm, over, below };
+}
+
+/** What the barbules of a bunch need to know: where each stands on its fiber (TieInResult.stands), which they fill in, and what none may lie in, seen the way the tips point. */
+interface Fuzz {
+  readonly stands: number[];
+  readonly clear: Clear;
+  readonly toFront: boolean;
+}
+
+/** Stands a barbule on its fiber. It is level beside it, to one side of it or the other, so that a flat bunch is a flat sheet. */
+function standsBeside({ stands }: Fuzz, { tangent, side, along, on }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
+  stands.push(on);
+  const up = orthonormalize(Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1], tangent);
+  const [s, c] = sinCos(LEVEL_DEG * (2 * random() - 1) * DEG_TO_RAD);
+  const out = combine(up, s, cross(tangent, up), side * c);
+  const [ls, lc] = sinCos((OPENS_DEG[0] + (OPENS_DEG[1] - OPENS_DEG[0]) * along + OPENS_BY_DEG * random()) * DEG_TO_RAD);
+  write(pose.out, out);
+  write(pose.way, combine(tangent, lc, out, ls));
+  return true;
+}
+
+/** Moves a barbule's points out of the armature and of what is on it. */
+function movedOut({ clear, toFront }: Fuzz, points: Float64Array): void {
+  if (toFront) turnRound(points, clear.zone_mm);
+  barbuleClear(clear, points, BARBULE_RADIUS_MM);
+  if (toFront) turnRound(points, clear.zone_mm);
 }

@@ -88,8 +88,8 @@
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { BIND_TURNS, bindLength, checkCount, drawnTight, isStation, materialOf, MAX_BUNCH_FIBERS, pinningWidth, sideBySide, undersideOf } from "./bind";
-import { clearOf, laidClear } from "./clear";
-import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, type FiberBundle } from "./fibers";
+import { barbuleClear, clearOf, laidClear, type Clear } from "./clear";
+import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
 import { checkProfile, checkRound, highestBetween, isRoundAt, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
@@ -303,20 +303,7 @@ export function tailTieIn(
 
   // The two sides of a barb its barbules stand on, as a turn round it, for each fiber.
   const planes = Array.from({ length: count }, (_, j) => randomFrom(childSeed(childSeed(seed, PLANES), j))());
-  const barbules = barbulesOn(
-    barbs,
-    barbulesOf(material),
-    butt_mm + CLEAR_MM,
-    childSeed(seed, BARBULES),
-    ({ fiber, tangent, side, along }, random) => {
-      const a = orthonormalize(Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1], tangent);
-      const [s, c] = sinCos(TWO_PI * (planes[fiber]! + (side > 0 ? 0 : 0.5)) + 0.9 * (random() - 0.5));
-      const out = combine(a, c, cross(tangent, a), s);
-      const [ls, lc] = sinCos((OPENS_DEG[0] + (OPENS_DEG[1] - OPENS_DEG[0]) * along * along + OPENS_BY_DEG * random()) * DEG_TO_RAD);
-      return { out, way: combine(tangent, lc, out, ls), loose: LOOSE };
-    },
-    (at) => clear.point(at, BARBULE_RADIUS_MM, 0),
-  );
+  const barbules = barbulesOn(barbs, barbulesOf(material, LOOSE), butt_mm + CLEAR_MM, childSeed(seed, BARBULES), { planes, clear }, standsOut, movedOut);
 
   // T2, T6: the turns. They are wound over the round surface that holds the butts, which gives the surface they leave, and then drawn tight.
   const laid = { radii_mm: Float64Array.from(under.radii_mm), cornerRadii_mm: Float64Array.from(under.cornerRadii_mm) };
@@ -339,6 +326,26 @@ export function tailTieIn(
     below: undersideOf(under, wrap.over, wrap.over, rest_mm, radius_mm, spread),
   };
 }
+
+/** What the barbules of a tail need to know: the plane of each fiber's, and what none may lie in. */
+interface Fuzz {
+  readonly planes: readonly number[];
+  readonly clear: Clear;
+}
+
+/** Stands a barbule on its fiber: to one side of it, in the fiber's own plane, and opening toward the tip. */
+function standsOut({ planes }: Fuzz, { fiber, tangent, side, along }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
+  const a = orthonormalize(Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1], tangent);
+  const [s, c] = sinCos(TWO_PI * (planes[fiber]! + (side > 0 ? 0 : 0.5)) + 0.9 * (random() - 0.5));
+  const out = combine(a, c, cross(tangent, a), s);
+  const [ls, lc] = sinCos((OPENS_DEG[0] + (OPENS_DEG[1] - OPENS_DEG[0]) * along * along + OPENS_BY_DEG * random()) * DEG_TO_RAD);
+  write(pose.out, out);
+  write(pose.way, combine(tangent, lc, out, ls));
+  return true;
+}
+
+/** Moves a barbule's points out of the hook. */
+const movedOut = ({ clear }: Fuzz, points: Float64Array): void => barbuleClear(clear, points, BARBULE_RADIUS_MM);
 
 /** A direction away from the tail's axis: how much toward +Y and how much toward +Z, 1 for the whole splay. */
 type Lean = readonly [up: number, out: number];
