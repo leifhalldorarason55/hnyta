@@ -375,6 +375,26 @@ export function stationPoint(station: number, tyingLength_mm: number): V3 {
   return [station * tyingLength_mm, 0, 0];
 }
 
+/** How many places along a stretch of the axis isInPicture looks at, after the first. The closest zoom shows more of the axis than lies between two of them. */
+const STRETCH_PLACES = 64;
+
+/**
+ * Whether the view shows any of the armature's axis from one station to
+ * another. `project` gives where the camera has a place: in the picture each of
+ * its three numbers, across, up and in depth, lies from -1 to 1.
+ *
+ * The app asks it of the step that a button leads to. That step repeats until
+ * the tier goes on, so out of the picture it would leave a view that stands
+ * still for good.
+ */
+export function isInPicture([from, to]: readonly [number, number], tyingLength_mm: number, project: (place: V3) => V3): boolean {
+  for (let i = 0; i <= STRETCH_PLACES; i++) {
+    const place = stationPoint(from + ((to - from) * i) / STRETCH_PLACES, tyingLength_mm);
+    if (project(place).every((at) => Math.abs(at) <= 1)) return true;
+  }
+  return false;
+}
+
 /**
  * The ring that marks a focused station. It hugs the surface there with a
  * small gap: on a thin wire the gap is most of the ring, so it still reads,

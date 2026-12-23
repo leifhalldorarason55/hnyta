@@ -6,13 +6,13 @@ import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
 import {
-  canStep,
   countFrame,
   cutAt,
   FOLD_S,
   foldOver,
   frameGap_s,
   GROW_S_PER_TURN,
+  hereAt,
   growOn,
   LAY_S,
   layOn,
@@ -20,10 +20,10 @@ import {
   holdLeft_s,
   initialPlay,
   inTurn,
+  isElsewhere,
   isMoving,
   isOffered,
   isOn,
-  JUST_BEGUN_S,
   MAX_FRAME_GAP_MS,
   nextPlay,
   NO_FRAMES,
@@ -43,7 +43,6 @@ import {
   slideOn,
   SLIDER_STEP,
   sliderMoved,
-  stepPlaying,
   stepShown,
   THREAD_TURNS_PER_SECOND,
   TIE_S_PER_TURN,
@@ -60,17 +59,19 @@ import {
   type Way,
 } from "../src/play";
 
-const playing = (progress: number, held_s = 0): PlayState => ({ playing: true, progress, held_s });
-const paused = (progress: number): PlayState => ({ playing: false, progress, held_s: 0 });
+const playing = (progress: number, held_s = 0): PlayState => ({ playing: true, progress, held_s, finished: false });
+const paused = (progress: number): PlayState => ({ playing: false, progress, held_s: 0, finished: false });
+/** The fly at rest after its last step. */
+const atRest: PlayState = { playing: false, progress: 1, held_s: 0, finished: true };
 /** A timeline of made-up parts, each given by its stretches. Part i is step i of its pattern. */
 const partsOf = (...stretches: readonly (readonly Stretch[])[]): Timeline => inTurn(stretches.map((list, step) => ({ step, stretches: list })));
-/** How long a timeline of one thread wrap alone lasts, by its turns. */
-const lasting = (turns: number): number => partsOf([windOn(turns, THREAD_TURNS_PER_SECOND)]).total_s;
-/** Plays a thread of `totalTurns` turns alone for `seconds`, in frames of `frame_s`, as the scene's clock does. */
-function playFor(state: PlayState, seconds: number, totalTurns: number, frame_s = 1 / 60): PlayState {
+/** The timeline of one thread wrap alone, by its turns. */
+const threadOf = (turns: number): Timeline => partsOf([windOn(turns, THREAD_TURNS_PER_SECOND)]);
+/** Plays a timeline for `seconds`, in frames of `frame_s`, as the scene's clock does. */
+function playFor(state: PlayState, seconds: number, timeline: Timeline, frame_s = 1 / 60): PlayState {
   let s = state;
   const frames = Math.round(seconds / frame_s);
-  for (let i = 0; i < frames; i++) s = nextPlay(s, { type: "tick", dt_s: frame_s, total_s: lasting(totalTurns) });
+  for (let i = 0; i < frames; i++) s = nextPlay(s, { type: "tick", dt_s: frame_s, timeline });
   return s;
 }
 
@@ -93,73 +94,79 @@ describe("the pace", () => {
   });
 
   it("moves the thread on by 5 turns a second, so a wrap of 70 turns takes 14 s", () => {
-    expect(nextPlay(playing(0), { type: "tick", dt_s: 1, total_s: lasting(70) }).progress).toBeCloseTo(5 / 70, 12);
-    expect(nextPlay(playing(0.5), { type: "tick", dt_s: 0.1, total_s: lasting(10) }).progress).toBeCloseTo(0.55, 12);
-    const almost = playFor(playing(0), 13.9, 70);
+    expect(nextPlay(playing(0), { type: "tick", dt_s: 1, timeline: threadOf(70) }).progress).toBeCloseTo(5 / 70, 12);
+    expect(nextPlay(playing(0.5), { type: "tick", dt_s: 0.1, timeline: threadOf(10) }).progress).toBeCloseTo(0.55, 12);
+    const almost = playFor(playing(0), 13.9, threadOf(70));
     expect(almost.progress).toBeCloseTo(13.9 / 14, 9);
     expect(almost.held_s).toBe(0);
-    expect(playFor(playing(0), 14.1, 70)).toMatchObject({ playing: true, progress: 1 });
+    expect(playFor(playing(0), 14.1, threadOf(70))).toMatchObject({ playing: true, progress: 1 });
   });
 
   it("holds the finished thread for 1.5 s, then starts again, the time past the hold already playing", () => {
-    const end = nextPlay(playing(0.99), { type: "tick", dt_s: 1, total_s: lasting(5) });
+    const end = nextPlay(playing(0.99), { type: "tick", dt_s: 1, timeline: threadOf(5) });
     // 0.01 of 5 turns takes 0.01 s, so 0.99 s of the hold is gone.
     expect(end).toMatchObject({ playing: true, progress: 1 });
     expect(end.held_s).toBeCloseTo(0.99, 12);
-    const holding = nextPlay(end, { type: "tick", dt_s: 0.5, total_s: lasting(5) });
+    const holding = nextPlay(end, { type: "tick", dt_s: 0.5, timeline: threadOf(5) });
     expect(holding.progress).toBe(1);
     expect(holding.held_s).toBeCloseTo(1.49, 12);
-    const again = nextPlay(holding, { type: "tick", dt_s: 0.02, total_s: lasting(5) });
+    const again = nextPlay(holding, { type: "tick", dt_s: 0.02, timeline: threadOf(5) });
     expect(again.playing).toBe(true);
     expect(again.held_s).toBe(0);
     expect(again.progress).toBeCloseTo((0.01 * 5) / 5, 9);
     // A whole loop at 60 frames a second comes back near where it started.
-    const loop = playFor(playing(0), 70 / 5 + HOLD_S + 1, 70);
+    const loop = playFor(playing(0), 70 / 5 + HOLD_S + 1, threadOf(70));
     expect(loop.progress).toBeCloseTo(5 / 70, 1);
   });
 
   it("reaches the end exactly when the time given is exactly the time left", () => {
     for (const from of [0.018, 0.02, 0.022]) {
-      expect(nextPlay(playing(from), { type: "tick", dt_s: (1 - from) * lasting(70), total_s: lasting(70) })).toEqual(playing(1));
+      expect(nextPlay(playing(from), { type: "tick", dt_s: (1 - from) * threadOf(70).total_s, timeline: threadOf(70) })).toEqual(playing(1));
     }
   });
 
   it("starts again just as the hold is over, and never goes past the end", () => {
-    expect(nextPlay(playing(1, 1), { type: "tick", dt_s: 0.5, total_s: lasting(5) })).toEqual(playing(0));
+    expect(nextPlay(playing(1, 1), { type: "tick", dt_s: 0.5, timeline: threadOf(5) })).toEqual(playing(0));
     // More time left over than a whole play still stops at the end.
-    expect(nextPlay(playing(1, 1.4), { type: "tick", dt_s: 3, total_s: lasting(5) })).toEqual(playing(1));
+    expect(nextPlay(playing(1, 1.4), { type: "tick", dt_s: 3, timeline: threadOf(5) })).toEqual(playing(1));
   });
 
   it("does nothing paused, with no thread, or with no time passed", () => {
     const still = paused(0.3);
-    expect(nextPlay(still, { type: "tick", dt_s: 1, total_s: lasting(70) })).toBe(still);
+    expect(nextPlay(still, { type: "tick", dt_s: 1, timeline: threadOf(70) })).toBe(still);
     const moving = playing(0.3);
-    expect(nextPlay(moving, { type: "tick", dt_s: 1, total_s: 0 })).toBe(moving);
-    expect(nextPlay(moving, { type: "tick", dt_s: 0, total_s: lasting(70) })).toBe(moving);
-    expect(nextPlay(moving, { type: "tick", dt_s: Number.NaN, total_s: lasting(70) })).toBe(moving);
+    expect(nextPlay(moving, { type: "tick", dt_s: 1, timeline: inTurn([]) })).toBe(moving);
+    expect(nextPlay(moving, { type: "tick", dt_s: 0, timeline: threadOf(70) })).toBe(moving);
+    expect(nextPlay(moving, { type: "tick", dt_s: Number.NaN, timeline: threadOf(70) })).toBe(moving);
   });
 
   it("is moving only while playing and not holding at the end", () => {
-    expect(isMoving(playing(0.4))).toBe(true);
-    expect(isMoving(playing(1, 0.2))).toBe(false);
-    expect(isMoving(paused(0.4))).toBe(false);
+    expect(isMoving(threadOf(70), playing(0.4))).toBe(true);
+    expect(isMoving(threadOf(70), playing(1, 0.2))).toBe(false);
+    expect(isMoving(threadOf(70), paused(0.4))).toBe(false);
+    expect(isMoving(inTurn([]), playing(0.4))).toBe(false);
   });
 });
 
 describe("the end of the hold, timed by a clock while no frames are drawn", () => {
+  const thread = threadOf(70);
+
   it("says how long the finished thread has still to hold, and nothing when it is not holding", () => {
-    expect(holdLeft_s(playing(1))).toBe(HOLD_S);
-    expect(holdLeft_s(playing(1, 0.4))).toBeCloseTo(1.1, 12);
-    expect(holdLeft_s(playing(1, 2))).toBe(0);
-    expect(holdLeft_s(playing(0.5))).toBeNull();
-    expect(holdLeft_s(paused(1))).toBeNull();
-    expect(holdLeft_s(paused(0.5))).toBeNull();
+    expect(holdLeft_s(thread, playing(1))).toBe(HOLD_S);
+    expect(holdLeft_s(thread, playing(1, 0.4))).toBeCloseTo(1.1, 12);
+    expect(holdLeft_s(thread, playing(1, 2))).toBe(0);
+    expect(holdLeft_s(thread, playing(0.5))).toBeNull();
+    expect(holdLeft_s(thread, paused(1))).toBeNull();
+    expect(holdLeft_s(thread, paused(0.5))).toBeNull();
+    expect(holdLeft_s(thread, atRest)).toBeNull();
+    expect(holdLeft_s(inTurn([]), playing(1))).toBeNull();
   });
 
   it("starts the thread again when the hold has ended, and leaves any other state as it is", () => {
-    expect(nextPlay(playing(1, 0.3), { type: "holdEnded" })).toEqual(playing(0));
-    expect(nextPlay(playing(1), { type: "holdEnded" })).toEqual(playing(0));
-    for (const state of [playing(0.5), paused(1), paused(0.2)]) expect(nextPlay(state, { type: "holdEnded" })).toBe(state);
+    const ended = { type: "holdEnded", timeline: thread } as const;
+    expect(nextPlay(playing(1, 0.3), ended)).toEqual(playing(0));
+    expect(nextPlay(playing(1), ended)).toEqual(playing(0));
+    for (const state of [playing(0.5), paused(1), paused(0.2), atRest]) expect(nextPlay(state, ended)).toBe(state);
   });
 });
 
@@ -285,26 +292,29 @@ describe("time between frames", () => {
 });
 
 describe("the play rules", () => {
-  it("start moving from nothing, or under reduced motion still and finished", () => {
+  const play = (timeline = threadOf(70)) => ({ type: "play", timeline }) as const;
+
+  it("start with the first step, or under reduced motion still and finished", () => {
     expect(initialPlay(false)).toEqual(playing(0));
-    expect(initialPlay(true)).toEqual(paused(1));
+    expect(initialPlay(true)).toEqual(atRest);
   });
 
   it("pause on Pause and keep where the thread is, and resume on Play from there", () => {
     const p = nextPlay(playing(0.4), { type: "pause" });
     expect(p).toEqual(paused(0.4));
-    expect(nextPlay(p, { type: "play" })).toEqual(playing(0.4));
+    expect(nextPlay(p, play())).toEqual(playing(0.4));
   });
 
-  it("start over at once when Play is pressed at the end, holding or not", () => {
-    expect(nextPlay(paused(1), { type: "play" })).toEqual(playing(0));
-    expect(nextPlay({ playing: false, progress: 1, held_s: 0.7 }, { type: "play" })).toEqual(playing(0));
+  it("start the step again at once when Play is pressed at its end, or when it was paused while it stayed finished", () => {
+    expect(nextPlay(paused(1), play())).toEqual(playing(0));
+    expect(nextPlay({ ...paused(1), held_s: 0.7 }, play())).toEqual(playing(0));
   });
 
   it("pause on a touch of the progress slider, at its value, kept from 0 to 1", () => {
     expect(nextPlay(playing(0.2), { type: "seek", progress: 0.6 })).toEqual(paused(0.6));
     expect(nextPlay(paused(0.2), { type: "seek", progress: 0.6 })).toEqual(paused(0.6));
     expect(nextPlay(playing(1, 1), { type: "seek", progress: 1 })).toEqual(paused(1));
+    expect(nextPlay(atRest, { type: "seek", progress: 1 })).toEqual(paused(1));
     expect(nextPlay(playing(0.2), { type: "seek", progress: -1 })).toEqual(paused(0));
     expect(nextPlay(playing(0.2), { type: "seek", progress: 7 })).toEqual(paused(1));
     expect(nextPlay(playing(0.2), { type: "seek", progress: Number.NaN })).toEqual(paused(0));
@@ -319,10 +329,11 @@ describe("the play rules", () => {
     expect(nextPlay(still, { type: "pause" })).toBe(still);
   });
 
-  it("start a new pattern's thread from nothing while playing, and show it finished while paused", () => {
+  it("start a new pattern's first step while playing, and show the new fly at rest while paused", () => {
     expect(nextPlay(playing(0.7), { type: "patternChanged" })).toEqual(playing(0));
     expect(nextPlay(playing(1, 1.2), { type: "patternChanged" })).toEqual(playing(0));
-    expect(nextPlay(paused(0.3), { type: "patternChanged" })).toEqual(paused(1));
+    expect(nextPlay(paused(0.3), { type: "patternChanged" })).toEqual(atRest);
+    expect(nextPlay(atRest, { type: "patternChanged" })).toEqual(atRest);
   });
 });
 
@@ -436,12 +447,15 @@ describe("the timeline of a pattern", () => {
     expect(secondsAt(empty, 0.5)).toBe(0);
     expect(progressAt(empty, 3)).toBe(1);
     for (const way of [1, -1] as const) {
-      expect(canStep(empty, 0.5, way)).toBe(false);
-      expect(stepPlaying(empty, 0.5, way)).toBe(0.5);
       expect(stepShown(empty, 0.5, way)).toBe(0.5);
-      const state = playing(0.5);
-      expect(nextPlay(state, { type: "step", way, timeline: empty, reducedMotion: false })).toBe(state);
+      for (const state of [playing(0.5), paused(0.5), atRest]) {
+        for (const reducedMotion of [false, true]) {
+          expect(nextPlay(state, { type: "step", way, timeline: empty, reducedMotion })).toBe(state);
+          expect(isOffered(empty, state, way, reducedMotion)).toBe(false);
+        }
+      }
     }
+    expect(nextPlay(paused(0.5), { type: "play", timeline: empty })).toEqual(playing(0.5));
   });
 });
 
@@ -688,17 +702,17 @@ describe("one thread alone, as on the Red Frances, plays as it did when the thre
   const HELD_S = 1.5;
   const heldBefore = (state: PlayState, dt_s: number): PlayState => {
     const heldFor = state.held_s + dt_s;
-    if (heldFor < HELD_S) return { playing: true, progress: 1, held_s: heldFor };
-    return { playing: true, progress: Math.min(1, ((heldFor - HELD_S) * 5) / turns), held_s: 0 };
+    if (heldFor < HELD_S) return playing(1, heldFor);
+    return playing(Math.min(1, ((heldFor - HELD_S) * 5) / turns));
   };
   const tickBefore = (state: PlayState, dt_s: number): PlayState => {
     if (state.progress >= 1) return heldBefore(state, dt_s);
     const toEnd_s = ((1 - state.progress) * turns) / 5;
-    if (dt_s < toEnd_s) return { playing: true, progress: state.progress + (dt_s * 5) / turns, held_s: 0 };
-    return heldBefore({ playing: true, progress: 1, held_s: 0 }, dt_s - toEnd_s);
+    if (dt_s < toEnd_s) return playing(state.progress + (dt_s * 5) / turns);
+    return heldBefore(playing(1), dt_s - toEnd_s);
   };
 
-  it("is one part, from the start to the end, with no pause, at the thread's pace", () => {
+  it("is one part, from the start to the end, with no gap, at the thread's pace", () => {
     expect(movesOf(timeline)).toEqual([[0, ["wind"]]]);
     expect(timeline.parts[0]).toMatchObject({ start_s: 0, end_s: turns / 5 });
     expect(timeline.total_s).toBe(turns / 5);
@@ -711,8 +725,8 @@ describe("one thread alone, as on the Red Frances, plays as it did when the thre
     // Frames of 1/60 s, and now and then a slower one.
     for (let i = 0; i < Math.round((3 * (turns / 5 + HOLD_S)) / 0.018); i++) {
       const dt_s = i % 7 === 0 ? 0.0271 : 1 / 60;
-      if (now.progress < 1) ends += nextPlay(now, { type: "tick", dt_s, total_s: timeline.total_s }).progress >= 1 ? 1 : 0;
-      now = nextPlay(now, { type: "tick", dt_s, total_s: timeline.total_s });
+      if (now.progress < 1) ends += nextPlay(now, { type: "tick", dt_s, timeline }).progress >= 1 ? 1 : 0;
+      now = nextPlay(now, { type: "tick", dt_s, timeline });
       then = tickBefore(then, dt_s);
       expect(now.playing).toBe(then.playing);
       expect(Math.abs(now.progress - then.progress)).toBeLessThan(1e-11);
@@ -752,146 +766,257 @@ describe("one thread alone, as on the Red Frances, plays as it did when the thre
 /* The controls                                                        */
 /* ------------------------------------------------------------------ */
 
+describe("a step repeats", () => {
+  it.each(TIMELINES)("$name: every step plays from its start to its end, stays finished for 1.5 s and starts again, and never leads to another", ({ timeline }) => {
+    timeline.parts.forEach((part, at) => {
+      let state = playing(startOf(timeline, at));
+      const [start_s, end_s] = [part.start_s, part.end_s];
+      let starts = 0;
+      let held_s = 0;
+      const seconds = 3 * (end_s - start_s + HOLD_S);
+      for (let i = 0; i < seconds * 20; i++) {
+        const before = secondsAt(timeline, state.progress);
+        state = nextPlay(state, { type: "tick", dt_s: 0.05, timeline });
+        const now = secondsAt(timeline, state.progress);
+        expect(state).toMatchObject({ playing: true, finished: false });
+        expect(whereAt(timeline, state.progress)!.part).toBe(at);
+        expect(now).toBeGreaterThanOrEqual(start_s - 1e-9);
+        expect(now).toBeLessThanOrEqual(end_s + 1e-9);
+        // The steps before it are on all the while, and none after it ever is.
+        revealAt(timeline, state.progress).forEach((reveal, i) => i !== at && expect(Object.values(reveal).every((share) => share === (i < at ? 1 : 0))).toBe(true));
+        if (now < before) starts += 1;
+        if (now >= end_s - 1e-9) held_s += 0.05;
+      }
+      // A step so short that the frames never see it part of the way still counts its holds.
+      if (end_s - start_s > 0.1) expect(starts).toBeGreaterThanOrEqual(2);
+      expect(held_s / HOLD_S).toBeGreaterThan(1.9);
+      expect(held_s / HOLD_S).toBeLessThan(3.2);
+    });
+  });
+
+  it("the first step of the nymph: the bead is on after 2 s, stays till 3.5 s, and then slides on again", () => {
+    const at = (seconds: number) => playFor(playing(0), seconds, nymphs, 1 / 64);
+    expect(secondsAt(nymphs, at(1).progress)).toBeCloseTo(1, 9);
+    expect(secondsAt(nymphs, at(2.5).progress)).toBeCloseTo(2, 9);
+    expect(at(2.5).held_s).toBeCloseTo(0.5, 9);
+    expect(secondsAt(nymphs, at(4.5).progress)).toBeCloseTo(1, 9);
+    expect(secondsAt(nymphs, at(100 * 3.5 + 1).progress)).toBeCloseTo(1, 6);
+  });
+
+  it.each(TIMELINES)("$name: at a step's end the frames stop, a timer runs for the rest of the hold, and then the same step starts", ({ timeline }) => {
+    timeline.parts.forEach((_, at) => {
+      const end = playing(endOf(timeline, at), 0.3);
+      expect(isMoving(timeline, end)).toBe(false);
+      expect(holdLeft_s(timeline, end)).toBeCloseTo(HOLD_S - 0.3, 12);
+      expect(nextPlay(end, { type: "holdEnded", timeline })).toEqual(playing(startOf(timeline, at)));
+    });
+  });
+
+  it("more time than a whole play stops at the step's end, and does not run on into the next", () => {
+    expect(nextPlay(playing(endOf(nymphs, 0), 1.4), { type: "tick", dt_s: 30, timeline: nymphs })).toEqual(playing(endOf(nymphs, 0)));
+  });
+
+  it.each(TIMELINES)("$name: Play goes on from where the step was paused, and from its end or the gap after it starts it again", ({ timeline }) => {
+    const play = { type: "play", timeline } as const;
+    timeline.parts.forEach((part, at) => {
+      const middle = progressAt(timeline, (part.start_s + part.end_s) / 2);
+      expect(nextPlay(paused(middle), play)).toEqual(playing(part.end_s > part.start_s ? middle : startOf(timeline, at)));
+      expect(nextPlay(paused(startOf(timeline, at)), play)).toEqual(playing(startOf(timeline, at)));
+      expect(nextPlay(paused(endOf(timeline, at)), play)).toEqual(playing(startOf(timeline, at)));
+      // The last step has no gap after it.
+      if (at < timeline.parts.length - 1) expect(nextPlay(paused(progressAt(timeline, part.end_s + PAUSE_S / 2)), play)).toEqual(playing(startOf(timeline, at)));
+    });
+  });
+
+  it("from the fly at rest, Play starts with the first step", () => {
+    expect(nextPlay(atRest, { type: "play", timeline: nymphs })).toEqual(playing(0));
+  });
+});
+
 describe("Back and Next", () => {
   const step = (state: PlayState, way: Way, timeline = nymphs, reducedMotion = false) => nextPlay(state, { type: "step", way, timeline, reducedMotion });
   /** The progress of a moment this long after a part has started. */
   const after = (part: number, seconds: number, timeline = nymphs) => progressAt(timeline, timeline.parts[part]!.start_s + seconds);
 
-  it("playing, Next goes to the start of the next step and plays on from there; from the last step it goes to the finished fly, which holds", () => {
-    expect(step(playing(0), 1)).toEqual(playing(startOf(nymphs, 1)));
-    expect(step(playing(after(0, 1.2)), 1)).toEqual(playing(startOf(nymphs, 1)));
-    // In the pause the bead's step is still the one going on.
-    expect(step(playing(after(0, 2.3)), 1)).toEqual(playing(startOf(nymphs, 1)));
-    expect(step(playing(startOf(nymphs, 1)), 1)).toEqual(playing(startOf(nymphs, 2)));
-    expect(step(playing(after(2, 0.1)), 1)).toEqual(playing(startOf(nymphs, 3)));
-    expect(step(playing(after(3, 0.1)), 1)).toEqual(playing(startOf(nymphs, 4)));
-    expect(step(playing(after(4, 0.1)), 1)).toEqual(playing(startOf(nymphs, 5)));
-    expect(step(playing(after(5, 0.1)), 1)).toEqual(playing(startOf(nymphs, 6)));
-    expect(step(playing(after(6, 0.1)), 1)).toEqual(playing(startOf(nymphs, 7)));
-    // From any of the wing case's three moves: they are one step.
-    for (const seconds of [0.1, 1.7, 2.5]) expect(step(playing(after(7, seconds)), 1)).toEqual(playing(1));
-    expect(holdLeft_s(step(playing(after(7, 0.1)), 1))).toBe(HOLD_S);
+  it.each(TIMELINES)("$name: from anywhere in a step, playing, staying finished or paused, Next plays the one after it from its start, and Back the one before", ({ timeline }) => {
+    const last = timeline.parts.length - 1;
+    timeline.parts.forEach((part, at) => {
+      const middle = progressAt(timeline, (part.start_s + part.end_s) / 2);
+      const gap = at < last ? [paused(progressAt(timeline, part.end_s + PAUSE_S / 2))] : [];
+      for (const state of [playing(startOf(timeline, at)), playing(middle), playing(endOf(timeline, at), 0.7), paused(startOf(timeline, at)), paused(middle), paused(endOf(timeline, at)), ...gap]) {
+        expect(step(state, 1, timeline)).toEqual(at < last ? playing(startOf(timeline, at + 1)) : atRest);
+        if (at > 0) expect(step(state, -1, timeline)).toEqual(playing(startOf(timeline, at - 1)));
+        else expect(step(state, -1, timeline)).toBe(state);
+      }
+    });
   });
 
-  it("playing, Back goes to the start of this step, or of the one before when this one has only just begun", () => {
-    expect(JUST_BEGUN_S).toBe(1);
-    expect(step(playing(after(2, 3)), -1)).toEqual(playing(startOf(nymphs, 2)));
-    expect(step(playing(after(2, 1.01)), -1)).toEqual(playing(startOf(nymphs, 2)));
-    expect(step(playing(after(2, 0.99)), -1)).toEqual(playing(startOf(nymphs, 1)));
-    // So a second press, soon after the first, goes on back.
-    expect(step(playing(startOf(nymphs, 2)), -1)).toEqual(playing(startOf(nymphs, 1)));
-    expect(step(playing(startOf(nymphs, 1)), -1)).toEqual(playing(0));
-    // In the first step there is none before it.
-    expect(step(playing(after(0, 0.4)), -1)).toEqual(playing(0));
-    expect(step(playing(after(0, 1.7)), -1)).toEqual(playing(0));
+  it("from any of the wing case's three moves they leave the whole step: they are one", () => {
+    for (const seconds of [0.1, 1.7, 2.5]) {
+      expect(step(playing(after(7, seconds)), 1)).toEqual(atRest);
+      expect(step(playing(after(7, seconds)), -1)).toEqual(playing(startOf(nymphs, 6)));
+    }
   });
 
-  it("while the finished fly holds, Back goes to the start of the last step, however short that step is", () => {
-    expect(step(playing(1, 0.7), -1)).toEqual(playing(startOf(nymphs, 7)));
-    const short = partsOf([slideOn()], [windOn(1, 5)]);
-    expect(step(playing(1, 0.7), -1, short)).toEqual(playing(startOf(short, 1)));
-    // Before it is finished, a step that short has only just begun.
-    expect(step(playing(after(1, 0.15, short)), -1, short)).toEqual(playing(0));
+  it.each(TIMELINES)("$name: Next goes from the first step through every one to the fly at rest, and Back through every one to the first", ({ timeline }) => {
+    let state = playing(0);
+    const passed: (number | "rest")[] = [];
+    const go = (way: Way) => {
+      while (step(state, way, timeline) !== state && passed.length < 100) {
+        state = step(state, way, timeline);
+        passed.push(state.finished ? "rest" : whereAt(timeline, state.progress)!.part);
+      }
+    };
+    const all = timeline.parts.map((_, i) => i);
+    go(1);
+    expect(passed.splice(0)).toEqual([...all.slice(1), "rest"]);
+    go(-1);
+    expect(passed).toEqual([...all].reverse());
+    expect(state).toEqual(playing(0));
   });
 
-  it("paused, Next shows one more step finished, from the bare hook to the finished fly", () => {
+  it("under reduced motion, Next shows one more step finished, from the bare hook to the last, and then the fly at rest", () => {
     let state = paused(0);
     for (const part of [0, 1, 2, 3, 4, 5, 6, 7]) {
-      state = step(state, 1);
+      state = step(state, 1, nymphs, true);
       expect(state).toEqual(paused(endOf(nymphs, part)));
       expect(whereAt(nymphs, state.progress)).toMatchObject({ part, share: 1 });
       expect(revealAt(nymphs, state.progress).map(isOn)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => i <= part));
     }
     expect(state).toEqual(paused(1));
+    expect(step(state, 1, nymphs, true)).toEqual(atRest);
   });
 
-  it("paused, Back shows one fewer, from the finished fly to the bare hook", () => {
-    let state = paused(1);
-    for (const part of [6, 5, 4, 3, 2, 1, 0]) {
-      state = step(state, -1);
+  it("under reduced motion, Back shows the last step finished, then one fewer each time, to the bare hook", () => {
+    let state = atRest;
+    for (const part of [7, 6, 5, 4, 3, 2, 1, 0]) {
+      state = step(state, -1, nymphs, true);
       expect(state).toEqual(paused(endOf(nymphs, part)));
       expect(revealAt(nymphs, state.progress).map(isOn)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => i <= part));
     }
-    state = step(state, -1);
+    state = step(state, -1, nymphs, true);
     expect(state).toEqual(paused(0));
     expect(revealAt(nymphs, state.progress).some(isOn)).toBe(false);
   });
 
-  it("paused part of the way through a step, or in the pause after it, Next shows the step after it finished and Back the one before", () => {
+  it("under reduced motion, still part of the way through a step or in the gap after it, Next shows the step after it finished and Back the one before", () => {
     for (const progress of [after(1, 0.5), after(1, 3), endOf(nymphs, 1), progressAt(nymphs, nymphs.parts[1]!.end_s + 0.3)]) {
-      expect(step(paused(progress), 1)).toEqual(paused(endOf(nymphs, 2)));
-      expect(step(paused(progress), -1)).toEqual(paused(endOf(nymphs, 0)));
+      expect(step(paused(progress), 1, nymphs, true)).toEqual(paused(endOf(nymphs, 2)));
+      expect(step(paused(progress), -1, nymphs, true)).toEqual(paused(endOf(nymphs, 0)));
     }
-    // From the step before the last, the step after it finished is the finished fly.
-    expect(step(paused(after(6, 0.5)), 1)).toEqual(paused(1));
     // From the very start of a step, nothing of it is on: Next finishes that one.
-    expect(step(paused(startOf(nymphs, 1)), 1)).toEqual(paused(endOf(nymphs, 1)));
-    expect(step(paused(startOf(nymphs, 1)), -1)).toEqual(paused(endOf(nymphs, 0)));
+    expect(step(paused(startOf(nymphs, 1)), 1, nymphs, true)).toEqual(paused(endOf(nymphs, 1)));
+    expect(step(paused(startOf(nymphs, 1)), -1, nymphs, true)).toEqual(paused(endOf(nymphs, 0)));
   });
 
-  it.each(TIMELINES)("$name: paused at the start of any step, Next finishes that step, whatever the rounding", ({ timeline }) => {
-    timeline.parts.forEach((_, i) => expect(step(paused(startOf(timeline, i)), 1, timeline)).toEqual(paused(endOf(timeline, i))));
+  it.each(TIMELINES)("$name: under reduced motion, still at the start of any step, Next finishes that step, whatever the rounding", ({ timeline }) => {
+    timeline.parts.forEach((_, i) => expect(step(paused(startOf(timeline, i)), 1, timeline, true)).toEqual(paused(endOf(timeline, i))));
   });
 
-  it("under reduced motion they show the step finished and stop, also when the tier has pressed Play", () => {
-    expect(step(paused(1), -1, nymphs, true)).toEqual(paused(endOf(nymphs, 6)));
-    // Part of the way through the fold, Back is the thorax with the bunch still behind it, and Next the finished fly.
-    expect(step(playing(after(7, 0.7)), -1, nymphs, true)).toEqual(paused(endOf(nymphs, 6)));
-    expect(step(playing(after(7, 0.7)), 1, nymphs, true)).toEqual(paused(1));
-    expect(step(playing(after(1, 0.5)), 1, nymphs, true)).toEqual(paused(endOf(nymphs, 2)));
-    expect(step(playing(after(1, 0.5)), -1, nymphs, true)).toEqual(paused(endOf(nymphs, 0)));
+  it.each(TIMELINES)("$name: under reduced motion, when the tier has pressed Play all the same, they lead to the same places through all of the step's play", ({ timeline }) => {
+    const last = timeline.parts.length - 1;
+    timeline.parts.forEach((part, at) => {
+      for (const state of [playing(startOf(timeline, at)), playing(progressAt(timeline, (part.start_s + part.end_s) / 2)), playing(endOf(timeline, at), 0.7)]) {
+        expect(step(state, 1, timeline, true)).toEqual(at < last ? paused(endOf(timeline, at + 1)) : atRest);
+        expect(step(state, -1, timeline, true)).toEqual(paused(at > 0 ? endOf(timeline, at - 1) : 0));
+      }
+    });
   });
 
-  it("have nowhere to go at their own end, and leave the state as it is", () => {
+  it("are offered just while they lead anywhere, and so do not flicker while a step repeats", () => {
     for (const { timeline } of TIMELINES) {
-      expect([canStep(timeline, 0, -1), canStep(timeline, 0, 1)]).toEqual([false, true]);
-      expect([canStep(timeline, 0.5, -1), canStep(timeline, 0.5, 1)]).toEqual([true, true]);
-      expect([canStep(timeline, 1, -1), canStep(timeline, 1, 1)]).toEqual([true, false]);
-      for (const [state, way] of [[playing(0), -1], [paused(0), -1], [playing(1, 0.5), 1], [paused(1), 1]] as const) {
-        expect(step(state, way, timeline)).toBe(state);
-        expect(step(state, way, timeline, true)).toBe(state);
+      timeline.parts.forEach((part, at) => {
+        const places = [startOf(timeline, at), progressAt(timeline, (part.start_s + part.end_s) / 2), endOf(timeline, at)];
+        for (const state of places.flatMap((progress) => [playing(progress), paused(progress)])) {
+          expect(isOffered(timeline, state, 1, false)).toBe(true);
+          expect(isOffered(timeline, state, -1, false)).toBe(at > 0);
+        }
+        for (const state of places.map((progress) => playing(progress))) {
+          expect([isOffered(timeline, state, 1, true), isOffered(timeline, state, -1, true)]).toEqual([true, true]);
+        }
+      });
+      for (const reducedMotion of [false, true]) {
+        expect([isOffered(timeline, atRest, 1, reducedMotion), isOffered(timeline, atRest, -1, reducedMotion)]).toEqual([false, true]);
+        expect(isOffered(timeline, paused(0), 1, reducedMotion)).toBe(true);
+        expect(isOffered(timeline, paused(0), -1, reducedMotion)).toBe(false);
       }
     }
   });
+});
 
-  it("are offered while they have somewhere to go, and Back also while the fly plays, so that it does not flicker as the fly starts again", () => {
-    for (const state of [paused(0), paused(0.4), paused(1), playing(0), playing(0.4), playing(1), playing(1, 0.7)]) {
-      expect(isOffered(nymphs, state, 1), JSON.stringify(state)).toBe(state.progress < 1);
-      expect(isOffered(nymphs, state, -1), JSON.stringify(state)).toBe(state.progress > 0 || state.playing);
+describe("a step that takes no time", () => {
+  /** Three slides, the one at `at` over as soon as it is reached. */
+  const withNone = (at: number) => partsOf(...[0, 1, 2].map((i): readonly Stretch[] => [{ ...slideOn(), duration_s: i === at ? 0 : 1 + i }]));
+
+  it.each([0, 1, 2])("as part %i of three, is passed by Next and by the page key: neither stays on it for good", (none) => {
+    const timeline = withNone(none);
+    const finished = [0, 1, 2].map((part) => endOf(timeline, part));
+    const states: PlayState[] = [paused(0)];
+    for (let i = 0; i < 6; i++) states.push(nextPlay(states.at(-1)!, { type: "step", way: 1, timeline, reducedMotion: true }));
+    // A first step of no time is finished at the start already.
+    const shown = none === 0 ? finished.slice(1) : finished;
+    expect(states.slice(1, shown.length + 2)).toEqual([...shown.map((progress) => paused(progress)), atRest]);
+    let progress = 0;
+    for (const _ of shown) progress = sliderKey(timeline, progress, "PageUp")!;
+    expect(progress).toBe(1);
+  });
+});
+
+describe("what the page shows of where the tying is", () => {
+  const press = (state: PlayState, way: Way, reducedMotion: boolean) => nextPlay(state, { type: "step", way, timeline: nymphs, reducedMotion });
+
+  it("is the step's index in the pattern all through its play, its last moment included, and no step at rest or with nothing to play", () => {
+    for (const reducedMotion of [false, true]) {
+      nymphs.parts.forEach(({ step }, at) => {
+        for (const progress of [startOf(nymphs, at), endOf(nymphs, at)]) {
+          for (const state of [playing(progress), paused(progress)]) expect(hereAt(nymphs, state, reducedMotion).step).toBe(step);
+        }
+      });
+      expect(hereAt(nymphs, playing(1, 0.7), reducedMotion).step).toBe(9);
+      expect(hereAt(nymphs, atRest, reducedMotion)).toEqual({ step: null, bare: false, back: true, next: false });
+      expect(hereAt(inTurn([]), playing(0), reducedMotion)).toEqual({ step: null, bare: false, back: false, next: false });
     }
   });
 
-  it.each(TIMELINES)("$name: they pass every step on the way there and on the way back, whatever the rounding", ({ timeline }) => {
-    const count = timeline.parts.length;
-    const partsPassed = (from: number, way: Way, to: (timeline: Timeline, progress: number, way: Way) => number) => {
-      const passed: number[] = [];
-      for (let progress = from; canStep(timeline, progress, way); ) {
-        progress = to(timeline, progress, way);
-        passed.push(whereAt(timeline, progress)!.part);
-        if (passed.length > 2 * count) break;
-      }
-      return passed;
-    };
-    const all = Array.from({ length: count }, (_, i) => i);
-    // Playing: the start of each step after the first, then the end; and back, the start of every step.
-    expect(partsPassed(0, 1, stepPlaying)).toEqual([...all.slice(1), count - 1]);
-    expect(partsPassed(1, -1, stepPlaying)).toEqual([...all].reverse());
-    // Still: the end of every step; and back, the end of every step but the last, then the bare armature.
-    expect(partsPassed(0, 1, stepShown)).toEqual(all);
-    expect(partsPassed(1, -1, stepShown)).toEqual([...all.slice(0, -1).reverse(), 0]);
+  it("offers Back in the first step only under reduced motion, where it leads to the bare hook", () => {
+    expect(hereAt(nymphs, playing(0.01), false)).toEqual({ step: 0, bare: false, back: false, next: true });
+    expect(hereAt(nymphs, playing(0.01), true)).toEqual({ step: 0, bare: false, back: true, next: true });
+    expect(hereAt(nymphs, paused(0), true)).toEqual({ step: 0, bare: true, back: false, next: true });
+  });
+
+  it("is elsewhere once the first step plays on the bare hook, so that nothing goes on saying it is bare, whether motion is reduced or not", () => {
+    const bare = press(press(nextPlay(paused(0), { type: "step", way: 1, timeline: nymphs, reducedMotion: true }), 1, true), -1, true);
+    const back = press(bare, -1, true);
+    expect(back).toEqual(paused(0));
+    for (const reducedMotion of [false, true]) {
+      const before = hereAt(nymphs, back, reducedMotion);
+      expect(isElsewhere(before, hereAt(nymphs, bare, reducedMotion))).toBe(true);
+      expect(isElsewhere(hereAt(nymphs, nextPlay(back, { type: "play", timeline: nymphs }), reducedMotion), before)).toBe(true);
+    }
+  });
+
+  it("is elsewhere in another step and at rest, and never while a step repeats or is paused part of the way", () => {
+    const here = (state: PlayState) => hereAt(nymphs, state, false);
+    nymphs.parts.forEach((_, at) => {
+      const start = here(playing(startOf(nymphs, at)));
+      expect(isElsewhere(here(playing(endOf(nymphs, at), 0.7)), start)).toBe(false);
+      expect(isElsewhere(here(paused(endOf(nymphs, at))), start)).toBe(false);
+      expect(isElsewhere(here(press(playing(startOf(nymphs, at)), 1, false)), start)).toBe(true);
+    });
+    expect(isElsewhere(here(atRest), here(playing(1)))).toBe(true);
   });
 });
 
 describe("choosing a step in the list", () => {
   const goTo = (state: PlayState, step: number, reducedMotion = false, timeline = nymphs) => nextPlay(state, { type: "goTo", step, timeline, reducedMotion });
 
-  it("playing, it plays from the start of that step; paused or under reduced motion, it shows that step finished", () => {
+  it("plays that step from its start, playing before, paused or at rest; under reduced motion it shows that step finished", () => {
     // The step's index in the pattern, and its part of the timeline.
     for (const [step, part] of [[0, 0], [1, 1], [2, 2], [3, 3], [5, 4], [7, 5], [8, 6], [9, 7]] as const) {
-      expect(goTo(playing(0.7), step)).toEqual(playing(startOf(nymphs, part)));
-      expect(goTo(playing(1, 0.4), step)).toEqual(playing(startOf(nymphs, part)));
-      expect(goTo(paused(0.7), step)).toEqual(paused(endOf(nymphs, part)));
-      expect(goTo(playing(0.7), step, true)).toEqual(paused(endOf(nymphs, part)));
+      for (const state of [playing(0.7), playing(1, 0.4), paused(0.7), atRest]) {
+        expect(goTo(state, step)).toEqual(playing(startOf(nymphs, part)));
+        expect(goTo(state, step, true)).toEqual(paused(endOf(nymphs, part)));
+      }
     }
   });
 

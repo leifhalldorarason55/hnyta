@@ -12,7 +12,7 @@ import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
 import { loadContent } from "../src/content";
-import { canStep, initialPlay, progressAt, revealAt, stepPlaying } from "../src/play";
+import { initialPlay, progressAt, revealAt } from "../src/play";
 import { makeBody } from "../src/scene/BodyMesh";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
 import { scenePatternOf } from "../src/scene/sceneArmature";
@@ -269,8 +269,7 @@ describe("the layers of a pattern as they are played", () => {
       showLayers(drawn, revealAt(timeline, progress));
       return drawn.flatMap(({ mesh }) => [mesh, ...(mesh.children as Drawable[])]).map((each) => (isDrawn(each) ? [each.geometry.drawRange.start, Buffer.from(placesOf(each).buffer).toString("latin1").length, placesOf(each).reduce((sum, value) => sum + value, 0)].join() : "hidden"));
     };
-    const stops: number[] = [];
-    for (let progress = 0; canStep(timeline, progress, 1); stops.push(progress)) progress = stepPlaying(timeline, progress, 1);
+    const stops = [...timeline.parts.slice(1).map(({ start_s }) => progressAt(timeline, start_s)), 1];
     stops.push(progressAt(timeline, startOf(9) + 0.8), progressAt(timeline, startOf(9) + 1.7));
     const first = new Map(stops.map((progress) => [progress, pictureAt(progress)]));
     for (const progress of [...stops].reverse()) expect(pictureAt(progress)).toEqual(first.get(progress));

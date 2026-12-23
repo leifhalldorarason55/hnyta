@@ -7,13 +7,15 @@
  *   was moved to rest against something or pushed into it.
  * - The step being tied: its place in the pattern, its operation, and the
  *   pattern's own text for it (stepLines).
+ * - The fly at rest after its last step (finishedWords).
  * - What a screen reader is told when a button moves the tying (arrivalWords).
- * - The progress slider's spoken value (progressWords).
+ * - The progress slider's spoken value (sliderWords).
+ * - The stations a step is tied at (stationsOf).
  */
 import type { Seated, StepOutcome } from "@hnyta/geometry";
 import { resolveText, type Armature, type MaterialLibrary, type Pattern, type Step } from "@hnyta/schema";
 import { translator, type Locale, type MessageKey, type Translate } from "./i18n/catalog";
-import { whereAt, type Move, type PlayState, type Timeline, type Where } from "./play";
+import { isBare, whereAt, type Move, type PlayState, type Timeline, type Where } from "./play";
 
 /** Every operation's name in the catalog. A new operation in the schema fails to compile until it has one. */
 export const OP_NAME: { readonly [Op in Step["op"]]: MessageKey } = {
@@ -72,6 +74,11 @@ export function materialOf(step: Step, materials: MaterialLibrary): string | und
   return id !== undefined && Object.prototype.hasOwnProperty.call(materials, id) ? id : undefined;
 }
 
+/** The stations a step is tied at, as the pattern gives them: the first and the last of its span, or one station twice. */
+export function stationsOf({ params }: Step): readonly [number, number] {
+  return "station" in params ? [params.station, params.station] : [Math.min(params.from, params.to), Math.max(params.from, params.to)];
+}
+
 /** How many of the steps are drawn, and how many there are. */
 export function drawnCount(outcomes: readonly StepOutcome[]): { readonly drawn: number; readonly total: number } {
   return { drawn: outcomes.filter((outcome) => outcome.status === "built").length, total: outcomes.length };
@@ -115,18 +122,26 @@ export function stepLines(pattern: Pick<Pattern, "defaultLocale" | "steps">, tim
   });
 }
 
+/** What the app says of the fly at rest after its last step: that it is finished, or, while some of its steps are not drawn, how many are. */
+export function finishedWords(outcomes: readonly StepOutcome[], { t, whole }: Words): string {
+  const { drawn, total } = drawnCount(outcomes);
+  return drawn === total ? t("step.finished") : t("step.finished.soFar", { drawn: whole.format(drawn), total: whole.format(total) });
+}
+
 /**
  * What a screen reader is told once Back, Next or a step chosen in the list has
- * moved the tying to `state`: the step's place and its text, or, when it has
- * come to rest with nothing on, that the armature is bare. The first step is
- * the current one there too, so its own words would say again what they said
+ * moved the tying to `state`: the step's place and its text, or, for the fly at
+ * rest after its last step, `finished`, which is finishedWords'. When it has
+ * come to rest with nothing on, it is that the armature is bare. The first step
+ * is the current one there too, so its own words would say again what they said
  * when it was finished. Null with nothing to play. `lines` is stepLines' for
  * the same timeline.
  */
-export function arrivalWords(state: PlayState, timeline: Timeline, lines: readonly StepLines[], kind: Armature["kind"], { t }: Words): string | null {
+export function arrivalWords(state: PlayState, timeline: Timeline, lines: readonly StepLines[], finished: string, kind: Armature["kind"], { t }: Words): string | null {
   const where = whereAt(timeline, state.progress);
   if (!where) return null;
-  if (!state.playing && state.progress <= 0) return t(kind === "tube" ? "step.bare.tube" : "step.bare.hook");
+  if (state.finished) return finished;
+  if (isBare(state)) return t(kind === "tube" ? "step.bare.tube" : "step.bare.hook");
   const { place, text } = lines[where.part]!;
   return text === null ? place : `${place}. ${text}`;
 }
@@ -158,7 +173,7 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   set: "play.at.set",
 };
 
-/** The progress slider's spoken value: the step going on, and how far it is, in turns for what is wound, grown or tied down and as a share for every other move. */
+/** What the progress slider says of the step going on: which it is, and how far it is, in turns for what is wound, grown or tied down and as a share for every other move. */
 export function progressWords(where: Where, steps: readonly Step[], { t, whole, percent }: Words): string {
   return t(MOVE_TEXT[where.move], {
     step: whole.format(where.step + 1),
@@ -168,4 +183,11 @@ export function progressWords(where: Where, steps: readonly Step[], { t, whole, 
     turns: whole.format(where.turns),
     share: percent.format(where.moved),
   });
+}
+
+/** The progress slider's spoken value: the step going on (progressWords), or, for the fly at rest after its last step, `finished`, as the panel says it (finishedWords). Null with nothing to play. */
+export function sliderWords(state: PlayState, timeline: Timeline, steps: readonly Step[], finished: string, words: Words): string | null {
+  const where = whereAt(timeline, state.progress);
+  if (!where) return null;
+  return state.finished ? finished : progressWords(where, steps, words);
 }

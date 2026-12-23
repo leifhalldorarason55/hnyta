@@ -7,7 +7,7 @@ import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
 import { CATALOGS, LOCALES } from "../src/i18n/catalog";
 import { inTurn, nextPlay, slideOn, THREAD_TURNS_PER_SECOND, timelineOf, whereAt, windOn, type PlayState, type Timeline } from "../src/play";
-import { arrivalWords, drawnCount, materialOf, MOVE_TEXT, noteLines, OP_NAME, progressWords, SEATED_TEXT, seatedLines, STATE_TEXT, stepLines, stillSaid, wordsOf, type Said } from "../src/steps";
+import { arrivalWords, drawnCount, finishedWords, materialOf, MOVE_TEXT, noteLines, OP_NAME, progressWords, SEATED_TEXT, seatedLines, sliderWords, STATE_TEXT, stationsOf, stepLines, stillSaid, wordsOf, type Said } from "../src/steps";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
@@ -305,19 +305,44 @@ describe("the step being tied", () => {
   });
 });
 
+describe("the stations a step is tied at", () => {
+  it("are its span from the front to the rear, whichever way it is wound, or its one station twice", () => {
+    expect(nymph.steps.map((step) => stationsOf(step))).toEqual([[0, 0], [0.08, 0.54], [0.55, 1], [1, 1], [1, 1], [0.4, 1], [0.4, 1], [0.4, 0.4], [0.1, 0.4], [0.1, 0.4], [0.08, 0.08]]);
+  });
+});
+
 describe("what is read out when a button moves the tying", () => {
   const timeline = timelineOf(outcomesOf(nymph));
   const says = (state: PlayState, locale: (typeof LOCALES)[number] = "en", kind: "hook" | "tube" = "hook") =>
-    arrivalWords(state, timeline, stepLines(nymph, timeline, wordsOf(locale)), kind, wordsOf(locale));
-  const press = (state: PlayState, way: 1 | -1) => nextPlay(state, { type: "step", way, timeline, reducedMotion: false });
-  const bare: PlayState = { playing: false, progress: 0, held_s: 0 };
+    arrivalWords(state, timeline, stepLines(nymph, timeline, wordsOf(locale)), finishedWords(outcomesOf(nymph), wordsOf(locale)), kind, wordsOf(locale));
+  const press = (state: PlayState, way: 1 | -1, reducedMotion = true) => nextPlay(state, { type: "step", way, timeline, reducedMotion });
+  const bare: PlayState = { playing: false, progress: 0, held_s: 0, finished: false };
+  const start: PlayState = { ...bare, playing: true };
 
-  it("is the step's place and the pattern's own text, on the way on and on the way back", () => {
+  it("is the step's place and the pattern's own text, on the way on and on the way back, whether the step repeats or is shown still", () => {
     const [bead, lead] = [press(bare, 1), press(press(bare, 1), 1)];
     expect(says(bead)).toBe("Step 1 of 11: Bead. Slide the bead onto the hook, small hole first.");
     expect(says(lead)).toBe("Step 2 of 11: Wire wrap. Wind touching turns of lead wire on the shank, then push them forward into the back of the bead.");
     expect(says(press(lead, -1))).toBe(says(bead));
     expect(says(lead, "is")).toBe(`Skref 2 af 11: Vírvafningur. ${nymph.steps[1]!.text!.is!}`);
+    const playedLead = press(start, 1, false);
+    expect(playedLead.playing).toBe(true);
+    expect(says(playedLead)).toBe(says(lead));
+    expect(says(press(playedLead, -1, false))).toBe(says(bead));
+  });
+
+  it("after the last step, is that the fly is finished, or how much of it is drawn so far, and back from there the last step's again", () => {
+    const last = { ...bare, playing: true, progress: 1 };
+    const rest = press(last, 1, false);
+    expect(says(rest)).toBe("The fly so far, with 8 of its 11 steps drawn");
+    expect(says(rest, "is")).toBe("Flugan hingað til. Teiknuð skref: 8 af 11");
+    // Icelandic would bend the word for "drawn" after a one, so the words stand clear of the number.
+    expect(finishedWords(outcomesOf(frances), wordsOf("is"))).toBe("Flugan hingað til. Teiknuð skref: 1 af 9");
+    expect(finishedWords(outcomesOf(frances), wordsOf("en"))).toBe("The fly so far, with 1 of its 9 steps drawn");
+    expect(says(press(rest, -1, false))).toBe(says(last));
+    expect(says(last)).toMatch(/^Step 10 of 11: /);
+    const drawn = outcomesOf(nymph).filter(({ status }) => status === "built");
+    expect(LOCALES.map((locale) => finishedWords(drawn, wordsOf(locale)))).toEqual(["The finished fly", "Fullhnýtt fluga"]);
   });
 
   it("back from the first step, says that the hook or the tube is bare, and not what it said when the bead went on", () => {
@@ -331,7 +356,7 @@ describe("what is read out when a button moves the tying", () => {
   });
 
   it("while the fly plays from the start, is the first step's: that is the one going on", () => {
-    expect(says({ ...bare, playing: true })).toMatch(/^Step 1 of 11: Bead\. /);
+    expect(says(start)).toMatch(/^Step 1 of 11: Bead\. /);
   });
 
   it("is the step's place alone when it has no text, and nothing when nothing is drawn", () => {
@@ -339,8 +364,8 @@ describe("what is read out when a button moves the tying", () => {
     expect(text).toBeDefined();
     const one = { ...nymph, steps: [silent as Step] };
     const alone = timelineOf(outcomesOf(nymph, one.steps));
-    expect(arrivalWords({ ...bare, progress: 1 }, alone, stepLines(one, alone, wordsOf("en")), "hook", wordsOf("en"))).toBe("Step 1 of 1: Bead");
-    expect(arrivalWords(bare, inTurn([]), [], "hook", wordsOf("en"))).toBeNull();
+    expect(arrivalWords({ ...bare, progress: 1 }, alone, stepLines(one, alone, wordsOf("en")), "The finished fly", "hook", wordsOf("en"))).toBe("Step 1 of 1: Bead");
+    expect(arrivalWords(bare, inTurn([]), [], "The finished fly", "hook", wordsOf("en"))).toBeNull();
   });
 
   it("is gone when the page changes its language, and is not said again in the new one", () => {
@@ -377,6 +402,19 @@ describe("what the progress slider says", () => {
     expect(says(wing!.start_s + 1.5 + 0.1, "en")).toBe("Step 10 of 11, Wing case: tied down, turn 1 of 2");
     expect(says(wing!.start_s + 2.1 + 0.5, "en")).toBe("Step 10 of 11, Wing case: tips set in place and trimmed, 50%");
     expect(says(timeline.total_s, "en")).toBe("Step 10 of 11, Wing case: tips set in place and trimmed, 100%");
+  });
+
+  it("at rest after the last step, says what the panel says, and not that the last step is still going on", () => {
+    const last: PlayState = { playing: true, progress: 1, held_s: 0, finished: false };
+    const rest = nextPlay(last, { type: "step", way: 1, timeline, reducedMotion: false });
+    for (const locale of LOCALES) {
+      const words = wordsOf(locale);
+      const finished = finishedWords(outcomesOf(nymph), words);
+      expect(sliderWords(rest, timeline, nymph.steps, finished, words)).toBe(finished);
+      expect(sliderWords(last, timeline, nymph.steps, finished, words)).toBe(says(timeline.total_s, locale));
+      expect(sliderWords({ ...last, playing: false }, timeline, nymph.steps, finished, words)).toBe(says(timeline.total_s, locale));
+      expect(sliderWords(rest, inTurn([]), nymph.steps, finished, words)).toBeNull();
+    }
   });
 
   it("counts the step among the pattern's, not among the drawn ones", () => {

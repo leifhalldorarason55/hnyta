@@ -12,6 +12,7 @@ import {
   fitDistance,
   focusDistance,
   isDoubleTap,
+  isInPicture,
   SIDE_VIEW,
   stationPoint,
   stationUnderTap,
@@ -51,12 +52,14 @@ export interface SceneArmature {
  * without rendering the page again.
  */
 export interface PlayerLink {
-  /** The play state. While it plays, each frame moves it on. */
+  /** The play state. While a step plays, each frame moves it on. */
   state: PlayState;
   /** When the last frame that moved the tying on was drawn, or null to start time afresh. */
   last_ms: number | null;
   /** Draws a frame. Set by the scene. */
   redraw: (() => void) | null;
+  /** Whether the view shows any of the fly from one station to another, as the camera stands now. Set by the scene. */
+  inPicture: ((stations: readonly [number, number]) => boolean) | null;
   /** Shows the progress outside the scene, as on a slider. Set by the app, and called every frame. */
   show: ((progress: number) => void) | null;
   /** Shows the frames drawn each second while the fly is played, about once a second. Set by the app if it shows them. */
@@ -121,6 +124,7 @@ function CameraRig({
   reducedMotion,
   keyTarget,
   gestures,
+  player,
 }: {
   /** What the whole-fly view is made for (viewBox). */
   framed: Framed;
@@ -133,6 +137,7 @@ function CameraRig({
   reducedMotion: boolean;
   keyTarget: HTMLElement | null;
   gestures: RefObject<GestureLog>;
+  player: PlayerLink;
 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const gl = useThree((s) => s.gl);
@@ -377,6 +382,13 @@ function CameraRig({
     if (focus) focusAt(focus.station, !reducedMotion);
   }, [focus?.id]);
 
+  useEffect(() => {
+    player.inPicture = (stations) => isInPicture(stations, armature.tyingLength_mm, (place) => v3(place).project(camera).toArray());
+    return () => {
+      player.inPicture = null;
+    };
+  }, [armature.tyingLength_mm, camera, player]);
+
   // Moves swing the camera around the point it looks at, so it never passes through the armature.
   useFrame(() => {
     const controls = controlsRef.current;
@@ -420,10 +432,10 @@ function CameraRig({
 
 /**
  * What is tied on the armature, the ring round the focused station, and the
- * clock that plays it. While the fly is played, every frame moves the tying on
- * and asks for the next frame. Holding at the end, and paused, frames are drawn
- * only when something changes, and a timer ends the hold. A tap on any layer is
- * a tap on the fly.
+ * clock that plays it. While a step plays, every frame moves it on and asks for
+ * the next frame. While it stays finished before it starts again, and paused,
+ * frames are drawn only when something changes, and a timer ends the hold. A
+ * tap on any layer is a tap on the fly.
  */
 function Layers({
   layers,
@@ -481,11 +493,11 @@ function Layers({
   useFrame(() => {
     let state = player.state;
     const now = performance.now();
-    if (isMoving(state) && timeline.total_s > 0) {
+    if (isMoving(timeline, state)) {
       // The time since the last frame that moved the tying on. After a pause, the hold or a new start there is none: that time
       // was not spent drawing frames, so it neither moves the tying on nor counts towards the frame rate.
       const since = player.last_ms;
-      state = nextPlay(state, { type: "tick", dt_s: frameGap_s(now, since), total_s: timeline.total_s });
+      state = nextPlay(state, { type: "tick", dt_s: frameGap_s(now, since), timeline });
       player.last_ms = now;
       player.state = state;
       if (player.showFps) {
@@ -493,24 +505,24 @@ function Layers({
         player.fpsCount = count;
         if (fps !== null) player.showFps(fps);
       }
-      // Moving, the next frame moves it on. At the end it holds: that frame shows it finished, and the timer below takes over.
-      if (isMoving(state)) invalidate();
+      // Moving, the next frame moves it on. At the step's end it holds: that frame shows it finished, and the timer below takes over.
+      if (isMoving(timeline, state)) invalidate();
     } else {
       player.last_ms = null;
     }
     // One timer for each hold, set on the first frame that shows it, whatever drew that frame. Any change to the state, as a
     // pause, makes a timer set before it do nothing.
-    const left_s = holdLeft_s(state);
+    const left_s = holdLeft_s(timeline, state);
     if (hold.current && hold.current.state !== state) {
       clearTimeout(hold.current.timer);
       hold.current = null;
     }
-    if (left_s !== null && timeline.total_s > 0 && !hold.current) {
+    if (left_s !== null && !hold.current) {
       const holding = state;
       const timer = setTimeout(() => {
         hold.current = null;
         if (player.state !== holding) return;
-        player.state = nextPlay(holding, { type: "holdEnded" });
+        player.state = nextPlay(holding, { type: "holdEnded", timeline });
         player.last_ms = null;
         invalidate();
       }, left_s * 1000);
@@ -586,6 +598,7 @@ export function Scene({ armature, layers, timeline, surface, player, focus, rese
         reducedMotion={reducedMotion}
         keyTarget={keyTarget}
         gestures={gestures}
+        player={player}
       />
     </Canvas>
   );

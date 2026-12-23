@@ -21,6 +21,13 @@ describe("interface catalog", () => {
     });
   }
 
+  it("keeps the hint that lies over the view to one line of a phone's width, clear of the bead on its way onto the hook", () => {
+    for (const locale of LOCALES) {
+      // At the hint's 13 pixels a letter is about 6 wide, and a phone 360 pixels wide leaves it 328.
+      for (const key of ["station.hint.short.hook", "station.hint.short.tube"] as const) expect(CATALOGS[locale][key].length, `${locale} ${key}`).toBeLessThanOrEqual(50);
+    }
+  });
+
   it("names each language in that language", () => {
     expect(CATALOGS.en["locale.self"]).toBe("English");
     expect(CATALOGS.is["locale.self"]).toBe("Íslenska");
