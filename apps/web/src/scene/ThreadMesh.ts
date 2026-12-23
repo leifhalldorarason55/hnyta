@@ -2,10 +2,12 @@ import type { WrapGeometry } from "@hnyta/geometry";
 import { BufferAttribute, DoubleSide, MeshStandardMaterial } from "three";
 import { isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, type Drawn } from "./drawn";
-import { ROUNDED_THREAD_FINISH, THREAD_FINISH } from "./look";
+import { runsOf, type Span } from "./covers";
+import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
+import { glassOf } from "./glass";
+import { ROUNDED_THREAD_FINISH, THREAD_FINISH, threadGlass } from "./look";
 import { isWound, woundSpans } from "./reach";
-import { addReveal, type RevealUniform } from "./reveal";
+import { addReveal, giveLines, type RevealUniform, type Shaders } from "./reveal";
 import { makeEnd, type SceneThreadEnd } from "./threadEnd";
 import { makeFaces } from "./threadFaces";
 
@@ -21,6 +23,8 @@ export interface SceneThread {
   readonly radiusAt: (x_mm: number) => number;
   /** The thread's colour, from the materials library. */
   readonly color: string;
+  /** Its turns that go over something tied on, or over its own loose end (covers.ts). X-ray sees through those, and leaves the others solid. */
+  readonly covers: readonly Span[];
   /** The loose end it is started over, where it is the first thread of its pattern. */
   readonly start?: SceneThreadEnd;
 }
@@ -31,6 +35,11 @@ export interface SceneThread {
  * start as far as it has been wound. The loose end it is started over goes with
  * it (threadEnd.ts), and so do the faces that close its two ends where its turns
  * have a shape of their own (threadFaces.ts).
+ *
+ * Its triangles are in groups, one for each run of turns that cover something
+ * or do not (covers.ts). With its one material three.js takes no notice of
+ * them. In X-ray it has two, glass and its own, and each group is drawn in its
+ * own, as far as the thread is wound. A tap goes by the same groups.
  */
 export function makeThread(thread: SceneThread): Drawn {
   const { wrap } = thread;
@@ -53,12 +62,21 @@ export function makeThread(thread: SceneThread): Drawn {
     polygonOffsetFactor: 0,
     polygonOffsetUnits: -1,
   });
-  material.onBeforeCompile = (shaders) => addReveal(shaders, p, rounded);
+  const lines = rounded ? "reveal lip" : "reveal";
+  const cut = (shaders: Shaders) => addReveal(shaders, p, rounded);
+  giveLines(material, lines, cut);
+  const glass = glassOf(material, threadGlass(thread.color), DoubleSide, cut, lines);
   const mesh = layerMesh(geometry, material);
   const spans = woundSpans(wrap.positions, wrap.sectionCount, perSection);
   const end = thread.start && makeEnd(thread.start, thread.color);
   const faces = rounded ? makeFaces(wrap, material) : undefined;
   for (const part of [end, faces]) if (part) mesh.add(part.mesh);
+  if (end) mesh.add(end.kept);
+  /** How many numbers of its index each of its segments has. */
+  const perSegment = 6 * (perSection - 1);
+  const runs = runsOf(wrap, thread.covers);
+  for (const { from, count, covers } of runs) geometry.addGroup(perSegment * from, perSegment * count, covers ? 0 : 1);
+  const worn = runs.every(({ covers }) => covers) ? glass : [glass, material];
   return {
     mesh,
     show: (reveal) => {
@@ -67,12 +85,18 @@ export function makeThread(thread: SceneThread): Drawn {
       p.value = wound;
       end?.show(wound);
       faces?.show(wound);
-      geometry.setDrawRange(0, 6 * (perSection - 1) * segmentsFor(wrap.u, wrap.sectionCount, wound, perSection));
+      geometry.setDrawRange(0, perSegment * segmentsFor(wrap.u, wrap.sectionCount, wound, perSection));
     },
     reachAt: (x_mm, reveal) => (isWound(spans, segmentsFor(wrap.u, wrap.sectionCount, reveal.wind ?? 1, perSection), x_mm) ? thread.radiusAt(x_mm) : 0),
+    xray: {
+      ...NO_XRAY,
+      glass: thread.covers.length === 0 ? [] : [{ mesh, solid: material, worn }, ...(faces ? [{ mesh: faces.mesh, solid: material, worn: glass }] : [])],
+      xrayOnly: end ? [end.kept] : [],
+    },
     dispose: () => {
       geometry.dispose();
       material.dispose();
+      glass.dispose();
       end?.dispose();
       faces?.dispose();
     },

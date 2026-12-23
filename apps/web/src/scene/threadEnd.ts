@@ -5,14 +5,14 @@
  * because the cord is thicker than the flat thread that is pulled tight over
  * it. Once it is held, what stands out is trimmed: it falls away past the side
  * of the armature that faces the tier, gets thinner, and is gone. The finished
- * thread shows nothing of it.
+ * thread shows nothing of it, but X-ray does: it sees the piece the turns hold.
  */
 import type { ThreadEnd } from "@hnyta/geometry";
-import { MeshStandardMaterial, type BufferGeometry, type Mesh } from "three";
+import { DoubleSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from "three";
 import { toBufferGeometry } from "./buffers";
 import { layerMesh } from "./drawn";
 import { THREAD_FINISH } from "./look";
-import { addThinner, type RevealUniform } from "./reveal";
+import { addThinner, giveLines, type RevealUniform } from "./reveal";
 
 /** The end that a thread starts over, as the scene gets it, and how many turns the thread makes. */
 export interface SceneThreadEnd {
@@ -67,7 +67,9 @@ export function endAt({ end: { heldPieces, leaves_mm }, turns }: SceneThreadEnd,
 export interface DrawnEnd {
   /** What the scene draws. It belongs to its thread's mesh, and comes and goes with it. */
   readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
-  /** Shows it with so much of its thread wound, from 0 to 1. */
+  /** The piece that the turns hold. X-ray draws it, through the turns (xray.ts), which say whether it is seen. It belongs to the thread's mesh too. */
+  readonly kept: Mesh<BufferGeometry, MeshStandardMaterial>;
+  /** Shows both with so much of the thread wound, from 0 to 1. */
   readonly show: (wound: number) => void;
   readonly dispose: () => void;
 }
@@ -102,21 +104,28 @@ export function makeEnd(start: SceneThreadEnd, color: string): DrawnEnd {
   const material = new MeshStandardMaterial({ color, ...THREAD_FINISH });
   /** How far in from the cord's own surface it is drawn, in millimetres. */
   const thinner: RevealUniform = { value: 0 };
-  material.onBeforeCompile = (shaders) => addThinner(shaders, thinner);
+  giveLines(material, "thinner", (shaders) => addThinner(shaders, thinner));
   const mesh = layerMesh(geometry, material);
-  mesh.raycast = () => undefined;
+  // The same cord once more, in a geometry of its own, because a draw range belongs to a geometry. It never falls or thins. The
+  // disc that closes it is the one the piece after it begins with, which faces back, so it is drawn from both sides.
+  const keptGeometry = toBufferGeometry({ positions: cord.positions, normals: cord.normals, indices });
+  const keptMaterial = new MeshStandardMaterial({ color, ...THREAD_FINISH, side: DoubleSide });
+  const kept = layerMesh(keptGeometry, keptMaterial);
+  kept.visible = false;
+  for (const part of [mesh, kept]) part.raycast = () => undefined;
   return {
     mesh,
+    kept,
     show: (wound) => {
       const { covered, down_mm, aside_mm, thick } = endAt(start, wound);
       mesh.visible = thick > 0;
       geometry.setDrawRange(from(covered), indices.length - from(covered));
+      keptGeometry.setDrawRange(0, covered > 0 ? from(covered) + 3 * (cord.sides - 2) : 0);
       mesh.position.set(0, -down_mm, -aside_mm);
       thinner.value = radius_mm * (1 - thick);
     },
     dispose: () => {
-      geometry.dispose();
-      material.dispose();
+      for (const part of [geometry, material, keptGeometry, keptMaterial]) part.dispose();
     },
   };
 }

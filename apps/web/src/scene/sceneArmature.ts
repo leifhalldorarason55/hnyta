@@ -1,5 +1,6 @@
 import {
   armatureMesh,
+  bareRadiusProfile,
   beadFrameAt,
   buildArmature,
   caughtUnder,
@@ -19,11 +20,13 @@ import {
   type RadiusProfile,
   type ShellResult,
   type StepOutcome,
+  type ThreadEnd,
   type ThreadWrapResult,
 } from "@hnyta/geometry";
 import type { MaterialLibrary } from "@hnyta/schema";
 import type { LoadedPattern } from "../content";
 import { timelineOf, type Reveal, type Timeline } from "../play";
+import { ALL_TURNS, coveringTurns, TIED_ON_MM, type Span } from "./covers";
 import { stationAtX, type V3 } from "./framing";
 import type { SceneLayer } from "./layers";
 import { beadLook, lookOf, rampOf, shellLook, wireLook } from "./look";
@@ -128,6 +131,58 @@ function pressedBy(steps: readonly StepOutcome[], step: number, wound: FiberBund
   return by.length > 0 ? { changedBy: by, presses } : {};
 }
 
+type Built = Extract<StepOutcome, { status: "built" }>;
+
+/**
+ * The surface a built step left, for the next one to go on. For a coil of wire
+ * it is the one inside the beads, so where a bead is it lacks the ball. That
+ * does no harm here: a thread is seated against a bead and never lies on one.
+ */
+function overOf(outcome: Built): RadiusProfile {
+  switch (outcome.kind) {
+    case "thread":
+    case "wire":
+      return outcome.wrap.over;
+    case "whip":
+      return outcome.whip.over;
+    case "bead":
+      return outcome.bead.over;
+    case "tail":
+      return outcome.tail.over;
+    case "tie_in":
+    case "wire_tie_in":
+      return outcome.tieIn.over;
+    case "shell":
+      return outcome.shell.over;
+    case "rib":
+      return outcome.rib.over;
+    case "wing_case":
+      return outcome.wingCase.over;
+    default:
+      // A new kind of built step does not compile until it says what it leaves.
+      return outcome satisfies never;
+  }
+}
+
+/** How far past the two ends of a held loose end a turn still goes over it, in millimetres. */
+const BESIDE_END_MM = 0.02;
+
+/**
+ * The turns of a thread that X-ray sees through (covers.ts): those that go over
+ * something tied on, and those over the loose end the thread is started over.
+ * The second go by where the end lies and not by how many turns hold it: in a
+ * thread wrap of two layers the second comes back over it. `before` is the
+ * surface the thread was wound on.
+ */
+function threadCovers(geometry: ArmatureGeometry, before: RadiusProfile, wrap: Pick<ThreadWrapResult, "geometry" | "totalTurns">, start?: ThreadEnd): readonly Span[] {
+  const { bareRadius_mm, tyingZone } = geometry;
+  // The end can lie either way along the armature: a thread may be wound toward the front.
+  const ends = start && [start.cord.positions[0]!, start.leaves_mm[0]];
+  const overItsEnd = (x_mm: number) => ends !== undefined && x_mm > Math.min(...ends) - BESIDE_END_MM && x_mm < Math.max(...ends) + BESIDE_END_MM;
+  const overSomething = (x_mm: number) => profileRadiusAt(before, stationAtX(x_mm, tyingZone.length_mm)) > bareRadius_mm + TIED_ON_MM;
+  return coveringTurns(wrap.geometry, wrap.totalTurns, (x_mm) => overItsEnd(x_mm) || overSomething(x_mm));
+}
+
 /**
  * Builds what the scene draws for a pattern: its armature, and its steps built
  * one on another. Throws if the geometry package refuses the armature. A step
@@ -138,17 +193,21 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
   const geometry = buildArmature(entry.armature, size);
   const { steps, surface } = stackSteps(entry.pattern, geometry, materials);
   const layers: SceneLayer[] = [];
+  /** The surface that the last built step left, or the bare armature. */
+  let left = bareRadiusProfile(geometry);
   /** How far from the axis a surface is at a place along the armature. */
   const radiusOf = (surface: RadiusProfile) => (x_mm: number) => profileRadiusAt(surface, stationAtX(x_mm, geometry.tyingZone.length_mm));
   /** Adds fibers that are laid on and pinned with thread: a tail, or a bunch tied in for a wing case. */
   const layBunch = (key: string, step: number, { fibers, held_mm, material: id, wrap }: { readonly fibers: FiberBundle; readonly held_mm: V3; readonly material: string; readonly wrap: ThreadWrapResult }): void => {
     const [material, pinned] = [materials[id], materials[wrap.material]];
     if (material?.kind !== "fiber_bundle" || pinned?.kind !== "thread") return;
-    const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color } as const;
+    const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color, covers: ALL_TURNS } as const;
     layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: rampOf(material) }, held_mm, thread, ...changedBy(steps, step) });
   };
   steps.forEach((outcome, step) => {
     if (outcome.status !== "built") return;
+    const before = left;
+    left = overOf(outcome);
     const key = `${entry.file}|${outcome.step.id}`;
     // Each generator refuses every other kind of material, so the kinds below always match; the checks keep the types honest.
     switch (outcome.kind) {
@@ -156,13 +215,13 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         const material = materials[outcome.wrap.material];
         const { wrap, start } = outcome;
         if (material?.kind !== "thread") break;
-        layers.push({ kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: material.color, ...(start && { start: { end: start, turns: wrap.totalTurns } }) });
+        layers.push({ kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: material.color, covers: threadCovers(geometry, before, wrap, start), ...(start && { start: { end: start, turns: wrap.totalTurns } }) });
         break;
       }
       case "whip": {
         const { whip } = outcome;
         const material = materials[whip.material];
-        if (material?.kind === "thread") layers.push({ kind: "thread", key, step, wrap: whip.geometry, radiusAt: radiusOf(whip.over), color: material.color });
+        if (material?.kind === "thread") layers.push({ kind: "thread", key, step, wrap: whip.geometry, radiusAt: radiusOf(whip.over), color: material.color, covers: threadCovers(geometry, before, whip) });
         break;
       }
       case "bead": {
@@ -211,7 +270,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         const { geometry: wire, leavesAt, material: id, wrap, held_mm } = outcome.tieIn;
         const [material, pinned] = [materials[id], materials[wrap.material]];
         if (material?.kind !== "wire" || pinned?.kind !== "thread") break;
-        const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color } as const;
+        const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color, covers: ALL_TURNS } as const;
         layers.push({ kind: "tied_wire", key, step, wire, leavesAt, look: wireLook(material.pbr), held_mm, thread, ...changedBy(steps, step) });
         break;
       }
@@ -243,7 +302,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
           at: (pose, held = 0) => wingCaseAt(wingCase, pose, whip && { by: whip, wound: held * whip.turns }),
           lineAt: (pose) => wingLineAt(wingCase, pose),
           ...holding,
-          thread: { kind: "thread", key, step, wrap: wingCase.wrap.geometry, radiusAt: radiusOf(wingCase.over), color: pinned.color },
+          thread: { kind: "thread", key, step, wrap: wingCase.wrap.geometry, radiusAt: radiusOf(wingCase.over), color: pinned.color, covers: ALL_TURNS },
           span_mm: [wingCase.span.from * length_mm, wingCase.span.to * length_mm],
           around: Math.max(...wingCase.motion.around.map(Math.abs)),
         });

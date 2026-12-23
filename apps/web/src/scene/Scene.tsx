@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { countFrame, frameGap_s, holdLeft_s, isMoving, isSameHold, nextPlay, revealAt, type FrameCount, type PlayState, type Timeline } from "../play";
+import type { View } from "../view";
 import { ArmatureMesh } from "./ArmatureMesh";
 import {
   approach,
@@ -30,6 +31,7 @@ import { finishedReach, mostBeside, ringSurface } from "./reach";
 import { makeRing } from "./ring";
 import { sceneBox } from "./sceneBox";
 import { skyFor } from "./sky";
+import { setXray } from "./xray";
 
 /** Vertical field of view of the camera, in degrees. */
 export const FOV_DEG = 35;
@@ -83,6 +85,8 @@ export interface SceneProps {
   /** The surface after the pattern's last step. The view is framed by it: the whole fly, a focused station and the closest zoom. */
   readonly surface: RadiusProfile;
   readonly player: PlayerLink;
+  /** How the fly is looked at. A change draws one frame and does nothing else: the tying, the layers and the camera stay as they are. */
+  readonly view: View;
   readonly focus: FocusRequest | null;
   /** Changing it frames the whole fly again, in side view. */
   readonly resetId: number;
@@ -451,6 +455,7 @@ function Layers({
   layers,
   timeline,
   player,
+  view,
   armature,
   surface,
   focus,
@@ -459,6 +464,7 @@ function Layers({
   layers: readonly SceneLayer[];
   timeline: Timeline;
   player: PlayerLink;
+  view: View;
   armature: SceneArmature;
   /** The surface after the pattern's last step. */
   surface: RadiusProfile;
@@ -474,12 +480,24 @@ function Layers({
     const sky = skyFor(layers.filter((layer) => "look" in layer));
     return playLayers(layers, timeline, sky);
   }, [layers, timeline]);
-  useEffect(() => () => drawn.forEach(({ dispose }) => dispose()), [drawn]);
+  /**
+   * The layers of the flies shown before this one, the last at the end. They are freed only once this one has been drawn, and the last
+   * is kept even then, until the next change of fly. three.js throws a program away with the last material that needs it, and this
+   * fly and the next need much the same ones: making them all again would stop the page for a good part of a second.
+   */
+  const past = useRef<(typeof drawn)[]>([]);
+  const freePast = useCallback((keep: number) => {
+    for (const layers of past.current.splice(0, Math.max(0, past.current.length - keep))) for (const { dispose } of layers) dispose();
+  }, []);
+  useEffect(() => () => void past.current.push(drawn), [drawn]);
+  useEffect(() => () => freePast(0), [freePast]);
   // The graphics card's programs are made now, while nothing moves. Left to itself three.js makes each on the first frame that shows
   // its layer, which is in the middle of the play, and the fly would halt for a moment just as a step starts.
   useEffect(() => {
     gl.compile(scene, camera);
   }, [camera, drawn, gl, scene]);
+  /** The layers that have been drawn once in X-ray (the start of each frame, below). */
+  const warmed = useRef<typeof drawn | null>(null);
   const ring = useMemo(() => makeRing(armature.bareRadius_mm), [armature.bareRadius_mm]);
   useEffect(() => ring.dispose, [ring]);
   /** The timer that ends the hold, and the held state it was set for. */
@@ -499,8 +517,24 @@ function Layers({
       if (player.redraw === invalidate) player.redraw = null;
     };
   }, [invalidate, player]);
+  useEffect(() => invalidate(), [invalidate, view]);
 
   useFrame(() => {
+    // Films need programs of their own, and a graphics card makes one in earnest only when something is drawn with it. So a new fly is
+    // drawn once in X-ray before it is first shown, or the first press of the button would stop the play for a moment. It is all of
+    // the fly, because a draw range of nothing draws nothing, but on one pixel, and the frame below goes over it at once. It has to
+    // be the canvas: a program is made for the colours of what it draws on. This comes before the clock is read, so that no step
+    // loses the time it takes.
+    if (warmed.current !== drawn) {
+      warmed.current = drawn;
+      showLayers(drawn, revealAt(timeline, 1));
+      setXray(drawn, true);
+      gl.setScissorTest(true);
+      gl.setScissor(0, 0, 1, 1);
+      gl.render(scene, camera);
+      gl.setScissorTest(false);
+      freePast(1);
+    }
     let state = player.state;
     const now = performance.now();
     if (isMoving(timeline, state)) {
@@ -540,6 +574,7 @@ function Layers({
     }
     const reveals = revealAt(timeline, state.progress);
     showLayers(drawn, reveals);
+    setXray(drawn, view === "xray");
     // The ring goes round what is on at the station and right beside it now, so on a bead it goes round the bead, once the bead is there.
     if (focus) {
       const reachNow = (x_mm: number) => drawn.reduce((most, { part, reachAt }) => Math.max(most, reachAt(x_mm, reveals[part] ?? {})), armature.bareRadius_mm);
@@ -558,7 +593,7 @@ function Layers({
   );
 }
 
-export function Scene({ armature, layers, timeline, surface, player, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
+export function Scene({ armature, layers, timeline, surface, player, view, focus, resetId, reducedMotion, onFocus, keyTarget }: SceneProps) {
   const reach = useMemo(() => surfaceReach(surface), [surface]);
   const framed = useMemo(() => sceneBox(armature, layers, reach, FOV_DEG), [armature, layers, reach]);
   const gestures = useRef<GestureLog>({ count: 0, tapped: false });
@@ -596,7 +631,7 @@ export function Scene({ armature, layers, timeline, surface, player, focus, rese
       <directionalLight position={[-20, 30, -40]} intensity={1.6} />
       <directionalLight position={[30, -10, 30]} intensity={0.6} />
       <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onFlyClick} />
-      <Layers layers={layers} timeline={timeline} player={player} armature={armature} surface={surface} focus={focus} onClick={onFlyClick} />
+      <Layers layers={layers} timeline={timeline} player={player} view={view} armature={armature} surface={surface} focus={focus} onClick={onFlyClick} />
       <CameraRig
         framed={framed}
         armature={armature}

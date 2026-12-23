@@ -1,12 +1,13 @@
-import { BufferAttribute, MeshStandardMaterial } from "three";
+import { BufferAttribute, FrontSide, MeshStandardMaterial } from "three";
 import { isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, type Drawn } from "./drawn";
+import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
 import { FIBER_CHUNKS, makeFibers, type SceneFibers } from "./FiberMesh";
-import { underFibersLook } from "./look";
+import { glassOf } from "./glass";
+import { bodyGlass, shellLook, underFibersLook } from "./look";
 import { onChange, type Pressing } from "./poses";
 import { isWound, woundSpans } from "./reach";
-import { insertLines } from "./reveal";
+import { giveLines, insertLines, type Shaders } from "./reveal";
 import type { SceneShell } from "./ShellMesh";
 import { addWindingFront, coveredAt, frontOf, reachedAt, SHELL_BEHIND, woundAt, type BodyEnds } from "./windingFront";
 
@@ -62,10 +63,14 @@ export function makeBody(layer: SceneBody): Drawn {
     polygonOffsetFactor: 0,
     polygonOffsetUnits: -2,
   });
-  material.onBeforeCompile = (shaders) => {
-    addWindingFront(shaders, front, SHELL_BEHIND);
+  const lines = "body";
+  const cut = (shaders: Shaders) => addWindingFront(shaders, front, SHELL_BEHIND);
+  giveLines(material, lines, (shaders) => {
+    cut(shaders);
     shaders.fragmentShader = insertLines(shaders.fragmentShader, FIBER_CHUNKS.fragmentLight, "\tmaterial.specularF90 = 0.0;\n\tmaterial.specularColorBlended = vec3(0.0);", "after");
-  };
+  });
+  // In X-ray the shell stands for the whole body, so it is in the colour of the fibers and not of the dark between them.
+  const glass = glassOf(material, bodyGlass(shellLook(layer.fibers.ramp).color), FrontSide, cut, lines);
   const mesh = layerMesh(geometry, material);
   const first_mm = positions[0]!;
   const fibers = makeFibers(layer.fibers, { front, underAt, coreAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm }, layer.presses !== undefined);
@@ -90,9 +95,11 @@ export function makeBody(layer: SceneBody): Drawn {
       geometry.setDrawRange(0, reached < 1 ? 3 * (sides - 2) + 6 * sides * segmentsFor(u, ringCount, reached, sides) : shell.indices.length);
     },
     reachAt: (x_mm, reveal) => (isWound(spans, segmentsFor(u, ringCount, coveredAt(woundAt(reveal.grow ?? 1, turns), turns), sides), x_mm) ? layer.radiusAt(x_mm) : 0),
+    xray: { ...NO_XRAY, glass: [{ mesh, solid: material, worn: glass }], plainOnly: fibers.meshes },
     dispose: () => {
       geometry.dispose();
       material.dispose();
+      glass.dispose();
       fibers.dispose();
     },
   };

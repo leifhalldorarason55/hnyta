@@ -2,10 +2,10 @@ import type { WireGeometry } from "@hnyta/geometry";
 import { BufferAttribute, DynamicDrawUsage, type Texture } from "three";
 import { isOn, segmentsFor, type Reveal } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, type Drawn } from "./drawn";
+import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
 import type { Look } from "./look";
 import { isWound, woundSpans } from "./reach";
-import { addReveal, type RevealUniform } from "./reveal";
+import { addReveal, giveLines, type RevealUniform } from "./reveal";
 import { lookMaterial } from "./sky";
 import { cutTo, endsOf } from "./wireEnds";
 
@@ -45,7 +45,7 @@ export function makeWire(wire: SceneWire, sky: Texture | null): DrawnWire {
   geometry.setAttribute("u", new BufferAttribute(wrap.u, 1));
   const p: RevealUniform = { value: 1 };
   const material = lookMaterial(wire.look, sky);
-  material.onBeforeCompile = (shaders) => addReveal(shaders, p);
+  giveLines(material, "reveal", (shaders) => addReveal(shaders, p));
 
   const discs = endsOf(wrap);
   const endsGeometry = toBufferGeometry(discs);
@@ -86,6 +86,7 @@ export function makeWire(wire: SceneWire, sky: Texture | null): DrawnWire {
       const at_mm = x_mm - away_mm(reveal);
       return isWound(spans, segmentsAt(reveal.wind ?? 1), at_mm) ? wire.radiusAt(at_mm) : 0;
     },
+    xray: NO_XRAY,
     dispose: () => {
       geometry.dispose();
       endsGeometry.dispose();

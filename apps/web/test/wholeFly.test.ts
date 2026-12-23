@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Mesh, PerspectiveCamera, ShaderLib, type DataTexture, type MeshStandardMaterial, type Vector2, type WebGLRenderer } from "three";
+import { Mesh, PerspectiveCamera, ShaderLib, type DataTexture, type Material, type MeshStandardMaterial, type Vector2, type WebGLRenderer } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { loadContent } from "../src/content";
 import { progressAt, revealAt, type Timeline } from "../src/play";
@@ -21,6 +21,8 @@ import type { Shaders } from "../src/scene/reveal";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { sceneBox } from "../src/scene/sceneBox";
 import { makeSky } from "../src/scene/sky";
+import { setXray } from "../src/scene/xray";
+import type { View } from "../src/view";
 
 const FOV_DEG = 35;
 const [WIDTH, HEIGHT] = [786, 488];
@@ -61,24 +63,31 @@ function open(pattern: PatternJson, materials: unknown = LIBRARY) {
   camera.lookAt(x, y, z);
   camera.updateMatrixWorld();
   const renderer = { getDrawingBufferSize: (size: Vector2) => size.set(WIDTH, HEIGHT) } as unknown as WebGLRenderer;
-  /** Every mesh of a layer, with its shaders as they are made of three.js's own. Their uniforms are the layer's, so they follow it. */
+  /** Every mesh of a layer. */
   const meshes = drawn.map(({ mesh }) => {
-    const all: { readonly mesh: Mesh; readonly shaders: Shaders }[] = [];
-    mesh.traverse((each) => {
-      if (!(each instanceof Mesh)) return;
-      const shaders: Shaders = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} };
-      (each.material as MeshStandardMaterial).onBeforeCompile(shaders as never, renderer);
-      all.push({ mesh: each, shaders });
-    });
+    const all: Mesh[] = [];
+    mesh.traverse((each) => each instanceof Mesh && all.push(each));
     return all;
   });
+  const made = new Map<Material, Shaders>();
+  /** A material's shaders as they are made of three.js's own, once. Their uniforms are the layer's, so they follow it. */
+  const shadersOf = (material: Material): Shaders => {
+    const known = made.get(material);
+    if (known) return known;
+    const { vertexShader, fragmentShader } = material.type === "MeshBasicMaterial" ? ShaderLib.basic : ShaderLib.standard;
+    const shaders: Shaders = { vertexShader, fragmentShader, uniforms: {} };
+    material.onBeforeCompile(shaders as never, renderer);
+    made.set(material, shaders);
+    return shaders;
+  };
   const still = text({ armature: { ...armature, key: "" }, framed, timeline, surface, camera: camera.position });
-  /** One text for each thing each step is drawn with, so far on: its name is the step's number, the mesh's and what it is of the mesh. */
-  const at = (progress: number): Map<string, string> => {
+  /** One text for each thing each step is drawn with, so far on and looked at so: its name is the step's number, the mesh's and what it is of the mesh. */
+  const at = (progress: number, view: View = "normal"): Map<string, string> => {
     showLayers(drawn, revealAt(timeline, progress));
+    setXray(drawn, view === "xray");
     const parts = new Map([["still", still]]);
     meshes.forEach((all, step) =>
-      all.forEach(({ mesh, shaders: { uniforms, ...shaders } }, k) => {
+      all.forEach((mesh, k) => {
         const say = (what: string, value: unknown) => parts.set(`${step} ${k} ${what}`, text(value));
         mesh.updateWorldMatrix(true, false);
         let seen = true;
@@ -87,19 +96,28 @@ function open(pattern: PatternJson, materials: unknown = LIBRARY) {
         // Hidden, it may be left in whatever pose it was last in.
         if (!seen) return;
         mesh.onBeforeRender(renderer, null as never, camera, null as never, null as never, null as never);
-        const { color, metalness, roughness, envMap } = mesh.material as MeshStandardMaterial;
-        say("finish", { color: color.toArray(), metalness, roughness, sky: envMap && (envMap as DataTexture).image.data });
-        say("shaders", shaders);
-        say("uniforms", uniforms);
+        const worn = [mesh.material].flat();
+        worn.forEach((material, of) => {
+          const { type, color, metalness, roughness, envMap, side, transparent, depthWrite } = material as MeshStandardMaterial;
+          const { uniforms, ...shaders } = shadersOf(material);
+          say(`finish ${of}`, { type, color: color.toArray(), metalness, roughness, sky: envMap && (envMap as DataTexture).image.data, side, transparent, depthWrite });
+          say(`shaders ${of}`, shaders);
+          say(`uniforms ${of}`, uniforms);
+        });
+        say("order", mesh.renderOrder);
         say("place", mesh.matrixWorld.elements);
         say("range", mesh.geometry.drawRange);
+        // With one material three.js takes no notice of them.
+        if (worn.length > 1) say("groups", mesh.geometry.groups);
         say("index", mesh.geometry.getIndex()?.array);
         for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) say(name, attribute.array);
       }),
     );
     return parts;
   };
-  return { at, armature, drawn, timeline, layers, steps };
+  /** What a view may change of a mesh, as it is now, the very objects: what it wears, when it is drawn, and whether. */
+  const wearing = () => meshes.flat().map(({ material, renderOrder, visible }) => ({ material, renderOrder, visible }));
+  return { at, wearing, armature, drawn, timeline, layers, steps };
 }
 
 /** The start of every part, its end, and four places on the way: one before the loose end of the first thread is trimmed. */
@@ -123,14 +141,30 @@ describe.each(FLIES)("$file", ({ json }) => {
     expect(timeline.parts).toHaveLength(built.length);
   });
 
-  it("is handed to the scene the same, from the same JSON, at the start and the end of every step and on the way, and whichever moment was shown before", () => {
+  it.each<{ how: string; view: View }>([{ how: "as it is", view: "normal" }, { how: "in X-ray", view: "xray" }])("$how is handed to the scene the same, from the same JSON, at the start and the end of every step and on the way, and whichever moment was shown before", ({ view }) => {
     const [first, second] = [open(json), open(json)];
     const moments = momentsOf(first.timeline);
-    const inTurn = moments.map((progress) => first.at(progress));
+    const inTurn = moments.map((progress) => first.at(progress, view));
     // The other jumps from each to the 29th after it, forward and back through the steps, until it has shown them all.
     const jumps = moments.map((_, i) => (29 * i) % moments.length);
     expect(new Set(jumps).size).toBe(moments.length);
-    for (const i of jumps) expect(others(inTurn[i]!, second.at(moments[i]!)), `at ${moments[i]}`).toEqual([]);
+    for (const i of jumps) expect(others(inTurn[i]!, second.at(moments[i]!, view)), `at ${moments[i]}`).toEqual([]);
+  });
+
+  it("is the plain fly again when X-ray is switched off, at every moment: the same is handed to the scene, and each mesh wears the same material, in the same place of the order, and is seen or not as before", () => {
+    const { at, wearing, timeline } = open(json);
+    for (const progress of momentsOf(timeline)) {
+      const plain = at(progress);
+      const wore = wearing();
+      const seenThrough = at(progress, "xray");
+      // The first moment is the bare armature. From the first turn, or the bead's first moment, X-ray shows something else.
+      if (progress > 0) expect(others(plain, seenThrough), `at ${progress}`).not.toEqual([]);
+      expect(others(plain, at(progress)), `at ${progress}`).toEqual([]);
+      wearing().forEach(({ material, renderOrder, visible }, i) => {
+        expect(material === wore[i]!.material, `mesh ${i} at ${progress}`).toBe(true);
+        expect([renderOrder, visible]).toEqual([wore[i]!.renderOrder, wore[i]!.visible]);
+      });
+    }
   });
 
   it("has its bare armature drawn before all else, so that where two surfaces lie at one depth the same one is seen each time", () => {

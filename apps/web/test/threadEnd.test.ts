@@ -4,7 +4,7 @@
  * it, and trimmed once it is held. Where it lies is the geometry package's, and
  * tested there.
  */
-import { ShaderLib, Raycaster, Vector3, type BufferGeometry, type Mesh, type MeshStandardMaterial } from "three";
+import { DoubleSide, ShaderLib, Raycaster, Vector3, type BufferGeometry, type Mesh, type MeshStandardMaterial } from "three";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
@@ -137,17 +137,46 @@ describe("a loose end made ready to draw", () => {
     drawn.dispose();
   });
 
+  it("leaves behind the piece that is held: nothing before the first turn, then a piece more with each turn, and all of it from when it is cut to the end", () => {
+    for (const start of [ofHook, ofTube]) {
+      const { kept, show, dispose } = makeEnd(start, "#111");
+      const { cord, heldPieces } = start.end;
+      const at = (turns: number) => {
+        show(after(start, turns));
+        return drawnOf(kept);
+      };
+      for (const turns of [0, 0.99]) expect(at(turns)).toEqual([]);
+      for (const [turns, pieces] of [[1.01, 1], [2.5, 2], [5.99, 5], [6.01, heldPieces], [8, heldPieces], [11, heldPieces], [start.turns, heldPieces]] as const) {
+        const corners = at(turns);
+        // From its very beginning to the last cross-section that is held, and no further.
+        expect([Math.min(...corners.map(({ v }) => v)), Math.max(...corners.map(({ v }) => v))], `${turns} turns`).toEqual([0, (pieces + 1) * cord.sides - 1]);
+        // Its sides, a disc before each piece, and the one over the end of the last.
+        expect(corners.length / 3).toBe(2 * cord.sides * pieces + (pieces + 1) * (cord.sides - 2));
+        // It stays where it was laid, while the rest falls away.
+        expect(kept.position.toArray()).toEqual([0, 0, 0]);
+      }
+      // The same again when the tying goes back.
+      expect(at(2.5)).toHaveLength(3 * (2 * cord.sides * 2 + 3 * (cord.sides - 2)));
+      expect(at(0)).toEqual([]);
+      dispose();
+    }
+  });
+
   it("is in the thread's own colour and finish, lets a tap go past, and is freed", () => {
     const drawn = makeEnd(ofHook, "#b3141b");
-    expect(drawn.mesh.material.color.getHexString()).toBe("b3141b");
-    expect([drawn.mesh.material.metalness, drawn.mesh.material.roughness]).toEqual([0, 0.8]);
+    for (const { material } of [drawn.mesh, drawn.kept]) {
+      expect(material.color.getHexString()).toBe("b3141b");
+      expect([material.metalness, material.roughness]).toEqual([0, 0.8]);
+    }
+    // The disc that closes the held piece faces back, so it is seen only if both sides are drawn.
+    expect(drawn.kept.material.side).toBe(DoubleSide);
     drawn.show(0);
     drawn.mesh.updateMatrixWorld(true);
     expect(new Raycaster(new Vector3(8, 0.8, -30), new Vector3(0, 0, 1)).intersectObject(drawn.mesh)).toEqual([]);
     let freed = 0;
-    for (const part of [drawn.mesh.geometry, drawn.mesh.material]) part.addEventListener("dispose", () => freed++);
+    for (const part of [drawn.mesh.geometry, drawn.mesh.material, drawn.kept.geometry, drawn.kept.material]) part.addEventListener("dispose", () => freed++);
     drawn.dispose();
-    expect(freed).toBe(2);
+    expect(freed).toBe(4);
   });
 });
 
@@ -168,7 +197,8 @@ describe("the loose end as the fly is tied", () => {
     const { start, ...plain } = thread;
     expect(start).toBeDefined();
     const [with_, without] = [makeThread(thread), makeThread(plain)];
-    expect([with_, without].map(({ mesh }) => mesh.children.length)).toEqual([1, 0]);
+    // The end, and the piece of it that is held.
+    expect([with_, without].map(({ mesh }) => mesh.children.length)).toEqual([2, 0]);
     for (const wind of [0, 0.1, 0.5, 1]) {
       for (const drawn of [with_, without]) drawn.show({ wind });
       expect(with_.mesh.geometry.drawRange).toEqual(without.mesh.geometry.drawRange);
