@@ -4,18 +4,22 @@ import {
   beadFrameAt,
   buildArmature,
   caughtUnder,
+  ENDS,
   LEAD_TURNS,
   pressedByTurns,
   pressedUnder,
   profileRadiusAt,
   ribAt,
   RIB_DONE,
+  roomFor,
   samplePath,
   stackSteps,
+  strandAt,
   WING_DONE,
   wingCaseAt,
   wingLineAt,
   type ArmatureGeometry,
+  type BodyTies,
   type FiberBundle,
   type RadiusProfile,
   type ShellResult,
@@ -26,13 +30,14 @@ import {
 import type { MaterialLibrary } from "@hnyta/schema";
 import type { LoadedPattern } from "../content";
 import { timelineOf, type Reveal, type Timeline } from "../play";
+import type { SceneBody, SceneTies } from "./BodyMesh";
 import { ALL_TURNS, coveringTurns, TIED_ON_MM, type Span } from "./covers";
 import { stationAtX, type V3 } from "./framing";
 import type { SceneLayer } from "./layers";
 import { beadLook, lookOf, rampOf, shellLook, wireLook } from "./look";
-import { ribPoseOf, whipPoseOf, wingPoseOf, type Pressing } from "./poses";
+import { ribPoseOf, tiePoseOf, whipPoseOf, wingPoseOf, type Pressing } from "./poses";
 import type { SceneArmature } from "./Scene";
-import type { BodyEnds } from "./windingFront";
+import { shellClears, type BodyEnds } from "./windingFront";
 
 /** What the scene draws for a pattern, and what became of each of its steps. */
 export interface ScenePattern {
@@ -72,6 +77,19 @@ export function bodyEnds(geometry: ArmatureGeometry, { geometry: { positions, ri
   return [endAt(first, away), endAt(last, -away)];
 }
 
+/** How much of a body's last end the turns that tie it off press flat, in turns of the body: of its fibers, and of the shell under them. */
+function flatsOf(geometry: ArmatureGeometry, { geometry: { positions, ringCount, sides }, over, under, totalTurns }: ShellResult, flat_mm: number): { readonly flat: number; readonly shellFlat: number } {
+  const [first, last] = [positions[0]!, positions[3 * sides * (ringCount - 1)]!];
+  const pitch_mm = Math.abs(last - first) / totalTurns;
+  if (flat_mm === 0) return { flat: 0, shellFlat: 0 };
+  const at = (surface: RadiusProfile, x_mm: number): number => profileRadiusAt(surface, stationAtX(x_mm, geometry.tyingZone.length_mm));
+  // How thick the body is behind the turns, where they end and where it is rounded off to.
+  const back = Math.sign(first - last);
+  const [beside, round] = [last + back * flat_mm, last + back * (flat_mm + ENDS * pitch_mm)];
+  const high_mm = Math.max(at(over, beside), at(over, round)) - at(under, beside);
+  return { flat: flat_mm / pitch_mm, shellFlat: (flat_mm + shellClears(high_mm, pitch_mm)) / pitch_mm };
+}
+
 /** The step that changes what an earlier one laid down, as its layer takes it: a wing case that folds its fibers, a rib that winds its wire, or a whip finish that holds its legs. Nothing where there is none. */
 function changedBy(steps: readonly StepOutcome[], step: number): { readonly changedBy?: readonly number[] } {
   const by = steps.findIndex(
@@ -80,15 +98,15 @@ function changedBy(steps: readonly StepOutcome[], step: number): { readonly chan
   return by < 0 ? {} : { changedBy: [by] };
 }
 
-/** How a rib or a wing case lays down the fibers of a body from how they were wound. `finished` is how it leaves them, which the runner has made already. */
-function pressingOf(outcome: Extract<StepOutcome, { kind: "rib" | "wing_case" }>, wound: FiberBundle, finished: FiberBundle): Pressing {
+/** How a rib or a wing case lays down the fibers of a body from how the body's own step left them. `finished` is how it leaves them, which the runner has made already. */
+function pressingOf(outcome: Extract<StepOutcome, { kind: "rib" | "wing_case" }>, before: FiberBundle, finished: FiberBundle): Pressing {
   if (outcome.kind === "rib") {
     const { rib } = outcome;
     const poseOf = (later: Reveal) => {
       const { take, wind } = ribPoseOf(later);
       return [take, wind];
     };
-    return { poseOf, at: (take, wind) => (take === RIB_DONE.take && wind === RIB_DONE.wind ? finished : caughtUnder(rib, wound, { take, wind })) };
+    return { poseOf, at: (take, wind) => (take === RIB_DONE.take && wind === RIB_DONE.wind ? finished : caughtUnder(rib, before, { take, wind })) };
   }
   const { wingCase } = outcome;
   // Its legs do not press them.
@@ -96,34 +114,44 @@ function pressingOf(outcome: Extract<StepOutcome, { kind: "rib" | "wing_case" }>
     const { fold, collar } = wingPoseOf(later);
     return [fold, collar];
   };
-  return { poseOf, at: (fold, collar) => (fold === WING_DONE.fold && collar === WING_DONE.collar ? finished : pressedUnder(wingCase, wound, { fold, collar, sweep: 0 })) };
+  return { poseOf, at: (fold, collar) => (fold === WING_DONE.fold && collar === WING_DONE.collar ? finished : pressedUnder(wingCase, before, { fold, collar, sweep: 0 })) };
 }
 
 /**
- * The later steps that lay down the fibers of a body, as the body's layer takes
- * them, and how each does. Of two ribs or wing cases over one body it is the
- * first: the runner makes the second's from the fibers as they were wound too,
- * so neither knows of the other (stack.ts). A whip finish goes on from where
- * the one before it here has left them.
+ * What lays down the fibers of a body, as the body's layer takes it, and how
+ * each does. The first is the body's own step, where the body is tied off: its
+ * turns press them before any later step does. Of two later ribs or wing cases
+ * over one body it is the first: the runner makes the second's from the fibers
+ * as the body's step left them too, so neither knows of the other (stack.ts). A
+ * whip finish goes on from where the one before it here has left them.
  */
-function pressedBy(steps: readonly StepOutcome[], step: number, wound: FiberBundle): { readonly changedBy?: readonly number[]; readonly presses?: readonly Pressing[] } {
+function pressedBy(steps: readonly StepOutcome[], step: number, { shell, wound, ties }: Extract<StepOutcome, { kind: "shell" }>): { readonly changedBy?: readonly number[]; readonly presses?: readonly Pressing[] } {
+  /** The fibers as the last of them leaves them. */
+  let now = shell.fibers;
+  if (!now) return {};
   const by: number[] = [];
   const presses: Pressing[] = [];
-  /** The fibers as the last of them leaves them. */
-  let now = wound;
+  if (ties?.off && wound) {
+    const [{ wrap }, tied] = [ties.off, now];
+    by.push(step);
+    presses.push({ poseOf: (own) => [tiePoseOf(own)], at: (tie) => (tie === 1 ? tied : pressedByTurns(wrap, wound, tie * wrap.turns)) });
+  }
+  /** Whether a rib or a wing case has them. */
+  let taken = false;
   steps.forEach((outcome, index) => {
     if (outcome.status !== "built" || !("presses" in outcome)) return;
     const finished = outcome.presses.find((pressed) => pressed.step === step)?.fibers;
-    if (!finished) return;
+    if (!finished || !now) return;
+    const before = now;
     if (outcome.kind === "whip") {
       const { whip } = outcome;
-      const before = now;
       const after = pressedByTurns(whip, before, whip.turns);
       presses.push({ poseOf: (later) => [whipPoseOf(later)], at: (wind) => (wind === 1 ? after : pressedByTurns(whip, before, wind * whip.turns)) });
       now = after;
     } else {
-      if (by.length > 0) return;
-      presses.push(pressingOf(outcome, wound, finished));
+      if (taken) return;
+      taken = true;
+      presses.push(pressingOf(outcome, before, finished));
       now = finished;
     }
     by.push(index);
@@ -164,24 +192,26 @@ function overOf(outcome: Built): RadiusProfile {
   }
 }
 
-/** How far past the two ends of a held loose end a turn still goes over it, in millimetres. */
+/** How far past the two ends of what a thread holds a turn still goes over it, in millimetres. */
 const BESIDE_END_MM = 0.02;
 
 /**
  * The turns of a thread that X-ray sees through (covers.ts): those that go over
- * something tied on, and those over the loose end the thread is started over.
- * The second go by where the end lies and not by how many turns hold it: in a
- * thread wrap of two layers the second comes back over it. `before` is the
- * surface the thread was wound on.
+ * something tied on, and those over what the thread itself holds, which lies
+ * between the two places `holds_mm` along the armature: the loose end it is
+ * started over, or the fibers it ties in. The second go by where that lies and
+ * not by how many turns hold it: in a thread wrap of two layers the second
+ * comes back over it. `before` is the surface the thread was wound on.
  */
-function threadCovers(geometry: ArmatureGeometry, before: RadiusProfile, wrap: Pick<ThreadWrapResult, "geometry" | "totalTurns">, start?: ThreadEnd): readonly Span[] {
+function threadCovers(geometry: ArmatureGeometry, before: RadiusProfile, wrap: Pick<ThreadWrapResult, "geometry" | "totalTurns">, holds_mm?: readonly [number, number]): readonly Span[] {
   const { bareRadius_mm, tyingZone } = geometry;
-  // The end can lie either way along the armature: a thread may be wound toward the front.
-  const ends = start && [start.cord.positions[0]!, start.leaves_mm[0]];
-  const overItsEnd = (x_mm: number) => ends !== undefined && x_mm > Math.min(...ends) - BESIDE_END_MM && x_mm < Math.max(...ends) + BESIDE_END_MM;
+  const overWhatItHolds = (x_mm: number) => holds_mm !== undefined && x_mm > Math.min(...holds_mm) - BESIDE_END_MM && x_mm < Math.max(...holds_mm) + BESIDE_END_MM;
   const overSomething = (x_mm: number) => profileRadiusAt(before, stationAtX(x_mm, tyingZone.length_mm)) > bareRadius_mm + TIED_ON_MM;
-  return coveringTurns(wrap.geometry, wrap.totalTurns, (x_mm) => overItsEnd(x_mm) || overSomething(x_mm));
+  return coveringTurns(wrap.geometry, wrap.totalTurns, (x_mm) => overWhatItHolds(x_mm) || overSomething(x_mm));
 }
+
+/** Where the loose end lies that a thread is started over. It can lie either way along the armature: a thread may be wound toward the front. */
+const endOf = ({ cord, leaves_mm }: ThreadEnd): readonly [number, number] => [cord.positions[0]!, leaves_mm[0]];
 
 /**
  * Builds what the scene draws for a pattern: its armature, and its steps built
@@ -197,6 +227,22 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
   let left = bareRadiusProfile(geometry);
   /** How far from the axis a surface is at a place along the armature. */
   const radiusOf = (surface: RadiusProfile) => (x_mm: number) => profileRadiusAt(surface, stationAtX(x_mm, geometry.tyingZone.length_mm));
+  /** What holds a body at its two ends, for the body's layer. `drawnAs` is how its fibers are coloured, and `before` the surface the step was built on. */
+  const tiesOf = (key: string, step: number, { hold, off, strand }: BodyTies, shell: ShellResult, drawnAs: Omit<SceneBody["fibers"], "bundle">, before: RadiusProfile): SceneTies => {
+    const { length_mm } = geometry.tyingZone;
+    const threadOf = (wrap: Pick<ThreadWrapResult, "geometry" | "over" | "material">, covers: readonly Span[]) => {
+      const pinned = materials[wrap.material];
+      return pinned?.kind === "thread" ? ({ kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color, covers } as const) : undefined;
+    };
+    const bound = hold && threadOf(hold.wrap, threadCovers(geometry, before, hold.wrap, [hold.span.from * length_mm, hold.span.to * length_mm]));
+    // The turns that tie it off go over the end of the body, so X-ray sees through all of them.
+    const tiedOff = off && threadOf(off.wrap, ALL_TURNS);
+    return {
+      ...(hold && bound && { hold: { fibers: { ...drawnAs, bundle: { barbs: hold.fibers, barbules: roomFor(0, 0) } }, thread: bound, bindTurns: hold.bindTurns, turns: hold.wrap.totalTurns } }),
+      ...(strand && { strand: { fibers: { ...drawnAs, bundle: strand.rest }, at: (pose) => strandAt(strand, pose) } }),
+      ...(off && tiedOff && { off: { thread: tiedOff, ...flatsOf(geometry, shell, off.flat_mm) } }),
+    };
+  };
   /** Adds fibers that are laid on and pinned with thread: a tail, or a bunch tied in for a wing case. */
   const layBunch = (key: string, step: number, { fibers, held_mm, material: id, wrap }: { readonly fibers: FiberBundle; readonly held_mm: V3; readonly material: string; readonly wrap: ThreadWrapResult }): void => {
     const [material, pinned] = [materials[id], materials[wrap.material]];
@@ -215,7 +261,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         const material = materials[outcome.wrap.material];
         const { wrap, start } = outcome;
         if (material?.kind !== "thread") break;
-        layers.push({ kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: material.color, covers: threadCovers(geometry, before, wrap, start), ...(start && { start: { end: start, turns: wrap.totalTurns } }) });
+        layers.push({ kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: material.color, covers: threadCovers(geometry, before, wrap, start && endOf(start)), ...(start && { start: { end: start, turns: wrap.totalTurns } }) });
         break;
       }
       case "whip": {
@@ -244,7 +290,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         layBunch(key, step, outcome.tieIn);
         break;
       case "shell": {
-        const { shell, core } = outcome;
+        const { shell, core, wound, ties } = outcome;
         const material = materials[shell.material];
         if (material?.kind !== "fiber_bundle" && material?.kind !== "herl") break;
         const plain = { key, step, shell: shell.geometry, radiusAt: radiusOf(shell.over), level: shell.level } as const;
@@ -254,15 +300,17 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
           layers.push({ ...plain, kind: "shell", look: shellLook(rampOf(material)) });
           break;
         }
+        const drawnAs = { ramp: rampOf(material), ...(material.kind === "herl" && { iridescence: material.iridescence }) };
         layers.push({
           ...plain,
           kind: "body",
-          fibers: { bundle: fibers, ramp: rampOf(material), ...(material.kind === "herl" && { iridescence: material.iridescence }) },
+          fibers: { ...drawnAs, bundle: wound ?? fibers },
           turns: shell.totalTurns,
           underAt: radiusOf(shell.under),
           coreAt: radiusOf(core),
           ends: bodyEnds(geometry, shell),
-          ...pressedBy(steps, step, fibers),
+          ...(ties && { ties: tiesOf(key, step, ties, shell, drawnAs, before) }),
+          ...pressedBy(steps, step, outcome),
         });
         break;
       }

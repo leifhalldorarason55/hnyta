@@ -27,7 +27,7 @@
  *   before it bends, more often little than much. On the nymph, whose herl
  *   has 1.2 mm of flue, what stands free is 0.09 to 0.77 mm long. Half of it
  *   ends within 0.16 mm of the shell, one in ten goes further than 0.3, and
- *   the furthest about 0.7.
+ *   the furthest about 0.75.
  *   FLUE_PER_MM stand on each millimetre of each side of a quill. A real herl
  *   has more, and finer: these are as many as can be told apart.
  * - H5. The tufts. Flue does not stand like a brush. What is near each other
@@ -55,7 +55,7 @@
  */
 import type { Material } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
-import { barbulesOn, roomFor, write, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
+import { barbulesOn, roomFor, write, type BarbulePlace, type BarbulePose, type FiberBand, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { clearOfWalls, WALL_MM } from "./surface";
 import { sinCos } from "./trig";
@@ -77,7 +77,7 @@ export const FLUE_FREE: readonly [shortest: number, longest: number] = [0.14, 0.
 
 /** A barbule's radius at its root, in millimetres, and at its tip as a share of that. Flue is a little coarser to look at than a pheasant tail's (fibers.ts, F3). */
 export const FLUE_RADIUS_MM = 0.016;
-const FLUE_TIP = 0.35;
+export const FLUE_TIP = 0.35;
 
 /** The most pieces of quill one step makes. */
 export const MAX_QUILL_SEGMENTS = 12_000;
@@ -145,12 +145,22 @@ interface Tuft {
   readonly curls: number;
 }
 
+/** How many pieces of quill one herl is cut into. */
+const piecesOf = (turns: number): number => Math.ceil(PIECES_PER_TURN * turns);
+
+/** The herls that are wound at once (H1), each in the one colour of its quill (H6). */
+export const bandOf = ({ turns, strands }: Pick<Rope, "turns" | "strands">, material: HerlMaterial): FiberBand => ({
+  count: Math.max(1, Math.min(strands, MAX_STRANDS, Math.floor(MAX_QUILL_SEGMENTS / piecesOf(turns)))),
+  radius_mm: material.strandRadius_mm,
+  along: [0, 1],
+  shaded: false,
+});
+
 /** The herl wound on a shell. The shell's step is already checked, and so is the material. */
 export function woundHerl({ from, to, turns, strands, over }: Rope, geometry: ArmatureGeometry, material: HerlMaterial, seed: number): FiberBundle {
   const zone_mm = geometry.tyingZone.length_mm;
-  const radius_mm = material.strandRadius_mm;
-  const pieces = Math.ceil(PIECES_PER_TURN * turns);
-  const count = Math.max(1, Math.min(strands, MAX_STRANDS, Math.floor(MAX_QUILL_SEGMENTS / pieces)));
+  const { count, radius_mm } = bandOf({ turns, strands }, material);
+  const pieces = piecesOf(turns);
   const barbs = roomFor(count, pieces + 1);
   for (let j = 0, p = 0; j < count; j++) {
     for (let k = 0; k <= pieces; k++, p++) {

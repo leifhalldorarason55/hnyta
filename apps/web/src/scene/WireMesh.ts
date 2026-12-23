@@ -2,7 +2,7 @@ import type { WireGeometry } from "@hnyta/geometry";
 import { BufferAttribute, DynamicDrawUsage, type Texture } from "three";
 import { isOn, segmentsFor, type Reveal } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
+import { layerMesh, NO_XRAY, type DrawnMesh } from "./drawn";
 import type { Look } from "./look";
 import { isWound, woundSpans } from "./reach";
 import { addReveal, giveLines, type RevealUniform } from "./reveal";
@@ -27,8 +27,8 @@ export interface SceneWire {
 }
 
 /** A coil made ready to draw: `mesh` is the coil, and `ends`, which moves with it, its two ends while it is being wound (wireEnds.ts). */
-export interface DrawnWire extends Drawn {
-  readonly ends: Drawn["mesh"];
+export interface DrawnWire extends DrawnMesh {
+  readonly ends: DrawnMesh["mesh"];
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { FiberBundle, WingPose } from "@hnyta/geometry";
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshStandardMaterial } from "three";
-import type { Drawn } from "./drawn";
+import type { DrawnMesh } from "./drawn";
 import { makeFibers, type SceneFibers } from "./FiberMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
 import { onChange, whipPoseOf, wingPoseOf } from "./poses";
@@ -74,7 +74,7 @@ function tappedSheet({ span_mm: [front, rear], around, thread }: SceneWingCase):
  * any thread is. As a whip finish is wound over the roots of the legs, they go
  * down and back under it, and are still drawn here.
  */
-export function makeWingCase(layer: SceneWingCase): Drawn {
+export function makeWingCase(layer: SceneWingCase): DrawnMesh {
   const thread = makeThread(layer.thread);
   const fibers = makeFibers(layer.fibers, undefined, true);
   const spare = makeFibers(layer.spare, undefined, true);

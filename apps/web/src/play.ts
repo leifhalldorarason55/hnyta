@@ -18,8 +18,13 @@
  *   armature, and the turns of thread that pin them are then wound;
  * - a wire is brought to its place under the armature, and the turns of thread
  *   that bind it are then wound;
- * - a body grows, from the end it is wound from to the other, with its fibers
- *   on it if they are drawn;
+ * - what a body is wound with is laid on where the body starts, bound there by
+ *   its tips, and the thread is taken ahead to where the body will end. Its free
+ *   end is then taken up, and the body grows from the one end to the other with
+ *   that end going round. It is tied off there with a few turns of thread, and
+ *   what is left of the free end is trimmed. A body goes on by as much of this
+ *   as it has (the geometry package's hold.ts, strand.ts and tieoff.ts), and one
+ *   with none of it grows alone;
  * - a rib takes up the end an earlier step left free, if one did, and the wire
  *   is then wound over the body;
  * - a wing case's fibers are folded over the body, tied down in front with a
@@ -39,21 +44,29 @@
  *   there are only a few turns, and the legs going down under them are the thing
  *   to see;
  * - a body grows slower still, 0.6 s for each turn of its fibers or its herl:
- *   it has only a few turns, and each is wide enough to follow round;
+ *   it has only a few turns, and each is wide enough to follow round. The thread
+ *   that binds what it is wound with, and is then taken ahead, goes at the
+ *   thread's own pace;
  * - a slide takes 2 s, long enough to follow the bead round the bend;
  * - a push takes 0.8 s, for a move of a millimetre;
  * - laying a tail on takes 1.2 s, for a move of a few millimetres, and so does
- *   bringing a wire to its place. Taking its free end up takes 0.6 s;
+ *   bringing a wire to its place. Taking a free end up takes 0.6 s, the wire's
+ *   or a body's, and so does trimming what a body leaves of its own;
  * - folding a wing case over takes 1.5 s: it swings right over, and the eye has
- *   to follow it. Its turns of thread take 0.3 s each, slower than any other,
- *   because there are only two. Its tips take 1 s to be set;
- * - a slide, a push, a tail laid on, a wire brought or taken up, a fold and tips
- *   being set start and stop gently, as a hand does.
- * The Pheasant Tail Nymph's steps take 43.6 s: the bead 2 s, the lead 3.7 s and its
+ *   to follow it. The turns of thread that tie it down take 0.3 s each, slower
+ *   than a thread that is wound along the armature, because there are only two.
+ *   So do the three that tie a body off. Its tips take 1 s to be set;
+ * - a slide, a push, a tail laid on, a wire brought, a free end taken up or
+ *   trimmed, a fold and tips being set start and stop gently, as a hand does.
+ * The Pheasant Tail Nymph's steps take 53.6 s: the bead 2 s, the lead 3.7 s and its
  * push 0.8 s, the thread 6.7 s, the tail 1.2 s and its turns of thread 1 s,
- * the rib's wire 1.2 s and 3.4 s, the abdomen 3.6 s, the rib 0.6 s and 3 s, the
- * wing case's fibers 1.2 s and 1 s, the thorax 2.4 s, the wing case 1.5 s,
- * 0.6 s and 1 s, the whip finish 2.7 s, and ten gaps.
+ * the rib's wire 1.2 s and 3.4 s, the abdomen 9.1 s, the rib 0.6 s and 3 s, the
+ * wing case's fibers 1.2 s and 1 s, the thorax 6.9 s, the wing case 1.5 s, 0.6 s
+ * and 1 s, the whip finish 2.7 s, and ten gaps. The abdomen's 9.1 s are its
+ * fibers laid on 1.2 s, bound 1 s, the thread taken ahead 1.2 s, the free end
+ * taken up 0.6 s, the body wound 3.6 s, tied off 0.9 s and trimmed 0.6 s. The
+ * thorax's 6.9 s are the same, but for the thread taken ahead 0.2 s and the body
+ * 2.4 s.
  *
  * PROGRESS
  * Progress is the share of the whole time, gaps included, from 0, nothing on,
@@ -63,6 +76,13 @@
  * gap, and there, with nothing of it drawn yet, it is already the step going
  * on. Times that differ by rounding alone count as the same, so a progress
  * worked out for the start or the end of a part lands on it.
+ *
+ * The turns the slider tells are those of the move going on. A step may wind
+ * more than one thing, as a body's does: the thread that binds its fibers, the
+ * thread taken ahead, the body, and the thread that ties it off. The tier counts
+ * each from its own first turn. While a move goes on that does not go round,
+ * they are the turns to come, none of them on, or, after the last of them, all
+ * of those just made.
  *
  * A STEP REPEATS
  * The step going on plays from its start to its end, stays finished for HOLD_S,
@@ -153,8 +173,11 @@ export const LAY_S = 1.2;
 /** How long a wire takes to be brought to its place under the armature, in seconds. */
 export const BRING_S = 1.2;
 
-/** How long its free end takes to be taken up to where a rib's winding starts, in seconds. */
+/** How long a free end takes to be taken up to where its winding starts, a rib's or a body's, in seconds. */
 export const TAKE_S = 0.6;
+
+/** How long what is left of a body's free end takes to be trimmed, in seconds. */
+export const TRIM_S = 0.6;
 
 /** How long a wing case takes to be folded over the body, in seconds. */
 export const FOLD_S = 1.5;
@@ -168,9 +191,9 @@ export const SET_S = 1;
 /**
  * How fast the tier can have the fly tied, as so many times the paces above. At
  * a quarter, thread goes on at 1.25 turns a second, which the eye can follow
- * round. Slower than that a step takes too long to wait for: the nymph's thread
- * already takes 27 s. Twice as fast is for a tier who knows the step and wants to
- * see where it ends.
+ * round. Slower than that a step takes too long to wait for: the nymph's
+ * abdomen already takes 36 s. Twice as fast is for a tier who knows the step and
+ * wants to see where it ends.
  */
 export const SPEEDS = [0.25, 0.5, 1, 2] as const;
 export type Speed = (typeof SPEEDS)[number];
@@ -212,10 +235,12 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
  * The ways something goes on: slid along the armature, wound round it, pushed
  * along it into its place, laid down on it, or grown along it as a body is. Two
  * of a wire: brought to its place under the armature, and its free end taken up
- * to be wound. And the three a wing case makes: folded over the body, tied down
- * in front, and its tips set in place.
+ * to be wound. The three a wing case makes: folded over the body, tied down in
+ * front, and its tips set in place. And what a body's step does besides growing:
+ * its fibers are laid on, bound, the thread is taken ahead ("lead"), their free
+ * end is taken up, the body is tied down where it ends, and the rest trimmed.
  */
-export type Move = "slide" | "wind" | "push" | "lay" | "bring" | "take" | "grow" | "fold" | "tie" | "set";
+export type Move = "slide" | "wind" | "push" | "lay" | "bring" | "take" | "grow" | "fold" | "tie" | "set" | "bind" | "lead" | "trim";
 
 /** One movement of a part, from start to finish. */
 export interface Stretch {
@@ -264,7 +289,13 @@ export const layOn = (): Stretch => ({ move: "lay", duration_s: LAY_S, eased: tr
 /** A wire brought to its place under the armature, from where it is held below it. */
 export const bringUnder = (): Stretch => ({ move: "bring", duration_s: BRING_S, eased: true, turns: 0 });
 
-/** The free end of a wire taken up, from where it was left to the line its winding starts on. */
+/** What a body is wound with bound where the body starts, by so many turns of thread. */
+export const bindOn = (turns: number): Stretch => ({ ...windOn(turns, THREAD_TURNS_PER_SECOND), move: "bind" });
+
+/** The thread taken ahead from there to where the body will end, in so many open turns. */
+export const leadOn = (turns: number): Stretch => ({ ...windOn(turns, THREAD_TURNS_PER_SECOND), move: "lead" });
+
+/** A free end taken up, from where it was left to the line its winding starts on: a wire's, or that of what a body is wound with. */
 export const takeUp = (): Stretch => ({ move: "take", duration_s: TAKE_S, eased: true, turns: 0 });
 
 /** A body grown along the armature, by so many turns of what it is wound from. */
@@ -273,8 +304,11 @@ export const growOn = (turns: number): Stretch => ({ move: "grow", duration_s: t
 /** Fibers folded over the body, from where they lie behind it to where they are tied down in front of it. */
 export const foldOver = (): Stretch => ({ move: "fold", duration_s: FOLD_S, eased: true, turns: 0 });
 
-/** What is folded over tied down, with so many turns of thread. */
+/** What is folded over tied down, or a body where it ends, with so many turns of thread. */
 export const tieDown = (turns: number): Stretch => ({ move: "tie", duration_s: turns * TIE_S_PER_TURN, eased: false, turns });
+
+/** What is left of a body's free end trimmed away, once the body is wound and tied off. */
+export const trimOff = (): Stretch => ({ move: "trim", duration_s: TRIM_S, eased: true, turns: 0 });
 
 /** The tips of what was tied down set in place: some swept back as legs, and the rest trimmed away. */
 export const setTips = (): Stretch => ({ move: "set", duration_s: SET_S, eased: true, turns: 0 });
@@ -293,8 +327,22 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
       return { step, stretches: [windOn(outcome.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
     case "tail":
       return { step, stretches: [layOn(), windOn(outcome.tail.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
-    case "shell":
-      return { step, stretches: [growOn(outcome.shell.totalTurns)] };
+    case "shell": {
+      // Any of these can be missing: a body can be too short for one, or have no thread in hand (the geometry package's stack.ts).
+      const { hold, off, strand } = outcome.ties ?? {};
+      const led = hold ? hold.wrap.totalTurns - hold.bindTurns : 0;
+      return {
+        step,
+        stretches: [
+          ...(hold ? [layOn(), bindOn(hold.bindTurns)] : []),
+          ...(led > 0 ? [leadOn(led)] : []),
+          ...(strand ? [takeUp()] : []),
+          growOn(outcome.shell.totalTurns),
+          ...(off ? [tieDown(off.wrap.totalTurns)] : []),
+          ...(strand ? [trimOff()] : []),
+        ],
+      };
+    }
     case "tie_in":
       return { step, stretches: [layOn(), windOn(outcome.tieIn.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
     case "wire_tie_in":
@@ -398,7 +446,11 @@ export interface Where {
   readonly share: number;
   /** The turn going on, from 0 before the first to `turns` at the end (turnOf). */
   readonly turn: number;
-  /** How many turns the part makes, a last part of a turn counted as one; 0 for a part that does not go round. */
+  /**
+   * How many turns the move going on makes, a last part of a turn counted as
+   * one. For a move that does not go round it is those of the next one in the
+   * part that does, or else of the last that did, and 0 in a part with none.
+   */
   readonly turns: number;
   /** The move going on, or the last one made while nothing moves. Before the part has begun, its first. */
   readonly move: Move;
@@ -413,18 +465,18 @@ export function whereAt(timeline: Timeline, progress: number): Where | null {
   const part = timeline.parts[at];
   if (!part) return null;
   const shares = sharesOf(part, time_s);
-  const totalTurns = part.stretches.reduce((sum, { turns }) => sum + turns, 0);
-  const gone = part.stretches.reduce((sum, { turns }, i) => sum + turns * shares[i]!, 0);
   // The last move of which anything is made. At the very end of one, the next has not begun.
   let on = 0;
   shares.forEach((share, i) => {
     if (share > 0) on = i;
   });
+  const goesRound = part.stretches.flatMap(({ turns }, i) => (turns > 0 ? [i] : []));
+  const counted = goesRound.find((i) => i >= on) ?? goesRound.at(-1);
   return {
     part: at,
     step: part.step,
     share: shareOf(time_s, part.start_s, part.end_s - part.start_s),
-    ...turnOf(totalTurns > 0 ? gone / totalTurns : 0, totalTurns),
+    ...(counted === undefined ? turnOf(0, 0) : turnOf(shares[counted]!, part.stretches[counted]!.turns)),
     move: part.stretches[on]!.move,
     moved: shares[on]!,
   };

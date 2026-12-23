@@ -2,11 +2,12 @@
  * @hnyta/geometry: armature centerlines, frames, radius profiles and meshes,
  * the bead placed, the thread wrapped, the wire wound, the tail and other
  * bunches of fibers tied in, a wire tied in under the hook, the body shells
- * grown on them with their fibers or their herl, the wire wound over a body as
- * a rib, the wing case folded over with its legs, the whip finish that ties
- * the fly off, the loose end the thread starts with, and a runner that builds
- * a pattern's steps one on another, seats the later ones against a bead, or
- * into its bore, and builds again only from a changed step on.
+ * grown on them with their fibers or their herl, what ties a body in, its free
+ * end while it is wound and the turns that tie it off, the wire wound over a
+ * body as a rib, the wing case folded over with its legs, the whip finish that
+ * ties the fly off, the loose end the thread starts with, and a runner that
+ * builds a pattern's steps one on another, seats the later ones against a bead,
+ * or into its bore, and builds again only from a changed step on.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -33,11 +34,16 @@ export {
   BARBULES_PER_MM,
   FIBER_TIP,
   MAX_BARBULES,
+  roomFor,
+  type FiberBand,
   type FiberBundle,
   type FiberMaterial,
   type FiberSet,
 } from "./fibers";
 export { DEFAULT_STRANDS, FLUE_FREE, FLUE_PER_MM, FLUE_RADIUS_MM, MAX_QUILL_SEGMENTS, MAX_STRANDS, type HerlMaterial } from "./flue";
+export { BAND_END, ENDS, TIERS_SIDE } from "./front";
+export { FREE_END_MM, STRAND_POINTS, strandAt, strandOf, type Strand, type StrandPose, type StrandWay } from "./strand";
+export { holdAt, OPEN_PITCH, pulledTight, takesBunch, type Found, type Hold } from "./hold";
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, frameBeyond, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
@@ -64,11 +70,12 @@ export {
   MAX_SHELL_RINGS,
   SHELL_SIDES,
   type FiberWrapParams,
+  type FloorOf,
   type HerlWrapParams,
   type ShellGeometry,
   type ShellResult,
 } from "./shell";
-export { fibersNow, restack, stackSteps, type KeptBuild, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
+export { fibersNow, restack, stackSteps, type BodyTies, type KeptBuild, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
 export {
   DEFAULT_SPLAY_DEG,
   LENGTH_VARIES,
@@ -78,11 +85,12 @@ export {
   type TailTieInParams,
 } from "./tail";
 export { threadStart, type ThreadEnd } from "./threadend";
+export { TIE_OFF_TURNS, tieOffAt, type TieOff } from "./tieoff";
 export { DEFAULT_TIE_IN_COUNT, TIE_IN_VARIES, tieIn, type TieInParams, type TieInResult } from "./tiein";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";
 export { MAX_BAND_FIBERS, MAX_BAND_SEGMENTS, MAX_OVER_SHELL_MM, MIN_BAND_FIBERS } from "./winding";
-export { DEFAULT_WHIP_TURNS, pressedByTurns, WHIP_SECTION, whipFinish, whipPlace, type Band, type WhipFinishParams, type WhipFinishResult } from "./whip";
+export { DEFAULT_WHIP_TURNS, pressedByTurns, RISES_BESIDE, WHIP_SECTION, whipFinish, whipPlace, type Band, type WhipFinishParams, type WhipFinishResult } from "./whip";
 export {
   COLLAR_TURNS,
   DEFAULT_ARCH,
@@ -100,7 +108,7 @@ export {
   type WingMotion,
   type WingPose,
 } from "./wingcase";
-export { WIRE_SECTIONS_PER_TURN, WIRE_SIDES, wireWrap, type WireGeometry, type WireWrapParams, type WireWrapResult } from "./wire";
+export { coilReach, WIRE_SECTIONS_PER_TURN, WIRE_SIDES, wireWrap, type WireGeometry, type WireWrapParams, type WireWrapResult } from "./wire";
 export { FREE_MM, TAG_PITCH, wireTieIn, type WireTieInResult } from "./wiretie";
 export { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, threadWrap, type ThreadWrapParams, type ThreadWrapResult } from "./wrap";
 export type {

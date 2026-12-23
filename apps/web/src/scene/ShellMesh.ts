@@ -2,7 +2,7 @@ import type { ShellGeometry } from "@hnyta/geometry";
 import { BufferAttribute, FrontSide, MeshStandardMaterial } from "three";
 import { cutAt, isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
+import { layerMesh, NO_XRAY, type DrawnMesh } from "./drawn";
 import { glassOf } from "./glass";
 import { bodyGlass, type Look } from "./look";
 import { isWound, woundSpans } from "./reach";
@@ -25,8 +25,8 @@ export interface SceneShell {
 }
 
 /** A shell made ready to draw: `mesh` is the shell, and `front` the disc over its moving front while it grows. */
-export interface DrawnShell extends Drawn {
-  readonly front: Drawn["mesh"];
+export interface DrawnShell extends DrawnMesh {
+  readonly front: DrawnMesh["mesh"];
 }
 
 /**

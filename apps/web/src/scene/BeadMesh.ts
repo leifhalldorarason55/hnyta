@@ -2,7 +2,7 @@ import type { Frame, Mesh } from "@hnyta/geometry";
 import { FrontSide, Matrix4, type Texture } from "three";
 import { isOn } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
+import { layerMesh, NO_XRAY, type DrawnMesh } from "./drawn";
 import { glassOf } from "./glass";
 import { beadGlass, type Look } from "./look";
 import { ballReach, cutBallOf } from "./reach";
@@ -47,7 +47,7 @@ export function frameMatrix(frame: Frame): Matrix4 {
  * The bead goes on by its slide: it is drawn where its way has brought it, and
  * not at all before it has started.
  */
-export function makeBead(bead: SceneBead, sky: Texture | null): Drawn {
+export function makeBead(bead: SceneBead, sky: Texture | null): DrawnMesh {
   const geometry = toBufferGeometry(bead.mesh);
   const material = lookMaterial(bead.look, sky);
   // The coil in its bore shows through it, also on its way round the bend.

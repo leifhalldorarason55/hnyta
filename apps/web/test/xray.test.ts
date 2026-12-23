@@ -9,8 +9,9 @@ import { AddEquation, Color, CustomBlending, LinearSRGBColorSpace, Mesh, OneFact
 import { describe, expect, it } from "vitest";
 import { loadContent } from "../src/content";
 import { revealAt } from "../src/play";
+import type { SceneBody } from "../src/scene/BodyMesh";
 import { ALL_TURNS } from "../src/scene/covers";
-import type { Drawn } from "../src/scene/drawn";
+import type { Drawn, DrawnMesh } from "../src/scene/drawn";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
 import { beadGlass, bodyGlass, shellLook, threadGlass, type GlassLook } from "../src/scene/look";
 import type { Shaders } from "../src/scene/reveal";
@@ -19,6 +20,7 @@ import { scenePatternOf } from "../src/scene/sceneArmature";
 import { makeShell } from "../src/scene/ShellMesh";
 import { makeThread, type SceneThread } from "../src/scene/ThreadMesh";
 import { setXray } from "../src/scene/xray";
+import { bodyParts, type Drawable } from "./bodyParts";
 
 const read = (file: string): unknown => JSON.parse(readFileSync(new URL(`../../../content/${file}`, import.meta.url), "utf8"));
 interface PatternJson {
@@ -68,7 +70,7 @@ function drawnAs(mesh: Mesh): "glass" | "solid" | "both" | "hidden" {
 /** A thread is glass where it covers, all along or in part, and solid where nothing is under it. */
 const threadAs = (thread: SceneThread) => (thread.covers.length === 0 ? "solid" : thread.covers === ALL_TURNS || (thread.covers[0]![0] === 0 && thread.covers[0]![1] === 1) ? "glass" : "both");
 
-/** What the first mesh of each kind of layer has to be drawn as, by the rule. What else a layer has is solid, but for a front or a face that closes the first mesh. */
+/** What the first mesh of each kind of layer has to be drawn as, by the rule, and of a body its shell. What else a layer has is solid, but for a front or a face that closes the first mesh. */
 function ruleFor(layer: SceneLayer): "glass" | "solid" | "both" {
   switch (layer.kind) {
     case "bead":
@@ -102,7 +104,7 @@ function pictureOf({ layers, timeline, drawn }: ReturnType<typeof open>, progres
 describe("what X-ray sees through", () => {
   it.each(FLIES)("$file: what goes round something tied on, by the kind of its step, and nothing solid goes missing", ({ json }) => {
     const { layers, timeline, drawn } = open(json);
-    for (const progress of [0.05, 0.31, 0.62, 1]) {
+    for (const progress of [0.05, 0.31, 0.45, 0.5, 0.58, 0.62, 0.78, 0.86, 1]) {
       showLayers(drawn, revealAt(timeline, progress));
       setXray(drawn, false);
       const plain = drawn.map(({ mesh }) => meshesOf(mesh).map(({ visible }) => visible));
@@ -111,12 +113,16 @@ describe("what X-ray sees through", () => {
         const layer = layers[i]!;
         meshesOf(mesh).forEach((each, k) => {
           const said = `${layer.kind}, mesh ${k}, at ${progress}`;
-          // A body's fibers alone are left out, and the held piece of a loose end alone comes in.
-          const [fiber, held] = [layer.kind === "body" && k > 0, layer.kind === "thread" && layer.start !== undefined && k === 2];
+          // The fibers wound on a body alone are left out, and the held piece of a loose end alone comes in.
+          const its = layer.kind === "body" ? bodyParts({ mesh }, layer) : undefined;
+          const [fiber, held] = [its !== undefined && its.wound.some((one) => one === each), layer.kind === "thread" && layer.start !== undefined && k === 2];
           expect(each.visible, said).toBe(held || (!fiber && plain[i]![k]!));
           if (!each.visible) return;
           const closes = layer.kind === "thread" && !layer.start && k === 1;
-          expect(drawnAs(each), said).toBe(k === 0 || closes ? ruleFor(layer) : "solid");
+          // The turns that tie a body in go over what they hold and what is under it, and those that tie it off over its end, with the faces that close them. What it is wound with is solid.
+          const [bound, off] = [its !== undefined && each === its.bound, its !== undefined && (each === its.tiedOff || each.parent === its.tiedOff)];
+          const rule = bound ? threadAs((layer as SceneBody).ties!.hold!.thread) : ruleFor(layer);
+          expect(drawnAs(each), said).toBe((its ? each === its.shell || bound || off : k === 0 || closes) ? rule : "solid");
         });
         expect(xray.xrayOnly, layer.kind).toHaveLength(layer.kind === "thread" && layer.start ? 1 : 0);
       });
@@ -133,7 +139,7 @@ describe("what X-ray sees through", () => {
     for (const json of [nymph, frances]) {
       const { layers, timeline, drawn } = open(json);
       const at = layers.findIndex(({ kind }) => kind === "thread");
-      const { mesh, xray } = drawn[at]!;
+      const { mesh, xray } = drawn[at]! as Drawn as DrawnMesh;
       showLayers(drawn, revealAt(timeline, 1));
       setXray(drawn, true);
       const { groups } = mesh.geometry;
@@ -149,16 +155,48 @@ describe("what X-ray sees through", () => {
     }
   });
 
-  it("leaves a body's own fibers out, every one of them, and draws a body that has none as glass with its front", () => {
+  it("sees through a body, the thread under it and the turns that tie it off, in that order, and shows what it is wound with, and all as it was once it is off again, in the middle and at the end of every stretch", () => {
     const { layers, drawn, timeline } = open(nymph);
-    const bodies = layers.flatMap((layer, i) => (layer.kind === "body" ? [{ layer, drawn: drawn[i]! }] : []));
+    const bodies = layers.flatMap((layer, i) => (layer.kind === "body" ? [{ layer, part: timeline.parts[i]!, drawn: drawn[i]! }] : []));
     expect(bodies).toHaveLength(2);
-    showLayers(drawn, revealAt(timeline, 1));
-    setXray(drawn, true);
-    for (const { layer, drawn: { mesh, xray } } of bodies) {
-      expect(mesh.children.length).toBeGreaterThan(0);
-      expect(new Set(xray.plainOnly)).toEqual(new Set(mesh.children));
-      expect(mesh.children.every(({ visible }) => !visible)).toBe(true);
+    for (const { layer, part, drawn: made } of bodies) {
+      const { shell, wound, bound, tiedOff, held, free } = bodyParts(made, layer);
+      const faces = tiedOff!.children[0] as Mesh;
+      // The thread that ties it in is under the body, and the one that ties it off over it: the film of each is drawn after what it covers.
+      expect(made.xray.glass.map((each) => each.mesh)).toEqual([bound, shell, tiedOff, faces]);
+      expect(made.xray.plainOnly).toEqual(wound);
+      const all = [bound!, shell, ...wound, tiedOff!, faces, ...held!, ...free!];
+      const moments = part.stretches.flatMap(({ move, duration_s }, i) => {
+        const from_s = part.start_s + part.stretches.slice(0, i).reduce((sum, before) => sum + before.duration_s, 0);
+        return [0.5, 1].map((share) => ({ move, share, time_s: from_s + share * duration_s }));
+      });
+      expect(moments).toHaveLength(14);
+      for (const { move, share, time_s } of moments) {
+        const said = `${move}, ${share}`;
+        const at = part.stretches.findIndex((stretch) => stretch.move === move);
+        const [on, grown, tying, trimmed] = [at >= 1, at >= 4, at >= 5, move === "trim" && share === 1];
+        const [closed, seen] = [move === "tie" && share === 0.5, (is: boolean) => (is ? "solid" : "hidden")];
+        showLayers(drawn, revealAt(timeline, time_s / timeline.total_s));
+        const plain = all.map(({ visible }) => visible);
+        // The fibers hang under the shell, so they are hidden with it.
+        expect(all.map((each) => each.visible && (!wound.includes(each as Drawable) || shell.visible)), said).toEqual([on, grown, grown, grown, tying, closed, true, true, !trimmed, !trimmed]);
+        setXray(drawn, true);
+        const [as, film] = [all.map(drawnAs), (is: boolean) => (is ? "glass" : "hidden")];
+        expect(as, said).toEqual([film(on), film(grown), "hidden", "hidden", film(tying), film(closed), "solid", "solid", seen(!trimmed), seen(!trimmed)]);
+        // Shown again while X-ray is on, as for every frame, nothing of it comes back.
+        showLayers(drawn, revealAt(timeline, time_s / timeline.total_s));
+        expect(all.map(drawnAs), said).toEqual(as);
+        setXray(drawn, false);
+        expect(all.map(({ visible }) => visible), said).toEqual(plain);
+      }
+    }
+  });
+
+  it("draws a body that has no fibers as glass with its front", () => {
+    const { layers } = open(nymph);
+    const bodies = layers.filter((layer) => layer.kind === "body");
+    expect(bodies).toHaveLength(2);
+    for (const layer of bodies) {
       const shell = makeShell({ ...layer, kind: "shell", look: shellLook(layer.fibers.ramp) });
       shell.show({ grow: 0.5 });
       setXray([shell], true);
@@ -200,12 +238,14 @@ describe("the films", () => {
         read.add(name);
       }
     }
-    expect([...read].sort()).toEqual(["ends", "p", "turns", "wound"]);
+    expect([...read].sort()).toEqual(["ends", "p", "tied", "turns", "wound"]);
   });
 
-  it("are each in their own layer's colour, a body's in that of its fibers and not of the dark between them", () => {
-    /** The film a layer is seen through, by the library's colour for it. A wire and a rib have none. */
-    const lookOf = (layer: SceneLayer): GlassLook | null => {
+  it("are each in their own layer's colour, a body's in that of its fibers and not of the dark between them, and the turns' that tie it in and off in the thread's", () => {
+    /** The film a layer is seen through, by the library's colour for it, or one of the further ones it has. A wire and a rib have none. */
+    const lookOf = (layer: SceneLayer, part: number): GlassLook | null => {
+      // The body itself is the second of its four, over the thread that ties it in and under the turns that tie it off and their faces.
+      if (layer.kind === "body" && part !== 1) return threadGlass((part === 0 ? layer.ties!.hold! : layer.ties!.off!).thread.color);
       if ("thread" in layer) return threadGlass(layer.thread.color);
       if (layer.kind === "thread") return threadGlass(layer.color);
       if (layer.kind === "body") return bodyGlass(shellLook(layer.fibers.ramp).color);
@@ -215,8 +255,8 @@ describe("the films", () => {
     for (const { json } of FLIES) {
       const { layers, drawn } = open(json);
       drawn.forEach(({ xray }, i) => {
-        for (const { worn } of xray.glass) {
-          const { color, face, rim } = lookOf(layers[i]!)!;
+        for (const [part, { worn }] of xray.glass.entries()) {
+          const { color, face, rim } = lookOf(layers[i]!, part)!;
           const { ink, film } = bound([worn].flat()[0]!) as { ink: { value: Color }; film: { value: number[] } };
           expect(ink.value, layers[i]!.kind).toEqual(new Color().setStyle(color, LinearSRGBColorSpace));
           expect(film.value).toEqual([face, rim]);

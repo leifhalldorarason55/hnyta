@@ -82,7 +82,7 @@
  *   each turn the place it leaves from goes back by a width of the thread. It
  *   is as long as it was, piece by piece, and as long as a piece of it begins
  *   in front of that edge it ends no higher than the thread lies. On the nymph
- *   the legs come out 1.17 mm from the axis, 55 to 70 degrees round from the
+ *   the legs come out 1.17 mm from the axis, 47 to 60 degrees round from the
  *   top on either side. The barbules on the case and the legs go under the
  *   thread too, and none is left in front of it. The step's own result does not
  *   change: `wingCaseAt` makes this pose when it is told which turns hold the

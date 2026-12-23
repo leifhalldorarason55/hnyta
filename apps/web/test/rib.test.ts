@@ -6,7 +6,7 @@
  * is the geometry package's, and tested there.
  */
 import { caughtUnder, LEAD_TURNS, ribAt, type FiberBundle, type RibPose } from "@hnyta/geometry";
-import { Raycaster, ShaderLib, Vector3, type BufferGeometry, type Mesh, type MeshStandardMaterial } from "three";
+import { Raycaster, ShaderLib, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
@@ -14,6 +14,7 @@ import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import { loadContent } from "../src/content";
 import { initialPlay, progressAt, revealAt } from "../src/play";
 import { makeBody } from "../src/scene/BodyMesh";
+import type { Drawn } from "../src/scene/drawn";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
 import { ribPoseOf } from "../src/scene/poses";
 import { makeRib } from "../src/scene/RibMesh";
@@ -22,6 +23,7 @@ import { scenePatternOf } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
 import { sharedSky } from "../src/scene/sky";
 import { makeTiedWire } from "../src/scene/TiedWireMesh";
+import { bodyParts, type Drawable } from "./bodyParts";
 
 const content = loadContent(armaturesJson, materialsJson, { "nymph.json": nymphJson });
 const [entry] = content.patterns;
@@ -41,7 +43,6 @@ const sceneOf = (changed: typeof nymphJson.steps) => {
   return scenePatternOf(loaded, content.materials);
 };
 
-type Drawable = Mesh<BufferGeometry, MeshStandardMaterial>;
 const placesOf = (mesh: Drawable) => mesh.geometry.getAttribute("position").array as Float32Array;
 /** Whether two buffers hold the same bytes. Comparing them number by number takes much longer. */
 const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
@@ -190,22 +191,27 @@ describe("a rib made ready to draw", () => {
 
 describe("the abdomen under the rib", () => {
   const stripsFor = (bundle: FiberBundle) => stripsOf(bundle, abdomen.fibers.ramp).positions;
-  const solid = ({ mesh }: { readonly mesh: Drawable }) => (mesh.children as Drawable[])[0]!;
+  /** The abdomen's own fibers, their solid pieces: every one of them has the same places. */
+  const solid = (drawn: Pick<Drawn, "mesh">, body = abdomen) => bodyParts(drawn, body).wound[0];
+  /** How far the abdomen's own step is once it is done, which it is told as it is told of a later one. */
+  const own = { grow: 1, tie: 1, trim: 1 };
 
-  it("has its fibers as they were wound until the wire comes by, then beside the wire, and as they were again when the tying goes back", () => {
+  it("has its fibers as its tie-off left them until the wire comes by, then beside the wire, and as they were again when the tying goes back", () => {
     const drawn = makeBody(abdomen);
-    const wound = stripsFor(abdomen.fibers.bundle);
+    // The runner's own again: the abdomen's, with the turns on that tie it off.
+    const tiedOff = abdomen.presses![0]!.at(1);
+    const before = stripsFor(tiedOff);
     const at = (later: RibPose) => {
-      drawn.show({ grow: 1 }, { ...later });
+      drawn.show(own, own, { ...later });
       return placesOf(solid(drawn));
     };
-    expect(same(at({ take: 0, wind: 0 }), wound)).toBe(true);
+    expect(same(at({ take: 0, wind: 0 }), before)).toBe(true);
     // The runner's own fibers under the finished rib.
     expect(same(at({ take: 1, wind: 1 }), stripsFor(built.presses[0]!.fibers))).toBe(true);
     const half = { take: 1, wind: 0.5 };
-    expect(same(at(half), stripsFor(caughtUnder(built.rib, abdomen.fibers.bundle, half)))).toBe(true);
-    expect(same(placesOf(solid(drawn)), wound)).toBe(false);
-    expect(same(at({ take: 0, wind: 0 }), wound)).toBe(true);
+    expect(same(at(half), stripsFor(caughtUnder(built.rib, tiedOff, half)))).toBe(true);
+    expect(same(placesOf(solid(drawn)), before)).toBe(false);
+    expect(same(at({ take: 0, wind: 0 }), before)).toBe(true);
     drawn.dispose();
   });
 
@@ -214,10 +220,11 @@ describe("the abdomen under the rib", () => {
     const body = scene.layers.find((layer) => layer.kind === "body")!;
     if (body.kind !== "body") throw new Error("the abdomen has fibers");
     const drawn = makeBody(body);
-    drawn.show({ grow: 1 }, { wind: 0 });
-    expect(same(placesOf(solid(drawn)), stripsOf(body.fibers.bundle, body.fibers.ramp).positions)).toBe(true);
-    drawn.show({ grow: 1 }, { wind: 0.5 });
-    expect(same(placesOf(solid(drawn)), stripsOf(body.fibers.bundle, body.fibers.ramp).positions)).toBe(false);
+    const before = stripsOf(body.presses![0]!.at(1), body.fibers.ramp).positions;
+    drawn.show(own, own, { wind: 0 });
+    expect(same(placesOf(solid(drawn, body)), before)).toBe(true);
+    drawn.show(own, own, { wind: 0.5 });
+    expect(same(placesOf(solid(drawn, body)), before)).toBe(false);
     drawn.dispose();
   });
 
@@ -230,9 +237,10 @@ describe("the abdomen under the rib", () => {
     expect([first, second].map(({ presses }) => presses.map(({ step }) => step))).toEqual([[5], [5]]);
     const body = scene.layers.find((layer) => layer.kind === "body" && layer.step === 5)!;
     if (body.kind !== "body") throw new Error("the abdomen has fibers");
-    expect(body.changedBy).toEqual([at]);
-    expect(body.presses).toHaveLength(1);
-    expect(body.presses![0]!.at(1, 1)).toBe(first.presses[0]!.fibers);
+    // Its own step, for its tie-off, and then the one rib.
+    expect(body.changedBy).toEqual([5, at]);
+    expect(body.presses).toHaveLength(2);
+    expect(body.presses![1]!.at(1, 1)).toBe(first.presses[0]!.fibers);
   });
 
   it("stays as the rib left it to the end, and is so when the finished fly is the first thing shown, as with reduced motion", () => {
@@ -255,7 +263,7 @@ describe("the wire's free end as the fly is played", () => {
     let [byTie, byRib] = [0, 0];
     for (const time_s of [...Array.from({ length: 101 }, (_, i) => (timeline.total_s * i) / 100), tie.start_s, wind.start_s, wind.start_s + 1e-6, wind.start_s + 0.6, wind.end_s]) {
       showAt(time_s);
-      const [first, second] = [isDrawn(wire) && wire.geometry.drawRange.count === whole, isDrawn(wound.mesh)];
+      const [first, second] = [isDrawn(wire) && wire.geometry.drawRange.count === whole, isDrawn(wound.mesh as Drawable)];
       expect([first, second], `${time_s} s`).toEqual([time_s > tie.start_s + 1e-9 && time_s <= wind.start_s + 1e-9, time_s > wind.start_s + 1e-9]);
       // The tag is there all the while.
       expect(isDrawn(wire), `${time_s} s`).toBe(time_s > tie.start_s + 1e-9);
@@ -277,11 +285,11 @@ describe("the wire's free end as the fly is played", () => {
     showAt(wind.start_s);
     const before = tipOf(wire, tied.wire);
     showAt(wind.start_s + 1e-5);
-    expect(tipOf(wound.mesh, rib.wire).distanceTo(before)).toBeLessThan(0.03);
+    expect(tipOf(wound.mesh as Drawable, rib.wire).distanceTo(before)).toBeLessThan(0.03);
     // From the taking to the winding, a hundredth of a second apart: as far as the wire's tip goes in any other.
     showAt(wind.start_s + 0.595);
-    const taken = tipOf(wound.mesh, rib.wire);
+    const taken = tipOf(wound.mesh as Drawable, rib.wire);
     showAt(wind.start_s + 0.605);
-    expect(tipOf(wound.mesh, rib.wire).distanceTo(taken)).toBeLessThan(0.5);
+    expect(tipOf(wound.mesh as Drawable, rib.wire).distanceTo(taken)).toBeLessThan(0.5);
   });
 });

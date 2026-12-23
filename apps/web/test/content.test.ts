@@ -1,4 +1,4 @@
-import { beadFrameAt, buildArmature, caughtUnder, pressedUnder, profileRadiusAt, PROFILE_SAMPLES, ribAt, stackSteps, WING_DONE, wingCaseAt, type StepOutcome } from "@hnyta/geometry";
+import { beadFrameAt, buildArmature, caughtUnder, pressedByTurns, pressedUnder, profileRadiusAt, PROFILE_SAMPLES, ribAt, stackSteps, strandAt, WING_DONE, wingCaseAt, type StepOutcome } from "@hnyta/geometry";
 import { armatureRadius_mm, tyingLength_mm, type Step } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
 import armatures from "../../../content/armatures.json";
@@ -254,7 +254,7 @@ describe("scenePatternOf", () => {
     expect(tail.thread.radiusAt(0.97 * L)).toBeCloseTo(0.38, 9);
   });
 
-  it("draws the nymph's abdomen with its fibers and its thorax with its herl, and grows them on by their turns", () => {
+  it("draws the nymph's abdomen with its fibers and its thorax with its herl, ties each in, grows it on by its turns, ties it off with three turns of thread and trims it", () => {
     const entry = loaded("pheasant-tail-nymph-bh.json");
     const { layers, timeline, steps, surface } = scenePatternOf(entry, content.materials);
     const [bodies, shells] = [layersOf(layers, "body"), layersOf(layers, "shell")];
@@ -262,35 +262,43 @@ describe("scenePatternOf", () => {
     const [abdomen, thorax] = [bodies[0]!, bodies[1]!];
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
     const expected = [
-      { drawn: abdomen, step: 5, turns: 6 },
-      { drawn: thorax, step: 8, turns: 4 },
+      { drawn: abdomen, step: 5, turns: 6, led: 6 },
+      { drawn: thorax, step: 8, turns: 4, led: 1 },
     ];
-    expected.forEach(({ drawn, step, turns }) => {
+    expected.forEach(({ drawn, step, turns, led }) => {
       const built = steps[step]!;
       if (built.status !== "built" || built.kind !== "shell") throw new Error("a body wrap is built, as a shell");
       expect(drawn.step).toBe(step);
       expect(drawn.shell).toBe(built.shell.geometry);
       expect(drawn.level).toBe(built.shell.level);
       const part = timeline.parts[layers.indexOf(drawn)]!;
-      expect(part.stretches).toEqual([{ move: "grow", duration_s: turns * 0.6, eased: false, turns }]);
+      expect(part.stretches).toEqual([
+        { move: "lay", duration_s: 1.2, eased: true, turns: 0 },
+        { move: "bind", duration_s: 1, eased: false, turns: 5 },
+        { move: "lead", duration_s: led / 5, eased: false, turns: led },
+        { move: "take", duration_s: 0.6, eased: true, turns: 0 },
+        { move: "grow", duration_s: turns * 0.6, eased: false, turns },
+        { move: "tie", duration_s: expect.closeTo(0.9, 12), eased: false, turns: 3 },
+        { move: "trim", duration_s: 0.6, eased: true, turns: 0 },
+      ]);
       // It says how far out the surface is that it leaves, for the ring that marks a station.
       const middle = (built.shell.span.from + built.shell.span.to) / 2;
       expect(drawn.radiusAt(middle * L)).toBe(profileRadiusAt(built.shell.over, middle));
     });
     const [wound, ofHerl] = [steps[5]!, steps[8]!];
     if (wound.status !== "built" || wound.kind !== "shell" || ofHerl.status !== "built" || ofHerl.kind !== "shell") throw new Error("both are built, as shells");
-    // The abdomen's fibers are the runner's own, in its material's colours. They go round as often as the body has turns.
+    // The abdomen's fibers are the runner's own as they were wound, before the thread comes over them, in its material's colours. They go round as often as the body has turns.
     const [feather, herl] = [content.materials[wound.shell.material], content.materials[ofHerl.shell.material]];
     if (feather?.kind !== "fiber_bundle" || herl?.kind !== "herl") throw new Error("the abdomen is wound from fibers and the thorax from herl");
-    expect(abdomen.fibers.bundle).toBe(wound.shell.fibers);
+    expect(abdomen.fibers.bundle).toBe(wound.wound);
     expect(abdomen.fibers.ramp).toEqual(feather.colorRamp);
     expect(abdomen.turns).toBe(6);
-    // It is wound on the rib's wire where the tail is pinned near the rear, and on the lead near the front. Its front comes down to what goes all the way round there: the thread, and the lead.
-    expect(abdomen.underAt(0.97 * L)).toBeCloseTo(0.48, 9);
-    expect(abdomen.coreAt(0.97 * L)).toBeCloseTo(0.27, 9);
-    expect([abdomen.underAt, abdomen.coreAt].map((at) => at(0.45 * L))).toEqual([expect.closeTo(0.24 + 0.38, 9), expect.closeTo(0.24 + 0.38, 9)]);
+    // It is wound on the rib's wire where the tail is pinned near the rear, and on the lead near the front, and on both over the thread that ties its fibers in and is taken ahead. Its front comes down to the same without the wire: to the turns that tie its own fibers in, over the thread of the base, the turns that bind the tail and the wire, and two layers of those fibers, and to the thread taken ahead over the lead.
+    expect(abdomen.underAt(0.97 * L)).toBeCloseTo(0.48 + 0.03, 9);
+    expect(abdomen.coreAt(0.97 * L)).toBeCloseTo(0.27 + 2 * 0.03 + 2 * 0.04 + 0.03, 9);
+    for (const at of [abdomen.underAt, abdomen.coreAt]) expect(at(0.45 * L)).toBeCloseTo(0.24 + 0.38 + 0.03, 6);
     // So are the thorax's herls and their flue.
-    expect(thorax.fibers.bundle).toBe(ofHerl.shell.fibers);
+    expect(thorax.fibers.bundle).toBe(ofHerl.wound);
     expect(thorax.fibers.ramp).toEqual(herl.colorRamp);
     // Herl glints as much as its material says, and pheasant tail not at all.
     expect(thorax.fibers.iridescence).toBe(herl.iridescence);
@@ -307,6 +315,103 @@ describe("scenePatternOf", () => {
     expect(profileRadiusAt(surface, 0.31)).toBeGreaterThan(1.1 + 0.2);
   });
 
+  it("draws the turns that tie the nymph's bodies off where the runner has them, in the colour of the thread in hand, beside the abdomen's end and on the thorax's, which goes down flat under them", () => {
+    const entry = loaded("pheasant-tail-nymph-bh.json");
+    const { layers, steps } = scenePatternOf(entry, content.materials);
+    const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
+    const inHand = layersOf(layers, "tail")[0]!.thread.color;
+    const drawn = layersOf(layers, "body").map((layer) => {
+      const built = steps[layer.step]!;
+      if (built.status !== "built" || built.kind !== "shell" || !built.ties?.off || !built.wound || !layer.ties) throw new Error("both bodies are tied off");
+      const { off } = built.ties;
+      const { thread, flat } = layer.ties.off!;
+      expect(thread).toMatchObject({ kind: "thread", key: layer.key, step: layer.step, color: inHand, covers: [[0, 1]] });
+      expect(thread.wrap).toBe(off.wrap.geometry);
+      const middle = (off.wrap.span.from + off.wrap.span.to) / 2;
+      expect(thread.radiusAt(middle * L)).toBe(profileRadiusAt(off.wrap.over, middle));
+      // As much of the last turns as the thread lies on, in turns of the body.
+      expect(flat).toBeCloseTo((off.flat_mm * built.shell.totalTurns) / Math.abs((built.shell.span.to - built.shell.span.from) * L), 6);
+      return { past: off.past, flat };
+    });
+    expect(drawn).toEqual([{ past: true, flat: 0 }, { past: false, flat: expect.closeTo(0.679, 3) }]);
+  });
+
+  it("draws what the nymph's bodies are wound with as the runner ties it in, coloured as the body is, with the turns that hold it and those that are taken ahead in the colour of the thread in hand, and its free end in any pose", () => {
+    const entry = loaded("pheasant-tail-nymph-bh.json");
+    const { layers, steps } = scenePatternOf(entry, content.materials);
+    const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
+    const inHand = layersOf(layers, "tail")[0]!.thread.color;
+    const bodies = layersOf(layers, "body");
+    expect(bodies).toHaveLength(2);
+    const seenThrough = bodies.map((layer) => {
+      const built = steps[layer.step]!;
+      if (built.status !== "built" || built.kind !== "shell" || !built.ties?.hold || !built.ties.strand || !layer.ties?.hold || !layer.ties.strand) throw new Error("both bodies are tied in, and have a free end");
+      const { hold, strand } = built.ties;
+      const { bundle, ...colours } = layer.fibers;
+      // The held fibers have been stripped where the thread holds them, so they have no barbules.
+      expect(layer.ties.hold).toMatchObject({ ...{ bindTurns: 5, turns: hold.wrap.totalTurns }, fibers: colours });
+      expect(layer.ties.hold.fibers.bundle.barbs).toBe(hold.fibers);
+      expect(layer.ties.hold.fibers.bundle.barbules.pointCount).toBe(0);
+      expect(layer.ties.hold.thread).toMatchObject({ kind: "thread", key: layer.key, step: layer.step, color: inHand });
+      expect(layer.ties.hold.thread.wrap).toBe(hold.wrap.geometry);
+      const middle = (hold.span.from + hold.span.to) / 2;
+      expect(layer.ties.hold.thread.radiusAt(middle * L)).toBe(profileRadiusAt(hold.wrap.over, middle));
+      // Its free end hangs as the tie-in leaves it until it is taken up, and is then the geometry package's own.
+      expect(layer.ties.strand.fibers).toMatchObject(colours);
+      expect(layer.ties.strand.fibers.bundle).toBe(strand.rest);
+      const pose = { take: 1, wound: 1.3, tie: 0, trim: 0 };
+      const [drawn, made] = [layer.ties.strand.at(pose), strandAt(strand, pose)];
+      for (const set of ["barbs", "barbules"] as const) expect(Buffer.from(drawn[set].positions.buffer).equals(Buffer.from(made[set].positions.buffer)), set).toBe(true);
+      return layer.ties.hold.thread.covers;
+    });
+    // X-ray sees through all of the thread of both: it holds the fibers, and goes on over the base, the lead and the abdomen's own tie-off.
+    expect(seenThrough).toEqual([[[0, 1]], [[0, 1]]]);
+  });
+
+  it("draws of a body's ties those that it has, and has none for a body that begins on a bunch tied in for it but the turns that tie it off", () => {
+    const entry = loaded("pheasant-tail-nymph-bh.json");
+    const steps = entry.pattern.steps;
+    const abdomen = steps[5]!;
+    if (abdomen.op !== "fiber_wrap") throw new Error("the nymph's sixth step winds its abdomen");
+    // The same fibers, tied in by a step of their own where the body starts, and then somewhere else.
+    const tiedAt = (at: number): Step => ({ id: "own", op: "tie_in", params: { material: abdomen.params.material, station: at, count: 8, pointing: "rear" } });
+    const bodyAfter = (at: number) => {
+      const scene = scenePatternOf({ ...entry, pattern: { ...entry.pattern, steps: [...steps.slice(0, 5), tiedAt(at), abdomen] } }, content.materials);
+      expect(scene.steps.map(({ status }) => status)).toEqual(Array(7).fill("built"));
+      return { ties: Object.keys(layersOf(scene.layers, "body")[0]!.ties ?? {}), moves: scene.timeline.parts.at(-1)!.stretches.map(({ move }) => move) };
+    };
+    expect(bodyAfter(abdomen.params.from)).toEqual({ ties: ["off"], moves: ["grow", "tie"] });
+    expect(bodyAfter(0.8)).toEqual({ ties: ["hold", "strand", "off"], moves: ["lay", "bind", "lead", "take", "grow", "tie", "trim"] });
+  });
+
+  it("presses the fibers of a body down with the turns that tie it off, as the runner does, before a later step has them, and draws a body with no thread in hand as it was drawn before", () => {
+    const entry = loaded("pheasant-tail-nymph-bh.json");
+    const { layers, steps } = scenePatternOf(entry, content.materials);
+    for (const layer of layersOf(layers, "body")) {
+      const built = steps[layer.step]!;
+      if (built.status !== "built" || built.kind !== "shell" || !built.ties?.off || !built.wound) throw new Error("both bodies are tied off");
+      const { wrap } = built.ties.off;
+      const own = layer.presses![0]!;
+      expect(own.poseOf({ grow: 1, tie: 0.4 })).toEqual([0.4]);
+      expect(own.poseOf({ grow: 1 })).toEqual([1]);
+      const [half, made] = [own.at(0.5), pressedByTurns(wrap, built.wound, 1.5)];
+      expect(Buffer.from(half.barbs.positions.buffer).equals(Buffer.from(made.barbs.positions.buffer))).toBe(true);
+      expect(Buffer.from(half.barbules.positions.buffer).equals(Buffer.from(made.barbules.positions.buffer))).toBe(true);
+      // Tied off it is the copy the runner has made already.
+      expect(own.at(1)).toBe(built.shell.fibers);
+    }
+    const [bead, , , , , abdomen, , , thorax] = entry.pattern.steps;
+    const bare = scenePatternOf({ ...entry, pattern: { ...entry.pattern, steps: [bead!, abdomen!, thorax!] } }, content.materials);
+    const bodies = layersOf(bare.layers, "body");
+    expect(bodies.map(({ step }) => step)).toEqual([1, 2]);
+    for (const layer of bodies) {
+      const built = bare.steps[layer.step]!;
+      if (built.status !== "built" || built.kind !== "shell") throw new Error("both are built");
+      expect(["ties", "changedBy", "presses"].filter((key) => key in layer)).toEqual([]);
+      expect(layer.fibers.bundle).toBe(built.shell.fibers);
+    }
+  });
+
   it("draws the bunch the nymph's wing case is folded from as a tail is drawn, and knows which step takes it over", () => {
     const { layers, timeline, steps } = scenePatternOf(loaded("pheasant-tail-nymph-bh.json"), content.materials);
     const built = steps[7]!;
@@ -320,9 +425,9 @@ describe("scenePatternOf", () => {
     expect(bunch!.thread.wrap).toBe(built.tieIn.wrap.geometry);
     expect(bunch!.thread.color).toBe(tail!.thread.color);
     expect(timeline.parts[layers.indexOf(bunch!)]!.stretches.map(({ move }) => move)).toEqual(["lay", "wind"]);
-    // The wing case folds the bunch, and presses down the herl, and the whip finish presses it again. The rib lays down the fibers of the abdomen, and the tail stays as it is.
+    // The wing case folds the bunch. Each body's own step presses its fibers first, where it is tied off. Then the rib lays down those of the abdomen, and the wing case and the whip finish press the herl. The tail stays as it is.
     expect(steps[9]).toMatchObject({ status: "built", kind: "wing_case", folds: 7 });
-    expect([bunch, ...layersOf(layers, "body")].map((layer) => layer!.changedBy)).toEqual([[9], [6], [9, 10]]);
+    expect([bunch, ...layersOf(layers, "body")].map((layer) => layer!.changedBy)).toEqual([[9], [5, 6], [8, 9, 10]]);
     expect(tail!.changedBy).toBeUndefined();
   });
 
@@ -353,11 +458,11 @@ describe("scenePatternOf", () => {
     for (const pose of [{ fold: 0.4, collar: 0, sweep: 0 }, { fold: 1, collar: 0.5, sweep: 0 }, { fold: 1, collar: 1, sweep: 0.3 }]) {
       const [drawn, made] = [wing.at(pose), wingCaseAt(built.wingCase, pose)];
       expect(same(drawn.fibers, made.fibers) && same(drawn.spare, made.spare), JSON.stringify(pose)).toBe(true);
-      expect(same(herl.presses![0]!.at(pose.fold, pose.collar), pressedUnder(built.wingCase, fibers, pose)), JSON.stringify(pose)).toBe(true);
+      expect(same(herl.presses![1]!.at(pose.fold, pose.collar), pressedUnder(built.wingCase, fibers, pose)), JSON.stringify(pose)).toBe(true);
     }
     // Finished, the herl is the copy the runner has made already, and it is not made again while the legs go back.
-    expect(herl.presses![0]!.poseOf({ fold: 1, tie: 1, set: 0.5 })).toEqual([1, 1]);
-    expect(herl.presses![0]!.at(WING_DONE.fold, WING_DONE.collar)).toBe(built.presses[0]!.fibers);
+    expect(herl.presses![1]!.poseOf({ fold: 1, tie: 1, set: 0.5 })).toEqual([1, 1]);
+    expect(herl.presses![1]!.at(WING_DONE.fold, WING_DONE.collar)).toBe(built.presses[0]!.fibers);
   });
 
   it("draws the nymph's wire and its rib where the runner has them, in the library's copper, and the abdomen's fibers laid down beside the wire, in every pose", () => {
@@ -375,19 +480,19 @@ describe("scenePatternOf", () => {
     const copper = content.materials["copper_wire_small"]!;
     if (copper.kind !== "wire") throw new Error("the rib is of the library's copper wire");
     for (const { look } of [wire, rib]) expect(look).toEqual({ color: copper.pbr.color, metalness: copper.pbr.metalness, roughness: copper.pbr.roughness });
-    // The rib takes the wire's free end, so that step's layer goes by it, and so does the abdomen's.
-    expect([wire.changedBy, abdomen.changedBy]).toEqual([[6], [6]]);
+    // The rib takes the wire's free end, so that step's layer goes by it, and so does the abdomen's, once it is tied off.
+    expect([wire.changedBy, abdomen.changedBy]).toEqual([[6], [5, 6]]);
     expect(timeline.parts[layers.indexOf(rib)]!.stretches.map(({ move }) => move)).toEqual(["take", "wind"]);
     const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
     for (const pose of [{ take: 0.4, wind: 0 }, { take: 1, wind: 0.3 }]) {
       expect(same(rib.at(pose).positions, ribAt(built.rib, pose).positions), JSON.stringify(pose)).toBe(true);
-      expect(abdomen.presses![0]!.poseOf(pose)).toEqual([pose.take, pose.wind]);
-      const [laid, made] = [abdomen.presses![0]!.at(pose.take, pose.wind), caughtUnder(built.rib, wound.shell.fibers, pose)];
+      expect(abdomen.presses![1]!.poseOf(pose)).toEqual([pose.take, pose.wind]);
+      const [laid, made] = [abdomen.presses![1]!.at(pose.take, pose.wind), caughtUnder(built.rib, wound.shell.fibers, pose)];
       expect(same(laid.barbules.positions, made.barbules.positions) && same(laid.barbs.positions, made.barbs.positions), JSON.stringify(pose)).toBe(true);
     }
     // Finished, both are what the runner has made already.
     expect(rib.at({ take: 1, wind: 1 })).toBe(built.rib.geometry);
-    expect(abdomen.presses![0]!.at(1, 1)).toBe(built.presses[0]!.fibers);
+    expect(abdomen.presses![1]!.at(1, 1)).toBe(built.presses[0]!.fibers);
   });
 
   it("starts the nymph's thread behind its lead, on the bare shank, where the pattern asks for it", () => {

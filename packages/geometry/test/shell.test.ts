@@ -731,7 +731,95 @@ describe("S5: the surface it leaves", () => {
 });
 
 /** A shell without what is wound on it: the fibers are winding.test.ts's, and the herl is flue.test.ts's. */
-const solidOf = ({ fibers: _, ...solid }: ShellResult): Omit<ShellResult, "fibers"> => solid;
+const solidOf = ({ fibers: _fibers, band: _band, ...solid }: ShellResult): Omit<ShellResult, "fibers" | "band"> => solid;
+
+describe("S7: what is tied in under it", () => {
+  const params: AnyParams = { from: 0.7, to: 0.4, profile: { type: "bulb", rMax_mm: 0.9 } };
+  /** The surface with a bind 0.2 mm high on the first third of the body, and a thread on the rest. */
+  const tiedIn = (under: RadiusProfile): RadiusProfile => roundProfile((s) => profileRadiusAt(under, s) + (s >= 0.6 && s <= 0.7 ? 0.2 : s >= 0.4 && s < 0.6 ? 0.03 : 0));
+
+  it("the shape is the one it has on the surface as found, raised to what is laid there, which is the shell's `under`", () => {
+    for (const under of [roundProfile(() => BARE), stepped]) {
+      const { g, params: full, result: plain } = wrap(params, nymph, "14", under);
+      const floor = tiedIn(under);
+      const built = fiberWrap(full, g, under, 0, materials, () => floor);
+      expect(built.under).toBe(floor);
+      const { stations, radii_mm } = built.geometry.rings;
+      expect(stations).toEqual(plain.geometry.rings.stations);
+      radii_mm.forEach((radius_mm, k) => expect(radius_mm).toBe(Math.max(profileRadiusAt(floor, stations[k]!), plain.geometry.rings.radii_mm[k]!)));
+      // It lies on what is laid there at its end, and is as it was in the middle.
+      expect(radii_mm.at(-1)! - plain.geometry.rings.radii_mm.at(-1)!).toBeCloseTo(0.03, 9);
+      const middle = Math.floor(radii_mm.length / 2);
+      expect(radii_mm[middle]).toBe(plain.geometry.rings.radii_mm[middle]);
+      // So is what it leaves, and beside it that is the floor. The samples next to its ends are the ends' own (S5).
+      built.over.radii_mm.forEach((radius_mm, i) => {
+        if (Math.min(Math.abs(i / last - 0.4), Math.abs(i / last - 0.7)) > 1.5 / last) expect(radius_mm).toBe(Math.max(floor.radii_mm[i]!, plain.over.radii_mm[i]!));
+      });
+    }
+  });
+
+  it("whoever lays it is told the outline the body would have, and what it is wound with", () => {
+    const { g, under, params: full, result: plain } = wrap(params, nymph, "14", stepped);
+    let asked = 0;
+    const same = fiberWrap(full, g, under, 0, materials, (outlineAt, band) => {
+      asked++;
+      const { stations, radii_mm } = plain.geometry.rings;
+      stations.forEach((station, k) => expect(outlineAt(station)).toBe(radii_mm[k]));
+      expect(band).toEqual(plain.band);
+      return under;
+    });
+    expect(asked).toBe(1);
+    // A floor that is the surface as found changes nothing.
+    expect(same.geometry.positions).toEqual(plain.geometry.positions);
+    expect(same.over).toEqual(plain.over);
+    expect(same.fibers!.barbs.positions).toEqual(plain.fibers!.barbs.positions);
+  });
+
+  it("a body with no thickness on the surface as found is refused, whatever would be laid there, and one with some of it is built though all of it is under what is laid there", () => {
+    const g = buildArmature(nymph, "14");
+    const [under, floor] = [roundProfile(() => 0.5), roundProfile(() => 0.7)];
+    const body = (r_mm: number): FiberWrapParams => ({ material: LIBRARY_FIBERS, from: 0.7, to: 0.4, turns: 6, profile: { type: "constant", r_mm } });
+    let laid = 0;
+    const lay = (): RadiusProfile => {
+      laid++;
+      return floor;
+    };
+    expect(refusal(() => fiberWrap(body(0.5), g, under, 0, materials, lay))).toContain("no thickness anywhere");
+    expect(laid).toBe(0);
+    const built = fiberWrap(body(0.6), g, under, 0, materials, lay);
+    expect(built.geometry.rings.radii_mm.every((radius_mm) => radius_mm === 0.7)).toBe(true);
+    expect(built.level).toBe(true);
+  });
+});
+
+describe("the band", () => {
+  it("is what is wound on the shell: as many fibers as lie there, their radius, and the part of them that shows", () => {
+    for (const twistFibers of [true, false]) {
+      for (const turns of [0.5, 6, 40, 500]) {
+        const { band, fibers } = wrap({ turns, twistFibers }).result;
+        const { barbs } = fibers!;
+        expect(band).toEqual({ count: barbs.fiberCount, radius_mm: 0.04, along: [expect.closeTo(barbs.along[0]!, 6), expect.closeTo(barbs.along[barbs.starts[1]! - 1]!, 6)], shaded: true });
+      }
+    }
+  });
+
+  it("is a herl_wrap's herls, in the one colour of their quills", () => {
+    for (const [params, count] of [[{}, 3], [{ strands: 5 }, 5], [{ strands: 100 }, 12], [{ strands: 12, turns: 100 }, 3]] as const) {
+      const { band, fibers } = wrapHerl(params);
+      expect(fibers!.barbs.fiberCount).toBe(count);
+      expect(band).toEqual({ count, radius_mm: 0.12, along: [0, 1], shaded: false });
+      expect(fibers!.barbs.shade.every((shade) => shade === 0)).toBe(true);
+    }
+  });
+
+  it("is settled before anything is tied in under the body: a floor that makes it thicker leaves the number", () => {
+    // A step so long that its fibers are thinned out: the thicker the body, the more points a turn has.
+    const { g, under, params: full, result: plain } = wrap({ turns: 60, twistFibers: true });
+    const built = fiberWrap(full, g, under, 0, materials, () => roundProfile(() => 1.5));
+    expect([built.band, built.fibers!.barbs.fiberCount]).toEqual([plain.band, plain.band.count]);
+    expect(built.fibers!.barbs.pointCount).toBeGreaterThan(plain.fibers!.barbs.pointCount);
+  });
+});
 
 describe("S6: the turns", () => {
   it("are totalTurns, whole or not, and change nothing else about the shell", () => {

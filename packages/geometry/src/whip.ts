@@ -9,6 +9,8 @@
  * the bead. They cover the open groove beside it, the turns that tie the wing
  * case down and the roots of the legs, and the legs leave from their rear edge
  * (wingcase.ts, W8). On the Red Frances five turns are the fly's small head.
+ * The turns that tie a wound body off are made here too, at a place of their
+ * own (tieoff.ts).
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
@@ -166,8 +168,10 @@ const ACROSS: readonly (readonly [across: number, lower: number, leans: number])
 /** How many vertices a cross-section of the turns has: its face's, and the foot of the wall at each edge, the front one first and the rear one last (K5). */
 export const WHIP_SECTION = ACROSS.length + 2;
 
-/** How far up a fiber rises for each part it stands beside the turns, and how far to either side they press it, in millimetres. */
-const RISES_BESIDE = 2;
+/** How far up a fiber rises for each part it stands beside the turns. Whatever is drawn under the fibers has to stay lower than that there. */
+export const RISES_BESIDE = 2;
+
+/** How far to either side the turns press a fiber, in millimetres. */
 const REACH_MM = 0.4;
 
 /** How much of a turn before the thread comes over a fiber of a body it begins to go down. */

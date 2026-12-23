@@ -22,7 +22,7 @@ export interface WoundOn {
   readonly span_mm: number;
   /** How far from the armature's axis the surface under the body is, at a place along it. */
   readonly underAt: (x_mm: number) => number;
-  /** The same without what is tied in on one side of the armature alone. */
+  /** The same without what earlier steps tied in on one side of the armature alone. */
   readonly coreAt: (x_mm: number) => number;
 }
 

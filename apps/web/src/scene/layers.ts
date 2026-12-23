@@ -45,7 +45,7 @@ export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
 export interface PlayedLayer extends Drawn {
   readonly key: string;
   readonly part: number;
-  /** The parts of the steps that change the layer after it was made, in their order. */
+  /** The parts of the steps that change what the layer was made of, in their order. A body that is tied off has its own first. */
   readonly laterParts: readonly number[];
 }
 
@@ -63,8 +63,10 @@ export function playLayers(layers: readonly SceneLayer[], timeline: Timeline, sk
  * From its first moment on its fibers or its wire are drawn by it, and until
  * then by the step that tied them in. A whip finish lays down fibers as well,
  * and the legs of a wing case go back under it, but it takes nothing over: the
- * body and the wing case go on drawing what is theirs. So the herl of the
- * nymph's thorax has two later steps, the wing case and then the whip finish.
+ * body and the wing case go on drawing what is theirs. The turns that tie a
+ * body off press its fibers too, and they are part of the body's own step, so a
+ * body names that step first. So the herl of the nymph's thorax is pressed by
+ * three: the thorax's own step, the wing case and then the whip finish.
  */
 export function showLayers(drawn: readonly PlayedLayer[], reveals: readonly Reveal[]): void {
   for (const { part, laterParts, show } of drawn) show(reveals[part] ?? {}, ...laterParts.map((later) => reveals[later] ?? {}));

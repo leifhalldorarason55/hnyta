@@ -158,20 +158,21 @@ describe("B1 to B3: the station, the bind and the edge", () => {
     expect(offAxis(vec(tie({}, { under }).fibers.barbs.positions, 0))).toBeCloseTo(0.27 + 0.05 + FIBER_R, 5);
   });
 
-  it("the Pheasant Tail Nymph's: the bind lies on the lead at 0.62 mm from 3.51 to 4.38 mm along the zone, and the fibers leave over the abdomen's end and its rib at 0.84", () => {
+  it("the Pheasant Tail Nymph's: the bind lies on the turns that tie the abdomen off, at 0.69 mm from 3.57 to 4.44 mm along the zone, and the fibers leave over the abdomen's end and its rib at 0.85", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const outcome = stackSteps(pattern, hook, materials).steps[7]!;
     if (outcome.status !== "built" || outcome.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
     const { span, leaves_mm, leavesAt, fibers } = outcome.tieIn;
-    // Of each fiber 9.3 to 9.8 mm stand free.
+    // Of each fiber 9.4 to 9.9 mm stand free.
     const free = fibersOf(fibers.barbs).map((points) => lengthOf(points.slice(leavesAt)));
-    expect(Math.min(...free)).toBeCloseTo(9.3, 1);
-    expect(Math.max(...free)).toBeCloseTo(9.8, 1);
-    expect(span.from * ZONE).toBeCloseTo(3.51, 2);
-    expect(span.to * ZONE).toBeCloseTo(4.38, 2);
+    expect(Math.min(...free)).toBeCloseTo(9.4, 1);
+    expect(Math.max(...free)).toBeCloseTo(9.9, 1);
+    expect(span.from * ZONE).toBeCloseTo(3.57, 2);
+    expect(span.to * ZONE).toBeCloseTo(4.44, 2);
     // The station is between two samples: 0.80 at the one in front, the abdomen's own, and up to the rib's crest behind it.
-    expect(leaves_mm).toBeCloseTo(0.8431 + FIBER_R, 4);
-    expect(offAxis(vec(fibers.barbs.positions, 0))).toBeCloseTo(0.62 + FIBER_R, 5);
+    expect(leaves_mm).toBeCloseTo(0.8517 + FIBER_R, 4);
+    // The bind is level, on the highest of what it lies on: the front of it is over the lead, at 0.62, and 0.07 clear of that.
+    expect(offAxis(vec(fibers.barbs.positions, 0))).toBeCloseTo(0.69 + FIBER_R, 5);
   });
 
   it("with a tagTo the bind and the butts reach to that station, in as many turns as that takes at the same distance", () => {

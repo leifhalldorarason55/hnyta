@@ -496,7 +496,7 @@ function Layers({
   useEffect(() => {
     gl.compile(scene, camera);
   }, [camera, drawn, gl, scene]);
-  /** The layers that have been drawn once in X-ray (the start of each frame, below). */
+  /** The layers that have been drawn once each way (the start of each frame, below). */
   const warmed = useRef<typeof drawn | null>(null);
   const ring = useMemo(() => makeRing(armature.bareRadius_mm), [armature.bareRadius_mm]);
   useEffect(() => ring.dispose, [ring]);
@@ -520,18 +520,20 @@ function Layers({
   useEffect(() => invalidate(), [invalidate, view]);
 
   useFrame(() => {
-    // Films need programs of their own, and a graphics card makes one in earnest only when something is drawn with it. So a new fly is
-    // drawn once in X-ray before it is first shown, or the first press of the button would stop the play for a moment. It is all of
-    // the fly, because a draw range of nothing draws nothing, but on one pixel, and the frame below goes over it at once. It has to
-    // be the canvas: a program is made for the colours of what it draws on. This comes before the clock is read, so that no step
-    // loses the time it takes.
+    // A graphics card makes a program in earnest only when something is drawn with it. So a new fly is drawn once in X-ray and once
+    // without before it is first shown, or the play would halt for a moment where a step first draws something in a new way, and at
+    // the first press of the X-ray button, because films have programs of their own. It is all of the fly, because a draw range of
+    // nothing draws nothing, but on one pixel, and the frame below goes over it at once. It has to be the canvas: a program is made
+    // for the colours of what it draws on. This comes before the clock is read, so that no step loses the time it takes.
     if (warmed.current !== drawn) {
       warmed.current = drawn;
       showLayers(drawn, revealAt(timeline, 1));
-      setXray(drawn, true);
       gl.setScissorTest(true);
       gl.setScissor(0, 0, 1, 1);
-      gl.render(scene, camera);
+      for (const xray of [true, false]) {
+        setXray(drawn, xray);
+        gl.render(scene, camera);
+      }
       gl.setScissorTest(false);
       freePast(1);
     }

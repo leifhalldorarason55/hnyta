@@ -92,6 +92,14 @@
  *   axis as it goes on. The shape does not show separate turns, and is the
  *   same whatever `turns` is. The fibers on it do (winding.ts, A1 and A2), and
  *   the herl (flue.ts, H2). `strands` is read there too (H1).
+ * - S7. What is tied in under it. The fibers are tied in where the body starts,
+ *   and the thread is led on to where it ends. A caller that lays them there
+ *   gives `floorOf`, which is told the body's outline and the fibers it is
+ *   wound with, and gives back the surface with them on it: the floor. The
+ *   shape is worked out on the surface as the step finds it, so S2, S3 and R8
+ *   are asked of that one. Then the shell goes over the floor where that is
+ *   higher, as S4 says of the surface, and `under` is the floor. Without one
+ *   the two are the same.
  *
  * WHAT IS REFUSED, with a reason in English for the console
  * - R1. The material is missing from the library, or is not of the operation's
@@ -123,13 +131,13 @@
  */
 import type { MaterialLibrary, Profile, Step } from "@hnyta/schema";
 import { frameAtStation, profileRadiusAt } from "./armature";
-import { fiberBundleNamed, type FiberBundle } from "./fibers";
-import { DEFAULT_STRANDS, woundHerl } from "./flue";
+import { fiberBundleNamed, type FiberBand, type FiberBundle } from "./fibers";
+import { bandOf as herlBandOf, DEFAULT_STRANDS, woundHerl } from "./flue";
 import { figure, shown } from "./shown";
 import { checkEnds, checkProfile, checkRound, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { woundFibers } from "./winding";
+import { bandOf, woundFibers } from "./winding";
 import { MAX_WRAP_TURNS } from "./wrap";
 
 /** The parameters of a fiber_wrap step, as the schema defines them. */
@@ -175,7 +183,7 @@ export interface ShellResult {
   readonly material: string;
   /** The stations of the shell's two ends as built, front first. */
   readonly span: { readonly from: number; readonly to: number };
-  /** The surface it was built on, as it was given. A player that shows a body half wound brings its front down to it. */
+  /** The surface it was built on: the one that was given, or that one with what is tied in under the body on it (S7). It is as high all the way round as the highest thing on it: a player that shows a body half wound brings its front down to the outcome's `core` (stack.ts), which is not. */
   readonly under: RadiusProfile;
   /** The surface after this step: `under`, raised to the shell where it lies, for the next step to stack on. */
   readonly over: RadiusProfile;
@@ -183,9 +191,19 @@ export interface ShellResult {
   readonly totalTurns: number;
   /** Whether the shell lies on the surface under it, with no thickness, at two rings next to each other. An end that only starts or stops there does not count. */
   readonly level: boolean;
+  /** The fibers or herls that are wound side by side. */
+  readonly band: FiberBand;
   /** What is wound on it: a fiber_wrap's fibers and their barbules (winding.ts), or a herl_wrap's quills and their flue (flue.ts). The two operations always give it. */
   readonly fibers?: FiberBundle;
 }
+
+/**
+ * Lays what is tied in under a body on the surface it is wound on (S7).
+ * `outlineAt` is how far the body reaches from the axis at a station of its
+ * span, were nothing tied in there, and `band` what it is wound with. The
+ * surface it gives back is nowhere lower than the one the step was given.
+ */
+export type FloorOf = (outlineAt: (station: number) => number, band: FiberBand) => RadiusProfile;
 
 /** How many vertices go round the armature in each ring. */
 export const SHELL_SIDES = 48;
@@ -208,17 +226,19 @@ const TWO_PI = 2 * Math.PI;
  * This is the operation contract of docs/ARCHITECTURE.md, section 4, with the
  * materials library as a last argument, where the step's fibers are looked up
  * by their id. `under` is the surface before the step: for the first step on
- * an armature, `bareRadiusProfile(geometry)`.
+ * an armature, `bareRadiusProfile(geometry)`. `floorOf` is for a caller that
+ * ties the fibers in under it (S7).
  */
-export function fiberWrap(params: FiberWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary): ShellResult {
+export function fiberWrap(params: FiberWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary, floorOf?: FloorOf): ShellResult {
   const material = fiberBundleNamed(params.material, materials, "fiber_wrap winds fibers");
-  const built = shell("fiber_wrap", params, geometry, under);
   const { from, to, turns, twistFibers } = params;
-  return { ...built, fibers: woundFibers({ from, to, turns, twist: twistFibers === true, over: built.over }, geometry, material, seed) };
+  const twist = twistFibers === true;
+  const built = shell("fiber_wrap", params, geometry, under, (over) => bandOf({ from, to, turns, twist, over }, geometry, material), floorOf);
+  return { ...built, fibers: woundFibers({ from, to, turns, twist, over: built.over }, built.band.count, geometry, material, seed) };
 }
 
 /** Winds herl on the armature: the shape it builds up, and the surface after it. The contract is fiberWrap's, with a herl for the material. */
-export function herlWrap(params: HerlWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary): ShellResult {
+export function herlWrap(params: HerlWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary, floorOf?: FloorOf): ShellResult {
   const material = materialNamed(params.material, materials);
   if (material.kind !== "herl") throw new Error(`herl_wrap winds herl, but ${shown(params.material)} is a material of kind ${shown(material.kind)}`);
   positive(material.strandRadius_mm, "the material's strandRadius_mm");
@@ -226,12 +246,12 @@ export function herlWrap(params: HerlWrapParams, geometry: ArmatureGeometry, und
   const { from, to, turns, strands = DEFAULT_STRANDS } = params;
   // R9.
   if (!(typeof strands === "number" && Number.isInteger(strands) && strands >= 1)) throw new Error(`strands is a whole number of herls from 1 up, got ${shown(strands)}`);
-  const built = shell("herl_wrap", params, geometry, under);
+  const built = shell("herl_wrap", params, geometry, under, () => herlBandOf({ turns, strands }, material), floorOf);
   return { ...built, fibers: woundHerl({ from, to, turns, strands, over: built.over }, geometry, material, seed) };
 }
 
-/** The shell of either operation, its material already looked up. */
-function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWrapParams, geometry: ArmatureGeometry, under: RadiusProfile): ShellResult {
+/** The shell of either operation, its material already looked up. `found` is the surface the step finds, and `bandFor` says what is wound on it once it leaves so much. */
+function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWrapParams, geometry: ArmatureGeometry, found: RadiusProfile, bandFor: (over: RadiusProfile) => FiberBand, floorOf?: FloorOf): ShellResult {
   const { from, to, turns } = params;
   // R2: its stations.
   checkEnds(params);
@@ -242,11 +262,11 @@ function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWra
   // R4: its shape.
   const shape = shapeOf(params.profile);
   // R5: the surface.
-  checkProfile(under, geometry);
+  checkProfile(found, geometry);
 
   const lowest = Math.min(from, to);
   const highest = Math.max(from, to);
-  const last = under.radii_mm.length - 1;
+  const last = found.radii_mm.length - 1;
   const sliver = SLIVER / last;
   if (!(highest - lowest > sliver)) {
     throw new Error(`from and to are ${figure((highest - lowest) * geometry.tyingZone.length_mm)} mm apart, less than a thousandth of the way between two samples of the surface, so there is nothing to wrap`);
@@ -254,18 +274,16 @@ function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWra
   // R6: a round surface, at every sample the shell reaches.
   const frontSample = sampleAtOrBefore(lowest, last);
   const rearSample = sampleAtOrAfter(highest, last);
-  checkRound(under, frontSample, rearSample, "the shell", `A ${op} is built on a round surface only: a body that follows flats and corners is not built yet`);
+  checkRound(found, frontSample, rearSample, "the shell", `A ${op} is built on a round surface only: a body that follows flats and corners is not built yet`);
 
   // The shell's outline. S2: how far along the span a station is, from `from` to `to`. S4: never below the surface.
   const shareAt = (station: number): number => (station === from ? 0 : station === to ? 1 : (station - from) / (to - from));
-  const underFrom = profileRadiusAt(under, from);
-  const underTo = profileRadiusAt(under, to);
+  const foundFrom = profileRadiusAt(found, from);
+  const foundTo = profileRadiusAt(found, to);
   const radiusOver = (station: number, floor_mm: number): number => {
     const t = shareAt(station);
-    return Math.max(floor_mm, shape(t, between(underFrom, underTo, t)));
+    return Math.max(floor_mm, shape(t, between(foundFrom, foundTo, t)));
   };
-  const atFrom = radiusOver(from, underFrom);
-  const atTo = radiusOver(to, underTo);
 
   // The rings, in the order the shell grows: one at `from`, one at each sample inside the span, one at `to`.
   const samples: number[] = [];
@@ -275,41 +293,58 @@ function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWra
   // R7: its size.
   if (ringCount > MAX_SHELL_RINGS) throw new Error(`this shell would have ${ringCount} rings, more than the ${MAX_SHELL_RINGS} one step may have; use a shorter span, or a surface with fewer samples`);
   const stations = Float64Array.of(from, ...samples.map((i) => i / last), to);
-  const radii_mm = Float64Array.of(atFrom, ...samples.map((i) => radiusOver(i / last, under.radii_mm[i]!)), atTo);
+
+  /** How high a surface is under each ring, and how far the shell reaches there when it is built on it (S4). */
+  const ringsOn = (under: RadiusProfile): { readonly floors: readonly number[]; readonly radii_mm: Float64Array } => {
+    const floors = [profileRadiusAt(under, from), ...samples.map((i) => under.radii_mm[i]!), profileRadiusAt(under, to)];
+    return { floors, radii_mm: Float64Array.from(floors, (floor_mm, k) => radiusOver(stations[k]!, floor_mm)) };
+  };
+  /** Which rings of a shell have no thickness. */
+  const thinOf = ({ floors, radii_mm }: ReturnType<typeof ringsOn>): boolean[] => floors.map((floor_mm, k) => !(radii_mm[k]! - floor_mm > NO_THICKNESS_MM));
+  /** S5: the surface after a shell that is built on `under`. */
+  const surfaceAfter = (under: RadiusProfile, { radii_mm }: ReturnType<typeof ringsOn>): RadiusProfile => {
+    const over = { radii_mm: Float64Array.from(under.radii_mm), cornerRadii_mm: Float64Array.from(under.cornerRadii_mm) };
+    const raise = (i: number, radius_mm: number): void => {
+      const radius = Math.max(over.radii_mm[i]!, radius_mm);
+      over.radii_mm[i] = radius;
+      over.cornerRadii_mm[i] = radius;
+    };
+    const [atFrom, atTo] = [radii_mm[0]!, radii_mm[ringCount - 1]!];
+    const [atFront, atRear] = from < to ? [atFrom, atTo] : [atTo, atFrom];
+    for (let i = frontSample; i <= rearSample; i++) {
+      const station = i / last;
+      raise(i, station <= lowest ? atFront : station >= highest ? atRear : radiusOver(station, under.radii_mm[i]!));
+    }
+    // An end between two samples: the one inside the span is raised to it too, so the line between the two is nowhere under it.
+    if (frontSample / last < lowest) raise(frontSample + 1, atFront);
+    if (rearSample / last > highest) raise(rearSample - 1, atRear);
+    return over;
+  };
+
+  const asFound = ringsOn(found);
   // R8: something of it shows.
-  const floors = [underFrom, ...samples.map((i) => under.radii_mm[i]!), underTo];
-  const thin = floors.map((floor_mm, k) => !(radii_mm[k]! - floor_mm > NO_THICKNESS_MM));
-  if (thin.every((none) => none)) {
+  if (thinOf(asFound).every((none) => none)) {
     throw new Error(
       `the shell would have no thickness anywhere from station ${figure(from)} to station ${figure(to)}, so nothing would show: ` +
-        `at each of its ${ringCount} rings the profile is no higher than the surface under it, which reaches ${figure(Math.max(...floors))} mm`,
+        `at each of its ${ringCount} rings the profile is no higher than the surface under it, which reaches ${figure(Math.max(...asFound.floors))} mm`,
     );
   }
-
-  // S5: the surface after it.
-  const over = { radii_mm: Float64Array.from(under.radii_mm), cornerRadii_mm: Float64Array.from(under.cornerRadii_mm) };
-  const raise = (i: number, radius_mm: number): void => {
-    const radius = Math.max(over.radii_mm[i]!, radius_mm);
-    over.radii_mm[i] = radius;
-    over.cornerRadii_mm[i] = radius;
-  };
-  const [atFront, atRear] = from < to ? [atFrom, atTo] : [atTo, atFrom];
-  for (let i = frontSample; i <= rearSample; i++) {
-    const station = i / last;
-    raise(i, station <= lowest ? atFront : station >= highest ? atRear : radiusOver(station, under.radii_mm[i]!));
-  }
-  // An end between two samples: the one inside the span is raised to it too, so the line between the two is nowhere under it.
-  if (frontSample / last < lowest) raise(frontSample + 1, atFront);
-  if (rearSample / last > highest) raise(rearSample - 1, atRear);
+  const plain = surfaceAfter(found, asFound);
+  const band = bandFor(plain);
+  // S7: what is tied in under it.
+  const under = floorOf ? floorOf((station) => radiusOver(station, profileRadiusAt(found, station)), band) : found;
+  const rings = under === found ? asFound : ringsOn(under);
+  const thin = thinOf(rings);
 
   return {
-    geometry: revolve(geometry, stations, radii_mm),
+    geometry: revolve(geometry, stations, rings.radii_mm),
     material: params.material,
     span: { from: lowest, to: highest },
     under,
-    over,
+    over: under === found ? plain : surfaceAfter(under, rings),
     totalTurns: turns,
     level: thin.some((none, k) => none && thin[k + 1] === true),
+    band,
   };
 }
 

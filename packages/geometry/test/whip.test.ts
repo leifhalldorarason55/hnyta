@@ -22,6 +22,7 @@ import {
   fiberWrap,
   MAX_WRAP_SEGMENTS,
   pressedByTurns,
+  pressedUnder,
   stackSteps,
   stepSeed,
   WHIP_SECTION,
@@ -86,6 +87,16 @@ const finished = ({ steps }: { readonly steps: readonly StepOutcome[] }, at = st
   if (held !== undefined && (held.status !== "built" || held.kind !== "wing_case")) throw new Error("what a whip finish holds is a built wing case");
   return { ...outcome, wingCase: held?.wingCase, before: steps.slice(0, at) };
 };
+
+/** The fibers of a body as they were wound, before the turns that tie it off came over them. */
+const woundAt = (steps: readonly StepOutcome[], at: number): FiberBundle => {
+  const outcome = steps[at]!;
+  if (outcome.status !== "built" || outcome.kind !== "shell" || !outcome.wound) throw new Error("expected a built body that is tied off");
+  return outcome.wound;
+};
+
+/** Whether two buffers hold the same numbers. */
+const same = (a: Float32Array, b: Float32Array): boolean => a.length === b.length && a.every((value, i) => value === b[i]);
 
 const offAxis = ([, y, z]: Vec3): number => Math.hypot(y, z);
 /** How far round a place is from under the hook, going up on the tier's side, over the top and down on the other: 0 to 1. The thread goes that way. */
@@ -533,12 +544,24 @@ describe("K6: what they leave", () => {
 });
 
 describe("what goes down beside them", () => {
-  it("the nymph's thorax: a few barbules, and nothing further than 0.4 mm from the band. What stood up against the bead goes in behind the thread, and what the wing case pressed stays where that put it", () => {
+  it("of the nymph's thorax next to nothing: the turns that tie it off have pressed it there already, and what the wing case pressed stays where that put it", () => {
     expect(own.presses.map(({ step }) => step)).toEqual([8]);
     const [before, after] = [fibersNow(own.before, 8)!, own.presses[0]!.fibers];
     const case_ = own.before[9]!;
     if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
     expect(before).toBe(case_.presses[0]!.fibers);
+    expect(same(after.barbules.positions, pressedByTurns(own.whip, before, 4).barbules.positions)).toBe(true);
+    const [front] = own.whip.band_mm;
+    let moved = 0;
+    for (let p = 0; p < before.barbules.pointCount; p++) if (after.barbules.positions[3 * p + 1] !== before.barbules.positions[3 * p + 1] && before.barbules.positions[3 * p]! > front + EPS) moved++;
+    expect(moved).toBeLessThan(5);
+  });
+
+  it("of a thorax that no turns of its own hold: a few barbules, and nothing further than 0.4 mm from the band. What stood up against the bead goes in behind the thread, and what the wing case pressed stays where that put it", () => {
+    const case_ = own.before[9]!;
+    if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
+    const before = pressedUnder(case_.wingCase, woundAt(own.before, 8), WING_DONE);
+    const after = pressedByTurns(own.whip, before, 4);
     const [front, rear] = own.whip.band_mm;
     let [moved, tucked] = [0, 0];
     for (const which of ["barbs", "barbules"] as const) {
@@ -565,8 +588,9 @@ describe("what goes down beside them", () => {
     const { whip, presses, before } = finished(tied({ without: ["wingcase_tiein", "wingcase"] }));
     expect(presses.map(({ step }) => step)).toEqual([7]);
     const [front, rear] = whip.band_mm;
-    const { barbs, barbules } = presses[0]!.fibers;
-    const wound = fibersNow(before, 7)!;
+    // As it was wound: with its own tie-off, which is under these turns, none of it stands so high there.
+    const wound = woundAt(before, 7);
+    const { barbs, barbules } = pressedByTurns(whip, wound, whip.turns);
     let high = 0;
     for (const [set, own_mm] of [[barbs, 1], [barbules, 0]] as const) {
       for (let f = 0; f < set.fiberCount; f++) {
@@ -588,9 +612,11 @@ describe("what goes down beside them", () => {
 
   it("goes down as the thread comes to it, and stays down: with nothing wound it is the very herl it was given, and with all of it the outcome's own", () => {
     const { whip, presses, before } = finished(tied({ without: ["wingcase_tiein", "wingcase"] }));
-    const herl = fibersNow(before, 7)!;
+    const tiedOff = fibersNow(before, 7)!;
+    expect(pressedByTurns(whip, tiedOff, 0)).toBe(tiedOff);
+    expect(same(pressedByTurns(whip, tiedOff, whip.turns).barbules.positions, presses[0]!.fibers.barbules.positions)).toBe(true);
+    const herl = woundAt(before, 7);
     expect(pressedByTurns(whip, herl, 0)).toBe(herl);
-    expect(pressedByTurns(whip, herl, whip.turns).barbules.positions).toEqual(presses[0]!.fibers.barbules.positions);
     const at = (wound: number) => pressedByTurns(whip, herl, wound).barbules.positions;
     const [quarter, one] = [at(0.25), at(1)];
     let down = 0;

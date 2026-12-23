@@ -10,11 +10,11 @@ import type { WrapGeometry } from "@hnyta/geometry";
 import { BufferAttribute, type MeshStandardMaterial } from "three";
 import { cutAt } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, type Drawn } from "./drawn";
+import { layerMesh, type DrawnMesh } from "./drawn";
 
 /** The faces over a thread's two ends, as one mesh that belongs to the thread's own. */
 export interface DrawnFaces {
-  readonly mesh: Drawn["mesh"];
+  readonly mesh: DrawnMesh["mesh"];
   /** Shows them with so much of the thread wound, from 0 to 1. */
   readonly show: (wound: number) => void;
   readonly dispose: () => void;

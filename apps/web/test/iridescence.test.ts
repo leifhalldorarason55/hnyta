@@ -1,5 +1,5 @@
 import { pressedUnder, WING_DONE } from "@hnyta/geometry";
-import { Color, ShaderLib, type BufferGeometry, type Mesh, type MeshStandardMaterial } from "three";
+import { Color, ShaderLib } from "three";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
@@ -12,6 +12,7 @@ import { SHELL_FINISH, underFibersLook, type ColorRamp } from "../src/scene/look
 import type { Shaders } from "../src/scene/reveal";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { rampAt, stripsOf } from "../src/scene/strips";
+import { bodyParts, type Drawable } from "./bodyParts";
 
 const content = loadContent(armaturesJson, materialsJson, { "nymph.json": nymphJson });
 const [entry] = content.patterns;
@@ -139,7 +140,6 @@ describe("the shader's own sums", () => {
 });
 
 describe("iridescent fibers made ready to draw", () => {
-  type Drawable = Mesh<BufferGeometry, MeshStandardMaterial>;
   const shadersOf = ({ material }: Drawable): Shaders => {
     const shaders: Shaders = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} };
     material.onBeforeCompile(shaders as never, undefined as never);
@@ -172,7 +172,7 @@ describe("iridescent fibers made ready to draw", () => {
 
   it("are programs of their own, by how many colours their ramp has, and wound or not", () => {
     const keysOf = (fibers: typeof thorax.fibers) => makeFibers(fibers).meshes.map(({ material }) => material.customProgramCacheKey());
-    const wound = (makeBody(thorax).mesh.children as Drawable[]).map(({ material }) => material.customProgramCacheKey());
+    const wound = bodyParts(makeBody(thorax), thorax).wound.map(({ material }) => material.customProgramCacheKey());
     const plain = keysOf({ bundle: thorax.fibers.bundle, ramp });
     const all = [...keysOf(thorax.fibers), ...wound, ...plain, ...keysOf({ ...thorax.fibers, ramp: ["#101010", "#202020"] })];
     expect(new Set(all).size).toBe(8);
@@ -209,6 +209,6 @@ describe("the shell under wound fibers", () => {
     // Linear light goes a little steeper than the 2.2th power this dark.
     for (const share of [0.3, 0.6, 0.8]) expect(light(share) / light()).toBeCloseTo(1 - share, 1);
     expect(light(1)).toBe(0);
-    expect(makeBody(thorax).mesh.material.color.getHexString()).toBe(underFibersLook(ramp, iridescence).color.slice(1));
+    expect(makeBody(thorax).shell.material.color.getHexString()).toBe(underFibersLook(ramp, iridescence).color.slice(1));
   });
 });

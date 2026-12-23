@@ -7,7 +7,7 @@
  * starts with in threadEnd.test.ts.
  */
 import { pressedByTurns, WING_DONE, wingCaseAt, type FiberBundle } from "@hnyta/geometry";
-import { DoubleSide, ShaderLib, type BufferGeometry, type Mesh, type MeshStandardMaterial } from "three";
+import { DoubleSide, ShaderLib } from "three";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
@@ -15,6 +15,7 @@ import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import { loadContent } from "../src/content";
 import { initialPlay, progressAt, revealAt, segmentsFor } from "../src/play";
 import { makeBody } from "../src/scene/BodyMesh";
+import type { Drawn } from "../src/scene/drawn";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
 import { ROUNDED_THREAD_FINISH, THREAD_FINISH } from "../src/scene/look";
 import { whipPoseOf } from "../src/scene/poses";
@@ -22,6 +23,7 @@ import { scenePatternOf, type ScenePattern } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
 import { makeThread } from "../src/scene/ThreadMesh";
 import { makeWingCase } from "../src/scene/WingCaseMesh";
+import { bodyParts, type Drawable } from "./bodyParts";
 
 type Steps = readonly { readonly id: string; readonly op: string; readonly params: object }[];
 /** The nymph with these steps, as the scene draws it. */
@@ -46,12 +48,18 @@ const case_ = steps[9]!;
 if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's tenth step is its wing case");
 const { wingCase } = case_;
 
-type Drawable = Mesh<BufferGeometry, MeshStandardMaterial>;
-/** Where the first of a layer's fibers are drawn. */
-const fibersOf = ({ mesh }: { readonly mesh: Drawable }) => (mesh.children as Drawable[])[0]!.geometry.getAttribute("position").array as Float32Array;
+/** Where the fibers of the thorax are drawn, and those of the wing case. */
+const herlOf = (drawn: Pick<Drawn, "mesh">) => bodyParts(drawn, herl).wound[0].geometry.getAttribute("position").array as Float32Array;
+const legsOf = ({ mesh }: Pick<Drawn, "mesh">) => (mesh.children as Drawable[])[0]!.geometry.getAttribute("position").array as Float32Array;
 const stripsFor = (bundle: FiberBundle) => stripsOf(bundle, wing.fibers.ramp).positions;
 /** Whether two buffers hold the same bytes. Comparing them number by number takes much longer. */
 const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+/** The furthest any point goes from one place to another. */
+const furthest = (a: Float32Array, b: Float32Array): number => {
+  let most = 0;
+  for (let v = 0; v < a.length; v += 3) most = Math.max(most, Math.hypot(a[v]! - b[v]!, a[v + 1]! - b[v + 1]!, a[v + 2]! - b[v + 2]!));
+  return most;
+};
 const swept = { fold: 1, tie: 1, set: 1 };
 
 describe("the turns of a whip finish made ready to draw", () => {
@@ -177,7 +185,7 @@ describe("the legs under a whip finish", () => {
     const drawn = makeWingCase({ ...wing, at: (pose, held) => (asked.push([pose.sweep, held]), wing.at(pose, held)) });
     const at = (wind?: number) => {
       for (let i = 0; i < 3; i++) drawn.show(swept, ...(wind === undefined ? [] : [{ wind }]));
-      return fibersOf(drawn);
+      return legsOf(drawn);
     };
     const free = stripsFor(wingCase.fibers);
     expect(same(at(), free) && same(at(0), free)).toBe(true);
@@ -199,17 +207,18 @@ describe("the legs under a whip finish", () => {
 });
 
 describe("the herl beside a whip finish", () => {
-  const [byCase, byWhip] = herl.presses!;
+  const [, byCase, byWhip] = herl.presses!;
 
-  it("goes down from where the wing case left it, and finished it is what the runner made", () => {
-    expect(herl.changedBy).toEqual([9, 10]);
-    expect(herl.presses).toHaveLength(2);
+  it("goes on from where the wing case left it, hardly moved, as its own tie-off holds it down there already, and finished it is what the runner made", () => {
+    // Its own step is the first of them, for the turns that tie it off.
+    expect(herl.changedBy).toEqual([8, 9, 10]);
+    expect(herl.presses).toHaveLength(3);
     expect(byWhip!.poseOf({ wind: 0.4 })).toEqual([0.4]);
     const left = byCase!.at(1, 1);
     for (const wind of [0.05, 0.6]) {
       const [laid, made] = [byWhip!.at(wind), pressedByTurns(built.whip, left, 4 * wind)];
       expect(same(laid.barbules.positions, made.barbules.positions), `${wind}`).toBe(true);
-      expect(same(laid.barbules.positions, left.barbules.positions), `${wind}`).toBe(false);
+      expect(furthest(laid.barbules.positions, left.barbules.positions), `${wind}`).toBeLessThan(0.02);
     }
     const [end, runners] = [byWhip!.at(1), built.presses[0]!];
     expect(runners.step).toBe(8);
@@ -218,27 +227,32 @@ describe("the herl beside a whip finish", () => {
     expect(byWhip!.at(1)).toBe(end);
   });
 
-  it("follows the last of its two later steps that has begun, there and back, and is moved once for each pose", () => {
+  it("follows its own tie-off and then the last of its two later steps that has begun, there and back, and is moved once for each pose", () => {
     let moved = 0;
     const counted = herl.presses!.map((press) => ({ ...press, at: (...moves: readonly number[]) => (moved++, press.at(...moves)) }));
     const drawn = makeBody({ ...herl, presses: counted });
-    const at = (...later: readonly Record<string, number>[]) => {
-      for (let i = 0; i < 3; i++) drawn.show({ grow: 1 }, ...later);
-      return fibersOf(drawn);
+    const at = (tie: number, ...later: readonly Record<string, number>[]) => {
+      for (let i = 0; i < 3; i++) drawn.show({ grow: 1, tie, trim: 0 }, { grow: 1, tie, trim: 0 }, ...later);
+      return herlOf(drawn);
     };
     const wound = stripsOf(herl.fibers.bundle, herl.fibers.ramp).positions;
     const pressed = (by: number, ...moves: readonly number[]) => stripsOf(herl.presses![by]!.at(...moves), herl.fibers.ramp).positions;
     const none = { fold: 0, tie: 0, set: 0 };
-    expect(same(at(none, { wind: 0 }), wound)).toBe(true);
-    expect(same(at({ fold: 0.8, tie: 0, set: 0 }, { wind: 0 }), pressed(0, 0.8, 0))).toBe(true);
-    expect(same(at(swept, { wind: 0 }), pressed(0, 1, 1))).toBe(true);
-    expect(same(at(swept, { wind: 0.3 }), pressed(1, 0.3))).toBe(true);
-    expect(same(at(swept, { wind: 1 }), pressed(1, 1))).toBe(true);
-    expect(moved).toBe(4);
-    // Back: to where the case has it, and to how it was wound.
-    expect(same(at(swept, { wind: 0 }), pressed(0, 1, 1))).toBe(true);
-    expect(same(at(none, { wind: 0 }), wound)).toBe(true);
-    expect(moved).toBe(5);
+    // Its layer is told how far its own step is, as it is told of a later one. Grown and not yet tied off it is as it was wound, and is not moved.
+    expect(same(at(0, none, { wind: 0 }), wound)).toBe(true);
+    expect(moved).toBe(0);
+    expect(same(at(0.5, none, { wind: 0 }), pressed(0, 0.5))).toBe(true);
+    expect(same(at(1, none, { wind: 0 }), pressed(0, 1))).toBe(true);
+    expect(same(at(1, { fold: 0.8, tie: 0, set: 0 }, { wind: 0 }), pressed(1, 0.8, 0))).toBe(true);
+    expect(same(at(1, swept, { wind: 0 }), pressed(1, 1, 1))).toBe(true);
+    expect(same(at(1, swept, { wind: 0.3 }), pressed(2, 0.3))).toBe(true);
+    expect(same(at(1, swept, { wind: 1 }), pressed(2, 1))).toBe(true);
+    expect(moved).toBe(6);
+    // Back: to where the case has it, to how it was tied off, and to how it was wound.
+    expect(same(at(1, swept, { wind: 0 }), pressed(1, 1, 1))).toBe(true);
+    expect(same(at(1, none, { wind: 0 }), pressed(0, 1))).toBe(true);
+    expect(same(at(0, none, { wind: 0 }), wound)).toBe(true);
+    expect(moved).toBe(8);
     drawn.dispose();
   });
 
@@ -247,22 +261,34 @@ describe("the herl beside a whip finish", () => {
     const last = own.at(-1)!;
     const scene = sceneOf([...own, { ...last, id: "again", params: { ...last.params, turns: 6 } }]);
     const [body, first, second] = [layerOf("body", 7, scene), whipOf(scene, 8), whipOf(scene, 9)];
-    expect(body.changedBy).toEqual([8, 9]);
-    const left = pressedByTurns(first.whip, body.fibers.bundle, 4);
-    expect(same(body.presses![0]!.at(1).barbules.positions, left.barbules.positions)).toBe(true);
-    expect(same(body.presses![1]!.at(0.5).barbules.positions, pressedByTurns(second.whip, left, 3).barbules.positions)).toBe(true);
-    expect(same(body.presses![1]!.at(1).barbules.positions, second.presses[0]!.fibers.barbules.positions)).toBe(true);
+    expect(body.changedBy).toEqual([7, 8, 9]);
+    const left = pressedByTurns(first.whip, body.presses![0]!.at(1), 4);
+    expect(same(body.presses![1]!.at(1).barbules.positions, left.barbules.positions)).toBe(true);
+    expect(same(body.presses![2]!.at(0.5).barbules.positions, pressedByTurns(second.whip, left, 3).barbules.positions)).toBe(true);
+    expect(same(body.presses![2]!.at(1).barbules.positions, second.presses[0]!.fibers.barbules.positions)).toBe(true);
   });
 
   it("is the abdomen's fibers just as well, once the rib has laid them down: a whip finish wound over them goes on from the rib", () => {
     const scene = sceneOf([...nymphJson.steps.slice(0, 7), { id: "whip", op: "whip_finish", params: { station: 0.7, turns: 4 } }]);
     const [body, whip, rib] = [layerOf("body", 5, scene), whipOf(scene, 7), scene.steps[6]!];
     if (rib.status !== "built" || rib.kind !== "rib") throw new Error("the nymph's seventh step is its rib");
-    expect(body.changedBy).toEqual([6, 7]);
+    expect(body.changedBy).toEqual([5, 6, 7]);
     expect(whip.holds).toBeUndefined();
     const left = rib.presses[0]!.fibers;
-    expect(same(body.presses![1]!.at(0.5).barbules.positions, pressedByTurns(whip.whip, left, 2).barbules.positions)).toBe(true);
-    expect(same(body.presses![1]!.at(1).barbs.positions, whip.presses[0]!.fibers.barbs.positions)).toBe(true);
+    expect(same(body.presses![2]!.at(0.5).barbules.positions, pressedByTurns(whip.whip, left, 2).barbules.positions)).toBe(true);
+    // Here, away from the turns that tie the body off, it lays the fibers down that stand up.
+    expect(furthest(body.presses![2]!.at(0.5).barbules.positions, left.barbules.positions)).toBeGreaterThan(0.2);
+    expect(same(body.presses![2]!.at(1).barbs.positions, whip.presses[0]!.fibers.barbs.positions)).toBe(true);
+  });
+
+  it("follows a rib alone where a wing case is folded over the same body after it, a known limit, and its own tie-off and the whip finish all the same", () => {
+    const over = { id: "over_herl", op: "rib_helix", params: { material: "copper_wire_small", from: 0.4, to: 0.1, turns: 3 } };
+    const scene = sceneOf([...nymphJson.steps.slice(0, 9), over, ...nymphJson.steps.slice(9)]);
+    const [body, rib, folded] = [layerOf("body", 8, scene), scene.steps[9]!, scene.steps[10]!];
+    if (rib.status !== "built" || rib.kind !== "rib" || folded.status !== "built" || folded.kind !== "wing_case") throw new Error("the rib and the wing case should be built");
+    expect([rib, folded].map(({ presses }) => presses.some(({ step }) => step === 8))).toEqual([true, true]);
+    expect(body.changedBy).toEqual([8, 9, 11]);
+    expect(body.presses).toHaveLength(3);
   });
 });
 
@@ -271,13 +297,7 @@ describe("the fly as its whip finish is played", () => {
   const { start_s, end_s } = timeline.parts[10]!;
   const showAt = (time_s: number) => {
     showLayers(drawn, revealAt(timeline, progressAt(timeline, time_s)));
-    return [herl, wing].map((layer) => fibersOf(drawn[layers.indexOf(layer)]!)) as [Float32Array, Float32Array];
-  };
-  /** The furthest any point goes from one place to another. */
-  const furthest = (a: Float32Array, b: Float32Array): number => {
-    let most = 0;
-    for (let v = 0; v < a.length; v += 3) most = Math.max(most, Math.hypot(a[v]! - b[v]!, a[v + 1]! - b[v + 1]!, a[v + 2]! - b[v + 2]!));
-    return most;
+    return [herlOf(drawn[layers.indexOf(herl)]!), legsOf(drawn[layers.indexOf(wing)]!)] as const;
   };
 
   it("nothing of the herl or the legs moves between the end of the wing case and the first turn, and none of it jumps as that begins", () => {
@@ -285,8 +305,10 @@ describe("the fly as its whip finish is played", () => {
     for (const time_s of [timeline.parts[9]!.end_s + 0.3, start_s]) showAt(time_s).forEach((at, k) => expect(same(at, before[k]!)).toBe(true));
     // A thousandth of a second on, no point has gone further than a hundredth of a millimetre.
     showAt(start_s + 0.001).forEach((at, k) => expect(furthest(at, before[k]!)).toBeLessThan(0.01));
-    // And half way they both have.
-    showAt((start_s + end_s) / 2).forEach((at, k) => expect(furthest(at, before[k]!)).toBeGreaterThan(0.2));
+    // And half way the legs have, while the herl stays where the turns that tie the thorax off hold it.
+    const [ofHerl, ofLegs] = showAt((start_s + end_s) / 2);
+    expect(furthest(ofLegs, before[1])).toBeGreaterThan(0.2);
+    expect(furthest(ofHerl, before[0])).toBeLessThan(0.02);
   });
 
   it("from one frame to the next, a sixtieth of a second on, no leg goes further than 0.06 mm", () => {
@@ -307,8 +329,8 @@ describe("the fly as its whip finish is played", () => {
     const fresh = playLayers(layers, timeline, null);
     showLayers(fresh, revealAt(timeline, initialPlay(true).progress));
     const [ofHerl, ofWing, ofTurns] = [herl, wing, turns].map((layer) => fresh[layers.indexOf(layer)]!) as [(typeof fresh)[number], (typeof fresh)[number], (typeof fresh)[number]];
-    expect(same(fibersOf(ofHerl), stripsOf(built.presses[0]!.fibers, herl.fibers.ramp).positions)).toBe(true);
-    expect(same(fibersOf(ofWing), stripsFor(wingCaseAt(wingCase, WING_DONE, { by: built.whip, wound: 4 }).fibers))).toBe(true);
-    expect(ofTurns.mesh.geometry.drawRange.count).toBe(1200 * 3);
+    expect(same(herlOf(ofHerl), stripsOf(built.presses[0]!.fibers, herl.fibers.ramp).positions)).toBe(true);
+    expect(same(legsOf(ofWing), stripsFor(wingCaseAt(wingCase, WING_DONE, { by: built.whip, wound: 4 }).fibers))).toBe(true);
+    expect((ofTurns.mesh as Drawable).geometry.drawRange.count).toBe(1200 * 3);
   });
 });

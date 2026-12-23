@@ -2,7 +2,7 @@ import type { RibPose, WireGeometry } from "@hnyta/geometry";
 import { DynamicDrawUsage, type BufferAttribute, type Texture } from "three";
 import { isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
+import { layerMesh, NO_XRAY, type DrawnMesh } from "./drawn";
 import type { Look } from "./look";
 import { onChange, ribPoseOf } from "./poses";
 import { isWound, woundSpans } from "./reach";
@@ -34,7 +34,7 @@ export interface SceneRib {
  * every pose, and nothing of that is made up here. In every pose it is one
  * closed tube, so what is wound and what stands free have no seam between them.
  */
-export function makeRib(layer: SceneRib, sky: Texture | null): Drawn {
+export function makeRib(layer: SceneRib, sky: Texture | null): DrawnMesh {
   const { wire } = layer;
   // Its own copies of what a pose writes, because the finished rib's are the geometry package's.
   const geometry = toBufferGeometry({ positions: wire.positions.slice(), normals: wire.normals.slice(), indices: wire.indices });

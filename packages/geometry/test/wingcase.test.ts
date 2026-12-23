@@ -75,7 +75,7 @@ interface On {
 const asks = (changes: Partial<WingCaseParams> = {}): WingCaseParams => ({ tieIn: "bunch", from: TIED, to: FRONT, legsFromTips: 3, ...changes });
 const fold = (changes: Partial<WingCaseParams> = {}, { under = bodied(), tied = bunch, seed = 4127, library = materials }: On = {}): WingCaseResult => wingCase(asks(changes), hook, under, seed, library, THREAD, tied);
 
-/** The nymph as the step runner builds it: its thorax and its wing case. Its thorax may be given another thickness, and it may be tied on another size of the hook. */
+/** The nymph as the step runner builds it: its thorax and its wing case. Its thorax is given with its herl as it was wound, and `tiedOff` is that herl under the turns that tie it off. Its thorax may be given another thickness, and it may be tied on another size of the hook. */
 const nymphs = (seed?: number, { size = "14", thorax_mm = undefined as number | undefined } = {}) => {
   const own = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
   const pattern = structuredClone(seed === undefined ? own : { ...own, seed });
@@ -85,11 +85,11 @@ const nymphs = (seed?: number, { size = "14", thorax_mm = undefined as number | 
   const [bead, tied, thorax, made] = [steps[0]!, steps[7]!, steps[8]!, steps[9]!];
   if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the nymph's bead is built");
   if (tied.status !== "built" || tied.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
-  if (thorax.status !== "built" || thorax.kind !== "shell" || !thorax.shell.fibers) throw new Error("the nymph's thorax is built");
+  if (thorax.status !== "built" || thorax.kind !== "shell" || !thorax.wound || !thorax.shell.fibers) throw new Error("the nymph's thorax is built");
   if (made.status !== "built" || made.kind !== "wing_case") throw new Error("the nymph's wing case is built");
   const whip = steps[10]!;
   if (whip.status !== "built" || whip.kind !== "whip") throw new Error("the nymph's whip finish is built");
-  return { whip: whip.whip, tied: tied.tieIn, thorax: { ...thorax.shell, fibers: thorax.shell.fibers }, made: made.wingCase, presses: made.presses, zone: on.tyingZone.length_mm, bead: keepOuts[0]!.rear! * on.tyingZone.length_mm, ball: { middle_mm: bead.bead.seat.frame.position[0]!, r_mm: Math.max(...bead.bead.over.radii_mm) } };
+  return { whip: whip.whip, tied: tied.tieIn, thorax: { ...thorax.shell, fibers: thorax.wound }, tiedOff: thorax.shell.fibers, made: made.wingCase, presses: made.presses, zone: on.tyingZone.length_mm, bead: keepOuts[0]!.rear! * on.tyingZone.length_mm, ball: { middle_mm: bead.bead.seat.frame.position[0]!, r_mm: Math.max(...bead.bead.over.radii_mm) } };
 };
 const whole = nymphs();
 
@@ -649,7 +649,8 @@ describe("W5: the moves", () => {
 });
 
 describe("W6: the herl under it", () => {
-  const { made, thorax } = whole;
+  // The herl as it was wound. The turns that tie the thorax off have pressed the most of what is under the collar already, and what they leave to press is asked about last.
+  const { made, thorax, tiedOff } = whole;
   const pressed = pressedUnder(made, thorax.fibers, WING_DONE);
 
   it("is the herl it was given, in the same number of points and as thick, with only other places and depths", () => {
@@ -697,11 +698,12 @@ describe("W6: the herl under it", () => {
       return crossing;
     };
     expect(through(thorax.fibers)).toBe(0);
+    expect(through(tiedOff)).toBe(0);
     expect(through(pressed)).toBe(0);
     expect(through(made.fibers)).toBe(0);
     for (const pose of [{ fold: 0.5, collar: 0, sweep: 0 }, { fold: 1, collar: 0, sweep: 0 }, { fold: 1, collar: 1, sweep: 0.4 }]) {
       const { fibers, spare } = wingCaseAt(made, pose);
-      for (const bundle of [fibers, spare, pressedUnder(made, thorax.fibers, pose)]) expect(through(bundle), JSON.stringify(pose)).toBe(0);
+      for (const bundle of [fibers, spare, pressedUnder(made, thorax.fibers, pose), pressedUnder(made, tiedOff, pose)]) expect(through(bundle), JSON.stringify(pose)).toBe(0);
     }
   });
 
@@ -785,9 +787,11 @@ describe("W6: the herl under it", () => {
     for (let k = 1; k < counts.length; k++) expect(counts[k]).toBeGreaterThan(counts[k - 1]!);
     // The legs press nothing.
     expect(same(at({ fold: 1, collar: 1, sweep: 0 }), pressed)).toBe(true);
-    // The runner's own is this one.
+    // The runner's own is made from the herl as the thorax's tie-off left it. That is nowhere higher than this one.
     expect(whole.presses.map(({ step }) => step)).toEqual([8]);
-    expect(same(whole.presses[0]!.fibers, pressed)).toBe(true);
+    const own = whole.presses[0]!.fibers;
+    expect(same(own, pressedUnder(made, tiedOff, WING_DONE))).toBe(true);
+    for (let p = 0; p < own.barbules.pointCount; p++) expect(offAxis(vec(own.barbules.positions, p))).toBeLessThan(offAxis(vec(pressed.barbules.positions, p)) + EPS);
   });
 });
 
@@ -908,7 +912,7 @@ describe("W8: under later turns", () => {
     }
   });
 
-  it("the finished nymph's come out 1.17 mm from the axis, 55 to 70 degrees round from the top on either side, and no two of them come closer than a fiber's thickness", () => {
+  it("the finished nymph's come out 1.17 mm from the axis, 47 to 60 degrees round from the top on either side, and no two of them come closer than a fiber's thickness", () => {
     const { barbs } = heldAt(4).fibers;
     const rear = whip.band_mm[1];
     const out = legs.map(({ j, from, to }) => {
@@ -920,8 +924,8 @@ describe("W8: under later turns", () => {
     const round = out.map(([, y, z]) => (Math.atan2(z, y) * 180) / Math.PI);
     expect(round.filter((angle) => angle < 0)).toHaveLength(3);
     for (const angle of round) {
-      expect(Math.abs(angle)).toBeGreaterThan(55);
-      expect(Math.abs(angle)).toBeLessThan(70.5);
+      expect(Math.abs(angle)).toBeGreaterThan(47);
+      expect(Math.abs(angle)).toBeLessThan(60.5);
     }
     for (const at of out) expect(offAxis(at)).toBeCloseTo(1.17, 1);
     // Every leg keeps to its side of its neighbour, all along both of them.

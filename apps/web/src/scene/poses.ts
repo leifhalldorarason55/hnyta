@@ -3,9 +3,12 @@
  * steps that pose a wire or fibers: a wing case's WingPose, a rib's RibPose,
  * and how much of a whip finish is wound. The layers that follow them use it:
  * the wing case and the rib themselves, the wing case that a whip finish holds
- * down, and the bodies whose fibers all three press.
+ * down, and the bodies whose fibers all three press. So do the ties of a body,
+ * which are moves of the body's own step: the turns that tie it off press its
+ * fibers, and its free end is posed by the last four of them, from being taken
+ * up to being trimmed.
  */
-import type { FiberBundle, RibPose, WingPose } from "@hnyta/geometry";
+import type { FiberBundle, RibPose, StrandPose, WingPose } from "@hnyta/geometry";
 import type { Reveal } from "../play";
 
 /** The pose of a wing case this far on. A move that `reveal` leaves out is done. */
@@ -17,9 +20,15 @@ export const ribPoseOf = (reveal: Reveal): RibPose => ({ take: reveal.take ?? 1,
 /** How much of the turns of a whip finish is wound this far on, in the same way. */
 export const whipPoseOf = (reveal: Reveal): number => reveal.wind ?? 1;
 
-/** How a later step lays down the fibers of a body that is wound already. */
+/** How much of the turns that tie a body off is wound this far on, in the same way. */
+export const tiePoseOf = (reveal: Reveal): number => reveal.tie ?? 1;
+
+/** The pose of the free end of a body of so many turns this far on. Before it is laid in place it hangs as it does after. One of a body that no turns tie off is never tied: it stays as it was wound until it is trimmed. */
+export const strandPoseOf = (reveal: Reveal, turns: number, tiedOff: boolean): StrandPose => ({ take: reveal.take ?? 1, wound: (reveal.grow ?? 1) * turns, tie: tiedOff ? tiePoseOf(reveal) : 0, trim: reveal.trim ?? 1 });
+
+/** How the fibers of a body that is wound already are laid down: by the turns that tie it off, or by a later step. */
 export interface Pressing {
-  /** How far the later step is, in the moves of it that lay the fibers down. */
+  /** How far the step that does it is, in the moves of it that lay the fibers down. */
   readonly poseOf: (later: Reveal) => readonly number[];
   /** The body's fibers when those moves are so far on. */
   readonly at: (...moves: readonly number[]) => FiberBundle;
