@@ -9,6 +9,13 @@
       "thickness_mm": 0.03,
       "color": "#111"
     },
+    "thread_8_0_dark_brown": {
+      "kind": "thread",
+      "label": { "en": "Thread 8/0, dark brown", "is": "Tvinni 8/0, dökkbrúnn" },
+      "flatWidth_mm": 0.12,
+      "thickness_mm": 0.03,
+      "color": "#3d2817"
+    },
     "thread_8_0_red": {
       "kind": "thread",
       "label": { "en": "Thread 8/0, red", "is": "Tvinni 8/0, rauður" },
@@ -45,11 +52,11 @@
     },
     "tungsten_bead_copper_2_8": {
       "kind": "bead",
-      "label": { "en": "Tungsten bead, copper, 2.8 mm", "is": "Tungstenkúla, kopar, 2,8 mm" },
+      "label": { "en": "Tungsten bead, matte copper, 2.8 mm", "is": "Tungstenkúla, mattur kopar, 2,8 mm" },
       "od_mm": 2.8,
       "bore_mm": 1.1,
       "boreStyle": "countersunk",
-      "pbr": { "color": "#c46a32", "metalness": 1 }
+      "pbr": { "color": "#c46a32", "metalness": 1, "roughness": 0.55 }
     },
     "pt_fibers_natural": {
       "kind": "fiber_bundle",

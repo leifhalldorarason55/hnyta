@@ -67,6 +67,7 @@ import {
   materials,
   middlesOf,
   nymph,
+  NYMPH_THREAD,
   patterns,
   type BeadStep,
   type FiberWrapStep,
@@ -155,9 +156,9 @@ const plainShell = (result: ShellResult) => ({
 /** What a body is wound on: its own tie-in, which is made while its generator runs (shell.ts, S7). hold.test.ts says what that leaves. */
 const onItsHold = (shell: ShellResult) => (): RadiusProfile => shell.under;
 
-/** A body as it is once it is tied off with the library's thread, by hand: the generator's own, wound between these stations, with what tieoff.ts makes of it. */
-const tiedOff = (shell: ShellResult, span: { readonly from: number; readonly to: number }, geometry: ArmatureGeometry = g, keepOuts: readonly KeepOut[] = []): ShellResult => {
-  const off = tieOffAt(span, geometry, shell, shell.band.radius_mm, materials, "thread_8_0_black", keepOuts);
+/** A body as it is once it is tied off with this thread, by hand: the generator's own, wound between these stations, with what tieoff.ts makes of it. */
+const tiedOff = (shell: ShellResult, span: { readonly from: number; readonly to: number }, geometry: ArmatureGeometry = g, keepOuts: readonly KeepOut[] = [], thread = "thread_8_0_black"): ShellResult => {
+  const off = tieOffAt(span, geometry, shell, shell.band.radius_mm, materials, thread, keepOuts);
   if (!off) throw new Error("the body has no tie-off");
   return { ...shell, over: off.over, fibers: pressedByTurns(off.wrap, shell.fibers!, off.wrap.turns) };
 };
@@ -400,7 +401,7 @@ describe("the library's patterns", () => {
     if (step.op !== "thread_wrap") throw new Error("the nymph's third step is its thread base");
     const outcome = steps[2]!;
     if (outcome.status !== "built" || outcome.kind !== "thread") throw new Error("the thread base is built");
-    expect(step.params).toEqual({ material: "thread_8_0_black", from: 0.51, to: 1, pitch_mm: 0.15, layers: 1 });
+    expect(step.params).toEqual({ material: NYMPH_THREAD, from: 0.51, to: 1, pitch_mm: 0.15, layers: 1 });
     // Its start is behind the bead's keep-out, so nothing is moved.
     expect(outcome).not.toHaveProperty("seated");
     expect(keepOuts).toEqual([{ by: "bead", front: null, rear: 51 / 255 }]);
@@ -436,7 +437,7 @@ describe("the library's patterns", () => {
     expect(step.params).toEqual({ material: LIBRARY_FIBERS, station: 1, count: 8, length: { ratio: 0.67 }, splay_deg: 8 });
     const before = built(steps[2]).over;
     const tail = builtTail(steps[3]);
-    expect(plainTail(tail)).toEqual(plainTail(tailTieIn(step.params, geometry, before, stepSeed(pattern.seed, "tail"), materials, "thread_8_0_black")));
+    expect(plainTail(tail)).toEqual(plainTail(tailTieIn(step.params, geometry, before, stepSeed(pattern.seed, "tail"), materials, NYMPH_THREAD)));
     // About two thirds as long as the shank, 0.67 of its 11.5 mm. From the bead's rear rim to the bend it is 9.21 mm.
     expect(tail.length_mm).toBeCloseTo(7.705, 9);
     expect((1 - builtBead(steps[0]).span.to) * 11.5).toBeCloseTo(9.21, 2);
@@ -444,7 +445,7 @@ describe("the library's patterns", () => {
     expect(tail.span.to).toBe(1);
     expect(tail.span.from).toBeCloseTo(1 - 0.87 / 11.5, 12);
     expect(tail.wrap.totalTurns).toBe(5);
-    expect(tail.wrap.material).toBe("thread_8_0_black");
+    expect(tail.wrap.material).toBe(NYMPH_THREAD);
     const first = Math.floor(tail.span.from * 255);
     for (let i = 0; i < 256; i++) expect(tail.over.radii_mm[i]).toBeCloseTo(i < first ? before.radii_mm[i]! : 0.38, 12);
     // Under the hook there are no butts, and the turns lie on the thread there: 0.27 and 0.03.
@@ -461,7 +462,7 @@ describe("the library's patterns", () => {
     expect(step.params).toEqual({ material: LIBRARY_WIRE, station: 1, tagTo: 0.51 });
     const tail = builtTail(steps[3]);
     const tied = builtTied(steps[4]);
-    expect(plainTied(tied)).toEqual(plainTied(wireTieIn(step.params, geometry, tail.over, tail.below, stepSeed(pattern.seed, "rib_tiein"), materials, "thread_8_0_black")));
+    expect(plainTied(tied)).toEqual(plainTied(wireTieIn(step.params, geometry, tail.over, tail.below, stepSeed(pattern.seed, "rib_tiein"), materials, NYMPH_THREAD)));
     expect(tied.span).toEqual({ from: 0.51, to: 1 });
     // Before it: the lead's crests to sample 128, thread from there to the tail, and the tail. Its wire is bound as far as the lead and no further.
     expect(tied.over.radii_mm[128]).toBeCloseTo(0.62, 12);
@@ -492,7 +493,7 @@ describe("the library's patterns", () => {
     // The fibers of the wing case are tied in on what the rib left.
     const bunch = pattern.steps[7]!;
     if (bunch.op !== "tie_in") throw new Error("the nymph's eighth step ties in its wing case's fibers");
-    expect(plainBunch(builtBunch(steps[7]))).toEqual(plainBunch(tieFibersIn(bunch.params, geometry, outcome.rib.over, stepSeed(pattern.seed, bunch.id), materials, "thread_8_0_black")));
+    expect(plainBunch(builtBunch(steps[7]))).toEqual(plainBunch(tieFibersIn(bunch.params, geometry, outcome.rib.over, stepSeed(pattern.seed, bunch.id), materials, NYMPH_THREAD)));
   });
 
   it("Pheasant Tail Nymph: the abdomen is not moved, and is the generator's own on the surface the wire left, tied off, fibers and all: 124 rings from the bend to station 0.52", () => {
@@ -505,7 +506,7 @@ describe("the library's patterns", () => {
     expect(steps[5]).not.toHaveProperty("seated");
     const { surface: before } = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 5) }, geometry, materials);
     const abdomen = builtShell(steps[5]);
-    expect(plainShell(abdomen)).toEqual(plainShell(tiedOff(fiberWrap(step.params, geometry, before, stepSeed(pattern.seed, step.id), materials, onItsHold(abdomen)), step.params, geometry, [{ by: "bead", front: null, rear: 51 / 255 }])));
+    expect(plainShell(abdomen)).toEqual(plainShell(tiedOff(fiberWrap(step.params, geometry, before, stepSeed(pattern.seed, step.id), materials, onItsHold(abdomen)), step.params, geometry, [{ by: "bead", front: null, rear: 51 / 255 }], NYMPH_THREAD)));
     // It is wound on the thread that ties it in and is led ahead of it, and nowhere else: from the bind, which the body hides 0.145 mm in from the bend, so behind sample 253, to the end of its span between samples 132 and 133.
     for (let i = 0; i < 256; i++) expect(abdomen.under.radii_mm[i]! - before.radii_mm[i]! > 0.03 - 1e-9, `sample ${i}`).toBe(i > 132 && i < 253);
     expect(abdomen.span).toEqual({ from: 0.52, to: 1 });
@@ -565,7 +566,7 @@ describe("the library's patterns", () => {
     const { surface: before } = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 8) }, geometry, materials);
     const thorax = builtShell(steps[8]);
     const params = { ...step.params, to: 51 / 255 };
-    expect(plainShell(thorax)).toEqual(plainShell(tiedOff(herlWrap(params, geometry, before, stepSeed(pattern.seed, step.id), materials, onItsHold(thorax)), params, geometry, keepOuts)));
+    expect(plainShell(thorax)).toEqual(plainShell(tiedOff(herlWrap(params, geometry, before, stepSeed(pattern.seed, step.id), materials, onItsHold(thorax)), params, geometry, keepOuts, NYMPH_THREAD)));
     // The pattern still says 0.1.
     expect(step.params.to).toBe(0.1);
     expect(thorax.span).toEqual({ from: 51 / 255, to: 0.51 });

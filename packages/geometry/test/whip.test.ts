@@ -39,7 +39,7 @@ import {
   type WhipFinishParams,
   type WhipFinishResult,
 } from "../src/index";
-import { accepted, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, materials, norm, nymph, patterns, plasticTube, sub, vec, withBeads } from "./fixtures";
+import { accepted, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, materials, norm, nymph, NYMPH_THREAD, patterns, plasticTube, sub, vec, withBeads } from "./fixtures";
 
 /** Float32 numbers a dozen millimetres from 0 are good to about a millionth. */
 const EPS = 2e-6;
@@ -539,7 +539,7 @@ describe("K6: what they leave", () => {
       { id: "after", op: "whip_finish", params: { station: 0.7, turns: 2 } },
     ];
     const both = tied({ then });
-    expect([10, 11, 12].map((at) => finished(both, at).whip.material)).toEqual([THREAD, "thread_8_0_red", "thread_8_0_red"]);
+    expect([10, 11, 12].map((at) => finished(both, at).whip.material)).toEqual([NYMPH_THREAD, "thread_8_0_red", "thread_8_0_red"]);
   });
 });
 
@@ -860,11 +860,11 @@ describe("what is refused, each beside one that is built", () => {
     expect(outcomes.at(-1)).toMatchObject({ status: "refused" });
     expect(surface.radii_mm).toEqual(without.surface.radii_mm);
     expect(surface.cornerRadii_mm).toEqual(without.surface.cornerRadii_mm);
-    // The next one is wound with the black thread, where it would lie without the refused one.
+    // The next one is wound with the nymph's own thread, where it would lie without the refused one.
     const refused = { id: "no", op: "whip_finish", params: { station: 0.08, turns: 0, material: "thread_8_0_red" } } as Step;
     const { outcome } = last({}, [...steps, refused]);
     if (outcome.status !== "built" || outcome.kind !== "whip") throw new Error("the next one is built");
-    expect(outcome.whip.material).toBe(THREAD);
+    expect(outcome.whip.material).toBe(NYMPH_THREAD);
     expect(outcome.whip.geometry.positions).toEqual(own.whip.geometry.positions);
     expect(outcome.holds).toBe(9);
   });
@@ -878,8 +878,8 @@ describe("the operation contract", () => {
     if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
     const under = case_.wingCase.over;
     const before = JSON.stringify([step, Array.from(under.radii_mm), hook, materials]);
-    const place = whipPlace(step.params, hook, materials, THREAD, 256, whole.keepOuts);
-    const [once, twice] = [0, 1].map(() => whipFinish(step.params, hook, under, stepSeed(NYMPH.seed, step.id), materials, THREAD, place, 2 * case_.wingCase.motion.fiber_mm)) as [WhipFinishResult, WhipFinishResult];
+    const place = whipPlace(step.params, hook, materials, NYMPH_THREAD, 256, whole.keepOuts);
+    const [once, twice] = [0, 1].map(() => whipFinish(step.params, hook, under, stepSeed(NYMPH.seed, step.id), materials, NYMPH_THREAD, place, 2 * case_.wingCase.motion.fiber_mm)) as [WhipFinishResult, WhipFinishResult];
     for (const key of ["positions", "normals", "u", "indices"] as const) {
       expect(once.geometry[key]).toEqual(own.whip.geometry[key]);
       expect(once.geometry[key]).not.toBe(twice.geometry[key]);

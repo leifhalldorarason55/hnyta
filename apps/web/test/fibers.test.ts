@@ -341,7 +341,11 @@ describe("a tail being tied in", () => {
       return makeTail(layer!).mesh.material.color.getHexString();
     };
     expect(colorWith("thread_8_0_red")).toBe("b3141b");
-    expect(colorWith("thread_8_0_black")).toBe(tail.thread.color.slice(1).replace(/^(.)(.)(.)$/, "$1$1$2$2$3$3"));
+    // The library writes this one short, as #111.
+    expect(colorWith("thread_8_0_black")).toBe("111111");
+    expect(colorWith("thread_8_0_dark_brown")).toBe("3d2817");
+    // The nymph's own thread is the dark brown one.
+    expect(tail.thread.color).toBe("#3d2817");
   });
 
   it("carries the ring by its turns alone, and only where they are wound", () => {

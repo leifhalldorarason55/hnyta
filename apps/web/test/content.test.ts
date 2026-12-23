@@ -6,7 +6,6 @@ import materials from "../../../content/materials.json";
 import ptn from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import frances from "../../../content/patterns/red-frances-tube.json";
 import { loadContent, type PatternEntry } from "../src/content";
-import { BEAD_FINISH } from "../src/scene/look";
 import type { SceneLayer } from "../src/scene/layers";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 
@@ -164,7 +163,7 @@ describe("scenePatternOf", () => {
     });
   }
 
-  it("draws the nymph's bead at its seat, with the library's own colour and metalness", () => {
+  it("draws the nymph's bead at its seat, with the library's own colour, metalness and roughness", () => {
     const entry = loaded("pheasant-tail-nymph-bh.json");
     const { layers, steps, surface } = scenePatternOf(entry, content.materials);
     const beads = layersOf(layers, "bead");
@@ -186,8 +185,8 @@ describe("scenePatternOf", () => {
     expect(drawn.radius_mm).toBe(built.bead.geometry.od_mm / 2);
     const material = content.materials[step.params.material];
     if (material?.kind !== "bead") throw new Error("a bead step places a bead");
-    expect(material.pbr).toEqual({ color: "#c46a32", metalness: 1 });
-    expect(drawn.look).toEqual({ color: "#c46a32", metalness: 1, roughness: BEAD_FINISH.roughness });
+    expect(material.pbr).toEqual({ color: "#c46a32", metalness: 1, roughness: 0.55 });
+    expect(drawn.look).toEqual({ color: "#c46a32", metalness: 1, roughness: 0.55 });
     // The surface the view is framed by holds the bead: half its width at its thickest, or as much less as a ball falls away over half a sample of the surface, which is under 0.0002 mm.
     expect(Math.max(...surface.radii_mm)).toBeLessThanOrEqual(material.od_mm / 2);
     expect(Math.max(...surface.radii_mm)).toBeGreaterThan(material.od_mm / 2 - 0.0002);

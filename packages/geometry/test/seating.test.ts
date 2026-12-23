@@ -45,6 +45,7 @@ import {
   beadThenThread,
   LIBRARY_BEAD,
   NYMPH_BEAD,
+  NYMPH_THREAD,
   LIBRARY_LEAD,
   library,
   materials,
@@ -1556,9 +1557,15 @@ describe("re-seating: the Pheasant Tail Nymph's bead and the thread it had from 
     expect(nymphPattern.steps[0]!.params).toEqual({ material: NYMPH_BEAD, station: 0 });
     expect(pattern.steps[1]!.params).toEqual({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15, layers: 1 });
     expect([pattern.armature, pattern.seed]).toEqual([nymphPattern.armature, nymphPattern.seed]);
-    // The library's nymph now starts the same thread behind its lead.
+    // The library's nymph now starts its thread behind its lead. It is another one, as wide and as thick, so it lies as that would.
     const base = nymphPattern.steps.find((step) => step.id === "base")!;
-    expect(base.params).toEqual({ ...pattern.steps[1]!.params, from: 0.51 });
+    expect(base.params).toEqual({ ...pattern.steps[1]!.params, material: NYMPH_THREAD, from: 0.51 });
+    const [own, had] = [NYMPH_THREAD, "thread_8_0_black"].map((id) => {
+      const thread = materials[id]!;
+      if (thread.kind !== "thread") throw new Error(`${id} is a thread`);
+      return [thread.flatWidth_mm, thread.thickness_mm];
+    });
+    expect(own).toEqual(had);
   });
 
   it("a bead that ends in front of the thread's start leaves the thread where the pattern puts it", () => {
