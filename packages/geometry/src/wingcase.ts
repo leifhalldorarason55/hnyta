@@ -10,8 +10,9 @@
  * the turns that tie them down, the collar, as a thread_wrap makes them
  * (wrap.ts). A fiber gets a point wherever the case has a corner, besides
  * those it had, so that every piece of it is exactly as long folded as it was
- * tied in. On the Pheasant Tail Nymph, as the step runner builds it, 10 fibers
- * come forward from station 0.4, 6 of them end as legs, and 4 are cut.
+ * tied in. On the Pheasant Tail Nymph, as the step runner builds it, 12 fibers
+ * come forward from station 0.56, and all of them end as legs, 6 on either
+ * side.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
@@ -29,8 +30,8 @@
  *   fold, as a share of the body's radius there, because it lies on flue and
  *   presses it down, and does not lie on the bare shell. It stands less to
  *   either side of that, and not at all at the two ends. Without one it is
- *   DEFAULT_ARCH. On the nymph the body is 1.09 mm there and the case stands
- *   0.27 mm over it. The highest it reaches is 1.45 mm from the axis, just
+ *   DEFAULT_ARCH. On the nymph the body is 1.27 mm there and the case stands
+ *   0.06 mm over it. The highest it reaches is 1.42 mm from the axis, just
  *   under the bead's 1.5. In the case the fibers lie packed, in one another's
  *   shadow, so there they are nearly as dark as at the core of the bunch, and
  *   the case is one dark sheet with a fine light line along each fiber.
@@ -47,10 +48,13 @@
  *   in the groove, goes round to its own side and then back along the body,
  *   outside of the collar and of what is behind it. It is LEG_LENGTH of the
  *   tying zone long from the collar, or up to LEG_VARIES less, and never
- *   longer than what the fiber has left. On the nymph that is 6.1 to 6.2 mm,
- *   twice the bead. Seen from above it goes back at a little under 45 degrees,
- *   so the tips lie 6.0 to 6.4 mm along the zone, a quarter of the way along
- *   the abdomen. The other fibers are cut at the collar.
+ *   longer than what the fiber has left. On the nymph that is 5.9 to 6.4 mm,
+ *   twice the bead. A side's legs lie in a fan, from the side and from above:
+ *   the outermost of the bunch goes lowest and furthest out, and the innermost
+ *   highest and furthest back. Seen from above that is about 54 and 33 degrees,
+ *   and the middle of them a little under 45. So the tips lie 5.2 to 7.1 mm
+ *   along the zone, beside the front end of the abdomen. The other fibers are
+ *   cut at the collar.
  * - W5. The moves. There are three, one after another, and a WingPose says how
  *   far each has gone. The bunch folds over: it lies down on the body from the
  *   place it was tied in forward, and what does not lie yet swings with the
@@ -82,7 +86,7 @@
  *   each turn the place it leaves from goes back by a width of the thread. It
  *   is as long as it was, piece by piece, and as long as a piece of it begins
  *   in front of that edge it ends no higher than the thread lies. On the nymph
- *   the legs come out 1.17 mm from the axis, 47 to 60 degrees round from the
+ *   the legs come out 1.19 mm from the axis, 38 to 70 degrees round from the
  *   top on either side. The barbules on the case and the legs go under the
  *   thread too, and none is left in front of it. The step's own result does not
  *   change: `wingCaseAt` makes this pose when it is told which turns hold the
@@ -627,11 +631,11 @@ function standing(past_mm: number, outward: Vec3, aside: Vec3, side: number, own
   return normalize(combine(up, 1 - turned, forward, turned));
 }
 
-/** The way a leg goes, so far past the collar: up out of the groove, out round the body to its own side, and back along it, bending a little further back to its tip (W4). `rank` is its place among its side's legs, -1 to 1. */
+/** The way a leg goes, so far past the collar: up out of the groove, out round the body to its own side, and back along it, bending a little further back to its tip (W4). `rank` is its place among its side's legs, -1 to 1: the higher it is, the higher and the further back the leg goes. */
 function sweptBack(past_mm: number, leg_mm: number, outward: Vec3, aside: Vec3, hand: 1 | -1, rank: number, own: readonly number[]): Vec3 {
   const round = normalize(add([0.05, 0, 0], combine(outward, 0.3, aside, hand)));
-  const back = normalize([0.62 + 0.06 * rank + 0.06 * own[1]!, -0.36 + 0.2 * rank + 0.08 * own[2]!, hand * (0.72 + 0.06 * rank)]);
-  const tip = normalize([0.8, -0.42 + 0.16 * rank + 0.12 * own[3]!, hand * (0.6 + 0.04 * rank)]);
+  const back = normalize([0.62 + 0.16 * rank + 0.06 * own[1]!, -0.36 + 0.2 * rank + 0.08 * own[2]!, hand * (0.72 - 0.1 * rank)]);
+  const tip = normalize([0.8 + 0.1 * rank, -0.42 + 0.16 * rank + 0.12 * own[3]!, hand * (0.6 - 0.12 * rank)]);
   const out = smooth((past_mm - 0.12) / 0.25);
   const along = smooth((past_mm - 0.45) / 0.9);
   const bent = Math.min(1, Math.max(0, (past_mm - 0.6) / (leg_mm - 0.6)));

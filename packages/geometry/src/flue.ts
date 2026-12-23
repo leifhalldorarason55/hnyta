@@ -27,7 +27,7 @@
  *   before it bends, more often little than much. On the nymph, whose herl
  *   has 1.2 mm of flue, what stands free is 0.09 to 0.77 mm long. Half of it
  *   ends within 0.16 mm of the shell, one in ten goes further than 0.3, and
- *   the furthest about 0.75.
+ *   the furthest about 0.68.
  *   FLUE_PER_MM stand on each millimetre of each side of a quill. A real herl
  *   has more, and finer: these are as many as can be told apart.
  * - H5. The tufts. Flue does not stand like a brush. What is near each other

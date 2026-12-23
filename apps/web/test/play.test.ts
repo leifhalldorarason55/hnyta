@@ -406,7 +406,7 @@ describe("the timeline of a pattern", () => {
     expect(WHIP_TURNS_PER_SECOND).toBe(1.5);
   });
 
-  it("the Pheasant Tail Nymph: the bead slides on, the lead is wound and pushed in, the thread is wound, the tail is laid on and pinned, the wire is brought to its place and bound, the abdomen is tied in, the thread taken ahead, its free end taken up and wound, tied off and trimmed, the wire is taken up and wound, the wing case's fibers are laid on and pinned, the thorax goes on as the abdomen does, the case is folded over, tied down and its tips set, and the whip finish is wound, in 53.6 s", () => {
+  it("the Pheasant Tail Nymph: the bead slides on, the lead is wound and pushed in, the thread is wound, the tail is laid on and pinned, the wire is brought to its place and bound, the abdomen is tied in, the thread taken ahead, its free end taken up and wound, tied off and trimmed, the wire is taken up and wound, the wing case's fibers are laid on and pinned, the thorax goes on as the abdomen does, the case is folded over, tied down and its tips set, and the whip finish is wound, in 53.0 s", () => {
     expect(movesOf(nymphs)).toEqual([
       [0, ["slide"]],
       [1, ["wind", "push"]],
@@ -436,10 +436,10 @@ describe("the timeline of a pattern", () => {
     // The wire is brought to its place, and bound with 16.85 turns of thread.
     expect(wire!.start_s).toBeCloseTo(tail!.end_s + 0.6, 12);
     expect(wire!.end_s).toBeCloseTo(tail!.end_s + 0.6 + 1.2 + 16.85 / 5, 9);
-    // 6 turns of pheasant tail and 4 of herl. Before them each is laid on and bound with 5 turns of thread, which is then taken ahead, 6 turns to the
-    // abdomen's far end and one to the thorax's, and the free end is taken up. After them each is tied off with three turns and trimmed.
+    // 5 turns of pheasant tail and 4 of herl. Before them each is laid on and bound with 5 turns of thread, which is then taken ahead, 4 turns to the
+    // abdomen's far end and 3 to the thorax's, and the free end is taken up. After them each is tied off with three turns and trimmed.
     expect(abdomen!.start_s).toBeCloseTo(wire!.end_s + 0.6, 12);
-    expect(abdomen!.end_s).toBeCloseTo(wire!.end_s + 0.6 + 1.2 + (5 + 6) / 5 + 0.6 + 6 * 0.6 + 3 * 0.3 + 0.6, 12);
+    expect(abdomen!.end_s).toBeCloseTo(wire!.end_s + 0.6 + 1.2 + (5 + 4) / 5 + 0.6 + 5 * 0.6 + 3 * 0.3 + 0.6, 12);
     // Its free end is taken up, and its 6 turns wound.
     expect(rib!.start_s).toBeCloseTo(abdomen!.end_s + 0.6, 12);
     expect(rib!.end_s).toBeCloseTo(abdomen!.end_s + 0.6 + 0.6 + 6 / 2, 12);
@@ -447,7 +447,7 @@ describe("the timeline of a pattern", () => {
     expect(bunch!.start_s).toBeCloseTo(rib!.end_s + 0.6, 12);
     expect(bunch!.end_s).toBeCloseTo(rib!.end_s + 0.6 + 1.2 + 1, 12);
     expect(thorax!.start_s).toBeCloseTo(bunch!.end_s + 0.6, 12);
-    expect(thorax!.end_s).toBeCloseTo(bunch!.end_s + 0.6 + 1.2 + (5 + 1) / 5 + 0.6 + 4 * 0.6 + 3 * 0.3 + 0.6, 12);
+    expect(thorax!.end_s).toBeCloseTo(bunch!.end_s + 0.6 + 1.2 + (5 + 3) / 5 + 0.6 + 4 * 0.6 + 3 * 0.3 + 0.6, 12);
     // Folded, tied down with two turns, and its tips set.
     expect(wing!.start_s).toBeCloseTo(thorax!.end_s + 0.6, 12);
     expect(wing!.end_s).toBeCloseTo(thorax!.end_s + 0.6 + 1.5 + 2 * 0.3 + 1, 12);
@@ -456,7 +456,7 @@ describe("the timeline of a pattern", () => {
     expect(whip!.end_s).toBeCloseTo(wing!.end_s + 0.6 + 4 / 1.5, 12);
     // No pause after the last step: the hold follows.
     expect(nymphs.total_s).toBe(whip!.end_s);
-    expect(nymphs.total_s).toBeCloseTo(53.57, 2);
+    expect(nymphs.total_s).toBeCloseTo(52.97, 2);
   });
 
   it("a body goes on by the ties it has: one with no thread in hand grows and no more, and one with no room for a free end is not taken up or trimmed", () => {
@@ -496,7 +496,7 @@ describe("the timeline of a pattern", () => {
     const outcomes = outcomesOf({ ...nymph, steps: [bead!, abdomen!, thorax!] });
     expect(outcomes.map(({ status }) => status)).toEqual(Array(3).fill("built"));
     const { parts } = timelineOf(outcomes);
-    expect(parts.map(({ step, stretches }) => [step, stretches.map(({ move, turns }) => [move, turns])])).toEqual([[0, [["slide", 0]]], [1, [["grow", 6]]], [2, [["grow", 4]]]]);
+    expect(parts.map(({ step, stretches }) => [step, stretches.map(({ move, turns }) => [move, turns])])).toEqual([[0, [["slide", 0]]], [1, [["grow", 5]]], [2, [["grow", 4]]]]);
   });
 
   it("follows the pattern's own order, whatever it is, and passes over a step that is not drawn", () => {
@@ -597,16 +597,16 @@ describe("how far each part is", () => {
     expect(at(nymphs.parts[5]!.start_s + 0.6).slice(0, 4)).toEqual([{ slide: 1 }, { wind: 1, push: 1 }, { wind: 1 }, { lay: 1, wind: 1 }]);
     expect(inBody(0.6)).toEqual([{ bring: 1, wind: 1 }, { ...bare, lay: expect.closeTo(0.5, 12) }, ...ribbed]);
     expect(inBody(1.2 + 0.4)).toEqual([{ bring: 1, wind: 1 }, { ...bare, lay: 1, bind: expect.closeTo(0.4, 12) }, ...ribbed]);
-    expect(inBody(2.2 + 0.6)).toEqual([{ bring: 1, wind: 1 }, { ...bare, lay: 1, bind: 1, lead: expect.closeTo(0.5, 12) }, ...ribbed]);
-    expect(inBody(3.4 + 0.3)).toEqual([{ bring: 1, wind: 1 }, { ...bare, lay: 1, bind: 1, lead: 1, take: expect.closeTo(0.5, 12) }, ...ribbed]);
-    expect(inBody(4 + 1.2)).toEqual([{ bring: 1, wind: 1 }, { ...done, grow: expect.closeTo(1 / 3, 12), tie: 0, trim: 0 }, ...ribbed]);
-    expect(inBody(7.6 + 0.6)).toEqual([{ bring: 1, wind: 1 }, { ...done, tie: expect.closeTo(2 / 3, 12), trim: 0 }, ...ribbed]);
-    expect(inBody(8.5 + 0.3)).toEqual([{ bring: 1, wind: 1 }, { ...done, trim: expect.closeTo(0.5, 12) }, ...ribbed]);
+    expect(inBody(2.2 + 0.4)).toEqual([{ bring: 1, wind: 1 }, { ...bare, lay: 1, bind: 1, lead: expect.closeTo(0.5, 12) }, ...ribbed]);
+    expect(inBody(3 + 0.3)).toEqual([{ bring: 1, wind: 1 }, { ...bare, lay: 1, bind: 1, lead: 1, take: expect.closeTo(0.5, 12) }, ...ribbed]);
+    expect(inBody(3.6 + 1)).toEqual([{ bring: 1, wind: 1 }, { ...done, grow: expect.closeTo(1 / 3, 12), tie: 0, trim: 0 }, ...ribbed]);
+    expect(inBody(6.6 + 0.6)).toEqual([{ bring: 1, wind: 1 }, { ...done, tie: expect.closeTo(2 / 3, 12), trim: 0 }, ...ribbed]);
+    expect(inBody(7.5 + 0.3)).toEqual([{ bring: 1, wind: 1 }, { ...done, trim: expect.closeTo(0.5, 12) }, ...ribbed]);
     const rib_s = nymphs.parts[6]!.start_s;
     expect(at(rib_s + 0.3).slice(5)).toEqual([done, { take: expect.closeTo(0.5, 12), wind: 0 }, ...later]);
     expect(at(rib_s + 0.6 + 1.5).slice(5)).toEqual([done, { take: 1, wind: expect.closeTo(0.5, 12) }, ...later]);
     const tied = [{ bring: 1, wind: 1 }, done, { take: 1, wind: 1 }, { lay: 1, wind: 1 }];
-    expect(at(nymphs.parts[8]!.start_s + 3 + 1.2).slice(4)).toEqual([...tied, { ...done, grow: expect.closeTo(0.5, 12), tie: 0, trim: 0 }, ...later.slice(2)]);
+    expect(at(nymphs.parts[8]!.start_s + 3.4 + 1.2).slice(4)).toEqual([...tied, { ...done, grow: expect.closeTo(0.5, 12), tie: 0, trim: 0 }, ...later.slice(2)]);
     // The wing case half folded over, then with one of its two turns on, and then with its tips half way.
     const wing_s = nymphs.parts[9]!.start_s;
     expect(at(wing_s + 0.75).slice(4)).toEqual([...tied, done, { fold: expect.closeTo(0.5, 12), tie: 0, set: 0 }, { wind: 0 }]);
@@ -753,22 +753,22 @@ describe("which step is going on", () => {
     expect(inBody(0.6)).toMatchObject({ part: 5, step: 5, turn: 0, turns: 5, move: "lay" });
     expect(inBody(1.2 + 0.5)).toMatchObject({ part: 5, turn: 3, turns: 5, move: "bind" });
     expect(inBody(2.2)).toMatchObject({ part: 5, turn: 5, turns: 5, move: "bind" });
-    expect(inBody(2.2 + 0.5)).toMatchObject({ part: 5, turn: 3, turns: 6, move: "lead" });
+    expect(inBody(2.2 + 0.5)).toMatchObject({ part: 5, turn: 3, turns: 4, move: "lead" });
     // Its free end is taken up for the turns that it then makes, 0.6 s to a turn.
-    expect(inBody(3.4 + 0.3)).toMatchObject({ part: 5, turn: 0, turns: 6, move: "take" });
-    expect(inBody(4 + 0.1)).toMatchObject({ part: 5, turn: 1, turns: 6, move: "grow" });
-    expect(inBody(4 + 1.3)).toMatchObject({ part: 5, turn: 3, turns: 6, move: "grow" });
-    expect(inBody(7.6)).toMatchObject({ part: 5, turn: 6, turns: 6, move: "grow" });
-    expect(inBody(7.6 + 0.1)).toMatchObject({ part: 5, turn: 1, turns: 3, move: "tie" });
+    expect(inBody(3 + 0.3)).toMatchObject({ part: 5, turn: 0, turns: 5, move: "take" });
+    expect(inBody(3.6 + 0.1)).toMatchObject({ part: 5, turn: 1, turns: 5, move: "grow" });
+    expect(inBody(3.6 + 1.3)).toMatchObject({ part: 5, turn: 3, turns: 5, move: "grow" });
+    expect(inBody(6.6)).toMatchObject({ part: 5, turn: 5, turns: 5, move: "grow" });
+    expect(inBody(6.6 + 0.1)).toMatchObject({ part: 5, turn: 1, turns: 3, move: "tie" });
     // Trimmed, none are to come, and those that tied it off are all on.
-    expect(inBody(8.5 + 0.3)).toMatchObject({ part: 5, turn: 3, turns: 3, move: "trim" });
+    expect(inBody(7.5 + 0.3)).toMatchObject({ part: 5, turn: 3, turns: 3, move: "trim" });
     expect(at(nymphs.parts[5]!.end_s)).toMatchObject({ part: 5, turn: 3, turns: 3, move: "trim" });
-    // Step 8, and step 9, the other body, whose thread has one turn to go.
+    // Step 8, and step 9, the other body, whose thread has three turns to go.
     expect(at(nymphs.parts[7]!.start_s + 0.6)).toMatchObject({ part: 7, step: 7, turn: 0, turns: 5, move: "lay" });
     expect(at(nymphs.parts[7]!.start_s + 1.2 + 0.5)).toMatchObject({ part: 7, step: 7, turn: 3, turns: 5 });
-    expect(at(nymphs.parts[8]!.start_s + 2.2 + 0.1)).toMatchObject({ part: 8, step: 8, turn: 1, turns: 1, move: "lead" });
-    expect(at(nymphs.parts[8]!.start_s + 3 + 1.3)).toMatchObject({ part: 8, step: 8, turn: 3, turns: 4, move: "grow" });
-    expect(at(nymphs.parts[8]!.start_s + 5.4 + 0.5)).toMatchObject({ part: 8, step: 8, turn: 2, turns: 3, move: "tie" });
+    expect(at(nymphs.parts[8]!.start_s + 2.2 + 0.1)).toMatchObject({ part: 8, step: 8, turn: 1, turns: 3, move: "lead" });
+    expect(at(nymphs.parts[8]!.start_s + 3.4 + 1.3)).toMatchObject({ part: 8, step: 8, turn: 3, turns: 4, move: "grow" });
+    expect(at(nymphs.parts[8]!.start_s + 5.8 + 0.5)).toMatchObject({ part: 8, step: 8, turn: 2, turns: 3, move: "tie" });
     // Step 10, the wing case: two turns, 0.3 s each, once it is folded over.
     const wing_s = nymphs.parts[9]!.start_s;
     expect(at(wing_s + 0.75)).toMatchObject({ part: 9, step: 9, turn: 0, turns: 2, move: "fold" });
@@ -808,7 +808,7 @@ describe("which step is going on", () => {
     // A body's seven, a quarter of the way into each and at its end, where it is still that one, and all of it is done.
     expect(at(abdomen.start_s)).toMatchObject({ step: 5, move: "lay", moved: 0 });
     let from_s = abdomen.start_s;
-    for (const [move, time_s] of [["bind", 1], ["lead", 1.2], ["take", TAKE_S], ["grow", 3.6], ["tie", 0.9], ["trim", TRIM_S]] as const) {
+    for (const [move, time_s] of [["bind", 1], ["lead", 0.8], ["take", TAKE_S], ["grow", 3], ["tie", 0.9], ["trim", TRIM_S]] as const) {
       if (move === "bind") from_s += LAY_S;
       // What starts and stops gently has gone less far at a quarter of its time.
       const gone = move === "take" || move === "trim" ? 0.25 * 0.25 * (3 - 2 * 0.25) : 0.25;
@@ -1390,9 +1390,9 @@ describe("the slider's arrow keys", () => {
   it("on the nymph: ten notches along the slide, one for each turn of lead, ten along its push, one for each turn of thread, ten as the tail is laid on, one for each turn of its pinning thread, the same as the wire is brought to its place and bound, ten as the pheasant tail is laid on, one for each turn that binds it, for each that is taken ahead, ten as its free end is taken up, one for each turn of it and for each that ties it off, and ten as it is trimmed, ten as the wire is taken up and one for each turn of the rib, ten and five for the wing case's fibers, the same for the herl, ten as the case is folded over, one for each turn that ties it down and ten as its tips are set, and one for each turn of the whip finish", () => {
     expect(NOTCHES_PER_MOVE).toBe(10);
     const stops = walk(nymphs, 1);
-    expect(stops).toHaveLength(10 + 12 + 10 + 34 + 10 + 5 + 10 + 17 + (10 + 5 + 6 + 10 + 6 + 3 + 10) + 10 + 6 + 10 + 5 + (10 + 5 + 1 + 10 + 4 + 3 + 10) + 10 + 2 + 10 + 4);
+    expect(stops).toHaveLength(10 + 12 + 10 + 34 + 10 + 5 + 10 + 17 + (10 + 5 + 4 + 10 + 5 + 3 + 10) + 10 + 6 + 10 + 5 + (10 + 5 + 3 + 10 + 4 + 3 + 10) + 10 + 2 + 10 + 4);
     const said = stops.map((progress) => whereAt(nymphs, progress)!);
-    expect(said.map(({ step }) => step)).toEqual([...Array(10).fill(0), ...Array(22).fill(1), ...Array(34).fill(2), ...Array(15).fill(3), ...Array(27).fill(4), ...Array(50).fill(5), ...Array(16).fill(6), ...Array(15).fill(7), ...Array(43).fill(8), ...Array(22).fill(9), ...Array(4).fill(10)]);
+    expect(said.map(({ step }) => step)).toEqual([...Array(10).fill(0), ...Array(22).fill(1), ...Array(34).fill(2), ...Array(15).fill(3), ...Array(27).fill(4), ...Array(47).fill(5), ...Array(16).fill(6), ...Array(15).fill(7), ...Array(45).fill(8), ...Array(22).fill(9), ...Array(4).fill(10)]);
     expect(said.slice(10, 22).map(({ turn }) => turn)).toEqual(Array.from({ length: 12 }, (_, k) => k + 1));
     expect(said.slice(32, 66).map(({ turn }) => turn)).toEqual(Array.from({ length: 34 }, (_, k) => k + 1));
     expect(said.slice(66, 76).map(({ move, turn }) => [move, turn])).toEqual(Array(10).fill(["lay", 0]));
@@ -1409,13 +1409,13 @@ describe("the slider's arrow keys", () => {
       ...[1, 2, 3].map((turn) => ["tie", turn, 3]),
       ...Array(10).fill(["trim", 3, 3]),
     ];
-    expect(said.slice(108, 158).map(({ move, turn, turns }) => [move, turn, turns])).toEqual(inBody(6, 6));
-    expect(said.slice(158, 168).map(({ move, turn }) => [move, turn])).toEqual(Array(10).fill(["take", 0]));
-    expect(said.slice(168, 174).map(({ move, turn }) => [move, turn])).toEqual([1, 2, 3, 4, 5, 6].map((turn) => ["wind", turn]));
-    expect(said.slice(174, 184).map(({ move, turn }) => [move, turn])).toEqual(Array(10).fill(["lay", 0]));
-    expect(said.slice(184, 189).map(({ turn }) => turn)).toEqual([1, 2, 3, 4, 5]);
-    expect(said.slice(189, 232).map(({ move, turn, turns }) => [move, turn, turns])).toEqual(inBody(1, 4));
-    expect(said.slice(232).map(({ move, turn }) => [move, turn])).toEqual([...Array(10).fill(["fold", 0]), ["tie", 1], ["tie", 2], ...Array(10).fill(["set", 2]), ["wind", 1], ["wind", 2], ["wind", 3], ["wind", 4]]);
+    expect(said.slice(108, 155).map(({ move, turn, turns }) => [move, turn, turns])).toEqual(inBody(4, 5));
+    expect(said.slice(155, 165).map(({ move, turn }) => [move, turn])).toEqual(Array(10).fill(["take", 0]));
+    expect(said.slice(165, 171).map(({ move, turn }) => [move, turn])).toEqual([1, 2, 3, 4, 5, 6].map((turn) => ["wind", turn]));
+    expect(said.slice(171, 181).map(({ move, turn }) => [move, turn])).toEqual(Array(10).fill(["lay", 0]));
+    expect(said.slice(181, 186).map(({ turn }) => turn)).toEqual([1, 2, 3, 4, 5]);
+    expect(said.slice(186, 231).map(({ move, turn, turns }) => [move, turn, turns])).toEqual(inBody(3, 4));
+    expect(said.slice(231).map(({ move, turn }) => [move, turn])).toEqual([...Array(10).fill(["fold", 0]), ["tie", 1], ["tie", 2], ...Array(10).fill(["set", 2]), ["wind", 1], ["wind", 2], ["wind", 3], ["wind", 4]]);
     // The slide's are even in time.
     for (let k = 1; k <= 10; k++) expect(secondsAt(nymphs, stops[k - 1]!)).toBeCloseTo(k / 5, 12);
   });

@@ -168,7 +168,7 @@ describe("the threads of the library's flies", () => {
     // The body starts well in front of the thread, and nothing else is on the hook.
     const steps = [
       { ...base!, params: { ...base!.params, from: 0.95, to: 1 } },
-      { ...body!, params: { ...body!.params, from: 0.7 } },
+      { ...body!, params: { ...body!.params, from: 0.7, to: 0.4 } },
     ];
     const [entry, ...others] = loadContent(armaturesJson, materialsJson, { "fly.json": { ...nymphJson, steps } }).patterns;
     if (!entry?.ok || others.length > 0) throw new Error("the plain body loads");
@@ -193,10 +193,13 @@ describe("the threads of the library's flies", () => {
     // The turns that pin a tail go on in front of the station it is tied in at, and the wire's as far as its tag.
     expect(tail).toBeLessThan(base - 0.02);
     expect(wire).toBeLessThan(0.55);
-    // The front of the abdomen is at 0.4, and it falls to the hook from there. Its rib goes no further.
-    expect(abdomen).toBeLessThan(0.4);
+    // The front of the abdomen is at 0.56, and the turns that tie it off go on from there to 0.52, further than the wire's tag. Its rib goes no further.
+    expect(abdomen).toBeLessThan(0.52);
+    expect(abdomen).toBeLessThan(wire);
     expect(rib).toBe(abdomen);
-    expect(bunch).toBeLessThan(0.3);
+    // The turns that bind the wing case's bunch go on to 0.48.
+    expect(bunch).toBeLessThan(0.48);
+    expect(bunch).toBeLessThan(rib);
     expect(thorax).toBeCloseTo(0.12, 6);
   });
 

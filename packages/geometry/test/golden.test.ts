@@ -27,6 +27,12 @@
  * fly, with the legs under them and the herl beside them on the way and at the
  * end, and the loose end the thread starts with.
  *
+ * The nymph's own steps were recorded again when its numbers changed to match
+ * a video of the fly, and so was every made-up case that is tied with the
+ * library's pheasant tail, whose fibers are longer and less fuzzy since. The
+ * wing cases with legs differ for one more reason: their legs came to lie in a
+ * fan as they are seen from above.
+ *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
  */
@@ -519,8 +525,8 @@ function shellFingerprint(result: ShellResult): string {
  * shells came.
  */
 const SHELLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh abdomen": "6c3f1b4e1437a76f",
-  "pheasant-tail-nymph-bh thorax": "66a1fd276efe0e1d",
+  "pheasant-tail-nymph-bh abdomen": "78ea03f561e33406",
+  "pheasant-tail-nymph-bh thorax": "a67ef8d3a3a50908",
 };
 
 /**
@@ -528,15 +534,15 @@ const SHELLS: Record<string, string> = {
  * the thorax on the abdomen's front end too, and seated to end behind the
  * bead. Recorded in task 7, and again when the wire of the rib came: the
  * abdomen lies over that at the bend, 0.03 mm higher than its own profile, and
- * the thorax begins on the front of the rib. The fibers of the wing case, which
- * have been tied in under the thorax since task 12, part 2, change nothing in
- * it: it is thicker than their bind all the way. Recorded once more when the
+ * the thorax begins on the front of the rib. The fibers of the wing case are
+ * tied in under the thorax too, and it begins on their bind, 0.11 mm further
+ * out than it would without them. Recorded once more when the
  * bodies came to be tied off: the turns are in the surface each leaves.
  * And once more when they came to be tied in: they lie on that.
  */
 const STACKED_SHELLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh abdomen": "6a2e0aafccd0e7d7",
-  "pheasant-tail-nymph-bh thorax": "a083bedbab365a3d",
+  "pheasant-tail-nymph-bh abdomen": "44bef1183c9d8bc6",
+  "pheasant-tail-nymph-bh thorax": "f2b19b5a6386c9f2",
 };
 
 /** Made-up shells, for what the library's two do not have: the other profile types, ends between two samples, growing toward the rear, a tube, and a surface that is higher than the profile on part of the way. */
@@ -626,23 +632,23 @@ function tailFingerprint({ material, wrap, span, held_mm, length_mm, over }: Tai
 
 /** Each library tail this package builds, as the step runner builds it: its fibers, and the rest of it. Recorded in task 12, when the fibers came. */
 const STACKED_TAILS: Record<string, readonly [fibers: string, rest: string]> = {
-  "pheasant-tail-nymph-bh tail": ["7ec4ccde4e966f7f", "5fe326ae966db837"],
+  "pheasant-tail-nymph-bh tail": ["4b4a2838c546df94", "6d5a5173cca0a950"],
 };
 
 /** The fibers of each library fiber_wrap, as the step runner builds them. Recorded in task 12, again when the wire came that the abdomen lies on at the bend, again when the bodies came to be tied off, and again when they came to be tied in. */
 const STACKED_FIBERS: Record<string, string> = {
-  "pheasant-tail-nymph-bh abdomen": "39cadedf333fa812",
+  "pheasant-tail-nymph-bh abdomen": "e2f3afda06b56eb5",
 };
 
 /** The herl of each library herl_wrap, as the step runner builds it. Recorded when the flue came, in task 12, part 2, again when the rib came that the thorax begins on, again when the bodies came to be tied off, and again when they came to be tied in. */
 const STACKED_HERLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh thorax": "857debd14f21526d",
+  "pheasant-tail-nymph-bh thorax": "89914eb69c356fb2",
 };
 
 /** Each library tie_in of fibers and wing_case, as the step runner builds it: its fibers, and the rest of it. Recorded when they came, in task 12, part 2, again when the rib came: the bunch leaves over the front of that. And again when the bodies came to be tied off: it is bound on the abdomen's turns. And again when they came to be tied in: the bunch is where it was, but the abdomen it leaves over is higher at the bend, and the wing case is tied down over herl that is held on more thread. */
 const STACKED_FOLDS: Record<string, readonly [fibers: string, rest: string]> = {
-  "pheasant-tail-nymph-bh wingcase_tiein": ["fc773fae9750cede", "4b0912647cb5c6c2"],
-  "pheasant-tail-nymph-bh wingcase": ["f648b97e345069b1", "4781f2fc1d949115"],
+  "pheasant-tail-nymph-bh wingcase_tiein": ["360669186cbb8c1b", "2a1ab5e2fd59aef3"],
+  "pheasant-tail-nymph-bh wingcase": ["8a151b7f8fc94b92", "088e6c45551db96d"],
 };
 
 /** Made-up tails, for what the library's does not have: no splay of its own, a tail in the middle of the hook that lies over what is behind it, many fibers all the way round, whose lowest go round the bend, and a tube. */
@@ -659,9 +665,9 @@ const MADE_TAILS: readonly { name: string; armature: Armature; size: string; und
   { name: "thick stems on the 25 mm round tube", armature: plasticTube, size: "25mm", params: { material: "hackle_stems_ginger", station: 0.98, count: 12, length: { mm: 20 }, splay_deg: 15 } },
 ];
 const MADE_TAIL_PRINTS: Record<string, readonly [fibers: string, rest: string]> = {
-  "six fibers without a splay, on the size 14 hook": ["95f27953e6b7a8b6", "768775f52ea6b2de"],
-  "a tail tied in at station 0.5 of the size 14 hook, over a body behind it": ["78a86e17f44df795", "bdfb164d5a5506bb"],
-  "20 fibers round the size 14 hook": ["8b0067d7d0880b36", "ab3df736162bca46"],
+  "six fibers without a splay, on the size 14 hook": ["c9988d5ec75d6bc3", "768775f52ea6b2de"],
+  "a tail tied in at station 0.5 of the size 14 hook, over a body behind it": ["c36fb16e9798af7d", "bdfb164d5a5506bb"],
+  "20 fibers round the size 14 hook": ["d6c3ff2d9304903b", "ab3df736162bca46"],
   "thick stems on the 25 mm round tube": ["441bfad040d149d5", "7c9312704c8861bd"],
 };
 
@@ -672,9 +678,9 @@ const MADE_FIBERS: typeof MADE_SHELLS = [
 ];
 const MADE_FIBER_PRINTS: Record<string, string> = {
   "a cigar on the 25 mm round tube, toward the rear": "2bf7acd1767b1214",
-  "a spline on the size 14 hook, both ends between two samples": "eb300b21044cc29b",
+  "a spline on the size 14 hook, both ends between two samples": "1735fcb95839eff8",
   "a constant body on the size 14 hook, over one higher than it from station 0.3 to 0.45": "528a00606375cc91",
-  "a twisted band on the size 14 hook, toward the rear": "3deed71dcce41c60",
+  "a twisted band on the size 14 hook, toward the rear": "dc19b53856fece82",
 };
 
 /** Made-up herls, for what the library's does not have: one strand and many, ends between two samples, and toward the rear on a tube. */
@@ -701,9 +707,9 @@ const MADE_BUNCHES: readonly { name: string; armature: Armature; size: string; u
   { name: "thick stems on the 25 mm round tube", armature: plasticTube, size: "25mm", params: { material: "hackle_stems_ginger", station: 0.4, count: 6 } },
 ];
 const MADE_BUNCH_PRINTS: Record<string, readonly [fibers: string, rest: string]> = {
-  "ten fibers with a tag to station 0.7 of the size 14 hook": ["d4dd9d64570b7381", "73fccec616f2702b"],
-  "one fiber that points to the front, on the size 14 hook": ["9d7000a3afa133e7", "edfa55b568c42165"],
-  "sixteen fibers that go up over the end of a body, on the size 14 hook": ["091be83531b848cc", "25e05442ea4bc66c"],
+  "ten fibers with a tag to station 0.7 of the size 14 hook": ["f78f66f824d5dfce", "5e9761b4098dc52a"],
+  "one fiber that points to the front, on the size 14 hook": ["c24f32c478a77207", "b76b09cfe47e571a"],
+  "sixteen fibers that go up over the end of a body, on the size 14 hook": ["3f4dd0826ff00cf3", "6e7bec4e6b69ec68"],
   "thick stems on the 25 mm round tube": ["818ff4ce5cfe32b2", "78fe0865ce01aa1a"],
 };
 
@@ -716,11 +722,11 @@ const MADE_CASES: readonly { name: string; params: WingCaseParams; pose?: WingPo
   { name: "the high case, its legs half way back", params: { tieIn: "bunch", from: 0.6, to: 0.25, arch: 0.6, legsFromTips: 4 }, pose: { fold: 1, collar: 1, sweep: 0.5 } },
 ];
 const MADE_CASE_PRINTS: Record<string, readonly [fibers: string, spare: string, herl: string]> = {
-  "a flat case without legs": ["b0a051bcc76b8f22", "699a5508d6f4831e", "304ae2094d83ca9d"],
-  "a high case with four legs on each side": ["997f7e67cbed1f73", "e708535d4afe2c81", "3fd8232af75e346c"],
-  "the high case, half folded over": ["9d32c6c3f1d2a3ef", "2980445f5ca7f754", "e6fa71c4e4ace3d8"],
-  "the high case, on its way down into the groove": ["3fcb51dfe6c23705", "594a69575d0937fa", "47e1d5db44697e45"],
-  "the high case, its legs half way back": ["481e15213ea43d9a", "e708535d4afe2c81", "3fd8232af75e346c"],
+  "a flat case without legs": ["11eb2327c069cb5b", "0d6cbd1a0b71c4be", "304ae2094d83ca9d"],
+  "a high case with four legs on each side": ["0ccdcd514d8f0744", "93aaa00e7c8045a7", "3fd8232af75e346c"],
+  "the high case, half folded over": ["b77a52e85f5248b2", "398a484be2044283", "b5531127029cfbd1"],
+  "the high case, on its way down into the groove": ["23e2ba07cd341dc4", "d3e1ca96784fa8be", "c03562a57472a38e"],
+  "the high case, its legs half way back": ["f5a538c731514f9f", "fd80f344732bbdc5", "3fd8232af75e346c"],
 };
 
 /** A fingerprint of everything a bunch is but its fibers. */
@@ -813,7 +819,7 @@ describe("recorded fibers", () => {
     expect(Object.keys(STACKED_HERLS).sort()).toEqual(herlCases.map(({ name }) => name).sort());
     expect(Object.keys(STACKED_FOLDS).sort()).toEqual(foldCases.map(({ name }) => name).sort());
     const prints = [STACKED_TAILS, STACKED_FIBERS, STACKED_HERLS, STACKED_FOLDS, MADE_TAIL_PRINTS, MADE_FIBER_PRINTS, MADE_HERL_PRINTS, MADE_BUNCH_PRINTS].flatMap((recorded) => Object.values(recorded).flat());
-    // Parting the legs moves neither what is cut away nor the herl, so of the made-up cases only the fibers differ from each other.
+    // Parting the legs moves only the legs and the tips that are cut off them, not the herl, so of the made-up cases only the fibers that are kept have to differ from each other.
     prints.push(...Object.values(MADE_CASE_PRINTS).map(([kept]) => kept));
     expect(new Set(prints).size).toBe(prints.length);
     expect(prints).toHaveLength(2 + 1 + 1 + 2 * 2 + 2 * 4 + 4 + 2 + 2 * 4 + 5);
@@ -864,10 +870,10 @@ function ribFingerprint({ material, span, totalTurns, over, motion }: RibResult)
   return hash.digest("hex").slice(0, 16);
 }
 
-/** Each library tie_in of wire and rib_helix, as the step runner builds it: its tube, the rest of it, and for a rib the fibers it catches. Recorded when they came, and the rib again when the bodies came to be tied off: its front end lies beside the abdomen's turns. And again when they came to be tied in: it starts on an abdomen that is higher at the bend. */
+/** Each library tie_in of wire and rib_helix, as the step runner builds it: its tube, the rest of it, and for a rib the fibers it catches. Recorded when they came, and the rib again when the bodies came to be tied off: its front end lies beside the abdomen's turns. And again when they came to be tied in: it starts on an abdomen that is higher at the bend. And again when its wire, as it stands before it is taken up, came to be laid clear of the hook's bend. */
 const STACKED_RIBS: Record<string, readonly string[]> = {
   "pheasant-tail-nymph-bh rib_tiein": ["ada30e7c25ce2f34", "9c3c12f9b60d8808"],
-  "pheasant-tail-nymph-bh rib": ["e0e832a3712486cf", "f680b90c7a0a3399", "8a6550c2393d9c8a"],
+  "pheasant-tail-nymph-bh rib": ["17a8e52026d29b4a", "ac9551473aa93cad", "9c605d84ff146f58"],
 };
 
 /** Made-up ribs on a fiber body, for what the library's does not have: the thread's sense, no wire to take, toward the rear, on a tube, and another embed. And poses of the first, for what a finished one does not show. */
@@ -879,10 +885,10 @@ const MADE_RIBS: readonly { name: string; armature: Armature; size: string; tie:
   { name: "7.5 turns toward the rear of the 25 mm round tube, without a tied-in wire", armature: plasticTube, size: "25mm", tie: false, params: { material: "lead_wire_0_38", from: 0.3, to: 0.9, turns: 7.5, direction: "counter", embed: 0.6 } },
 ];
 const MADE_RIB_PRINTS: Record<string, readonly [tube: string, rest: string, caught: string]> = {
-  "five turns the standard way on the size 14 hook": ["8ee98b995b0c4ea8", "a27d259f4fee475a", "a80c643c67d7b3aa"],
-  "the five turns, their wire half taken": ["fbb6e7d323d87e4d", "a27d259f4fee475a", "30c6b543c448e0cd"],
-  "the five turns, half wound": ["a7472fff0d766863", "a27d259f4fee475a", "3b44cca2f7db237d"],
-  "12 close turns, so close that a fiber is caught by the next one too": ["8863234436b341a0", "b4f84800f82ab0e3", "ca19ec2824d14bf2"],
+  "five turns the standard way on the size 14 hook": ["8ee98b995b0c4ea8", "cf8b0f4ff1ad7c54", "606c4728a9de40c3"],
+  "the five turns, their wire half taken": ["fbb6e7d323d87e4d", "cf8b0f4ff1ad7c54", "af4a8d90a7a776fe"],
+  "the five turns, half wound": ["a7472fff0d766863", "cf8b0f4ff1ad7c54", "a7dce5c978250a2d"],
+  "12 close turns, so close that a fiber is caught by the next one too": ["8863234436b341a0", "7eb36744bb7d3172", "745c5d72ea6dc98b"],
   "7.5 turns toward the rear of the 25 mm round tube, without a tied-in wire": ["f365e8ccff7c3ee0", "143de6eaa4549d01", "8aa8156b281f639a"],
 };
 
@@ -947,8 +953,8 @@ function whipFingerprint(result: WhipFinishResult): string {
 
 /** The turns that tie each library body off, as the step runner builds them, with the surface the body and they leave, and its fibers as they were wound. Recorded when they came, and again when the bodies came to be tied in: the thorax's turns lie on the thread that is led there. */
 const STACKED_TIE_OFFS: Record<string, readonly [turns: string, over: string, wound: string]> = {
-  "pheasant-tail-nymph-bh abdomen": ["260595b4d92a3e4c", "0f4c16d7a45c3a90", "5d2acbeed2c0cd7f"],
-  "pheasant-tail-nymph-bh thorax": ["5373080fcd5050b3", "302fa9392b119ad4", "ebd3c3c9ee95f3b6"],
+  "pheasant-tail-nymph-bh abdomen": ["67e72bae8a2f0b1a", "7e2c2cbe3c692c26", "59e107f140725976"],
+  "pheasant-tail-nymph-bh thorax": ["d6df5021aa220d08", "889d9c7d35e0bb2d", "16f653f0ae8fb5ea"],
 };
 
 describe("recorded tie-offs", () => {
@@ -988,8 +994,8 @@ const strandFingerprints = (strand: Strand): readonly string[] => strandPoses(st
 
 /** What ties each library body in, as the step runner builds it, and its free end in some poses. Recorded when they came. */
 const STACKED_TIE_INS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh abdomen": ["359391d28968e391", "bea5dca79afbfa4a", "ca071c67e3e5efd2", "70a17c05c5ebe072", "fd2ebddc3780582c", "4ff1dfd346b31bfa", "bae513f29db6eac4", "dfb767d6b3e9de5a"],
-  "pheasant-tail-nymph-bh thorax": ["0ea3f319c638f16b", "a9b63d7a3a377c81", "4d7d947f19e2ac07", "d325a2e5394f2169", "34522356f5426911", "c5837deedfaa630f", "10a2fd497b15d24d", "eadddce0ee5289f7"],
+  "pheasant-tail-nymph-bh abdomen": ["ad61dca143dd3d79", "bcd7e58e47c7151b", "e945630244d74646", "8d24ed2a3bb90433", "7a2a12b003bd9b9f", "4113530eafdded89", "6e466097a9579ef4", "f64569bf14d86378"],
+  "pheasant-tail-nymph-bh thorax": ["f0023be8390afec4", "a2446b9a45612a26", "37cf7de3b92620e5", "187e84a66c124dd5", "6675aef0feb3ad5d", "609d658509c0746a", "6ad87c75c21657ca", "eda8057ee7768400"],
 };
 
 describe("recorded tie-ins and free ends", () => {
@@ -1038,7 +1044,7 @@ const endFingerprint = ({ cord, radius_mm, heldPieces, leaves_mm }: ThreadEnd): 
 
 /** Each library whip_finish, as the step runner builds it: the thread, and then the fibers of the wing case it holds and of each body it presses, when it is done and with 1.4 of its turns on. Recorded when the whip finish came, and again when the bodies came to be tied off: its turns are where they were, but the surface under them is not. And again when they came to be tied in, for the same reason: the foot of its first turn, inside the bead, goes down no further than the thread led there. */
 const STACKED_WHIPS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh whip": ["84faa320589c3bb2", "0fc9b18398433d83", "6ae5924542ef71f5", "60df29ec376eedc0", "400fece736b55f35"],
+  "pheasant-tail-nymph-bh whip": ["2eb0ac9787dcfc29", "cd9b28c2a718fb78", "098e93c6f3be0d86", "dcf08ffc030d00fa", "4b4c005bdcd314f2"],
   "red-frances-tube head": ["dc97c02144381cca"],
 };
 

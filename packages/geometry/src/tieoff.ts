@@ -22,8 +22,8 @@
  *   band is inside the tying zone and clear of every bead, and the surface
  *   under it is nowhere higher than the body's end: a thread wound against
  *   something higher would climb it. On the nymph that is the abdomen, tied
- *   off from 4.195 to 4.555 mm along the zone, on the lead, at 0.62 mm from
- *   the axis.
+ *   off from 5.999 to 6.359 mm along the zone, on the rear end of the lead and
+ *   just past it, at 0.62 mm from the axis.
  * - O3. Else in a notch, on the body's own last turns: from its end back over
  *   the body. The turns press those turns down, so they lie on what was under
  *   the body there and not on its outline. They take that much from its length,

@@ -84,10 +84,13 @@ const highestIn = (profile: RadiusProfile, from: number, to: number): number => 
 };
 const offAxis = ([, y, z]: Vec3): number => Math.hypot(y, z);
 
-/** The nymph as the step runner builds it, whole, with its rib wound the given way. */
-const nymphs = (direction: "standard" | "counter" = "counter") => {
+/** The nymph as the step runner builds it, whole, with its rib wound the given way, and with as many fibers in its tail as given or its own 10. */
+const nymphs = (direction: "standard" | "counter" = "counter", tailCount?: number) => {
   const pattern = structuredClone(patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!);
-  for (const step of pattern.steps) if (step.op === "rib_helix") step.params.direction = direction;
+  for (const step of pattern.steps) {
+    if (step.op === "rib_helix") step.params.direction = direction;
+    if (step.op === "tail_tie_in" && tailCount !== undefined) step.params.count = tailCount;
+  }
   const { steps } = stackSteps(pattern, hook, materials);
   const kind = <K extends string>(at: number, named: K) => {
     const outcome = steps[at]!;
@@ -350,12 +353,12 @@ describe("R5: its end", () => {
 
   it("on the nymph the cut end is under the abdomen, right behind the turns that tie the abdomen off", () => {
     const last = middlesOf(whole.rib.rib.geometry).at(-1)!;
-    expect(last[0] / ZONE).toBeCloseTo(0.4 + D / 2 / ZONE, 5);
-    // They reach 0.69 mm: the lead at 0.62, a fiber's radius and the thread.
-    expect(profileRadiusAt(whole.abdomen.over, 101 / 255)).toBeCloseTo(0.69, 6);
-    expect(offAxis(last) + D / 2).toBeLessThan(0.69);
-    expect(offAxis(last) + D / 2).toBeCloseTo(0.68, 5);
-    expect(profileRadiusAt(whole.abdomen.over, 0.4)).toBeGreaterThan(0.79);
+    expect(last[0] / ZONE).toBeCloseTo(0.56 + D / 2 / ZONE, 5);
+    // They reach 0.69 mm: the lead at 0.62, a fiber's radius and the thread. The abdomen's own end, 0.65 mm thick, is a little lower, and the wire's is under that.
+    expect(profileRadiusAt(whole.abdomen.over, 141 / 255)).toBeCloseTo(0.69, 6);
+    expect(profileRadiusAt(whole.abdomen.over, 0.56)).toBeCloseTo(0.65, 6);
+    expect(offAxis(last) + D / 2).toBeLessThan(0.65);
+    expect(offAxis(last) + D / 2).toBeCloseTo(0.64, 5);
   });
 });
 
@@ -384,12 +387,12 @@ describe("R6: the surface it leaves", () => {
     }
   });
 
-  it("the nymph's: 0.80 mm at 0.4, where the end is under the body, and 0.126 over the abdomen behind that", () => {
+  it("the nymph's: 0.68 mm at 0.56, where the end is under the body and the wire is only coming up behind it, and 0.126 over the abdomen and more behind that", () => {
     const { over } = whole.rib.rib;
-    expect(profileRadiusAt(over, 0.4)).toBeCloseTo(0.8, 2);
-    for (const s of [0.5, 0.8]) expect(profileRadiusAt(over, s)).toBeGreaterThan(profileRadiusAt(whole.abdomen.over, s) + 0.1);
+    expect(profileRadiusAt(over, 0.56)).toBeCloseTo(0.676, 3);
+    for (const s of [0.6, 0.7, 0.8]) expect(profileRadiusAt(over, s)).toBeGreaterThan(profileRadiusAt(whole.abdomen.over, s) + 0.126);
     // At the bend the wire goes to the hook's edge past the abdomen, over the 0.51 mm that is under it there.
-    expect(profileRadiusAt(over, 1)).toBeCloseTo(0.627, 3);
+    expect(profileRadiusAt(over, 1)).toBeCloseTo(0.633, 3);
   });
 });
 
@@ -414,19 +417,25 @@ describe("R7: the poses", () => {
     }
   });
 
-  it.each([["counter", 1 / 8], ["standard", 1 / 4.5]] as const)("wound the %s way, it starts from the same place all the way, moves without a jump, and its wire is 5 mm long until it is wound", (direction, most) => {
+  it.each(["counter", "standard"] as const)("wound the %s way, it starts from the same place all the way, moves without a jump, and its wire is 5 mm long until it is wound", (direction) => {
     const { rib: made } = direction === "counter" ? whole : nymphs(direction);
     const lineAt = (pose: RibPose) => middlesOf(ribAt(made.rib, pose));
+    const wayOf = (line: readonly Vec3[]) => sub(line.at(-1)!, line.at(-2)!);
+    const between = (a: Vec3, b: Vec3) => Math.acos(Math.min(1, a.reduce((sum, x, i) => sum + x * b[i]!, 0) / (norm(a) * norm(b))));
     let before = lineAt({ take: 0, wind: 0 });
+    let [furthest, swung] = [0, 0];
     for (let k = 1; k <= 60; k++) {
       const here = lineAt({ take: k / 60, wind: 0 });
       expect(norm(sub(here[0]!, before[0]!))).toBeLessThan(EPS);
       expect(longOf(here)).toBeCloseTo(FREE_MM, 3);
-      // Its tip goes furthest: in a sixtieth of the way less than an eighth of the wire's length. The standard way it has to go
-      // round to the other side, twice as far.
-      expect(Math.max(...here.map((p, i) => norm(sub(p, before[i]!))))).toBeLessThan(FREE_MM * most);
+      furthest = Math.max(furthest, ...here.map((p, i) => norm(sub(p, before[i]!))));
+      swung += between(wayOf(before), wayOf(here));
       before = here;
     }
+    // Its tip goes furthest: in a sixtieth of the way less than an eighth of the wire's length. The standard way it has to go
+    // round to the other side, a whole turn or nearly, and goes less than 1/4.4 of its length for each turn that it swings.
+    if (direction === "standard") expect(swung / TWO_PI).toBeCloseTo(1, 1);
+    expect(furthest).toBeLessThan(FREE_MM * (direction === "counter" ? 1 / 8 : swung / TWO_PI / 4.4));
     // The winding takes over where the taking ended.
     const winds = lineAt({ take: 1, wind: 0 });
     expect(Math.max(...winds.map((p, i) => norm(sub(p, before[i]!))))).toBeLessThan(1e-4);
@@ -449,8 +458,9 @@ describe("R7: the poses", () => {
 
   it("while it is wound, what is wound lies where it ends, and the rest stands straight out from there and gets shorter, most of it in the last turn", () => {
     const done = middlesOf(rib.rib.geometry);
-    // 1.79 mm of the 5 went round the edge.
-    expect(rib.rib.motion.free_mm).toBeCloseTo(3.21, 2);
+    // 1.71 mm of the 5 went round the edge.
+    const { free_mm } = rib.rib.motion;
+    expect(free_mm).toBeCloseTo(3.29, 2);
     for (let k = 1; k < 24; k++) {
       const line = at({ take: 1, wind: k / 24 });
       const gone = LEAD_TURNS + (6 - LEAD_TURNS) * (k / 24);
@@ -461,7 +471,7 @@ describe("R7: the poses", () => {
       for (const p of rest) expect(toPiece(p, a, b)).toBeLessThan(EPS);
       // From the first section that is not on yet to the tip: a section less than all of it.
       const count = line.length;
-      expect(norm(sub(b, a))).toBeCloseTo((3.2108 * (1 - (k / 24) ** 6) * (count - 1 - wound)) / (count - wound), 3);
+      expect(norm(sub(b, a))).toBeCloseTo((free_mm * (1 - (k / 24) ** 6) * (count - 1 - wound)) / (count - wound), 3);
     }
     expect(longOf(at({ take: 1, wind: 1 }))).toBeCloseTo(longOf(done), 9);
   });
@@ -482,13 +492,15 @@ describe("R7: the poses", () => {
     const parts = behindShank(hook);
     // The point is 2.3 mm in front of the rear end of the zone, and 4.6 mm below it.
     expect(Math.min(...parts.map(({ at: p }) => p[0]))).toBeLessThan(ZONE - 2);
-    for (const direction of ["counter", "standard"] as const) {
-      const { rib: { rib: made }, tail, abdomen } = direction === "counter" ? whole : nymphs(direction);
+    // The more fibers the tail has, the further round the shank they lie, and the nearer the outer ones are to the wire on its way: its own 10 leave 0.34 mm, and 6 of them 0.45.
+    for (const [direction, count, room_mm] of [["counter", 10, 0.3], ["standard", 10, 0.3], ["counter", 6, 0.4], ["standard", 6, 0.4]] as const) {
+      const { rib: { rib: made }, tail, abdomen } = nymphs(direction, count);
+      expect(tail.fibers.barbs.fiberCount).toBe(count);
       const { positions, pointCount } = tail.fibers.barbs;
       const fibers = Array.from({ length: pointCount }, (_, p) => vec(positions, p)).filter(([x]) => x > ZONE + 0.3);
       for (const pose of [...Array.from({ length: 11 }, (_, k) => ({ take: k / 10, wind: 0 })), ...Array.from({ length: 6 }, (_, k) => ({ take: 1, wind: (k + 1) / 6 }))]) {
         const line = middlesOf(ribAt(made, pose));
-        const where = `${direction}, ${JSON.stringify(pose)}`;
+        const where = `${direction}, ${count} fibers in the tail, ${JSON.stringify(pose)}`;
         let [steel, tails] = [Infinity, Infinity];
         for (let k = 1; k < line.length; k++) {
           const [a, b] = [line[k - 1]!, line[k]!];
@@ -498,7 +510,7 @@ describe("R7: the poses", () => {
           if (b[0] < ZONE - D && k > made.motion.leads && made.motion.gone[k]! < 6 - TUCK_TURNS) expect(offAxis(b), where).toBeGreaterThan(profileRadiusAt(abdomen.over, b[0] / ZONE) + D / 2 - 0.3 * D - 1e-3);
         }
         expect(steel, where).toBeGreaterThan(0);
-        expect(tails, where).toBeGreaterThan(0.4);
+        expect(tails, where).toBeGreaterThan(room_mm);
       }
     }
   });
@@ -531,6 +543,65 @@ describe("R7: the poses", () => {
     }
   });
 
+  it("as it was tied in on the nymph it lies right beside the hook's bend, and is never in it, however a rib's turns cut it into pieces, nor as it sets off", () => {
+    const parts = behindShank(hook);
+    const roomAt = (made: RibResult, take: number) => {
+      const line = middlesOf(ribAt(made, { take, wind: 0 }));
+      let least = Infinity;
+      for (let k = 1; k < line.length; k++) for (const { at: p, r } of parts) least = Math.min(least, toPiece(p, line[k - 1]!, line[k]!) - r - D / 2);
+      return least;
+    };
+    for (const r_mm of [0.5, 0.7]) {
+      for (const turns of [3, 5, 6, 7.5, 9]) {
+        const made = wind({ turns }, { under: roundOf(() => r_mm), tied: wire });
+        const where = `${turns} turns on a body of ${r_mm} mm`;
+        expect(roomAt(made, 0), where).toBeLessThan(2e-3);
+        for (const take of [0, 0.02, 0.05, 0.08]) expect(roomAt(made, take), `${where}, ${take} of the way`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("nor does one that is wound to the rear stand in the wire in front of the zone", () => {
+    for (const size of ["14", "16"]) {
+      const g = buildArmature(nymph, size);
+      const front = g.paths.flatMap((path) => {
+        const { count, positions, radii_mm } = samplePath(path);
+        return Array.from({ length: count }, (_, i) => ({ at: vec(positions, i), r: radii_mm[i]! })).filter(({ at: p }) => p[0] < 0);
+      });
+      expect(front.length).toBeGreaterThan(5);
+      const tied = wireTieIn({ material: LIBRARY_WIRE, station: 0, tagTo: 0.5, pointing: "front" }, g, threaded(g), threaded(g), 0, materials, THREAD);
+      for (let turns = 3; turns <= 9; turns += 0.5) {
+        const line = middlesOf(ribAt(wind({ from: 0, to: 0.6, turns }, { g, under: roundOf(() => 0.7), tied }), { take: 0, wind: 0 }));
+        expect(line.at(-1)![0]).toBeLessThan(-2);
+        for (const { at: p, r } of front) for (let k = 1; k < line.length; k++) expect(toPiece(p, line[k - 1]!, line[k]!) - r - D / 2, `size ${size}, ${turns} turns`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("and it goes the way the free end itself does, without a corner of its own, where a thick body and many turns cut it into long pieces and then short ones, and where no tail lies between it and the steel", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    for (const [size, tail] of [["14", true], ["16", true], ["14", false], ["16", false]] as const) {
+      const g = buildArmature(nymph, size);
+      const steps = pattern.steps.slice(0, 5).filter(({ op }) => tail || op !== "tail_tie_in");
+      const last = stackSteps({ seed: pattern.seed, steps }, g, materials).steps.at(-1)!;
+      if (last.status !== "built" || last.kind !== "wire_tie_in") throw new Error("the nymph's fifth step ties its wire in");
+      const { free_mm } = last.tieIn;
+      const free = Array.from({ length: free_mm.length / 3 }, (_, k) => vec(free_mm, k));
+      for (const [r_mm, turns] of [[0.65, 6], [0.8, 6], [1.3, 35], [1.6, 30], [2, 20]] as const) {
+        const line = middlesOf(ribAt(wind({ to: 0.1, turns }, { g, under: roundOf(() => r_mm), tied: last.tieIn }), { take: 0, wind: 0 }));
+        const where = `size ${size}, ${tail ? "with" : "without"} a tail, ${turns} turns on a body of ${r_mm} mm`;
+        // Without a tail the free end's first 0.09 mm goes straight down from the shank, and the rib's longer first piece cuts that corner.
+        const off = Math.max(...line.map((at) => Math.min(...free.slice(1).map((b, k) => toPiece(at, free[k]!, b)))));
+        expect(off, where).toBeLessThan(tail ? 0.006 : 0.08);
+        if (!tail) continue;
+        // The free end bends by no more than 9 degrees from one of its pieces to the next, and a rib's pieces are up to twice as long.
+        const ways = line.slice(1).map((b, k) => sub(b, line[k]!));
+        const corners = ways.slice(1).map((b, k) => Math.acos(Math.min(1, ways[k]!.reduce((sum, x, axis) => sum + x * b[axis]!, 0) / (norm(ways[k]!) * norm(b)))));
+        expect((Math.max(...corners) * 180) / Math.PI, where).toBeLessThan(22);
+      }
+    }
+  });
+
   it("a rib without a tied-in wire has nothing to take, and stands where its winding starts from the first", () => {
     const made = wind();
     expect(made.motion.stood).toHaveLength(0);
@@ -549,9 +620,9 @@ describe("R7: the poses", () => {
       const wound = rib.rib.motion.gone.findIndex((g) => g > turn);
       return norm(sub(line.at(-1)!, line[wound - 1]!));
     };
-    expect(freeAt(4) / 3.2993).toBeGreaterThan(0.9);
-    expect(freeAt(5) / 3.2993).toBeGreaterThan(0.6);
-    expect(freeAt(5.95) / 3.2993).toBeLessThan(0.1);
+    expect(freeAt(4) / rib.rib.motion.free_mm).toBeGreaterThan(0.9);
+    expect(freeAt(5) / rib.rib.motion.free_mm).toBeGreaterThan(0.6);
+    expect(freeAt(5.95) / rib.rib.motion.free_mm).toBeLessThan(0.1);
   });
 
   it("on the edge of a tube's thick body it is laid down as long as it will be, so it goes no deeper into the body on the way than it lies at the end", () => {
@@ -599,9 +670,10 @@ describe("R8: the fuzz", () => {
     expect(same(rib.presses[0]!.fibers.barbules.positions, caught.barbules.positions)).toBe(true);
   });
 
-  it("of the barbules that stood through the wire a sixth of them all, none is left that shows: what still touches it does so under its middle, by less than a hundredth of a millimetre", () => {
+  it("of the barbules that stood through the wire, nearly a quarter of them all, none is left that shows: what still touches it does so under its middle, by less than a hundredth of a millimetre", () => {
     const before = roomOf(wire, bundle.barbules);
-    expect(before.through / bundle.barbules.fiberCount).toBeGreaterThan(0.12);
+    expect(before.through / bundle.barbules.fiberCount).toBeGreaterThan(0.2);
+    expect(before.through / bundle.barbules.fiberCount).toBeLessThan(0.25);
     expect(before.least).toBeLessThan(-0.1);
     // On the helix: the way out from under the body and the end that goes down into it are inside the fuzz.
     const { gone, leads } = rib.rib.motion;
@@ -658,7 +730,7 @@ describe("R8: the fuzz", () => {
       expect(count).toBeGreaterThan(before);
       before = count;
       const front = LEAD_TURNS + (6 - LEAD_TURNS) * share;
-      const pitch = (0.6 * ZONE - D) / 6;
+      const pitch = (0.44 * ZONE - D) / 6;
       for (let p = 0; p < bundle.barbules.pointCount; p++) {
         const x = bundle.barbules.positions[3 * p]!;
         const gone = (ZONE - D / 2 - x) / pitch;

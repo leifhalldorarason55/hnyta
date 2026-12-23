@@ -46,9 +46,9 @@
     "pt_fibers_natural": {
       "kind": "fiber_bundle",
       "label": { "en": "Pheasant tail fibers, natural", "is": "Fasanafanir, náttúrulegar" },
-      "fiberLength_mm": [8, 14],
+      "fiberLength_mm": [10, 14],
       "fiberRadius_mm": 0.04,
-      "barbuleDensity": 0.6,
+      "barbuleDensity": 0.5,
       "colorRamp": ["#3b2a1a", "#8a5a2b", "#c79a5b"]
     },
     "hackle_stems_ginger": {
@@ -73,7 +73,7 @@
       "strandRadius_mm": 0.12,
       "flueLength_mm": 1.2,
       "iridescence": 0.7,
-      "colorRamp": ["#1f3d2b", "#2e6b4f", "#6b3d8a"]
+      "colorRamp": ["#1f3d2b", "#929830", "#e0b04a"]
     },
     "dubbing_wool_red": {
       "kind": "dubbing",

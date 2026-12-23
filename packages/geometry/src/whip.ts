@@ -53,7 +53,7 @@
  *   that is nearly as high as the thread, or for CLIMBS widths: pulled tight,
  *   the first turn is drawn out on to a bead and leaves no ledge beside it. It
  *   lies no further out from there than a thread's edge does. On the nymph it
- *   ends 0.18 mm in front of the band, and what is seen of the thread is 0.66 mm
+ *   ends 0.23 mm in front of the band, and what is seen of the thread is 0.71 mm
  *   long. Over the band it stays as far out as its edge is, so on a bead much
  *   lower than what the turns lie on it ends above the bead, with a wall down to
  *   it. Behind the band it does not go on up, for what the turns hold comes out

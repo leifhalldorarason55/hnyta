@@ -262,8 +262,8 @@ describe("scenePatternOf", () => {
     const [abdomen, thorax] = [bodies[0]!, bodies[1]!];
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
     const expected = [
-      { drawn: abdomen, step: 5, turns: 6, led: 6 },
-      { drawn: thorax, step: 8, turns: 4, led: 1 },
+      { drawn: abdomen, step: 5, turns: 5, led: 4 },
+      { drawn: thorax, step: 8, turns: 4, led: 3 },
     ];
     expected.forEach(({ drawn, step, turns, led }) => {
       const built = steps[step]!;
@@ -292,11 +292,13 @@ describe("scenePatternOf", () => {
     if (feather?.kind !== "fiber_bundle" || herl?.kind !== "herl") throw new Error("the abdomen is wound from fibers and the thorax from herl");
     expect(abdomen.fibers.bundle).toBe(wound.wound);
     expect(abdomen.fibers.ramp).toEqual(feather.colorRamp);
-    expect(abdomen.turns).toBe(6);
-    // It is wound on the rib's wire where the tail is pinned near the rear, and on the lead near the front, and on both over the thread that ties its fibers in and is taken ahead. Its front comes down to the same without the wire: to the turns that tie its own fibers in, over the thread of the base, the turns that bind the tail and the wire, and two layers of those fibers, and to the thread taken ahead over the lead.
+    expect(abdomen.turns).toBe(5);
+    // It is wound on the rib's wire all the way, which lies higher where the tail is pinned near the rear, and over the thread that ties its fibers in and is taken ahead. Its front comes down to the same without the wire: to the turns that tie its own fibers in, over the thread of the base, the turns that bind the tail and the wire, and two layers of those fibers, and in front of them to the thread taken ahead over the turns that bind the wire.
     expect(abdomen.underAt(0.97 * L)).toBeCloseTo(0.48 + 0.03, 9);
     expect(abdomen.coreAt(0.97 * L)).toBeCloseTo(0.27 + 2 * 0.03 + 2 * 0.04 + 0.03, 9);
-    for (const at of [abdomen.underAt, abdomen.coreAt]) expect(at(0.45 * L)).toBeCloseTo(0.24 + 0.38 + 0.03, 6);
+    expect([abdomen.underAt, abdomen.coreAt].map((at) => at(0.6 * L))).toEqual([expect.closeTo(0.45 + 0.03, 9), expect.closeTo(0.27 + 2 * 0.03, 9)]);
+    // The thorax is wound on the lead, over the thread taken ahead, and comes down to that.
+    for (const at of [thorax.underAt, thorax.coreAt]) expect(at(0.4 * L)).toBeCloseTo(0.24 + 0.38 + 0.03, 6);
     // So are the thorax's herls and their flue.
     expect(thorax.fibers.bundle).toBe(ofHerl.wound);
     expect(thorax.fibers.ramp).toEqual(herl.colorRamp);
@@ -304,15 +306,15 @@ describe("scenePatternOf", () => {
     expect(thorax.fibers.iridescence).toBe(herl.iridescence);
     expect(herl.iridescence).toBeGreaterThan(0.5);
     expect(abdomen.fibers.iridescence).toBeUndefined();
-    expect(herl.colorRamp).toContain("#2e6b4f");
+    expect(herl.colorRamp).toContain("#929830");
     expect(thorax.turns).toBe(4);
     // The thorax stands out from the abdomen, and the finished fly is framed by both, with the wire of the rib over the one
     // and the wing case over the other.
-    expect(profileRadiusAt(wound.shell.over, 0.7)).toBeCloseTo(0.625, 6);
-    expect(profileRadiusAt(surface, 0.7)).toBeGreaterThan(0.625 + 0.1);
-    expect(profileRadiusAt(surface, 0.7)).toBeLessThan(0.625 + 0.18);
-    expect(profileRadiusAt(ofHerl.shell.over, 0.31)).toBeCloseTo(1.1, 2);
-    expect(profileRadiusAt(surface, 0.31)).toBeGreaterThan(1.1 + 0.2);
+    expect(profileRadiusAt(wound.shell.over, 0.7)).toBeCloseTo(0.596, 3);
+    expect(profileRadiusAt(surface, 0.7)).toBeGreaterThan(0.596 + 0.1);
+    expect(profileRadiusAt(surface, 0.7)).toBeLessThan(0.596 + 0.18);
+    expect(profileRadiusAt(ofHerl.shell.over, 0.383)).toBeCloseTo(1.275, 3);
+    expect(profileRadiusAt(surface, 0.383)).toBeGreaterThan(1.275 + 0.1);
   });
 
   it("draws the turns that tie the nymph's bodies off where the runner has them, in the colour of the thread in hand, beside the abdomen's end and on the thorax's, which goes down flat under them", () => {
@@ -333,7 +335,7 @@ describe("scenePatternOf", () => {
       expect(flat).toBeCloseTo((off.flat_mm * built.shell.totalTurns) / Math.abs((built.shell.span.to - built.shell.span.from) * L), 6);
       return { past: off.past, flat };
     });
-    expect(drawn).toEqual([{ past: true, flat: 0 }, { past: false, flat: expect.closeTo(0.679, 3) }]);
+    expect(drawn).toEqual([{ past: true, flat: 0 }, { past: false, flat: expect.closeTo(0.375, 3) }]);
   });
 
   it("draws what the nymph's bodies are wound with as the runner ties it in, coloured as the body is, with the turns that hold it and those that are taken ahead in the colour of the thread in hand, and its free end in any pose", () => {

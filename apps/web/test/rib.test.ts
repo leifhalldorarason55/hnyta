@@ -151,12 +151,12 @@ describe("a rib made ready to draw", () => {
   it("carries the focus ring on what is wound of it, and on nothing while its end is taken up", () => {
     const drawn = makeRib(rib, sky);
     const at = (station: number, pose: RibPose) => drawn.reachAt(station * L, pose);
-    for (const station of [0.5, 0.7, 0.95]) {
+    for (const station of [0.6, 0.7, 0.95]) {
       expect(at(station, { take: 0.5, wind: 0 })).toBe(0);
       expect(at(station, { take: 1, wind: 1 })).toBe(rib.radiusAt(station * L));
       expect(rib.radiusAt(station * L)).toBeGreaterThan(abdomen.radiusAt(station * L) + 0.1);
     }
-    expect([at(0.95, { take: 1, wind: 0.5 }), at(0.5, { take: 1, wind: 0.5 })]).toEqual([rib.radiusAt(0.95 * L), 0]);
+    expect([at(0.95, { take: 1, wind: 0.5 }), at(0.6, { take: 1, wind: 0.5 })]).toEqual([rib.radiusAt(0.95 * L), 0]);
     drawn.dispose();
   });
 

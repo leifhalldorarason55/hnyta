@@ -327,7 +327,7 @@ describe("determinism of the wire", () => {
 
 /** Shells of each profile type, on hooks and on the round tube, growing both ways, with ends on samples and between them. */
 const shellTypes: readonly { name: string; armature: Hook | typeof plasticTube; size: string; params: FiberWrapParams }[] = [
-  { name: "the nymph's taper on the size 14 hook", armature: nymph, size: "14", params: { material: LIBRARY_FIBERS, from: 1, to: 0.4, turns: 6, profile: { type: "linear", r0_mm: 0.45, r1_mm: 0.8 } } },
+  { name: "a taper of six turns on the size 14 hook", armature: nymph, size: "14", params: { material: LIBRARY_FIBERS, from: 1, to: 0.4, turns: 6, profile: { type: "linear", r0_mm: 0.45, r1_mm: 0.8 } } },
   { name: "a bulb on the size 16 hook", armature: nymph, size: "16", params: { material: LIBRARY_FIBERS, from: 0.31, to: 0.62, turns: 3, profile: { type: "bulb", rMax_mm: 0.9 } } },
   {
     name: "a spline on the size 14 hook",
@@ -411,9 +411,9 @@ describe("determinism of the body shells", () => {
   });
 });
 
-/** The nymph's tail, one spread wide that goes round the bend, and thick ones on a tube. */
+/** A tail as long as the nymph's body, one spread wide that goes round the bend, and thick ones on a tube. */
 const tailTypes: readonly { name: string; armature: Hook | typeof plasticTube; size: string; params: TailTieInParams }[] = [
-  { name: "the nymph's tail on the size 14 hook", armature: nymph, size: "14", params: { material: LIBRARY_FIBERS, station: 1, count: 6, length: { ratio: 0.78 }, splay_deg: 8 } },
+  { name: "a tail of six fibers on the size 14 hook", armature: nymph, size: "14", params: { material: LIBRARY_FIBERS, station: 1, count: 6, length: { ratio: 0.78 }, splay_deg: 8 } },
   { name: "18 fibers round the size 16 hook", armature: nymph, size: "16", params: { material: LIBRARY_FIBERS, station: 0.95, count: 18, length: { mm: 8 }, splay_deg: 30 } },
   { name: "stems on the 25 mm round tube", armature: plasticTube, size: "25mm", params: { material: "hackle_stems_ginger", station: 1, count: 12, length: { mm: 18 } } },
 ];
@@ -606,7 +606,7 @@ describe("sinCos", () => {
 
 /** A rib that takes a wire tied in before it, both ways round and at two sizes, and one without on a tube, toward the rear. */
 const ribTypes: readonly { name: string; armature: Hook | typeof plasticTube; size: string; tie: boolean; params: RibHelixParams }[] = [
-  { name: "the nymph's rib on the size 14 hook", armature: nymph, size: "14", tie: true, params: { material: LIBRARY_WIRE, from: 1, to: 0.4, turns: 6, direction: "counter", embed: 0.3 } },
+  { name: "a rib of six turns to station 0.4 on the size 14 hook", armature: nymph, size: "14", tie: true, params: { material: LIBRARY_WIRE, from: 1, to: 0.4, turns: 6, direction: "counter", embed: 0.3 } },
   { name: "a rib on the size 16 hook, the standard way", armature: nymph, size: "16", tie: true, params: { material: LIBRARY_WIRE, from: 0.95, to: 0.35, turns: 4.5 } },
   { name: "a rib of lead on the 25 mm round tube, toward the rear", armature: plasticTube, size: "25mm", tie: false, params: { material: LIBRARY_LEAD, from: 0.1, to: 0.8, turns: 9, embed: 0 } },
 ];
@@ -833,7 +833,7 @@ describe("speed", () => {
     for (const pose of [{ take: 0.6, wind: 0 }, { take: 1, wind: 0.6 }]) expect(median_ms(() => [ribAt(made, pose), caughtUnder(made, body.fibers!, pose)])).toBeLessThan(10);
   });
 
-  it("the finished nymph's fibers, all of them together, are at most 90,000 triangles as the app draws them, about 77,000; and while the legs are parted, with what is then cut away, about 84,000", () => {
+  it("the finished nymph's fibers, all of them together, are at most 90,000 triangles as the app draws them, about 84,000; and while the legs are parted, with what is then cut away, about 85,000", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const { steps } = stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials);
     // A piece of a barb is a ridge of four triangles, and one of a barbule a strip of two.
@@ -855,8 +855,8 @@ describe("speed", () => {
     }
     const of = (...names: string[]) => names.reduce((sum, name) => sum + each.get(name)!, 0);
     expect(of("tail", "abdomen", "bunch")).toBeLessThan(of("tail", "abdomen", "thorax", "case and legs"));
-    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeGreaterThan(70_000);
-    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeLessThan(80_000);
+    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeGreaterThan(80_000);
+    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeLessThan(87_000);
     expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(90_000);
   });
 

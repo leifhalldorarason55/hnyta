@@ -232,7 +232,15 @@ describe("the nymph's two bodies", () => {
   const at = (size: string) => {
     const geometry = buildArmature(library[NYMPH.armature.model]!, size);
     const steps = accepted({ ...NYMPH.armature, size }, NYMPH.steps).steps;
-    return { geometry, zone_mm: geometry.tyingZone.length_mm, steps: stackSteps({ seed: NYMPH.seed, steps }, geometry, materials).steps, foundBy: (id: string): RadiusProfile => stackSteps({ seed: NYMPH.seed, steps: steps.slice(0, steps.findIndex((step) => step.id === id)) }, geometry, materials).surface };
+    const zone_mm = geometry.tyingZone.length_mm;
+    const before = (id: string): Step[] => steps.slice(0, steps.findIndex((step) => step.id === id));
+    /** What goes all round where a body is tied in, without what lies on one side alone: a body of 0.2 mm, which has no room for a tie-in of its own, says it of all the zone. */
+    const coreFoundBy = (id: string): RadiusProfile => {
+      const short = bodyOf(stackSteps({ seed: NYMPH.seed, steps: [...before(id), body(0.55, 0.55 - 0.2 / zone_mm, { turns: 1, profile: { type: "constant", r_mm: 0.9 } }, "short")] }, geometry, materials).steps, "short");
+      if (short.ties?.hold) throw new Error("a body of 0.2 mm has no tie-in");
+      return short.core;
+    };
+    return { geometry, zone_mm, steps: stackSteps({ seed: NYMPH.seed, steps }, geometry, materials).steps, foundBy: (id: string): RadiusProfile => stackSteps({ seed: NYMPH.seed, steps: before(id) }, geometry, materials).surface, coreFoundBy };
   };
   const SIZES = ["14", "16"].map((size) => ({ size, ...at(size) }));
 
@@ -243,25 +251,27 @@ describe("the nymph's two bodies", () => {
     }
   });
 
-  it.each(SIZES)("size $size: the thread led ahead ends no more than one thread over what is there, also right behind the bead, and under the turns that tie the body off", ({ steps, zone_mm, foundBy }) => {
+  it.each(SIZES)("size $size: the thread led ahead ends no more than one thread over what goes all round there, also right behind the bead, and under the turns that tie the body off", ({ steps, zone_mm, foundBy, coreFoundBy }) => {
     for (const id of ["abdomen", "thorax"]) {
       const { shell, ties, step } = bodyOf(steps, id);
       const to = id === "thorax" ? shell.span.from : (step as FiberWrapStep).params.to;
       const edges = lastEdges(bodyOf(steps, id));
       const first = Math.round(to * last);
-      const [found_mm, off] = [foundBy(id).radii_mm[first]!, ties!.off!];
+      // What goes all round, without a wire that is tied in under the hook: the thread ends on top.
+      const [found_mm, off] = [coreFoundBy(id).radii_mm[first]!, ties!.off!];
       const far = Math.max(...edges.map(([, y, z]) => Math.hypot(y, z)));
-      // Both end on the lead: on a crest of it they are one thread over the surface, and between two of them a little lower.
+      // The abdomen's ends on the thread base, one thread over it, and the thorax's on the lead: on a crest of it one thread over the surface, and between two of them a little lower.
       expect(far, id).toBeLessThan(found_mm + T + EPS);
       expect(far, id).toBeGreaterThan(found_mm - 0.05);
       expect(Math.min(...edges.map(([x]) => x)), id).toBeCloseTo(to * zone_mm, 5);
       expect(far, id).toBeLessThan(Math.max(...off.wrap.geometry.positions.reduce<number[]>((most, _, i, p) => (i % 3 === 1 ? [Math.max(most[0]!, Math.hypot(p[i]!, p[i + 1]!))] : most), [0])));
       // The bead itself stands far over it, at the very next sample.
+      expect(found_mm, id).toBeLessThanOrEqual(foundBy(id).radii_mm[first]!);
       if (id === "thorax") expect(foundBy(id).radii_mm[first - 1]!).toBeGreaterThan(found_mm + 0.3);
     }
   });
 
-  it.each(SIZES)("size $size: the open front of each comes down outside the thread that ties it in, and not to where the wire under the hook or the bunch on top is", ({ steps, zone_mm, foundBy }) => {
+  it.each(SIZES)("size $size: the open front of each comes down outside the thread that ties it in, and not to where the wire under the hook or the bunch on top is", ({ steps, zone_mm, coreFoundBy }) => {
     for (const id of ["abdomen", "thorax"]) {
       const { ties, core, shell } = bodyOf(steps, id);
       const { positions, vertexCount } = ties!.hold!.wrap.geometry;
@@ -279,7 +289,9 @@ describe("the nymph's two bodies", () => {
       const least = core.radii_mm.reduce((apart_mm, radius_mm, i) => Math.max(apart_mm, shell.under.radii_mm[i]! - radius_mm), 0);
       // The rib's wire is 0.18 mm thick, less what it beds into the thread. The bunch is lower beside what the thread crosses there.
       expect(least, id).toBeGreaterThan(id === "abdomen" ? 0.14 : 0.04);
-      expect(foundBy(id).radii_mm[Math.round(shell.span.from * last)], id).toBe(core.radii_mm[Math.round(shell.span.from * last)]);
+      // At the body's end, and in front of that, it is as it was found.
+      const end = Math.floor(shell.span.from * last + 1e-9);
+      expect(Array.from(core.radii_mm.subarray(0, end + 1)), id).toEqual(Array.from(coreFoundBy(id).radii_mm.subarray(0, end + 1)));
     }
   });
 

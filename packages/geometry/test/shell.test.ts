@@ -181,7 +181,7 @@ interface Body {
 }
 
 const BODIES: readonly Body[] = [
-  { name: "the nymph's taper on the bare hook, wound toward the eye", params: {} },
+  { name: "a taper on the bare hook, wound toward the eye", params: {} },
   { name: "the same taper wound toward the bend", params: { from: 0.4, to: 1 } },
   { name: "a constant body between two samples", params: { from: 0.3019, to: 0.7003, profile: { type: "constant", r_mm: 0.6 } } },
   { name: "a bulb", params: { from: 0.4, to: 55 / 255, profile: { type: "bulb", rMax_mm: 1.1 } } },
