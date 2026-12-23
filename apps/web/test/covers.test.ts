@@ -192,13 +192,13 @@ describe("the threads of the library's flies", () => {
     expect(base).toBeGreaterThan(0.94);
     // The turns that pin a tail go on in front of the station it is tied in at, and the wire's as far as its tag.
     expect(tail).toBeLessThan(base - 0.02);
-    expect(wire).toBeLessThan(0.55);
-    // The front of the abdomen is at 0.56, and the turns that tie it off go on from there to 0.52, further than the wire's tag. Its rib goes no further.
-    expect(abdomen).toBeLessThan(0.52);
+    expect(wire).toBeLessThan(0.52);
+    // The front of the abdomen is at 0.52, and the turns that tie it off go on from there to 0.48, further than the wire's tag. Its rib goes no further.
+    expect(abdomen).toBeLessThan(0.49);
     expect(abdomen).toBeLessThan(wire);
     expect(rib).toBe(abdomen);
-    // The turns that bind the wing case's bunch go on to 0.48.
-    expect(bunch).toBeLessThan(0.48);
+    // The turns that bind the wing case's bunch go on to 0.44.
+    expect(bunch).toBeLessThan(0.45);
     expect(bunch).toBeLessThan(rib);
     expect(thorax).toBeCloseTo(0.12, 6);
   });

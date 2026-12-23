@@ -22,7 +22,7 @@
  * `seatSlidSpan`. The span's two stations are all that is moved. A body
  * shell's profile goes over the span as seated (shell.ts, S2), so the Pheasant
  * Tail Nymph's thorax, which the pattern ends at station 0.1, under the bead,
- * keeps its whole shape between station 0.55 and the keep-out's edge at 0.2157.
+ * keeps its whole shape between station 0.51 and the keep-out's edge at 0.2.
  * Its wing case, which the pattern ends there too, is tied down behind the
  * bead in the same way. Bead steps are not seated.
  *
@@ -37,8 +37,8 @@
  * `from` is where its fibers were tied in, and a wire's rib begins where the
  * wire was. If the tie_in moved, the two would no longer agree. Its `tagTo` is
  * the far end of its bind, and is not moved either. The fibers of
- * the Pheasant Tail Nymph's wing case are held from station 0.4783 to 0.5540, in
- * front of theirs at 0.56, which is clear of the bead, and its wire from 0.55 to 1.
+ * the Pheasant Tail Nymph's wing case are held from station 0.4403 to 0.5159, in
+ * front of theirs at 0.52, which is clear of the bead, and its wire from 0.51 to 1.
  *
  * EXCEPT THE LAST TURNS: seatTurns
  * A whip_finish has one station too, and no later step says it again. It ties
@@ -51,7 +51,7 @@
  * for each move is looked at afresh. A step is refused where its turns reach
  * past the rear end of the zone, and where the room between two beads is too
  * small for them. The Pheasant Tail Nymph's station 0.08 is under the bead,
- * and its four turns are built from the keep-out's edge at 0.2157 to 0.2574.
+ * and its four turns are built from the keep-out's edge at 0.2 to 0.2417.
  *
  * THE CASES OF seatSpan, for each keep-out in the order the beads were built
  * A station x is under a bead when it lies strictly between the keep-out's
@@ -118,10 +118,10 @@
  * It is not smooth, and a pattern's author should know where it jumps.
  * - A `from` just under the bead is taken all the way in, and one just behind
  *   the keep-out's edge stays where it is. On the Pheasant Tail Nymph, whose
- *   bead keeps the zone up to station 0.2157, a `from` of 0.2156 is built at
- *   station 0.1407, and one of 0.2157 is built at 0.2157.
+ *   bead keeps the zone up to station 0.2, a `from` of 0.1999 is built at
+ *   station 0.1323, and one of 0.2001 is built at 0.2001.
  * - Any `from` under the bead is moved to the same place, forward as well as
- *   back: 0.08 and 0.2 are both built at 0.1407.
+ *   back: 0.08 and 0.19 are both built at 0.1323.
  * - Only that end moves. The other end stays where the pattern puts it, so
  *   the number of turns depends on how far in the coil goes, and that depends
  *   on the bead's countersink, whose size is a placeholder (bead.ts, B3).
@@ -135,8 +135,8 @@
  * its place it was wound, for a player to show it.
  * - It is the least that puts the coil clear of the bead: the end that goes
  *   in is then on the keep-out's edge on that side, where a thread would rest
- *   too. On the Pheasant Tail Nymph that is 0.862 mm, and the coil's rear end
- *   then reaches station 0.6150. A tier may well wind it further back.
+ *   too. On the Pheasant Tail Nymph that is 0.779 mm, and the coil's rear end
+ *   then reaches station 0.5677. A tier may well wind it further back.
  * - It is a distance toward the rear: more than 0 for a coil wound behind the
  *   bead and pushed forward, less than 0 for one wound in front of it and
  *   pushed back.

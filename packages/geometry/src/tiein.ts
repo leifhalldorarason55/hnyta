@@ -25,18 +25,18 @@
  *   turns are as many as that takes at the same distance.
  * - B3. The edge. What is past the station may be higher than what is under
  *   the bind. On the nymph it is: the bind lies on the turns that tie the
- *   abdomen off, at 0.69 mm, and the abdomen and its rib reach 0.76. The
+ *   abdomen off, at 0.69 mm, and the abdomen and its rib reach 0.74. The
  *   fibers go up to that edge at 45 degrees and leave over it, so the bind
  *   ends as far from the station as the edge is higher than the bind. On the
- *   nymph it lies from 5.50 to 6.37 mm along the zone, and the station is at
- *   6.44. The front of it is past those turns, 0.07 mm clear of the lead, for a
+ *   nymph it lies from 5.06 to 5.93 mm along the zone, and the station is at
+ *   5.98. The front of it is past those turns, 0.07 mm clear of the lead, for a
  *   bind is level. On a level surface it ends at the station.
  * - B4. How many. A step that does not say has DEFAULT_TIE_IN_COUNT fibers.
  * - B5. How long. The schema has no length for a tie_in, and the step does not
  *   know what will be made of it. So a fiber is as long as the middle of the
  *   material's `fiberLength_mm`, butt and all, or up to TIE_IN_VARIES less,
  *   and the longest is exactly that. On the nymph that is 12 mm, of which 10.5
- *   to 11.0 stand free. Whoever uses the bunch trims it.
+ *   to 11.1 stand free. Whoever uses the bunch trims it.
  * - B6. The free fibers. They leave flat and side by side, and bend up over
  *   the first BEND_UP_MM until they rise as RISES_DEG says, and less toward
  *   their tips. So they are out of the way of what is wound in front of them.
@@ -50,7 +50,7 @@
  *   how high the turns really are under the hook, as a tail's is.
  * - B8. The held pose. `held_mm` is how far the bunch is from its place before
  *   it is laid on, as a tail's is (tail.ts, T7): straight up, HELD_UP of its
- *   length. On the nymph that is 3.31 mm.
+ *   length. On the nymph that is 3.32 mm.
  *
  * WHAT WAITS FOR A GENERATOR
  * The schema lets a tie_in be of tinsel, herl, hackle or hair too, and on any

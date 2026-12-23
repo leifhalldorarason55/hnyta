@@ -58,13 +58,13 @@
  *   So do the three that tie a body off. Its tips take 1 s to be set;
  * - a slide, a push, a tail laid on, a wire brought, a free end taken up or
  *   trimmed, a fold and tips being set start and stop gently, as a hand does.
- * The Pheasant Tail Nymph's steps take 53.0 s: the bead 2 s, the lead 3.7 s and its
- * push 0.8 s, the thread 6.7 s, the tail 1.2 s and its turns of thread 1 s,
- * the rib's wire 1.2 s and 3.4 s, the abdomen 8.1 s, the rib 0.6 s and 3 s, the
+ * The Pheasant Tail Nymph's steps take 55.6 s: the bead 2 s, the lead 3.4 s and its
+ * push 0.8 s, the thread 7.4 s, the tail 1.2 s and its turns of thread 1 s,
+ * the rib's wire 1.2 s and 3.7 s, the abdomen 10.1 s, the rib 0.6 s and 3 s, the
  * wing case's fibers 1.2 s and 1 s, the thorax 7.3 s, the wing case 1.5 s, 0.6 s
- * and 1 s, the whip finish 2.7 s, and ten gaps. The abdomen's 8.1 s are its
- * fibers laid on 1.2 s, bound 1 s, the thread taken ahead 0.8 s, the free end
- * taken up 0.6 s, the body wound 3 s, tied off 0.9 s and trimmed 0.6 s. The
+ * and 1 s, the whip finish 2.7 s, and ten gaps. The abdomen's 10.1 s are its
+ * fibers laid on 1.2 s, bound 1 s, the thread taken ahead 1 s, the free end
+ * taken up 0.6 s, the body wound 4.8 s, tied off 0.9 s and trimmed 0.6 s. The
  * thorax's 7.3 s are the same, but for the thread taken ahead 0.6 s and the body
  * 2.4 s.
  *
@@ -192,7 +192,7 @@ export const SET_S = 1;
  * How fast the tier can have the fly tied, as so many times the paces above. At
  * a quarter, thread goes on at 1.25 turns a second, which the eye can follow
  * round. Slower than that a step takes too long to wait for: the nymph's
- * abdomen already takes 32 s. Twice as fast is for a tier who knows the step and
+ * abdomen already takes 40 s. Twice as fast is for a tier who knows the step and
  * wants to see where it ends.
  */
 export const SPEEDS = [0.25, 0.5, 1, 2] as const;

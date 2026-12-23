@@ -287,7 +287,7 @@ describe("the nymph's two bodies", () => {
       // All the way round it is as high as the highest of them, and the front is not.
       expect(core.radii_mm.every((radius_mm, i) => radius_mm <= shell.under.radii_mm[i]!), id).toBe(true);
       const least = core.radii_mm.reduce((apart_mm, radius_mm, i) => Math.max(apart_mm, shell.under.radii_mm[i]! - radius_mm), 0);
-      // The rib's wire is 0.18 mm thick, less what it beds into the thread. The bunch is lower beside what the thread crosses there.
+      // The rib's wire is 0.15 mm thick, less what it beds into the thread, and the turns that bind it are on it. The bunch is lower beside what the thread crosses there.
       expect(least, id).toBeGreaterThan(id === "abdomen" ? 0.14 : 0.04);
       // At the body's end, and in front of that, it is as it was found.
       const end = Math.floor(shell.span.from * last + 1e-9);
@@ -350,8 +350,8 @@ describe("the nymph's two bodies", () => {
       return x > coilEnd_mm + W / 2 && x < coilEnd_mm + 1 ? [{ off_mm: Math.hypot(y, z), under: y < 0 }] : [];
     });
     expect(behind.some(({ under }) => under)).toBe(true);
-    // The highest is under the hook, over the end of the rib's wire: 0.27, 0.18 and one thread, and not the lead's 0.62. Beside that it lies on the base and on the thread that binds the wire.
-    for (const { off_mm } of behind) expect(off_mm).toBeLessThan(0.27 + 0.18 + T + 0.001);
+    // The highest is under the hook, over the end of the rib's wire: 0.27, 0.15 and one thread, and not the lead's 0.62. Beside that it lies on the base and on the thread that binds the wire.
+    for (const { off_mm } of behind) expect(off_mm).toBeLessThan(0.27 + 0.15 + T + 0.001);
     expect(Math.min(...behind.map(({ off_mm }) => off_mm))).toBeLessThan(0.27 + 2 * T + 0.001);
   });
 });

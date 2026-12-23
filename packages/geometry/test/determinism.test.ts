@@ -833,7 +833,7 @@ describe("speed", () => {
     for (const pose of [{ take: 0.6, wind: 0 }, { take: 1, wind: 0.6 }]) expect(median_ms(() => [ribAt(made, pose), caughtUnder(made, body.fibers!, pose)])).toBeLessThan(10);
   });
 
-  it("the finished nymph's fibers, all of them together, are at most 90,000 triangles as the app draws them, about 84,000; and while the legs are parted, with what is then cut away, about 85,000", () => {
+  it("the finished nymph's fibers, all of them together, are at most 90,000 triangles as the app draws them, about 80,000; and while the legs are parted, with what is then cut away, about 81,000", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const { steps } = stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials);
     // A piece of a barb is a ridge of four triangles, and one of a barbule a strip of two.
@@ -855,12 +855,12 @@ describe("speed", () => {
     }
     const of = (...names: string[]) => names.reduce((sum, name) => sum + each.get(name)!, 0);
     expect(of("tail", "abdomen", "bunch")).toBeLessThan(of("tail", "abdomen", "thorax", "case and legs"));
-    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeGreaterThan(80_000);
-    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeLessThan(87_000);
+    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeGreaterThan(76_000);
+    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeLessThan(83_000);
     expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(90_000);
   });
 
-  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 6,700 of them and its whip finish 1,200, and the end its thread starts with 236 more until that is trimmed", () => {
+  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 6,800 of them and its whip finish 1,200, and the end its thread starts with 236 more until that is trimmed", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const triangles = ({ barbs, barbules }: FiberBundle) => 4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount);
@@ -882,7 +882,7 @@ describe("speed", () => {
       if (outcome.kind === "whip") expect(outcome.whip.geometry.indices.length / 3).toBe(1200);
       if (outcome.kind === "thread") expect(outcome.start!.cord.indices.length / 3).toBe(236);
     }
-    expect(copper).toBe(1988 + 4676);
+    expect(copper).toBe(2108 + 4676);
     expect(all + copper).toBeLessThan(140_000);
   });
 
@@ -914,8 +914,8 @@ describe("speed", () => {
     const { geometry } = wireWrap(params, g, bareRadiusProfile(g), 0, materials);
     // The side of a coil may have as many triangles as a thread, 100,000, and its two caps add twelve.
     expect(geometry.indices.length / 3).toBeLessThanOrEqual(2 * MAX_WRAP_SEGMENTS + 12);
-    // These are far smaller: the nymph's lead is under 10,000, and copper wire half-way along the tube the most, 20,588.
-    expect(geometry.indices.length / 3).toBeLessThan(22_000);
+    // These are far smaller: the nymph's lead is under 10,000, and copper wire half-way along the tube the most, 24,860.
+    expect(geometry.indices.length / 3).toBeLessThan(26_000);
   });
 
   it("no bead, however small its bore or thin its wall, has more than 29 rings and 26 bands of 48: 1392 vertices and 2496 triangles", () => {

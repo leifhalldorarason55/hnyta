@@ -6,8 +6,8 @@
  * cross-section given by name, thin walls, and other sizes and materials.
  * Also the materials and patterns in `content`, made-up beads and wires,
  * patterns put through the schema's own checks, and one made-up pattern that
- * keeps the Pheasant Tail Nymph's bead and thread as they were before its
- * lead wire.
+ * keeps the bead and the thread the Pheasant Tail Nymph had before its lead
+ * wire.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -55,12 +55,14 @@ export type TailTieInStep = Extract<Step, { op: "tail_tie_in" }>;
 export type HerlWrapStep = Extract<Step, { op: "herl_wrap" }>;
 export type WhipFinishStep = Extract<Step, { op: "whip_finish" }>;
 
-/** The library's one bead: 3.0 mm across, a 1.1 mm bore, countersunk. */
+/** The library's larger bead: 3.0 mm across, a 1.1 mm bore, countersunk. The Pheasant Tail Nymph had it at first, and the made-up cases are written with it. */
 export const LIBRARY_BEAD = "tungsten_bead_copper_3_0";
+/** The Pheasant Tail Nymph's bead: 2.8 mm across, a 1.1 mm bore, countersunk. */
+export const NYMPH_BEAD = "tungsten_bead_copper_2_8";
 
 /** The library's lead wire: 0.38 mm across. */
 export const LIBRARY_LEAD = "lead_wire_0_38";
-/** The library's fine wire, 0.18 mm across: the rib of the Pheasant Tail Nymph. */
+/** The library's fine wire, 0.15 mm across: the rib of the Pheasant Tail Nymph. */
 export const LIBRARY_WIRE = "copper_wire_small";
 
 /** The library's natural pheasant tail fibers, and its peacock herl. */
@@ -135,11 +137,12 @@ export function accepted(
 /**
  * A made-up pattern: the Pheasant Tail Nymph's first two steps as they were
  * before its lead wire (docs/BACKLOG.md, task 14), on the nymph's hook and
- * with the nymph's seed. Its thread base starts at station 0.08, under the
- * bead, so the step runner seats it behind the bead. The library's own thread
- * now starts behind the lead, at 0.55, and is not moved. So what was tested
- * and recorded with the nymph's bead and that thread is tested with this
- * pattern, with the same numbers: how a bead seats a thread, and the thread's
+ * with the nymph's seed: the 3.0 mm bead it had then, and a thread base that
+ * starts at station 0.08, under the bead, so the step runner seats it behind
+ * the bead. The library's own thread now starts behind the lead, at 0.51, and
+ * is not moved, and its bead is the 2.8 mm one. So what was tested and
+ * recorded with the 3.0 mm bead and that thread is tested with this pattern,
+ * with the same numbers: how a bead seats a thread, and the thread's
  * fingerprints.
  */
 export const beadThenThread: Pattern = (() => {

@@ -19,7 +19,7 @@
     "copper_wire_small": {
       "kind": "wire",
       "label": { "en": "Copper wire, small", "is": "Koparvír, fínn" },
-      "diameter_mm": 0.18,
+      "diameter_mm": 0.15,
       "pbr": { "color": "#b87333", "metalness": 1, "roughness": 0.35 }
     },
     "lead_wire_0_38": {
@@ -39,6 +39,14 @@
       "kind": "bead",
       "label": { "en": "Tungsten bead, copper, 3.0 mm", "is": "Tungstenkúla, kopar, 3,0 mm" },
       "od_mm": 3.0,
+      "bore_mm": 1.1,
+      "boreStyle": "countersunk",
+      "pbr": { "color": "#c46a32", "metalness": 1 }
+    },
+    "tungsten_bead_copper_2_8": {
+      "kind": "bead",
+      "label": { "en": "Tungsten bead, copper, 2.8 mm", "is": "Tungstenkúla, kopar, 2,8 mm" },
+      "od_mm": 2.8,
       "bore_mm": 1.1,
       "boreStyle": "countersunk",
       "pbr": { "color": "#c46a32", "metalness": 1 }

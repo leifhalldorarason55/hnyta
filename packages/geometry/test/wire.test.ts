@@ -183,11 +183,11 @@ interface Coil {
 
 /** Coils on a surface that is the same all along. */
 const LEVEL: readonly Coil[] = [
-  { name: "the nymph's lead on the bare hook, between the stations the pattern gives", params: { from: 0.08, to: 0.54 } },
+  { name: "the nymph's lead on the bare hook, between the stations the pattern gives", params: { from: 0.08, to: 0.5 } },
   { name: "lead wound toward the eye, counter", params: { from: 0.9, to: 0.3, direction: "counter" } },
   { name: "5 open turns of lead over 4 mm", params: { from: 0.2, to: 0.2 + 4 / zone_mm, turns: 5 } },
   { name: "7.5 open turns of lead toward the eye", params: { from: 0.8, to: 0.3, turns: 7.5 } },
-  { name: "copper wire on the round tube", params: { material: "copper_wire_small", from: 0.1, to: 0.3 }, armature: plasticTube, size: "25mm", diameter: 0.18 },
+  { name: "copper wire on the round tube", params: { material: "copper_wire_small", from: 0.1, to: 0.3 }, armature: plasticTube, size: "25mm", diameter: 0.15 },
 ];
 /** Coils on a surface that changes under them. */
 const UNEVEN: readonly Coil[] = [
@@ -206,7 +206,7 @@ describe("the sizes these tests are written with", () => {
     expect(buildArmature(nymph, "14").bareRadius_mm).toBe(BARE);
     expect([WIRE_SIDES, WIRE_SECTIONS_PER_TURN]).toEqual([12, 32]);
     expect(wireCases.map(({ name }) => name)).toEqual(["pheasant-tail-nymph-bh weight"]);
-    expect(wireCases[0]!.step.params).toEqual({ material: LIBRARY_LEAD, from: 0.08, to: 0.54 });
+    expect(wireCases[0]!.step.params).toEqual({ material: LIBRARY_LEAD, from: 0.08, to: 0.5 });
   });
 });
 
@@ -399,8 +399,8 @@ describe("the coil's tube", () => {
 });
 
 describe("the nymph's lead wire, from where the cone of its bead stops it", () => {
-  // The bead is 3.0 / 1.1 and countersunk (bead.ts, B3): its mouth is 0.7 of its radius, its cone 0.4 of its length deep.
-  const R = 1.5;
+  // The bead is 2.8 / 1.1 and countersunk (bead.ts, B3): its mouth is 0.7 of its radius, its cone 0.4 of its length deep.
+  const R = 1.4;
   const b = 0.55;
   const mouth = 0.7 * R;
   const beadLength = Math.sqrt(R * R - b * b) + Math.sqrt(R * R - mouth * mouth);
@@ -409,31 +409,31 @@ describe("the nymph's lead wire, from where the cone of its bead stops it", () =
   const inside_mm = (depth * (mouth - (BARE + D))) / (mouth - b);
   const from = (beadLength - inside_mm) / zone_mm;
 
-  it("starts at station 0.140712, 0.8486 mm inside the bead's rear rim", () => {
-    expect(inside_mm).toBeCloseTo(0.8486, 4);
-    expect(depth).toBeCloseTo(0.9867, 4);
-    expect(from).toBeCloseTo(0.140712, 6);
+  it("starts at station 0.132285, 0.7660 mm inside the bead's rear rim", () => {
+    expect(inside_mm).toBeCloseTo(0.766, 4);
+    expect(depth).toBeCloseTo(0.9149, 4);
+    expect(from).toBeCloseTo(0.132285, 6);
   });
 
-  it("has the counts the header states: 356 sections, 4296 vertices and 8540 triangles", () => {
-    const { geometry, totalTurns } = wind({ from, to: 0.54 }).result;
-    expect(geometry.sectionCount).toBe(356);
-    expect(geometry.segmentCount).toBe(355);
-    expect(geometry.vertexCount).toBe(4296);
-    expect(geometry.indices.length / 3).toBe(8540);
-    expect(totalTurns).toBeCloseTo(11.08, 2);
-    // 2.23 of them are in front of the bead's rear rim, out of sight.
-    expect((beadLength - from * zone_mm) / D).toBeCloseTo(2.23, 2);
+  it("has the counts the header states: 326 sections, 3936 vertices and 7820 triangles", () => {
+    const { geometry, totalTurns } = wind({ from, to: 0.5 }).result;
+    expect(geometry.sectionCount).toBe(326);
+    expect(geometry.segmentCount).toBe(325);
+    expect(geometry.vertexCount).toBe(3936);
+    expect(geometry.indices.length / 3).toBe(7820);
+    expect(totalTurns).toBeCloseTo(10.13, 2);
+    // 2.02 of them are in front of the bead's rear rim, out of sight.
+    expect((beadLength - from * zone_mm) / D).toBeCloseTo(2.02, 2);
   });
 
-  it("makes 11.08 turns for a to of 0.54, the two-decimal station that comes closest to 11", () => {
+  it("makes 10.13 turns for a to of 0.5, two hundredths in front of where the abdomen and the thorax meet: the two-decimal station that comes closest to 10, and within the 10 to 12 turns of the owner's reference", () => {
     const turnsTo = (to: number): number => wind({ from, to }).result.totalTurns;
-    expect(turnsTo(0.54)).toBeCloseTo(11.0837, 4);
-    let best = 0.5;
-    for (let hundredths = 30; hundredths <= 80; hundredths++) if (Math.abs(turnsTo(hundredths / 100) - 11) < Math.abs(turnsTo(best) - 11)) best = hundredths / 100;
-    expect(best).toBe(0.54);
-    expect(turnsTo(0.53)).toBeCloseTo(10.78, 2);
-    expect(turnsTo(0.55)).toBeCloseTo(11.39, 2);
+    expect(turnsTo(0.5)).toBeCloseTo(10.1282, 4);
+    let best = 0.6;
+    for (let hundredths = 30; hundredths <= 80; hundredths++) if (Math.abs(turnsTo(hundredths / 100) - 10) < Math.abs(turnsTo(best) - 10)) best = hundredths / 100;
+    expect(best).toBe(0.5);
+    expect(turnsTo(0.49)).toBeCloseTo(9.83, 2);
+    expect(turnsTo(0.51)).toBeCloseTo(10.43, 2);
   });
 });
 
@@ -717,7 +717,7 @@ describe("the surface the coil lies on", () => {
   });
 
   it("open turns up to 16 diameters apart follow a step to within the sag of a chord, and turns further apart can cut through one, a known limit", () => {
-    // Copper wire, 0.18 mm, over a body with a step up at 0.3 and down at 0.6, started at ten stations so that the steps fall
+    // Copper wire, 0.15 mm, over a body with a step up at 0.3 and down at 0.6, started at ten stations so that the steps fall
     // at different places between two sections.
     const body = roundProfile((s) => (s >= 0.3 && s <= 0.6 ? 0.62 : BARE));
     /** The deepest any straight edge between two sections' innermost vertices goes under the surface. */
@@ -725,7 +725,7 @@ describe("the surface the coil lies on", () => {
       let depth = 0;
       for (let start = 0; start < 10; start++) {
         const from = start / 400;
-        const turns = ((1 - from) * zone_mm - 0.18) / (diametersApart * 0.18);
+        const turns = ((1 - from) * zone_mm - 0.15) / (diametersApart * 0.15);
         const { result, g } = wind({ material: "copper_wire_small", from, to: 1, turns }, nymph, "14", body);
         const { positions, sectionCount, sides } = result.geometry;
         for (let k = 0; k + 1 < sectionCount; k++) {
@@ -1002,7 +1002,7 @@ describe("V2: the wire's diameter is not a positive finite number", () => {
 
 describe("V3: from or to is not a station, or the coil would make less than one turn", () => {
   it("builds the nymph's step, in a pattern the schema's checks accept", () => {
-    expect(builtWire(outcomeOf(NYMPH_14, wireCases[0]!.step)).totalTurns).toBeCloseTo(12.92, 2);
+    expect(builtWire(outcomeOf(NYMPH_14, wireCases[0]!.step)).totalTurns).toBeCloseTo(11.71, 2);
   });
 
   it("refuses a span 0.5 mm long for the 0.38 mm wire, which the schema's checks accept: it is room for a third of a turn", () => {
@@ -1114,10 +1114,10 @@ describe("V5: more turns or segments than one step may have", () => {
   // Made-up wires for a long tube: one a hundredth of a millimetre across, and thicker ones.
   const thin = withWires({ hair: 0.01, fine: 0.05, tenth: 0.1 });
 
-  it("builds the nymph's step: 12.9 turns and 414 segments", () => {
+  it("builds the nymph's step: 11.7 turns and 375 segments", () => {
     const { geometry, totalTurns } = builtWire(outcomeOf(NYMPH_14, wireCases[0]!.step));
     expect(totalTurns).toBeLessThan(MAX_WRAP_TURNS);
-    expect(geometry.segmentCount).toBe(414);
+    expect(geometry.segmentCount).toBe(375);
     expect(geometry.segmentCount).toBeLessThan(MAX_WRAP_SEGMENTS / WIRE_SIDES);
   });
 

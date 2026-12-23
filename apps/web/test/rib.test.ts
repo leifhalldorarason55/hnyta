@@ -61,7 +61,7 @@ describe("a wire that is tied in, made ready to draw", () => {
     const shaders: Shaders = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader } as Shaders;
     drawn.wire.material.onBeforeCompile(shaders as never, null as never);
     expect(shaders.vertexShader).toContain("transformed -= thinner * normal;");
-    /** How high it is, how much is taken off its radius of 0.09 mm, and how much thread is on. */
+    /** How high it is, how much is taken off its radius of 0.075 mm, and how much thread is on. */
     const at = (bring: number, wind: number) => {
       drawn.show({ bring, wind }, { take: 0, wind: 0 });
       return [drawn.wire.position.y, (shaders.uniforms.thinner as { value: number }).value, drawn.mesh.geometry.drawRange.count];
@@ -71,7 +71,7 @@ describe("a wire that is tied in, made ready to draw", () => {
     const [low, thin] = at(0.03, 0);
     expect([drawn.mesh.visible, drawn.wire.visible]).toEqual([true, true]);
     expect(low).toBeCloseTo(-1.75 * 0.97, 9);
-    expect(thin).toBeCloseTo(0.09 * 0.75, 5);
+    expect(thin).toBeCloseTo(0.075 * 0.75, 5);
     expect(at(0.5, 0)).toEqual([expect.closeTo(-0.875, 9), 0, 0]);
     expect(at(1, 0).map(Math.abs)).toEqual([0, 0, 0]);
     expect(at(1, 1)).toEqual([expect.closeTo(0, 12), 0, tied.thread.wrap.indices.length]);
@@ -95,7 +95,7 @@ describe("a wire that is tied in, made ready to draw", () => {
     expect(count).toBe(3 * (sides - 2) + 6 * sides * tied.leavesAt);
     expect(trianglesIn(own, count).filter((triangle) => triangle.split(",").every((v) => Number(v) >= (segmentCount + 1) * sides))).toHaveLength(sides - 2);
     const xs = cornersOf(drawn.wire).map(({ x }) => x);
-    expect(Math.min(...xs)).toBeCloseTo(0.55 * L, 5);
+    expect(Math.min(...xs)).toBeCloseTo(0.51 * L, 5);
     expect(Math.max(...xs)).toBeCloseTo(L, 3);
     // And the whole wire again when the tying goes back.
     drawn.show({ bring: 1, wind: 1 }, { take: 0, wind: 0 });
@@ -106,7 +106,7 @@ describe("a wire that is tied in, made ready to draw", () => {
   it("carries the focus ring on its turns of thread, and frees all it made", () => {
     const drawn = makeTiedWire(tied, sky);
     expect(drawn.reachAt(0.8 * L, { bring: 1, wind: 0 })).toBe(0);
-    expect(drawn.reachAt(0.8 * L, { bring: 1, wind: 1 })).toBeCloseTo(0.45, 6);
+    expect(drawn.reachAt(0.8 * L, { bring: 1, wind: 1 })).toBeCloseTo(0.42, 6);
     let freed = 0;
     for (const { geometry, material } of [drawn.mesh, drawn.wire]) for (const part of [geometry, material]) part.addEventListener("dispose", () => freed++);
     drawn.dispose();

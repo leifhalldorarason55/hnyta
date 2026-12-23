@@ -224,22 +224,38 @@ const HALVINGS = 20;
  * way that is depends on the window. On a phone held upright on the whole
  * screen it is all of it. In a wide, low window it is little, and there the
  * tips leave the picture at the top while they are over the fly.
+ *
+ * The box grows evenly along every side until the window's height or its width
+ * allows no more. Then the other of the two still has room that costs the fly
+ * nothing, and the box takes that as well. So what the height cannot hold goes
+ * out at the top, and not past the front or the rear edge too.
  */
 export function viewBox({ held, passing }: Framed, fovDeg: number, aspect: number): Box {
   const nearest = fitDistance(held, SIDE_VIEW, fovDeg, aspect);
-  const between = (share: number): Box => {
-    const at = (a: V3, b: V3): V3 => [a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1]), a[2] + share * (b[2] - a[2])];
+  /** The box between the two, along each axis its own share of the way from the one to the other. */
+  const between = (shares: V3): Box => {
+    const at = (a: V3, b: V3): V3 => [a[0] + shares[0] * (b[0] - a[0]), a[1] + shares[1] * (b[1] - a[1]), a[2] + shares[2] * (b[2] - a[2])];
     return { min: at(held.min, passing.min), max: at(held.max, passing.max) };
   };
   const fits = (box: Box): boolean => nearest / fitDistance(box, SIDE_VIEW, fovDeg, aspect) >= 1 - PASSING_SMALLER;
   if (fits(passing)) return passing;
-  let [low, high] = [0, 1];
-  for (let i = 0; i < HALVINGS; i++) {
-    const middle = (low + high) / 2;
-    if (fits(between(middle))) low = middle;
-    else high = middle;
+  /** The largest share from `least` on whose box still fits. */
+  const furthest = (least: number, boxAt: (share: number) => Box): number => {
+    let [low, high] = [least, 1];
+    for (let i = 0; i < HALVINGS; i++) {
+      const middle = (low + high) / 2;
+      if (fits(boxAt(middle))) low = middle;
+      else high = middle;
+    }
+    return low;
+  };
+  const even = furthest(0, (share) => between([share, share, share]));
+  const shares: [number, number, number] = [even, even, even];
+  for (const k of [0, 1, 2] as const) {
+    const along = (share: number): Box => between([k === 0 ? share : shares[0], k === 1 ? share : shares[1], k === 2 ? share : shares[2]]);
+    shares[k] = fits(along(1)) ? 1 : furthest(even, along);
   }
-  return between(low);
+  return between(shares);
 }
 
 /** Room left at the edge of the view beside what only swings past, as FIT_MARGIN is for what is framed. It is there for a moment, so it may come much nearer. */
@@ -314,10 +330,10 @@ export const CLOSEST_ZOOM_RING_THICKNESSES = 20;
  * holds it further back still. It does not stay outside a bead beside the
  * point looked at once the view is turned towards that bead: focused at the
  * front end of the nymph's bead, the camera at its closest is inside the bead
- * from a turn of about 36 degrees, and just behind the bead from about 78,
+ * from a turn of about 38 degrees, and just behind the bead from about 73,
  * and the bead is drawn cut open or not at all. Nor does it stay outside a
  * body seen nearly end on: focused on the nymph's abdomen, it is inside the
- * body from a turn of about 46 degrees near the front and 69 at the rear end,
+ * body from a turn of about 48 degrees near the front and 68 at the rear end,
  * and then its shell is not drawn, its fibers are seen from inside, and the
  * thread and the lead under it show.
  * The same was true before there were beads, of the wire and the thread, and

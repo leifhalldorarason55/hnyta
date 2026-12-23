@@ -13,8 +13,8 @@
  *   each other, so it needs more: a rope of STRANDS fibers for each
  *   ROPE_COVERS fiber radii (A4). Both are rounded up, and there are at least
  *   MIN_BAND_FIBERS and at most MAX_BAND_FIBERS.
- *   On the Pheasant Tail Nymph the pitch is 1.01 mm, a fiber is 0.08 mm thick
- *   and the band is twisted: 7 ropes, so 21 fibers. Flat it would be 13.
+ *   On the Pheasant Tail Nymph the pitch is 0.69 mm, a fiber is 0.08 mm thick
+ *   and the band is twisted: 5 ropes, so 15 fibers. Flat it would be 9.
  * - A2. The way it goes. Every fiber goes round `turns` times, in the
  *   standard sense (types.ts, FRAMES), at an even pace along the axis from
  *   `from` to `to`. The first of them, or the first rope, starts on top, and
@@ -49,8 +49,8 @@
  *   of the ramp or the other as a loose one does (F4), and has nothing of that
  *   in common with the rest of its rope: ropes in shades of their own showed
  *   as broad stripes, once in every turn. Their length is not checked against
- *   the library's: a fiber that goes round the nymph's abdomen 5 times is
- *   19 to 20 mm long, and its pheasant tail comes in 10 to 14 mm.
+ *   the library's: a fiber that goes round the nymph's abdomen 8 times is
+ *   30 to 31 mm long, and its pheasant tail comes in 10 to 14 mm.
  * - A6. The barbules stand on the outer half of the fibers, to either side of
  *   them. Each turn lies on most of the barbules of the one before, so only a
  *   share of FREE stands out. They lean along their fiber by up to 45 degrees,

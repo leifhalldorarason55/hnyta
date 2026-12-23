@@ -16,8 +16,8 @@
  * can draw the coil as far as a section by a draw range, as it does the
  * thread. Every vertex of a section carries that section's `u`: the turns
  * made before it over all the step's turns, 0 at `from` and 1 at the far end.
- * The Pheasant Tail Nymph's lead wire, as the step runner builds it, has 356
- * sections: 4296 vertices and 8540 triangles.
+ * The Pheasant Tail Nymph's lead wire, as the step runner builds it, has 326
+ * sections: 3936 vertices and 7820 triangles.
  * One function builds the tube from a middle line and a radius, `tubeAlong`.
  * A wire that is tied in (wiretie.ts) and a rib (rib.ts) are built with it too.
  *

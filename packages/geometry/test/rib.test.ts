@@ -52,7 +52,7 @@ import { hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_WIRE, materials
 const EPS = 2e-6;
 const THREAD = "thread_8_0_black";
 /** The library's fine wire. */
-const D = 0.18;
+const D = 0.15;
 const ZONE = 11.5;
 const TWO_PI = 2 * Math.PI;
 
@@ -84,7 +84,7 @@ const highestIn = (profile: RadiusProfile, from: number, to: number): number => 
 };
 const offAxis = ([, y, z]: Vec3): number => Math.hypot(y, z);
 
-/** The nymph as the step runner builds it, whole, with its rib wound the given way, and with as many fibers in its tail as given or its own 10. */
+/** The nymph as the step runner builds it, whole, with its rib wound the given way, and with as many fibers in its tail as given or its own 8. */
 const nymphs = (direction: "standard" | "counter" = "counter", tailCount?: number) => {
   const pattern = structuredClone(patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!);
   for (const step of pattern.steps) {
@@ -131,9 +131,9 @@ describe("the constants the readings are written with", () => {
 });
 
 describe("R1 and R2: the turns, their pitch and their sense", () => {
-  it("is on one helix from half a diameter inside from to half a diameter inside to, six even turns of 1.12 mm", () => {
+  it("is on one helix from half a diameter inside from to half a diameter inside to, six even turns of 1.125 mm", () => {
     const pitch = (0.6 * ZONE - D) / 6;
-    expect(pitch).toBeCloseTo(1.12, 9);
+    expect(pitch).toBeCloseTo(1.125, 9);
     const made = wind();
     expect(made).toMatchObject({ material: LIBRARY_WIRE, totalTurns: 6, span: { from: 0.4, to: 1 } });
     for (const { at, gone } of ridden(made)) {
@@ -169,7 +169,7 @@ describe("R1 and R2: the turns, their pitch and their sense", () => {
 
 describe("R3: how high it lies", () => {
   it("rests on the body and is sunk in by embed of its diameter, or by 0.3 of it without one", () => {
-    for (const [embed, stands] of [[0, 0.18], [0.3, 0.126], [undefined, 0.126], [0.5, 0.09], [1, 0]] as const) {
+    for (const [embed, stands] of [[0, 0.15], [0.3, 0.105], [undefined, 0.105], [0.5, 0.075], [1, 0]] as const) {
       const { embed: _, ...rest } = asks();
       const made = ribHelix(embed === undefined ? rest : { ...rest, embed }, hook, body, 0, materials);
       for (const { at } of ridden(made)) expect(offAxis(at) + D / 2).toBeCloseTo(0.7 + stands, 5);
@@ -339,7 +339,7 @@ describe("R5: its end", () => {
       expect(offAxis(last)).toBeGreaterThan(0.24 + D / 2 - EPS);
       const gone = (k: number) => made.motion.gone[k]!;
       middles.forEach((at, k) => {
-        if (gone(k) >= LEAD_TURNS && gone(k) <= 6 - TUCK_TURNS) expect(offAxis(at)).toBeCloseTo(0.7 + 0.126 - D / 2, 5);
+        if (gone(k) >= LEAD_TURNS && gone(k) <= 6 - TUCK_TURNS) expect(offAxis(at)).toBeCloseTo(0.7 + 0.105 - D / 2, 5);
         else if (gone(k) > 6 - TUCK_TURNS + 0.02) expect(offAxis(at)).toBeLessThan(offAxis(middles[k - 1]!));
       });
     }
@@ -353,10 +353,10 @@ describe("R5: its end", () => {
 
   it("on the nymph the cut end is under the abdomen, right behind the turns that tie the abdomen off", () => {
     const last = middlesOf(whole.rib.rib.geometry).at(-1)!;
-    expect(last[0] / ZONE).toBeCloseTo(0.56 + D / 2 / ZONE, 5);
+    expect(last[0] / ZONE).toBeCloseTo(0.52 + D / 2 / ZONE, 5);
     // They reach 0.69 mm: the lead at 0.62, a fiber's radius and the thread. The abdomen's own end, 0.65 mm thick, is a little lower, and the wire's is under that.
-    expect(profileRadiusAt(whole.abdomen.over, 141 / 255)).toBeCloseTo(0.69, 6);
-    expect(profileRadiusAt(whole.abdomen.over, 0.56)).toBeCloseTo(0.65, 6);
+    expect(profileRadiusAt(whole.abdomen.over, 131 / 255)).toBeCloseTo(0.69, 6);
+    expect(profileRadiusAt(whole.abdomen.over, 0.52)).toBeCloseTo(0.65, 6);
     expect(offAxis(last) + D / 2).toBeLessThan(0.65);
     expect(offAxis(last) + D / 2).toBeCloseTo(0.64, 5);
   });
@@ -371,10 +371,10 @@ describe("R6: the surface it leaves", () => {
       expect(over.radii_mm[i]).toBeGreaterThanOrEqual(body.radii_mm[i]!);
       if (s < 0.4) expect(over.radii_mm[i]).toBe(body.radii_mm[i]);
     }
-    // As high as the crests all the way, from a quarter turn behind to on: also halfway between two turns, though they are 1.12 mm apart
+    // As high as the crests all the way, from a quarter turn behind to on: also halfway between two turns, though they are 1.125 mm apart
     // and the body lies bare there. What comes later rests on the crests.
-    const crest = (gone: number) => profileRadiusAt(over, (ZONE - D / 2 - 1.12 * gone) / ZONE);
-    for (let gone = 1; gone < 5.6; gone += 0.5) expect(crest(gone)).toBeCloseTo(0.826, 5);
+    const crest = (gone: number) => profileRadiusAt(over, (ZONE - D / 2 - 1.125 * gone) / ZONE);
+    for (let gone = 1; gone < 5.6; gone += 0.5) expect(crest(gone)).toBeCloseTo(0.805, 5);
   });
 
   it("is over every part of the wire that stands out of the body", () => {
@@ -387,12 +387,12 @@ describe("R6: the surface it leaves", () => {
     }
   });
 
-  it("the nymph's: 0.68 mm at 0.56, where the end is under the body and the wire is only coming up behind it, and 0.126 over the abdomen and more behind that", () => {
+  it("the nymph's: 0.67 mm at 0.52, where the end is under the body and the wire is only coming up behind it, and 0.105 over the abdomen and more behind that", () => {
     const { over } = whole.rib.rib;
-    expect(profileRadiusAt(over, 0.56)).toBeCloseTo(0.676, 3);
-    for (const s of [0.6, 0.7, 0.8]) expect(profileRadiusAt(over, s)).toBeGreaterThan(profileRadiusAt(whole.abdomen.over, s) + 0.126);
-    // At the bend the wire goes to the hook's edge past the abdomen, over the 0.51 mm that is under it there.
-    expect(profileRadiusAt(over, 1)).toBeCloseTo(0.633, 3);
+    expect(profileRadiusAt(over, 0.52)).toBeCloseTo(0.665, 3);
+    for (const s of [0.6, 0.7, 0.8]) expect(profileRadiusAt(over, s)).toBeGreaterThan(profileRadiusAt(whole.abdomen.over, s) + 0.105);
+    // At the bend the wire goes to the hook's edge past the abdomen, over the 0.48 mm that is under it there.
+    expect(profileRadiusAt(over, 1)).toBeCloseTo(0.591, 3);
   });
 });
 
@@ -458,9 +458,9 @@ describe("R7: the poses", () => {
 
   it("while it is wound, what is wound lies where it ends, and the rest stands straight out from there and gets shorter, most of it in the last turn", () => {
     const done = middlesOf(rib.rib.geometry);
-    // 1.71 mm of the 5 went round the edge.
+    // 1.63 mm of the 5 went round the edge.
     const { free_mm } = rib.rib.motion;
-    expect(free_mm).toBeCloseTo(3.29, 2);
+    expect(free_mm).toBeCloseTo(3.37, 2);
     for (let k = 1; k < 24; k++) {
       const line = at({ take: 1, wind: k / 24 });
       const gone = LEAD_TURNS + (6 - LEAD_TURNS) * (k / 24);
@@ -492,8 +492,8 @@ describe("R7: the poses", () => {
     const parts = behindShank(hook);
     // The point is 2.3 mm in front of the rear end of the zone, and 4.6 mm below it.
     expect(Math.min(...parts.map(({ at: p }) => p[0]))).toBeLessThan(ZONE - 2);
-    // The more fibers the tail has, the further round the shank they lie, and the nearer the outer ones are to the wire on its way: its own 10 leave 0.34 mm, and 6 of them 0.45.
-    for (const [direction, count, room_mm] of [["counter", 10, 0.3], ["standard", 10, 0.3], ["counter", 6, 0.4], ["standard", 6, 0.4]] as const) {
+    // The more fibers the tail has, the further round the shank they lie, and the nearer the outer ones are to the wire on its way: its own 8 leave 0.41 mm, 10 of them 0.34, and 6 of them 0.44.
+    for (const [direction, count, room_mm] of [["counter", 8, 0.4], ["standard", 8, 0.4], ["counter", 10, 0.3], ["standard", 10, 0.3], ["counter", 6, 0.4], ["standard", 6, 0.4]] as const) {
       const { rib: { rib: made }, tail, abdomen } = nymphs(direction, count);
       expect(tail.fibers.barbs.fiberCount).toBe(count);
       const { positions, pointCount } = tail.fibers.barbs;
@@ -670,11 +670,12 @@ describe("R8: the fuzz", () => {
     expect(same(rib.presses[0]!.fibers.barbules.positions, caught.barbules.positions)).toBe(true);
   });
 
-  it("of the barbules that stood through the wire, nearly a quarter of them all, none is left that shows: what still touches it does so under its middle, by less than a hundredth of a millimetre", () => {
+  it("of the barbules that stood through the wire, about a sixth of them all, none is left that shows: what still touches it does so under its middle, by less than a hundredth of a millimetre", () => {
     const before = roomOf(wire, bundle.barbules);
-    expect(before.through / bundle.barbules.fiberCount).toBeGreaterThan(0.2);
-    expect(before.through / bundle.barbules.fiberCount).toBeLessThan(0.25);
-    expect(before.least).toBeLessThan(-0.1);
+    expect(before.through / bundle.barbules.fiberCount).toBeGreaterThan(0.15);
+    expect(before.through / bundle.barbules.fiberCount).toBeLessThan(0.2);
+    // Some went through its very middle: the room is less than none by more than half the wire.
+    expect(before.least).toBeLessThan(-D / 2);
     // On the helix: the way out from under the body and the end that goes down into it are inside the fuzz.
     const { gone, leads } = rib.rib.motion;
     const helix = wire.filter((_, k) => k >= leads && gone[k]! < 6 - TUCK_TURNS);
@@ -803,15 +804,15 @@ describe("what is refused, each beside one that is built", () => {
     for (const changes of [{ from: 1.1 }, { from: Number.NaN }]) refused(changes, "from is a station from 0 to 1, got");
     for (const changes of [{ to: -0.1 }, { to: Number.NaN }]) refused(changes, "to is a station from 0 to 1, got");
     refused({ from: 0.5, to: 0.5 }, "from and to are the same station (0.5), so there is nothing to wind");
-    refused({ from: 0.51, to: 0.5, turns: 1 }, /^from 0\.51 to 0\.5 is 0\.115 mm, which leaves no room for a wire 0\.18 mm across to travel$/);
+    refused({ from: 0.51, to: 0.5, turns: 1 }, /^from 0\.51 to 0\.5 is 0\.115 mm, which leaves no room for a wire 0\.15 mm across to travel$/);
     builds({ from: 0.54, to: 0.5, turns: 1 });
     builds({ from: 0, to: 1 }, { under: roundOf(() => 0.5) });
   });
 
   it("turns that would lie on each other, fewer than one, and more than a coil may have", () => {
-    // 6.72 mm of travel have room for 37.33 turns of a wire 0.18 mm across.
-    refused({ turns: 37.4 }, /^turns 0\.179679 mm apart would lie on each other, the wire being 0\.18 mm across; give fewer turns, or a longer span$/);
-    builds({ turns: 37.3 });
+    // 6.75 mm of travel have room for 45 turns of a wire 0.15 mm across.
+    refused({ turns: 45.1 }, /^turns 0\.149667 mm apart would lie on each other, the wire being 0\.15 mm across; give fewer turns, or a longer span$/);
+    builds({ turns: 44.9 });
     refused({ turns: 0.9 }, "a rib makes at least one turn, got 0.9");
     for (const turns of [0, -3, Number.NaN]) refused({ turns }, "turns must be");
     builds({ turns: 1 });

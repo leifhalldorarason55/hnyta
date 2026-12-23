@@ -215,7 +215,7 @@ describe("the front of a body that is wound", () => {
   });
 
   it("comes down at its edge to what goes all the way round under it, and not to what is tied in on one side alone, and is on the higher surface once it is done", () => {
-    // A wire tied in under the hook, 0.45 mm out, and thread everywhere else, 0.27: the nymph's abdomen.
+    // A wire tied in under the hook, 0.45 mm out, and thread everywhere else, 0.27: much as under the nymph's abdomen, where the wire and its thread are 0.42 mm out.
     const [under_mm, core_mm, off_mm] = [0.45, 0.27, 0.7];
     const wound = 3.4;
     for (const round of ROUNDS) {

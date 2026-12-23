@@ -22,9 +22,9 @@
  * of a disc is a crease. A disc always has area, because the surface a shell
  * lies on is never thinner than the armature. Every edge is shared by exactly
  * two triangles.
- * The Pheasant Tail Nymph's abdomen, as the step runner builds it, has 114
- * rings: 5568 vertices and 10940 triangles. Its thorax has 87 rings: 4272
- * vertices and 8348 triangles.
+ * The Pheasant Tail Nymph's abdomen, as the step runner builds it, has 124
+ * rings: 6048 vertices and 11900 triangles. Its thorax has 81 rings: 3984
+ * vertices and 7772 triangles.
  *
  * DRAWING IT PART OF THE WAY
  * The indices hold the disc at the start first, then the side, 6 * SHELL_SIDES

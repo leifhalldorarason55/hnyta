@@ -35,7 +35,7 @@ const DEG = 180 / Math.PI;
 const EPS = 2e-6;
 const THREAD = "thread_8_0_black";
 /** The library's fine wire, and its thread. */
-const D = 0.18;
+const D = 0.15;
 const THICK = 0.03;
 const WIDE = 0.12;
 const ZONE = 11.5;
@@ -191,19 +191,20 @@ describe("the wire's tube", () => {
     free.forEach((at, k) => expect(norm(sub(at, vec(tied.free_mm, k)))).toBeLessThan(EPS));
   });
 
-  it("the nymph's has 83 sections, 1020 vertices and 1988 triangles, as the header says", () => {
+  it("the nymph's has 88 sections, 1080 vertices and 2108 triangles, as the header says", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const outcome = stackSteps(pattern, hook, materials).steps[4]!;
     if (outcome.status !== "built" || outcome.kind !== "wire_tie_in") throw new Error("the nymph's wire is tied in");
     const { geometry, wrap, over, leavesAt } = outcome.tieIn;
-    expect([geometry.sectionCount, geometry.vertexCount, geometry.indices.length / 3]).toEqual([83, 1020, 1988]);
-    expect(leavesAt).toBe(52);
-    expect(wrap.totalTurns).toBeCloseTo(16.85, 9);
-    // Its middle is 0.33 mm from the axis, and 0.36 where the tail is pinned; the surface over it is at 0.45, and 0.48.
+    expect([geometry.sectionCount, geometry.vertexCount, geometry.indices.length / 3]).toEqual([88, 1080, 2108]);
+    expect(leavesAt).toBe(57);
+    expect(wrap.totalTurns).toBeCloseTo((0.49 * ZONE - WIDE) / (2.5 * WIDE), 9);
+    expect(wrap.totalTurns).toBeCloseTo(18.38, 2);
+    // Its middle is 0.315 mm from the axis, and 0.345 where the tail is pinned; the surface over it is at 0.42, and 0.45.
     const middles = middlesOf(geometry);
-    expect(-middles[10]![1]).toBeCloseTo(0.33, 5);
-    expect(-middles[leavesAt]![1]).toBeCloseTo(0.36, 5);
-    expect([profileRadiusAt(over, 0.7), profileRadiusAt(over, 1)]).toEqual([expect.closeTo(0.45, 9), expect.closeTo(0.48, 9)]);
+    expect(-middles[10]![1]).toBeCloseTo(0.315, 5);
+    expect(-middles[leavesAt]![1]).toBeCloseTo(0.345, 5);
+    expect([profileRadiusAt(over, 0.7), profileRadiusAt(over, 1)]).toEqual([expect.closeTo(0.42, 9), expect.closeTo(0.45, 9)]);
   });
 });
 
@@ -226,7 +227,7 @@ describe("E4: the turns that bind it", () => {
     for (let v = 0; v < 2 * sectionCount; v++) {
       const [, y, z] = vec(positions, v);
       const off = Math.hypot(y, z);
-      const fromWire = Math.hypot(y + 0.33, z);
+      const fromWire = Math.hypot(y + 0.24 + D / 2, z);
       // Clear of the wire by its own thickness, and of what is under it.
       expect(fromWire).toBeGreaterThan(D / 2 + THICK - 1e-4);
       expect(off).toBeGreaterThan(0.27 + THICK - 1e-4);

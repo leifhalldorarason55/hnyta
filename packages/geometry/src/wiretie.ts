@@ -10,7 +10,7 @@
  * square, and ends at the tip of the free end. `leavesAt` says which of its
  * sections is at the station, so a player can draw the tag alone once a rib has
  * taken the rest. The Pheasant Tail Nymph's, as the step runner builds it, has
- * 83 sections: 1020 vertices and 1988 triangles.
+ * 88 sections: 1080 vertices and 2108 triangles.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
@@ -32,13 +32,13 @@
  *   And it is stiff: it goes up to a higher place at a slope of at most CLIMBS,
  *   and begins that far in front of it. On the nymph the thread under the hook
  *   is at 0.27 mm, and at 0.30 where the tail is pinned. The wire's middle is
- *   0.33 mm from the axis, and 0.36 at the tail.
+ *   0.315 mm from the axis, and 0.345 at the tail.
  * - E4. What binds it. Turns of the last thread laid before the step, TAG_PITCH
  *   of its widths apart, from the tag's end to the station. So the wire shows
  *   between them. They are pulled tight: over the wire, straight from it down
  *   to the armature on either side, and round on that. What stands right past
  *   the tag's two ends is not under them, as the lead in front of the nymph's
- *   is not. On the nymph that is 16.9 turns.
+ *   is not. On the nymph that is 18.4 turns.
  * - E5. The free end. A tier has 80 to 100 mm of wire in hand. FREE_MM of it
  *   are drawn, enough to be seen as a wire past the bend of the hook. It leaves
  *   along the armature and bends, over the first BENDS_MM, to its own side and
@@ -48,7 +48,7 @@
  * - E6. What it leaves. `over` is round, as every surface is: over the tag, the
  *   highest of the turns, which is a wire's and a thread's thickness over what
  *   the wire rests on, or a thread's over what is on top where that is more.
- *   On the nymph 0.45 mm, and 0.48 at the tail. So a body that is wound over it
+ *   On the nymph 0.42 mm, and 0.45 at the tail. So a body that is wound over it
  *   is as high all the way round as over the wire. The free end is not in it.
  * - E7. The held pose. `held_mm` is how far from its place the wire is before
  *   it is laid on, as a tail's is (tail.ts, T7): straight down, HELD_DOWN of

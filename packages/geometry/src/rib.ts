@@ -29,7 +29,7 @@
  *   wire's diameters, rest on the highest as far as the next section. So where
  *   the surface changes along its length the wire is nowhere sunk in deeper.
  *   It never sinks into the armature itself. On the nymph the wire stands
- *   0.126 mm over the abdomen, whose fibers reach up to 0.090 mm over it.
+ *   0.105 mm over the abdomen, whose fibers reach up to 0.089 mm over it.
  * - R4. Its start. The wire comes from under the body. It goes out past `from`
  *   as far as it has to go up, bends round and over the body's edge, and is on
  *   the helix LEAD_TURNS of a turn on. On the nymph it bends no tighter than
@@ -67,7 +67,7 @@
  *   until nothing is left at `to`. It keeps most of its length until the last
  *   turn, because a wire that runs to a tier's hand looks as long all the way,
  *   and is then gone, as when the tier breaks it off. Its way round the edge is
- *   taken from the free end's own length, and on the nymph that leaves 3.29 mm
+ *   taken from the free end's own length, and on the nymph that leaves 3.37 mm
  *   of 5. When the winding starts at least FREE_LEFT of it still stands free,
  *   for a tier has more wire in hand than is drawn. A rib without a tied-in
  *   wire has FREE_MM of it, as if it had been tied in.

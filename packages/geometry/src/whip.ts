@@ -23,7 +23,7 @@
  *   it as there is: right behind a bead, or at the front end of the tying zone
  *   (seating.ts, seatTurns). A body does not move them. Where a bead and a body
  *   leave less room than they need, they lie over the body. On the nymph
- *   station 0.08 is under the bead, and the turns lie from 2.48 to 2.96 mm
+ *   station 0.08 is under the bead, and the turns lie from 2.30 to 2.78 mm
  *   along the zone. On the Red Frances they lie from 0.03 to 0.63 mm.
  * - K3. The turns. There are `turns` of them, or DEFAULT_WHIP_TURNS, in one
  *   layer, touching, and n turns are n widths of the thread wide. They go from

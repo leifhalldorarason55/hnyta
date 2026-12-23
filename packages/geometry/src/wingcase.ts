@@ -11,7 +11,7 @@
  * (wrap.ts). A fiber gets a point wherever the case has a corner, besides
  * those it had, so that every piece of it is exactly as long folded as it was
  * tied in. On the Pheasant Tail Nymph, as the step runner builds it, 12 fibers
- * come forward from station 0.56, and all of them end as legs, 6 on either
+ * come forward from station 0.52, and all of them end as legs, 6 on either
  * side.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
@@ -30,9 +30,9 @@
  *   fold, as a share of the body's radius there, because it lies on flue and
  *   presses it down, and does not lie on the bare shell. It stands less to
  *   either side of that, and not at all at the two ends. Without one it is
- *   DEFAULT_ARCH. On the nymph the body is 1.27 mm there and the case stands
- *   0.06 mm over it. The highest it reaches is 1.42 mm from the axis, just
- *   under the bead's 1.5. In the case the fibers lie packed, in one another's
+ *   DEFAULT_ARCH. On the nymph the body is 1.16 mm there and the case stands
+ *   0.06 mm over it. The highest it reaches is 1.31 mm from the axis, under
+ *   the bead's 1.4. In the case the fibers lie packed, in one another's
  *   shadow, so there they are nearly as dark as at the core of the bunch, and
  *   the case is one dark sheet with a fine light line along each fiber.
  * - W3. The collar. It is COLLAR_TURNS turns of the last thread laid before
@@ -42,19 +42,22 @@
  *   and ends under the hook, where the thread hangs, so on top it is one even
  *   band. Its front is a little more than one fiber's thickness behind `to`:
  *   in that groove the tips come up from under it. On the nymph it lies from
- *   2.57 to 2.93 mm along the zone, and the bead's place ends at 2.48.
+ *   2.39 to 2.75 mm along the zone, and the bead's place ends at 2.30.
  * - W4. The legs. `legsFromTips` is how many there are on each side: the
  *   outermost fibers of the bunch. Without one there are none. A leg comes up
  *   in the groove, goes round to its own side and then back along the body,
  *   outside of the collar and of what is behind it. It is LEG_LENGTH of the
  *   tying zone long from the collar, or up to LEG_VARIES less, and never
  *   longer than what the fiber has left. On the nymph that is 5.9 to 6.4 mm,
- *   twice the bead. A side's legs lie in a fan, from the side and from above:
- *   the outermost of the bunch goes lowest and furthest out, and the innermost
- *   highest and furthest back. Seen from above that is about 54 and 33 degrees,
- *   and the middle of them a little under 45. So the tips lie 5.2 to 7.1 mm
- *   along the zone, beside the front end of the abdomen. The other fibers are
- *   cut at the collar.
+ *   a little more than twice the bead, and 5.0 to 5.5 mm of it is past the
+ *   turns of the whip finish. A side's legs lie in a fan, from the side and
+ *   from above: the outermost of the bunch goes lowest and furthest out, and
+ *   the innermost highest and furthest back. Seen from above that is about 53
+ *   and 34 degrees, and the middle of them a little under 45. So the tips lie
+ *   5.0 to 6.9 mm along the zone as this step leaves them, beside the rear
+ *   end of the thorax and the front end of the abdomen. Once a whip finish
+ *   holds the legs down they lie 5.5 to 7.3 mm along it (W8). The other
+ *   fibers are cut at the collar.
  * - W5. The moves. There are three, one after another, and a WingPose says how
  *   far each has gone. The bunch folds over: it lies down on the body from the
  *   place it was tied in forward, and what does not lie yet swings with the
@@ -86,7 +89,7 @@
  *   each turn the place it leaves from goes back by a width of the thread. It
  *   is as long as it was, piece by piece, and as long as a piece of it begins
  *   in front of that edge it ends no higher than the thread lies. On the nymph
- *   the legs come out 1.19 mm from the axis, 38 to 70 degrees round from the
+ *   the legs come out 1.14 mm from the axis, 34 to 66 degrees round from the
  *   top on either side. The barbules on the case and the legs go under the
  *   thread too, and none is left in front of it. The step's own result does not
  *   change: `wingCaseAt` makes this pose when it is told which turns hold the

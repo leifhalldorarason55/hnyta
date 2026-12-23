@@ -111,7 +111,7 @@ function variant(file: string, change: (p: any) => void) {
   expect("wire wrap: 10 turns of lead on the Pheasant Tail, which fit side by side", raw[PTN].steps[1].op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
 }
 {
-  const r = variant(PTN, (p) => { Object.assign(p.steps[1].params, { from: 0.54, to: 0.08, turns: 10 }); });
+  const r = variant(PTN, (p) => { Object.assign(p.steps[1].params, { from: 0.5, to: 0.08, turns: 10 }); });
   expect("wire wrap: the same 10 turns wound toward the eye", raw[PTN].steps[1].op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
 }
 

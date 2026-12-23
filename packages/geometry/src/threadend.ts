@@ -10,7 +10,7 @@
  * is taken to be pulled so tight that the end is flat under it. It is for a
  * player, which shows it when the step begins, leaves out each piece that a
  * turn has gone over, and trims the rest. The finished step shows nothing of
- * it. On the Pheasant Tail Nymph it lies from 6.39 to 7.29 mm along the tying
+ * it. On the Pheasant Tail Nymph it lies from 5.93 to 6.83 mm along the tying
  * zone, under the first six turns, and stands 4 mm out from there.
  *
  * HOW THE STEP IS READ (a working assumption, like the hook readings: the

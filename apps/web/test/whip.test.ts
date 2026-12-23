@@ -162,7 +162,7 @@ describe("the turns of a whip finish made ready to draw", () => {
     const [first, last] = [front - 0.15, rear - 0.05];
     expect([first, last].map((x_mm) => drawn.reachAt(x_mm, { wind: 0.25 }))).toEqual([turns.radiusAt(first), 0]);
     expect([first, last].map((x_mm) => drawn.reachAt(x_mm, { wind: 1 }))).toEqual([turns.radiusAt(first), turns.radiusAt(last)]);
-    expect(turns.radiusAt(last)).toBeCloseTo(1.269, 3);
+    expect(turns.radiusAt(last)).toBeCloseTo(1.213, 3);
     for (const x_mm of [front - 0.25, rear + 0.15]) expect(drawn.reachAt(x_mm, { wind: 1 })).toBe(0);
     drawn.dispose();
   });

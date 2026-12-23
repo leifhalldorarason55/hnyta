@@ -33,7 +33,8 @@ const ZONE = 11.5;
 const hook = buildArmature(nymph, "14");
 const bare = bareRadiusProfile(hook);
 const tube = buildArmature(hexTube, "10mm");
-const wrapped = (changes: Partial<ThreadWrapParams>): ThreadWrapParams => ({ material: THREAD, from: 0.55, to: 1, pitch_mm: 0.15, ...changes });
+/** A thread as the nymph's: from station 0.51, behind its lead, to the bend. */
+const wrapped = (changes: Partial<ThreadWrapParams>): ThreadWrapParams => ({ material: THREAD, from: 0.51, to: 1, pitch_mm: 0.15, ...changes });
 /** The end of a thread laid by hand, and the turns the thread makes in each layer. */
 const started = (changes: Partial<ThreadWrapParams>, on: ArmatureGeometry = hook, under: RadiusProfile = bareRadiusProfile(on)): ThreadEnd => {
   const params = wrapped(changes);
@@ -49,7 +50,7 @@ const builtThread = (outcome: StepOutcome) => {
 };
 
 describe("E1: where the end lies", () => {
-  it("the nymph's lies along the top under its thread's first six turns, from 6.385 to 7.285 mm, and stands 4 mm out from there, 35 degrees up", () => {
+  it("the nymph's lies along the top under its thread's first six turns, from 5.925 to 6.825 mm, and stands 4 mm out from there, 35 degrees up", () => {
     const { heldPieces, leaves_mm, radius_mm, cord } = started({});
     const line = lineOf(started({}));
     expect(radius_mm).toBeCloseTo(R, 12);
@@ -58,12 +59,12 @@ describe("E1: where the end lies", () => {
     expect(line).toHaveLength(6 + 1 + 3);
     // From the middle of the first turn on, a turn's pitch to a piece.
     for (let k = 0; k <= 6; k++) {
-      expect(line[k]![0]).toBeCloseTo(0.55 * ZONE + W / 2 + k * 0.15, 3);
+      expect(line[k]![0]).toBeCloseTo(0.51 * ZONE + W / 2 + k * 0.15, 3);
       expect(line[k]![1]).toBeCloseTo(0.24 + R, 5);
       expect(line[k]![2]).toBeCloseTo(0, 6);
     }
-    expect(line[0]![0]).toBeCloseTo(6.385, 3);
-    expect(leaves_mm[0]).toBeCloseTo(7.285, 3);
+    expect(line[0]![0]).toBeCloseTo(5.925, 3);
+    expect(leaves_mm[0]).toBeCloseTo(6.825, 3);
     const out = sub(line.at(-1)!, line[6]!);
     expect(norm(out)).toBeCloseTo(4, 5);
     expect((Math.atan2(out[1], out[0]) * 180) / Math.PI).toBeCloseTo(35, 3);
@@ -84,14 +85,14 @@ describe("E1: where the end lies", () => {
   });
 
   it.each([
-    { name: "three turns: it lies under all of them", changes: { pitch_mm: undefined, turns: 3 }, held: 3, each: (0.45 * ZONE - W) / 3 },
-    { name: "one and a half turns: under the one that is whole", changes: { pitch_mm: undefined, turns: 1.5 }, held: 1, each: (0.45 * ZONE - W) / 1.5 },
-    { name: "six turns", changes: { pitch_mm: undefined, turns: 6 }, held: 6, each: (0.45 * ZONE - W) / 6 },
-    { name: "three layers of four turns: under the four of the first", changes: { pitch_mm: undefined, turns: 4, layers: 3 }, held: 4, each: (0.45 * ZONE - W) / 4 },
+    { name: "three turns: it lies under all of them", changes: { pitch_mm: undefined, turns: 3 }, held: 3, each: (0.49 * ZONE - W) / 3 },
+    { name: "one and a half turns: under the one that is whole", changes: { pitch_mm: undefined, turns: 1.5 }, held: 1, each: (0.49 * ZONE - W) / 1.5 },
+    { name: "six turns", changes: { pitch_mm: undefined, turns: 6 }, held: 6, each: (0.49 * ZONE - W) / 6 },
+    { name: "three layers of four turns: under the four of the first", changes: { pitch_mm: undefined, turns: 4, layers: 3 }, held: 4, each: (0.49 * ZONE - W) / 4 },
   ])("a thread of $name", ({ changes, held, each }) => {
     const end = started(changes);
     expect(end.heldPieces).toBe(held);
-    lineOf(end).slice(0, held + 1).forEach(([x], k) => expect(x).toBeCloseTo(0.55 * ZONE + W / 2 + k * each, 3));
+    lineOf(end).slice(0, held + 1).forEach(([x], k) => expect(x).toBeCloseTo(0.51 * ZONE + W / 2 + k * each, 3));
   });
 
   it("goes the way the thread goes: to the front when it is wound to the front, as the mirror image of one wound to the rear", () => {
