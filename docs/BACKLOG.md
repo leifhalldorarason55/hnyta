@@ -32,7 +32,7 @@ Done when: it runs on the owner's phone and the owner has recorded the result in
 
 The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 drew its shells in a stand-in look, and task 12 has given both of them their fibers since. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it.
 
-The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (task 10 and part 1 of task 12, built), then the herl, the wing case and the legs (part 2 of task 12, built), then the wire tie-in and the copper rib (tasks 6 and 8, built for wire), then the thread's start and the whip finish (task 9, built). What is left is task 11, and then task 13. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (task 10 and part 1 of task 12, built), then the herl, the wing case and the legs (part 2 of task 12, built), then the wire tie-in and the copper rib (tasks 6 and 8, built for wire), then the thread's start and the whip finish (task 9, built), then building only from a change on (task 11, built). What is left is task 13. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
 
 ### 5. Bead (built)
 
@@ -114,9 +114,13 @@ For the owner to say, beside the reference video: whether the nymph is to have m
 
 Done when: the nymph's whip finish sits right behind the bead, the Red Frances's sits at its own station, and the turns are revealed in order.
 
-### 11. Cached surfaces
+### 11. Cached surfaces (built)
 
 Keep each step's result and the surface it left, so that changing step k rebuilds only steps k to n.
+
+A build keeps both, and `restack` takes an earlier build and builds from the first step that differs (`packages/geometry/src/stack.ts`). What counts as a difference is in that file's header and in `docs/ARCHITECTURE.md`, section 5.
+
+What waits: no part of the app uses it yet, because nothing in the app edits a pattern. The designer is to. Another seed, another armature or size and any change in the materials library build every step again, also where a step uses none of what changed.
 
 Done when: changing the bead or the abdomen profile re-seats every later layer, an unchanged earlier step is not rebuilt, and a pattern rebuilt this way is identical to one built from nothing.
 

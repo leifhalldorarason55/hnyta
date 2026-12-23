@@ -5,8 +5,8 @@
  * grown on them with their fibers or their herl, the wire wound over a body as
  * a rib, the wing case folded over with its legs, the whip finish that ties
  * the fly off, the loose end the thread starts with, and a runner that builds
- * a pattern's steps one on another and seats the later ones against a bead, or
- * into its bore.
+ * a pattern's steps one on another, seats the later ones against a bead, or
+ * into its bore, and builds again only from a changed step on.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -68,7 +68,7 @@ export {
   type ShellGeometry,
   type ShellResult,
 } from "./shell";
-export { fibersNow, stackSteps, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
+export { fibersNow, restack, stackSteps, type KeptBuild, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
 export {
   DEFAULT_SPLAY_DEG,
   LENGTH_VARIES,
