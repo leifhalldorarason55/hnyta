@@ -1114,6 +1114,11 @@ describe("a wing case", () => {
     expect(short.steps[3]).toHaveProperty("seated");
   });
 
+  it("across a bead that also names no bunch is refused for the bunch, which no other span would give it", () => {
+    const { steps } = run([thread("base", { from: 0.6, to: 1 }), beadAt(0.3), caseOf("case", "bunch", 0.9, 0.1)]);
+    expect(reasonOf(steps[2])).toMatch(/^a wing case folds the fibers of an earlier tie_in, and no step before it has the id "bunch"$/);
+  });
+
   it("whose fibers are not built yet is not built either, and leaves the surface as it was", () => {
     const tinsel = bunchAt("tinsel", 0.5, { material: "tinsel_oval_gold_small" });
     const { steps, surface: after } = run([base, tinsel, caseOf("case", "tinsel", 0.5, 0.2)]);
@@ -1241,6 +1246,15 @@ describe("a wire that is tied in, and the rib it becomes", () => {
     expect(profileRadiusAt(builtShell(steps[2]).over, 0.97)).toBe(profileRadiusAt(builtTail(steps[1]).over, 0.97));
     const { geometry, leavesAt } = builtTied(steps[3]);
     for (const [, y] of middlesOf(geometry).slice(1, leavesAt + 1)) expect(-y).toBeCloseTo(0.38 - 0.03 + 0.09, 4);
+  });
+
+  it("a wire is laid under the whole of a wing case, also where the bunch it folds was tied in on top", () => {
+    const { steps } = run([base, bunchAt("bunch", 0.8), caseOf("case", "bunch", 0.8, 0.5), wireAt("wire", 1, { tagTo: 0.4 })]);
+    expect(kindsOf(steps)).toEqual(["thread", "tie_in", "wing_case", "wire_tie_in"]);
+    const { geometry, leavesAt } = builtTied(steps[3]);
+    const [x, y] = middlesOf(geometry).slice(0, leavesAt + 1).reduce((near, at) => (Math.abs(at[0] - 0.77 * 11.5) < Math.abs(near[0] - 0.77 * 11.5) ? at : near));
+    // As far down as the case is high there, the butts of the bunch under it counted in.
+    expect(-y).toBeCloseTo(profileRadiusAt(builtCase(steps[2]).wingCase.over, x / 11.5) - 0.03 + 0.09, 2);
   });
 
   it("under a wide bunch a wire is laid as low as the thread hangs that holds it, on its way straight down past the hook, and under one that goes all round, on its fibers", () => {
