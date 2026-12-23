@@ -418,6 +418,40 @@ export function wireWrap(params: WireWrapParams, geometry: ArmatureGeometry, und
 }
 
 /**
+ * How far from the axis a coil's wire reaches at a place, which is what
+ * something wound over the coil there lies on. The surface the coil leaves is
+ * as high as its crests all the way along and all the way round (W5). This has
+ * the valleys between its turns, and its two ends where they really are: one
+ * turn is on one side of the armature further on than on the other.
+ *
+ * It gives a function of a place along the zone, in millimetres, and one round
+ * the armature, in turns from the top from 0 up to 1. That says the furthest
+ * the wire reaches within `within_mm` of there along the zone, and 0 where
+ * there is none.
+ */
+export function coilReach({ geometry: { positions, sides, sectionCount }, totalTurns }: WireWrapResult, within_mm: number): (along_mm: number, round: number) => number {
+  // The middle of a section is half way between two of its vertices that are opposite each other.
+  const middle = (k: number, i: number): number => (positions[3 * k * sides + i]! + positions[3 * (k * sides + sides / 2) + i]!) / 2;
+  const alongs_mm = Float64Array.from({ length: sectionCount }, (_, k) => middle(k, 0));
+  const offs_mm = Float64Array.from({ length: sectionCount }, (_, k) => Math.sqrt(middle(k, 1) * middle(k, 1) + middle(k, 2) * middle(k, 2)));
+  const across = [0, 1, 2].map((i) => positions[i]! - middle(0, i));
+  const radius_mm = Math.sqrt(across[0]! * across[0]! + across[1]! * across[1]! + across[2]! * across[2]!);
+  // The first section is on top. The next one says which way the wire goes round from there (W3).
+  const standard = middle(1, 2) > 0;
+  return (along_mm, round) => {
+    let reach_mm = 0;
+    for (let gone = standard || round === 0 ? round : 1 - round; gone <= totalTurns; gone++) {
+      const k = Math.min(sectionCount - 2, Math.floor(gone * WIRE_SECTIONS_PER_TURN));
+      const from = k / WIRE_SECTIONS_PER_TURN;
+      const share = (gone - from) / ((k === sectionCount - 2 ? totalTurns : (k + 1) / WIRE_SECTIONS_PER_TURN) - from);
+      const off_mm = Math.max(0, Math.abs(along_mm - (alongs_mm[k]! + (alongs_mm[k + 1]! - alongs_mm[k]!) * share)) - within_mm);
+      if (off_mm < radius_mm) reach_mm = Math.max(reach_mm, offs_mm[k]! + (offs_mm[k + 1]! - offs_mm[k]!) * share + Math.sqrt(radius_mm * radius_mm - off_mm * off_mm));
+    }
+    return reach_mm;
+  };
+}
+
+/**
  * The largest radius of a profile between two stations, for a stretch that
  * never moves back: in each call, both stations are at least as far toward
  * station 1 as in the call before. The profile runs straight between its

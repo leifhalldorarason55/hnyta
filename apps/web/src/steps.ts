@@ -226,9 +226,12 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   fold: "play.at.fold",
   tie: "play.at.tie",
   set: "play.at.set",
+  bind: "play.at.bind",
+  lead: "play.at.lead",
+  trim: "play.at.trim",
 };
 
-/** What the progress slider says of the step going on: which it is, and how far it is, in turns for what is wound, grown or tied down and as a share for every other move. `names` is stepNames' for the pattern's steps. */
+/** What the progress slider says of the step going on: which it is, and how far it is, in turns for what is wound, grown, bound, taken ahead or tied down and as a share for every other move. `names` is stepNames' for the pattern's steps. */
 export function progressWords(where: Where, names: readonly StepName[], { t, whole, percent }: Words): string {
   const { operation, material } = names[where.step]!;
   return t(MOVE_TEXT[where.move], {

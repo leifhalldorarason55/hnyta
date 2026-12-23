@@ -2,7 +2,7 @@ import type { WireGeometry } from "@hnyta/geometry";
 import type { Texture } from "three";
 import { isOn } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, type Drawn } from "./drawn";
+import { layerMesh, type DrawnMesh } from "./drawn";
 import type { V3 } from "./framing";
 import type { Look } from "./look";
 import { addThinner, giveLines, type RevealUniform } from "./reveal";
@@ -32,8 +32,8 @@ export interface SceneTiedWire {
 }
 
 /** A tied-in wire made ready to draw: `mesh` is its thread, and `wire`, which comes and goes with it, the wire. */
-export interface DrawnTiedWire extends Drawn {
-  readonly wire: Drawn["mesh"];
+export interface DrawnTiedWire extends DrawnMesh {
+  readonly wire: DrawnMesh["mesh"];
 }
 
 /** A wire's triangles in the order they are drawn here: the cap at its start first, then its side, then the cap at its end. So the first so many draw a part of it that is closed at its start. */

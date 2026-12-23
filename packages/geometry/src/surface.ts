@@ -96,7 +96,7 @@ export const isRoundAt = (surface: RadiusProfile, sample: number): boolean => !(
  * The profile runs straight between its samples, so it is largest at one of
  * them or at an end.
  */
-export function highestBetween(profile: RadiusProfile, from: number, to: number): number {
+export function highestBetween(profile: Pick<RadiusProfile, "radii_mm">, from: number, to: number): number {
   if (from === to) return profileRadiusAt(profile, from);
   const last = profile.radii_mm.length - 1;
   let highest = Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
@@ -116,8 +116,10 @@ const AT_SAMPLE = 1e-6;
  * edge to a place over it: where it ends already, or at the last sample before
  * the first wall it goes into. A wall begins somewhere between two samples, so
  * it is taken to stand at the one it is reached by. `before` is where the
- * piece begins. The walls are those further than `end_mm` along the axis, to
- * the front if `away` is -1 and to the rear if it is 1.
+ * piece begins. The piece is looked at in steps of a quarter of a sample, the
+ * way it goes furthest: a steep one passes a wall's edge on its way out, and
+ * goes next to no way along the axis. The walls are those further than `end_mm`
+ * along the axis, to the front if `away` is -1 and to the rear if it is 1.
  */
 export function clearOfWalls({ radii_mm }: RadiusProfile, zone_mm: number, end_mm: number, before: Vec3, point: Vec3, away: 1 | -1): number {
   const last = radii_mm.length - 1;
@@ -126,7 +128,7 @@ export function clearOfWalls({ radii_mm }: RadiusProfile, zone_mm: number, end_m
   let at = point[0];
   for (;;) {
     let stands = at;
-    const steps = Math.max(1, Math.ceil((4 * last * Math.abs(at - ax)) / zone_mm));
+    const steps = Math.max(1, Math.ceil((4 * last * Math.max(Math.abs(at - ax), Math.abs(by - ay), Math.abs(bz - az))) / zone_mm));
     for (let k = 1; k <= steps; k++) {
       const share = k / steps;
       const x = ax + share * (at - ax);

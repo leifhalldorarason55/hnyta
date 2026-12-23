@@ -1,4 +1,4 @@
-import { Mesh, type BufferGeometry, type Material, type MeshStandardMaterial } from "three";
+import { Mesh, type BufferGeometry, type Material, type MeshStandardMaterial, type Object3D } from "three";
 import type { Reveal } from "../play";
 
 /** What X-ray changes of a layer (xray.ts, setXray). */
@@ -19,12 +19,12 @@ export const NO_XRAY: XrayParts = { glass: [], plainOnly: [], xrayOnly: [] };
  * far on as its part of the timeline says (play.ts, revealAt). Each kind of
  * layer has its own way of going on: a bead moves, a coil of wire is wound and
  * then pushed, a thread is wound, a tail or a wire is laid on and then pinned,
- * a body grows, a rib's wire is taken up and wound, a wing case is folded over,
- * tied down and its legs set.
+ * a body is tied in, grows out of its free end and is tied off, a rib's wire is
+ * taken up and wound, a wing case is folded over, tied down and its legs set.
  */
 export interface Drawn {
-  /** What the scene draws. */
-  readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
+  /** What the scene draws: one mesh, with whatever goes with it under it, or a group of what comes and goes at different times, as a body's is. */
+  readonly mesh: Object3D;
   /**
    * Shows the layer this far on. With nothing of it on, it is not drawn, and a
    * tap goes past it. A move that `reveal` leaves out is done. `later` is how
@@ -37,6 +37,11 @@ export interface Drawn {
   /** What X-ray changes of it. `show` leaves alone what is set there. */
   readonly xray: XrayParts;
   readonly dispose: () => void;
+}
+
+/** A layer that is one mesh, with whatever goes with it under it. */
+export interface DrawnMesh extends Drawn {
+  readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
 }
 
 /**

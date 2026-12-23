@@ -348,10 +348,13 @@ describe("R5: its end", () => {
     expect(offAxis(last) + D / 2).toBeLessThan(0.6);
   });
 
-  it("on the nymph the cut end is under the abdomen, right behind the lead's own surface", () => {
+  it("on the nymph the cut end is under the abdomen, right behind the turns that tie the abdomen off", () => {
     const last = middlesOf(whole.rib.rib.geometry).at(-1)!;
     expect(last[0] / ZONE).toBeCloseTo(0.4 + D / 2 / ZONE, 5);
-    expect(offAxis(last) + D / 2).toBeLessThan(0.62);
+    // They reach 0.69 mm: the lead at 0.62, a fiber's radius and the thread.
+    expect(profileRadiusAt(whole.abdomen.over, 101 / 255)).toBeCloseTo(0.69, 6);
+    expect(offAxis(last) + D / 2).toBeLessThan(0.69);
+    expect(offAxis(last) + D / 2).toBeCloseTo(0.68, 5);
     expect(profileRadiusAt(whole.abdomen.over, 0.4)).toBeGreaterThan(0.79);
   });
 });
@@ -385,7 +388,8 @@ describe("R6: the surface it leaves", () => {
     const { over } = whole.rib.rib;
     expect(profileRadiusAt(over, 0.4)).toBeCloseTo(0.8, 2);
     for (const s of [0.5, 0.8]) expect(profileRadiusAt(over, s)).toBeGreaterThan(profileRadiusAt(whole.abdomen.over, s) + 0.1);
-    expect(profileRadiusAt(over, 1)).toBeCloseTo(0.48 + 0.126, 2);
+    // At the bend the wire goes to the hook's edge past the abdomen, over the 0.51 mm that is under it there.
+    expect(profileRadiusAt(over, 1)).toBeCloseTo(0.627, 3);
   });
 });
 
@@ -445,8 +449,8 @@ describe("R7: the poses", () => {
 
   it("while it is wound, what is wound lies where it ends, and the rest stands straight out from there and gets shorter, most of it in the last turn", () => {
     const done = middlesOf(rib.rib.geometry);
-    // 1.70 mm of the 5 went round the edge.
-    expect(rib.rib.motion.free_mm).toBeCloseTo(3.3, 2);
+    // 1.79 mm of the 5 went round the edge.
+    expect(rib.rib.motion.free_mm).toBeCloseTo(3.21, 2);
     for (let k = 1; k < 24; k++) {
       const line = at({ take: 1, wind: k / 24 });
       const gone = LEAD_TURNS + (6 - LEAD_TURNS) * (k / 24);
@@ -457,7 +461,7 @@ describe("R7: the poses", () => {
       for (const p of rest) expect(toPiece(p, a, b)).toBeLessThan(EPS);
       // From the first section that is not on yet to the tip: a section less than all of it.
       const count = line.length;
-      expect(norm(sub(b, a))).toBeCloseTo((3.2993 * (1 - (k / 24) ** 6) * (count - 1 - wound)) / (count - wound), 3);
+      expect(norm(sub(b, a))).toBeCloseTo((3.2108 * (1 - (k / 24) ** 6) * (count - 1 - wound)) / (count - wound), 3);
     }
     expect(longOf(at({ take: 1, wind: 1 }))).toBeCloseTo(longOf(done), 9);
   });

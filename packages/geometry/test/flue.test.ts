@@ -30,6 +30,7 @@ import {
   type ShellResult,
   type Vec3,
 } from "../src/index";
+import { clearOfWalls } from "../src/surface";
 import { dot, LIBRARY_HERL, materials, norm, nymph, plasticTube, sub, vec } from "./fixtures";
 
 const TAU = 2 * Math.PI;
@@ -321,6 +322,20 @@ describe("where the flue may not be", () => {
     }
     expect(near).toBeGreaterThan(200);
     expect(through).toBe(0);
+  });
+
+  it("a steep piece that clips a wall's edge on its way out stands up in front of the wall, and one that is over the edge before it comes to it goes on", () => {
+    const zone_mm = hook.tyingZone.length_mm;
+    const wall: RadiusProfile = { radii_mm: Float64Array.from({ length: 256 }, (_, i) => (i <= 54 ? 1.08 : 0.62)), cornerRadii_mm: Float64Array.from({ length: 256 }, (_, i) => (i <= 54 ? 1.08 : 0.62)) };
+    const edge_mm = (55 / 255) * zone_mm;
+    /** A piece from right at the wall, 0.009 mm along and a tenth out: a fifth of the way between two samples. */
+    const ends = (from_mm: number, away: 1 | -1 = -1, on = wall, at_mm = edge_mm) => clearOfWalls(on, zone_mm, at_mm, [at_mm, from_mm, 0], [at_mm + away * 0.009, from_mm + 0.1, 0], away);
+    expect(ends(0.995)).toBe(edge_mm);
+    expect(ends(1.085)).toBeCloseTo(edge_mm - 0.009, 12);
+    const back: RadiusProfile = { radii_mm: Float64Array.from(wall.radii_mm).reverse(), cornerRadii_mm: Float64Array.from(wall.cornerRadii_mm).reverse() };
+    const rear_mm = (200 / 255) * zone_mm;
+    expect(ends(0.995, 1, back, rear_mm)).toBe(rear_mm);
+    expect(ends(1.085, 1, back, rear_mm)).toBeCloseTo(rear_mm + 0.009, 12);
   });
 });
 

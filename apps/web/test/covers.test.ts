@@ -162,6 +162,22 @@ describe("the threads of the library's flies", () => {
     expect(onLead(first![1], first![1] + turn)).toBeLessThan(0.55);
   });
 
+  it("cover what a body is wound with where they tie it in, on the bare hook as well, and nothing where they go on from there", () => {
+    const [base] = nymphJson.steps.filter(({ op }) => op === "thread_wrap");
+    const [body] = nymphJson.steps.filter(({ op }) => op === "fiber_wrap");
+    // The body starts well in front of the thread, and nothing else is on the hook.
+    const steps = [
+      { ...base!, params: { ...base!.params, from: 0.95, to: 1 } },
+      { ...body!, params: { ...body!.params, from: 0.7 } },
+    ];
+    const [entry, ...others] = loadContent(armaturesJson, materialsJson, { "fly.json": { ...nymphJson, steps } }).patterns;
+    if (!entry?.ok || others.length > 0) throw new Error("the plain body loads");
+    const [layer] = scenePatternOf(entry, materials).layers.filter((each) => each.kind === "body");
+    const { thread, turns, bindTurns } = layer!.ties!.hold!;
+    expect([turns, bindTurns]).toEqual([8, 5]);
+    expect(inTurns(thread.covers, turns)).toEqual([[0, bindTurns]]);
+  });
+
   it("cover what any earlier step tied on, as far as it goes, whatever kind of step that is", () => {
     // The nymph without its lead, on a thread base that is no more than a few turns at the rear, and so far tied: then a thread over all of it.
     const steps = nymphJson.steps.filter(({ op }) => op !== "wire_wrap").map((step) => (step.op === "thread_wrap" ? { ...step, params: { ...step.params, from: 0.96, pitch_mm: 0.12 } } : step));

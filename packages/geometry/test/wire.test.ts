@@ -14,6 +14,7 @@ import {
   bareRadiusProfile,
   bead,
   buildArmature,
+  coilReach,
   frameAtStation,
   MAX_WRAP_SEGMENTS,
   MAX_WRAP_TURNS,
@@ -913,6 +914,48 @@ const builtWire = (outcome: StepOutcome | undefined): WireWrapResult => {
 /** The messages of the errors the schema's own checks find in a pattern with these steps. */
 const errorsOf = (steps: readonly Step[], library: MaterialLibrary = materials): string[] =>
   checked(NYMPH_14, steps, library).issues.flatMap((issue) => (issue.level === "error" ? [issue.message] : []));
+
+describe("coilReach: where the wire of a coil really is", () => {
+  const coils = [
+    { name: "to the rear", params: { from: 0.2, to: 0.6 } },
+    { name: "to the front", params: { from: 0.6, to: 0.2 } },
+    { name: "the other way round", params: { from: 0.2, to: 0.6, direction: "counter" as const } },
+    { name: "in turns of its own number, over a step", params: { from: 0.2, to: 0.6, turns: 6 }, under: roundProfile((station) => (station > 0.4 ? 0.5 : BARE)) },
+  ];
+  const turnOf = (angle: number): number => (((angle / (2 * Math.PI)) % 1) + 1) % 1;
+
+  it.each(coils)("$name: at the middle of the wire, a wire's radius further out than that middle, all along the coil", ({ params, under }) => {
+    const { result } = wind(params, nymph, "14", under);
+    const reach = coilReach(result, 0);
+    for (let k = 0; k < result.geometry.sectionCount; k++) {
+      const [x, y, z] = middleOf(result.geometry, k);
+      expect(reach(x, turnOf(Math.atan2(z, y)))).toBeCloseTo(Math.hypot(y, z) + D / 2, 5);
+    }
+  });
+
+  it.each(coils)("$name: round as the wire is to either side of there, and nothing where there is no wire", ({ params, under }) => {
+    const { result } = wind(params, nymph, "14", under);
+    const reach = coilReach(result, 0);
+    const [x, y, z] = middleOf(result.geometry, 40);
+    const round = turnOf(Math.atan2(z, y));
+    expect(reach(x + 0.6 * (D / 2), round)).toBeCloseTo(Math.hypot(y, z) + 0.8 * (D / 2), 5);
+    // Past the first section on the side the coil goes away from, there is none, though the surface the coil leaves is as high there all round.
+    const [ends, next] = [middleOf(result.geometry, 0), middleOf(result.geometry, 0.75 * WIRE_SECTIONS_PER_TURN)];
+    const out = Math.sign(ends[0] - next[0]);
+    expect(reach(ends[0] + out * 0.1, 0)).toBeGreaterThan(D);
+    expect(reach(ends[0] + out * 0.1, turnOf(Math.atan2(next[2], next[1])))).toBe(0);
+    expect(reach(ends[0] + out * (D / 2 + 1e-6), 0)).toBe(0);
+  });
+
+  it("takes the furthest within a reach along the zone, as what is wound over it is that wide", () => {
+    const { result } = wind({ from: 0.6, to: 0.2 });
+    const [narrow, wide] = [coilReach(result, 0), coilReach(result, 0.06)];
+    for (const along_mm of [3, 3.1, 3.17, 3.33, 4.05]) for (const round of [0, 0.3, 0.5, 0.85]) {
+      const near = Array.from({ length: 121 }, (_, n) => narrow(along_mm - 0.06 + n * 0.001, round));
+      expect(wide(along_mm, round)).toBeCloseTo(Math.max(...near), 4);
+    }
+  });
+});
 
 describe("V1: the material is missing or is not a wire", () => {
   it("builds the library's lead wire, in a pattern the schema's checks accept", () => {

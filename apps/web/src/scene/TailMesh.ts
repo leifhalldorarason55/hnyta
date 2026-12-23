@@ -1,5 +1,5 @@
 import { isOn } from "../play";
-import type { Drawn } from "./drawn";
+import type { DrawnMesh } from "./drawn";
 import { makeFibers, type SceneFibers } from "./FiberMesh";
 import type { V3 } from "./framing";
 import { makeThread, type SceneThread } from "./ThreadMesh";
@@ -24,7 +24,7 @@ export interface SceneTail {
 /** The fibers come into sight over this share of their way down, so that they are not there all at once. */
 const COMES_IN = 0.12;
 
-/** How far from its place the bunch is when this share of its way down is behind it. */
+/** How far from its place a bunch is, or what a body is wound with, when this share of its way down is behind it. */
 export const heldAt = ([x, y, z]: V3, laid: number): V3 => [x * (1 - laid), y * (1 - laid), z * (1 - laid)];
 
 /** How wide its fibers are drawn then, as a share of their own width. */
@@ -37,7 +37,7 @@ export const wideAt = (laid: number): number => Math.min(1, laid / COMES_IN);
  * begun to fold the fibers they are its own, and it draws them
  * (WingCaseMesh.ts). Here they are then gone, and the turns stay.
  */
-export function makeTail(tail: SceneTail): Drawn {
+export function makeTail(tail: SceneTail): DrawnMesh {
   const thread = makeThread(tail.thread);
   const fibers = makeFibers(tail.fibers);
   // Under the thread's mesh, so that they come and go with it. The thread itself does not move.

@@ -33,6 +33,8 @@ function sceneShell(shell: ShellResult, step = 0): SceneShell {
   };
 }
 const [abdomen, thorax] = outcomes.flatMap((outcome, step) => (outcome.status === "built" && outcome.kind === "shell" ? [sceneShell(outcome.shell, step)] : [])) as [SceneShell, SceneShell];
+/** What the abdomen is wound on. */
+const underAbdomen = outcomes.flatMap((outcome) => (outcome.status === "built" && outcome.kind === "shell" ? [outcome.shell.under] : []))[0]!;
 /** The abdomen's shape on the bare hook, wound the other way: toward the bend. */
 const backward = sceneShell(
   fiberWrap({ material: "pt_fibers_natural", from: 0.4, to: 1, turns: 6, profile: { type: "linear", r0_mm: 0.8, r1_mm: 0.45 } }, hook, bareRadiusProfile(hook), 0, materials),
@@ -96,9 +98,9 @@ describe("a body shell made ready to draw", () => {
   });
 
   it("is pulled forward, further than a thread, only if it lies on what is under it along part of its way", () => {
-    // The nymph's thorax has some thickness all the way. Its abdomen lies on the wire of the rib at the bend.
-    expect([abdomen.level, thorax.level]).toEqual([true, false]);
-    for (const layer of [abdomen, thorax]) expect(makeShell(layer).mesh.material.polygonOffset).toBe(layer.level);
+    // The nymph's abdomen lies on the wire of the rib at the bend, and its thorax starts on the thread that binds the wing case's fibers, over the turns that tie the abdomen off. A body on the bare hook has some thickness all the way.
+    expect([abdomen.level, thorax.level, backward.level]).toEqual([true, true, false]);
+    for (const layer of [abdomen, thorax, backward]) expect(makeShell(layer).mesh.material.polygonOffset).toBe(layer.level);
     // A taper that starts under the shank lies on it until it comes out.
     const taper = fiberWrap({ material: "pt_fibers_natural", from: 1, to: 0.4, turns: 6, profile: { type: "linear", r0_mm: 0.1, r1_mm: 0.8 } }, hook, bareRadiusProfile(hook), 0, materials);
     const layer = sceneShell(taper);
@@ -240,8 +242,8 @@ describe("a body shell growing", () => {
         const past = grow - (1 - station) / 0.6;
         if (Math.abs(past) < 0.01) continue;
         const reach = reachAt(station * L, { grow });
-        // Its own taper, and at the bend the wire of the rib that it lies on there, 0.48 mm out.
-        if (past > 0) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(Math.max(0.48, 0.8 - (0.35 * (station - 0.4)) / 0.6), 6);
+        // Its own taper, and near the bend what it lies on there: the wire of the rib, and the thread that ties its fibers in, 0.51 mm out.
+        if (past > 0) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(Math.max(profileRadiusAt(underAbdomen, station), 0.8 - (0.35 * (station - 0.4)) / 0.6), 6);
         else expect(reach, `${grow} grown, station ${station}`).toBe(0);
       }
     }

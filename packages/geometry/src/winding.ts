@@ -65,10 +65,13 @@
  * One step makes at most MAX_BAND_SEGMENTS pieces of fiber, or one fiber if
  * even that needs more. A step of so many turns that its band would need more
  * is wound with fewer fibers, and shows more of the shell. A step the shell
- * accepts is never refused for its fibers.
+ * accepts is never refused for its fibers. How many there are is settled on the
+ * shell as it lies on the surface the step finds (bandOf), before the same
+ * fibers are tied in under its start: that may make the shell a little
+ * thicker, and its turns a few points longer than was reckoned with.
  */
 import { profileRadiusAt } from "./armature";
-import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBundle, type FiberMaterial } from "./fibers";
+import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBand, type FiberBundle, type FiberMaterial } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { highestBetween } from "./surface";
 import { sinCos } from "./trig";
@@ -152,36 +155,60 @@ export interface Band {
   readonly over: RadiusProfile;
 }
 
-/** The fibers wound on a shell. The shell's step is already checked, and so is the material. */
-export function woundFibers({ from, to, turns, twist, over }: Band, geometry: ArmatureGeometry, material: FiberMaterial, seed: number): FiberBundle {
-  const zone_mm = geometry.tyingZone.length_mm;
-  const radius_mm = material.fiberRadius_mm;
+/** How each fiber of a band is cut into pieces, which is the same for all of them. */
+interface Cut {
+  /** How far a strand goes to either side of its rope's middle, as a share of the span, and over how much of it that is given up at either end (A4). */
+  readonly aside: number;
+  readonly ending: number;
+  /** How far from the axis a fiber may lie, and how many points a turn has for it (A3). */
+  readonly widest_mm: number;
+  readonly perTurn: number;
+  readonly pieces: number;
+}
+
+function cutOf({ from, to, turns, twist, over }: Band, zone_mm: number, radius_mm: number): Cut {
   const span_mm = Math.abs(to - from) * zone_mm;
-  const pitch_mm = span_mm / turns;
-  const [front, rear] = [Math.min(from, to), Math.max(from, to)];
-  /** The station a share of the way from `from` to `to`, exactly at both. */
-  const stationAt = (share: number): number => (share === 1 ? to : from + (to - from) * share);
-
-  // A1: how many fibers, in whole ropes if they are twisted.
-  const [each, covers] = twist ? [STRANDS, ROPE_COVERS] : [1, 2];
-  const wanted = each * Math.min(MAX_BAND_FIBERS / each, Math.max(MIN_BAND_FIBERS / each, Math.ceil(pitch_mm / (covers * radius_mm))));
-
   // A4: how far a strand goes to either side of its rope's middle, as a share of the span. Its fastest sideways pace is what the
   // twist gives it. At an end of the band there is no room beside the middle: there the strand is as far ahead or behind round
   // the armature instead, and the one goes over into the other in the turn next to the end, or in half the span.
   const fastest = TWO_PI * TWISTS_PER_TURN * turns * (1 + (TWO_PI * TWIST_WANDER * WANDER) / TWISTS_PER_TURN);
   const aside = twist ? Math.min((STRAND_ASIDE * radius_mm) / span_mm, MOST_BACKWARD / fastest, MOST_ASIDE) : 0;
   const ending = Math.min(0.5, 1 / turns);
-
   // A3: enough points in a turn for a chord to dip no more than the lowest middle is high.
   // The dip is r (1 - cos(half the angle between two points)), which is less than r angle^2 / 8.
-  const widest_mm = highestBetween(over, front, rear) + (LOWEST + RISE) * radius_mm;
+  const widest_mm = highestBetween(over, Math.min(from, to), Math.max(from, to)) + (LOWEST + RISE) * radius_mm;
   const [fewest, most] = POINTS_PER_TURN;
   const perTurn = Math.min(most, Math.max(fewest, Math.ceil(TWO_PI * Math.sqrt(widest_mm / (8 * LOWEST * radius_mm)))));
-  const pieces = Math.ceil(perTurn * turns * (1 + aside / ending));
+  return { aside, ending, widest_mm, perTurn, pieces: Math.ceil(perTurn * turns * (1 + aside / ending)) };
+}
+
+/** How many fibers a strand's rope has, and how much of the body one rope covers, in fiber radii. A fiber that is not twisted is a rope of its own. */
+const ropesOf = (twist: boolean): readonly [each: number, covers: number] => (twist ? [STRANDS, ROPE_COVERS] : [1, 2]);
+
+/** The fibers that are wound on a shell: how many side by side (A1), and which part of them (A5). */
+export function bandOf(band: Band, geometry: ArmatureGeometry, material: FiberMaterial): FiberBand {
+  const zone_mm = geometry.tyingZone.length_mm;
+  const radius_mm = material.fiberRadius_mm;
+  const pitch_mm = (Math.abs(band.to - band.from) * zone_mm) / band.turns;
+  // In whole ropes if they are twisted.
+  const [each, covers] = ropesOf(band.twist);
+  const wanted = each * Math.min(MAX_BAND_FIBERS / each, Math.max(MIN_BAND_FIBERS / each, Math.ceil(pitch_mm / (covers * radius_mm))));
+  const count = Math.max(1, Math.min(wanted, Math.floor(MAX_BAND_SEGMENTS / cutOf(band, zone_mm, radius_mm).pieces)));
+  return { count, radius_mm, along: WOUND_ALONG, shaded: true };
+}
+
+/** So many fibers wound on a shell, as many as bandOf says. The shell's step is already checked, and so is the material. */
+export function woundFibers(band: Band, count: number, geometry: ArmatureGeometry, material: FiberMaterial, seed: number): FiberBundle {
+  const { from, to, turns, twist, over } = band;
+  const zone_mm = geometry.tyingZone.length_mm;
+  const radius_mm = material.fiberRadius_mm;
+  const [each] = ropesOf(twist);
+  /** The station a share of the way from `from` to `to`, exactly at both. */
+  const stationAt = (share: number): number => (share === 1 ? to : from + (to - from) * share);
+  const { aside, ending, widest_mm, perTurn, pieces } = cutOf(band, zone_mm, radius_mm);
+  // A3: the lowest middle, and how far above that one may lie.
   const lowest_mm = Math.max(LOWEST * radius_mm, (widest_mm * TWO_PI * TWO_PI) / (8 * perTurn * perTurn));
   const rise_mm = Math.max(0, Math.min(RISE * radius_mm, MAX_OVER_SHELL_MM - radius_mm - lowest_mm));
-  const count = Math.max(1, Math.min(wanted, Math.floor(MAX_BAND_SEGMENTS / pieces)));
 
   // A2: how far each point has gone round, the same for every fiber.
   const round = Array.from({ length: pieces + 1 }, (_, k) => sinCos(TWO_PI * ((k / pieces) * turns)));

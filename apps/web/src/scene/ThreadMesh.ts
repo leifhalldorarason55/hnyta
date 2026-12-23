@@ -3,7 +3,7 @@ import { BufferAttribute, DoubleSide, MeshStandardMaterial } from "three";
 import { isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./buffers";
 import { runsOf, type Span } from "./covers";
-import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
+import { layerMesh, NO_XRAY, type DrawnMesh } from "./drawn";
 import { glassOf } from "./glass";
 import { ROUNDED_THREAD_FINISH, THREAD_FINISH, threadGlass } from "./look";
 import { isWound, woundSpans } from "./reach";
@@ -41,7 +41,7 @@ export interface SceneThread {
  * them. In X-ray it has two, glass and its own, and each group is drawn in its
  * own, as far as the thread is wound. A tap goes by the same groups.
  */
-export function makeThread(thread: SceneThread): Drawn {
+export function makeThread(thread: SceneThread): DrawnMesh {
   const { wrap } = thread;
   const geometry = toBufferGeometry(wrap);
   geometry.setAttribute("u", new BufferAttribute(wrap.u, 1));

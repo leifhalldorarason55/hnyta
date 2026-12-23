@@ -106,6 +106,22 @@ export interface FiberBundle {
   readonly barbules: FiberSet;
 }
 
+/**
+ * The fibers or herls that are wound side by side as one band, before they are
+ * wound (bandOf in winding.ts and in flue.ts). The same ones are tied in where
+ * the band starts, and stand free of it while it is wound.
+ */
+export interface FiberBand {
+  /** How many there are. */
+  readonly count: number;
+  /** Each one's radius, in millimetres. */
+  readonly radius_mm: number;
+  /** The part of each that is wound, as the `along` of its points has it: where the body starts and where it ends. */
+  readonly along: readonly [atFrom: number, atTo: number];
+  /** Whether each has a shade of its own, by its place along it (`shadeAt`, `ownShade`). A herl's quill has none: it is at the ramp's first colour from end to end. */
+  readonly shaded: boolean;
+}
+
 /** A material whose fibers this package can make. */
 export type FiberMaterial = Extract<Material, { kind: "fiber_bundle" }>;
 
