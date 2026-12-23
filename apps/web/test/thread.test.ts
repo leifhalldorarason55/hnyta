@@ -13,7 +13,7 @@ const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
 const g = buildArmature(armatures["nymph_2xl_2xh"]!, "14");
 const result = threadWrap({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15 }, g, bareRadiusProfile(g), 0, materials);
-const thread: SceneThread = { kind: "thread", key: "k", step: 0, wrap: result.geometry, radiusAt: (x_mm) => profileRadiusAt(result.over, x_mm / g.tyingZone.length_mm), color: "#111" };
+const thread: SceneThread = { kind: "thread", key: "k", step: 0, wrap: result.geometry, radiusAt: (x_mm) => profileRadiusAt(result.over, x_mm / g.tyingZone.length_mm), color: "#111", covers: [] };
 
 /** The shaders three.js builds a MeshStandardMaterial from, as onBeforeCompile receives them. */
 const standard = (): Shaders => ({ vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} });

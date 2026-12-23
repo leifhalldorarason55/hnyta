@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOGS, DECIMALS, DEFAULT_LOCALE, format, LOCALES, pickLocale, placeholders, translator, type MessageKey } from "../src/i18n/catalog";
+import { INSIDE } from "../src/view";
 
 const reference = CATALOGS[DEFAULT_LOCALE];
 const keys = Object.keys(reference) as MessageKey[];
@@ -35,6 +36,10 @@ describe("interface catalog", () => {
       expect(lines, locale).toHaveLength(2);
       for (const line of lines) expect(line.length, `${locale} ${line}`).toBeLessThanOrEqual(14);
     }
+  });
+
+  it("keeps the line that says what one is looking at, which has the hint's place, as short as that", () => {
+    for (const locale of LOCALES) for (const { line } of INSIDE) expect(CATALOGS[locale][line].length, `${locale} ${line}`).toBeLessThanOrEqual(50);
   });
 
   it("writes decimals the same way in every locale that stands in for one the browser does not know", () => {

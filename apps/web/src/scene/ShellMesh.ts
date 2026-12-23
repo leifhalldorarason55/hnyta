@@ -1,11 +1,12 @@
 import type { ShellGeometry } from "@hnyta/geometry";
-import { BufferAttribute, MeshStandardMaterial } from "three";
+import { BufferAttribute, FrontSide, MeshStandardMaterial } from "three";
 import { cutAt, isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, type Drawn } from "./drawn";
-import type { Look } from "./look";
+import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
+import { glassOf } from "./glass";
+import { bodyGlass, type Look } from "./look";
 import { isWound, woundSpans } from "./reach";
-import { addReveal, type RevealUniform } from "./reveal";
+import { addReveal, giveLines, type RevealUniform, type Shaders } from "./reveal";
 
 /** One drawn body shell, as the scene gets it. */
 export interface SceneShell {
@@ -89,7 +90,10 @@ export function makeShell(layer: SceneShell): DrawnShell {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  material.onBeforeCompile = (shaders) => addReveal(shaders, p, true);
+  const lines = "reveal lip";
+  const cut = (shaders: Shaders) => addReveal(shaders, p, true);
+  giveLines(material, lines, cut);
+  const glass = glassOf(material, bodyGlass(look.color), FrontSide, cut, lines);
   const mesh = layerMesh(geometry, material);
   const discGeometry = frontDisc(shell);
   const front = layerMesh(discGeometry, material);
@@ -115,10 +119,12 @@ export function makeShell(layer: SceneShell): DrawnShell {
       front.scale.set(1, radius_mm, radius_mm);
     },
     reachAt: (x_mm, reveal) => (isWound(spans, piecesAt(reveal.grow ?? 1), x_mm) ? layer.radiusAt(x_mm) : 0),
+    xray: { ...NO_XRAY, glass: [mesh, front].map((part) => ({ mesh: part, solid: material, worn: glass })) },
     dispose: () => {
       geometry.dispose();
       discGeometry.dispose();
       material.dispose();
+      glass.dispose();
     },
   };
 }

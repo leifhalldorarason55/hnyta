@@ -5,7 +5,7 @@ import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
 import type { V3 } from "./framing";
 import type { Look } from "./look";
-import { addThinner, type RevealUniform } from "./reveal";
+import { addThinner, giveLines, type RevealUniform } from "./reveal";
 import { lookMaterial } from "./sky";
 import { heldAt, wideAt } from "./TailMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
@@ -65,7 +65,7 @@ export function makeTiedWire(layer: SceneTiedWire, sky: Texture | null): DrawnTi
   const radius_mm = radiusOf(wire);
   /** How far in from the wire's own surface it is drawn, in millimetres. */
   const thinner: RevealUniform = { value: 0 };
-  material.onBeforeCompile = (shaders) => addThinner(shaders, thinner);
+  giveLines(material, "thinner", (shaders) => addThinner(shaders, thinner));
   const mesh = layerMesh(geometry, material);
   // Under the thread's mesh, so that it comes and goes with it.
   thread.mesh.add(mesh);
@@ -82,6 +82,8 @@ export function makeTiedWire(layer: SceneTiedWire, sky: Texture | null): DrawnTi
     },
     // The ring goes round what is wound on the armature, and so round the turns.
     reachAt: thread.reachAt,
+    // The wire stays solid, and the turns over it are seen through.
+    xray: thread.xray,
     dispose: () => {
       thread.dispose();
       geometry.dispose();

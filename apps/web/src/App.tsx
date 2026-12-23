@@ -1,5 +1,5 @@
 import { resolveText } from "@hnyta/schema";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { PatternEntry } from "./content";
 import { CONTENT } from "./content-files";
 import { CATALOGS, DEFAULT_LOCALE, LOCALES, pickLocale, type Locale } from "./i18n/catalog";
@@ -26,6 +26,7 @@ import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
 import { listAfter, scrollOnOpen, type ListEvent } from "./stepList";
 import { arrivalWords, drawnCount, finishedWords, listWords, materialOf, noteLines, OP_NAME, sliderWords, speedWords, stateLine, stationsOf, stepLines, stepNames, stillSaid, wordsOf, type Said } from "./steps";
 import { usePlayerKeys } from "./usePlayerKeys";
+import { INSIDE, nextView, type View } from "./view";
 
 const isLocale = (value: string): value is Locale => (LOCALES as readonly string[]).includes(value);
 
@@ -70,6 +71,8 @@ export function App() {
   const [file, setFile] = useState<string | null>(() => firstFile(patterns));
   const [station, setStation] = useState(START_STATION);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
+  /** How the fly is looked at. It is no part of the playing, which goes on as it was (view.ts). */
+  const [view, setView] = useState<View>("normal");
   const [resetId, setResetId] = useState(0);
   const [sceneFailed, setSceneFailed] = useState(false);
   /** The labelled view takes keyboard focus, so the focused element carries the view's name and its key help. */
@@ -344,6 +347,8 @@ export function App() {
   const onSceneError = useCallback(() => setSceneFailed(true), []);
 
   const kind = entry?.ok ? entry.armature.kind : null;
+  /** What the view that is on shows, in words, or nothing for the plain fly. */
+  const shownLine = INSIDE.find((one) => one.view === view)?.line;
   const steps = built?.ok ? built.scene.steps : [];
   const { drawn, total } = drawnCount(steps);
   const notice = !hasWebgl || sceneFailed ? t("webgl.missing") : patterns.length === 0 ? t("pattern.none") : t("pattern.invalid");
@@ -381,6 +386,7 @@ export function App() {
                 timeline={timeline}
                 surface={built.scene.surface}
                 player={player.current}
+                view={view}
                 focus={focus}
                 resetId={resetId}
                 reducedMotion={reducedMotion}
@@ -389,8 +395,8 @@ export function App() {
               />
             </SceneBoundary>
             {/* On small screens, which have no room for the hint under the view: a shorter one lies over the view until the first
-                focus. The style sheet shows one of the two hints, never both. */}
-            {unfocused && <p className="hint">{t(kind === "tube" ? "station.hint.short.tube" : "station.hint.short.hook")}</p>}
+                focus. The style sheet shows one of the two hints, never both. In X-ray the line that says so has its place. */}
+            {unfocused && view === "normal" && <p className="hint">{t(kind === "tube" ? "station.hint.short.tube" : "station.hint.short.hook")}</p>}
             {/* Its words are written by fpsRef and showFps, not by React. */}
             {fpsAsked && <p className="fps" ref={fpsRef} />}
           </div>
@@ -400,6 +406,30 @@ export function App() {
               {notice}
             </p>
           </div>
+        )}
+
+        {/* Over the view but not inside it: there the 3D view's own keys would be theirs too. */}
+        {showScene && built?.ok && built.scene.layers.length > 0 && (
+          <>
+            <div className="inside" role="group" aria-label={t("view.inside")}>
+              {INSIDE.map(({ view: one, event, label, line }) => (
+                <Fragment key={one}>
+                  <button type="button" aria-pressed={view === one} aria-describedby={`inside-${one}`} onClick={() => setView((now) => nextView(now, event))}>
+                    {t(label)}
+                  </button>
+                  <span id={`inside-${one}`} hidden>
+                    {t(line)}
+                  </span>
+                </Fragment>
+              ))}
+            </div>
+            {/* What one is looking at. A screen reader has it with the button. */}
+            {shownLine && (
+              <p className="inside-line" aria-hidden="true">
+                {t(shownLine)}
+              </p>
+            )}
+          </>
         )}
 
         <div className="panel">

@@ -1,5 +1,18 @@
-import { Mesh, type BufferGeometry, type MeshStandardMaterial } from "three";
+import { Mesh, type BufferGeometry, type Material, type MeshStandardMaterial } from "three";
 import type { Reveal } from "../play";
+
+/** What X-ray changes of a layer (xray.ts, setXray). */
+export interface XrayParts {
+  /** What is seen through, each with what it is drawn with in X-ray. A list of two is for a mesh with groups: glass, then solid. */
+  readonly glass: readonly { readonly mesh: Mesh; readonly solid: Material; readonly worn: Material | Material[] }[];
+  /** What the plain view alone draws: a body's fibers. */
+  readonly plainOnly: readonly Mesh[];
+  /** What X-ray alone draws: the piece of a loose end that is held. */
+  readonly xrayOnly: readonly Mesh[];
+}
+
+/** For a layer that goes round nothing, or stays solid all the same: a wire, a rib. */
+export const NO_XRAY: XrayParts = { glass: [], plainOnly: [], xrayOnly: [] };
 
 /**
  * One layer of the fly made ready to draw, and the one call that shows it as
@@ -21,6 +34,8 @@ export interface Drawn {
   readonly show: (reveal: Reveal, ...later: readonly Reveal[]) => void;
   /** How far the layer, this far on, reaches from the armature's axis at `x_mm` along it, or 0 where nothing of it is yet. The focus ring goes round it (reach.ts). */
   readonly reachAt: (x_mm: number, reveal: Reveal) => number;
+  /** What X-ray changes of it. `show` leaves alone what is set there. */
+  readonly xray: XrayParts;
   readonly dispose: () => void;
 }
 

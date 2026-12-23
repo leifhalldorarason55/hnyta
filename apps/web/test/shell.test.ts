@@ -105,7 +105,7 @@ describe("a body shell made ready to draw", () => {
     expect(layer.level).toBe(true);
     const { material } = makeShell(layer).mesh;
     const [laid] = outcomes.flatMap((outcome) => (outcome.status === "built" && outcome.kind === "thread" ? [outcome.wrap] : []));
-    const thread = makeThread({ kind: "thread", key: "t", step: 2, wrap: laid!.geometry, radiusAt: () => 0, color: "#111111" }).mesh.material;
+    const thread = makeThread({ kind: "thread", key: "t", step: 2, wrap: laid!.geometry, radiusAt: () => 0, color: "#111111", covers: [] }).mesh.material;
     expect(material.polygonOffset).toBe(true);
     expect(material.polygonOffsetFactor).toBeLessThan(thread.polygonOffsetFactor);
     expect(material.polygonOffsetUnits).toBeLessThan(thread.polygonOffsetUnits);
@@ -190,7 +190,7 @@ describe("a body shell growing", () => {
     expect(fragmentShader).not.toContain("if (vU > p) discard;");
     // three.js gives two materials one program if these keys are the same, and then one of the two would be cut the other's way.
     const [laid] = outcomes.flatMap((outcome) => (outcome.status === "built" && outcome.kind === "thread" ? [outcome.wrap] : []));
-    const thread = makeThread({ kind: "thread", key: "t", step: 2, wrap: laid!.geometry, radiusAt: () => 0, color: "#111111" }).mesh.material;
+    const thread = makeThread({ kind: "thread", key: "t", step: 2, wrap: laid!.geometry, radiusAt: () => 0, color: "#111111", covers: [] }).mesh.material;
     expect(mesh.material.customProgramCacheKey()).not.toBe(thread.customProgramCacheKey());
     expect(mesh.material.customProgramCacheKey()).toBe(makeShell(thorax).mesh.material.customProgramCacheKey());
   });

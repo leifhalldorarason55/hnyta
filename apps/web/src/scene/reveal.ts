@@ -13,6 +13,7 @@
  * the reveal to WebGL: a move to WebGPU ports them with the rest of the
  * renderer.
  */
+import type { Material } from "three";
 
 /** The chunks the lines are added after or before. */
 export const REVEAL_CHUNKS = {
@@ -32,6 +33,23 @@ export interface Shaders {
   vertexShader: string;
   fragmentShader: string;
   uniforms: Record<string, unknown>;
+}
+
+/**
+ * Gives a material lines of its own, under a name. Every material that has any
+ * gets them here, or names them itself as the fibers do (FiberMesh.ts).
+ *
+ * three.js keeps one program for all materials that it takes to have the same
+ * shaders. Left to itself it goes by the text of the function that adds the
+ * lines, and that can be the same where the lines are not: `lip` below is only
+ * a value in it. The second of two such materials then got the first one's
+ * program, and which was the first went by which was drawn first. So the name
+ * tells the lines apart. It is of the lines and not of what is drawn with them,
+ * so that two materials with the same lines share a program as before.
+ */
+export function giveLines(material: Material, name: string, add: (shaders: Shaders) => void): void {
+  material.onBeforeCompile = (shaders) => add(shaders);
+  material.customProgramCacheKey = () => name;
 }
 
 /** Puts one chunk's lines in, or throws if the shader has no such chunk, so a missing chunk is never silent. */

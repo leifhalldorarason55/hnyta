@@ -2,7 +2,7 @@ import type { RibPose, WireGeometry } from "@hnyta/geometry";
 import { DynamicDrawUsage, type BufferAttribute, type Texture } from "three";
 import { isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, type Drawn } from "./drawn";
+import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
 import type { Look } from "./look";
 import { onChange, ribPoseOf } from "./poses";
 import { isWound, woundSpans } from "./reach";
@@ -66,6 +66,7 @@ export function makeRib(layer: SceneRib, sky: Texture | null): Drawn {
       const lies = take < 1 || !isOn(reveal) ? 0 : segmentsFor(wire.u, wire.sectionCount, layer.liesTo(wind), wire.sides);
       return isWound(spans, lies, x_mm) ? layer.radiusAt(x_mm) : 0;
     },
+    xray: NO_XRAY,
     dispose: () => {
       geometry.dispose();
       material.dispose();

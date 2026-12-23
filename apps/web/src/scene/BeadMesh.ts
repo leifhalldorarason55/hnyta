@@ -1,9 +1,10 @@
 import type { Frame, Mesh } from "@hnyta/geometry";
-import { Matrix4, type Texture } from "three";
+import { FrontSide, Matrix4, type Texture } from "three";
 import { isOn } from "../play";
 import { toBufferGeometry } from "./buffers";
-import { layerMesh, type Drawn } from "./drawn";
-import type { Look } from "./look";
+import { layerMesh, NO_XRAY, type Drawn } from "./drawn";
+import { glassOf } from "./glass";
+import { beadGlass, type Look } from "./look";
 import { ballReach, cutBallOf } from "./reach";
 import { lookMaterial } from "./sky";
 
@@ -49,6 +50,8 @@ export function frameMatrix(frame: Frame): Matrix4 {
 export function makeBead(bead: SceneBead, sky: Texture | null): Drawn {
   const geometry = toBufferGeometry(bead.mesh);
   const material = lookMaterial(bead.look, sky);
+  // The coil in its bore shows through it, also on its way round the bend.
+  const glass = glassOf(material, beadGlass(bead.look.color), FrontSide, () => undefined, "whole");
   const mesh = layerMesh(geometry, material);
   mesh.matrixAutoUpdate = false;
   const ball = cutBallOf(bead.mesh.positions, bead.radius_mm);
@@ -60,9 +63,11 @@ export function makeBead(bead: SceneBead, sky: Texture | null): Drawn {
       mesh.matrixWorldNeedsUpdate = true;
     },
     reachAt: (x_mm, reveal) => (isOn(reveal) ? ballReach(ball, bead.frameAt(reveal.slide ?? 1).position, x_mm) : 0),
+    xray: { ...NO_XRAY, glass: [{ mesh, solid: material, worn: glass }] },
     dispose: () => {
       geometry.dispose();
       material.dispose();
+      glass.dispose();
     },
   };
 }

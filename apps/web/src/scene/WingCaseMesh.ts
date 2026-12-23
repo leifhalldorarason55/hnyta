@@ -110,6 +110,8 @@ export function makeWingCase(layer: SceneWingCase): Drawn {
       const { fold, collar } = wingPoseOf(reveal);
       return fold >= 1 && x_mm >= front && x_mm <= rear ? layer.thread.radiusAt(x_mm) : thread.reachAt(x_mm, { wind: collar });
     },
+    // The case and its legs stay solid, and the turns over them are seen through.
+    xray: thread.xray,
     dispose: () => {
       thread.dispose();
       fibers.dispose();

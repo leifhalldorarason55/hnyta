@@ -55,6 +55,8 @@ export function makeTail(tail: SceneTail): Drawn {
     },
     // The ring goes round what is wound on the armature, and so round the turns.
     reachAt: thread.reachAt,
+    // The fibers stay solid, and the turns over them are seen through.
+    xray: thread.xray,
     dispose: () => {
       thread.dispose();
       fibers.dispose();

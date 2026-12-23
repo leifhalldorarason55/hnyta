@@ -194,6 +194,30 @@ describe("the armature on the stage", () => {
     }
   });
 
+  it("can be told from the stage, and read, on the buttons that look inside the fly, lit and unlit", () => {
+    const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
+    const named = (value: string): string => (value === "var(--stage-ink)" ? /--stage-ink: (#[0-9a-f]{6});/.exec(css)![1]! : value === "#fff" ? "#ffffff" : value);
+    /** The three colours of a button's rule: of its words, its fill and its border. */
+    const button = (selector: string) => {
+      const rule = css.split("\n").find((line) => line.startsWith(`${selector} {`))!;
+      const part = (name: string, pattern: string) => named(new RegExp(`[ ;]${name}: ${pattern}`).exec(rule)![1]!);
+      const colour = "(var\\(--stage-ink\\)|#[0-9a-f]{3,6})";
+      return { words: part("color", colour), fill: part("background", colour), border: part("border(?:-color)?", `(?:1px solid )?${colour}`) };
+    };
+    const [unlit, lit] = [button(".inside button"), button('.inside button[aria-pressed="true"]')];
+    for (const { words, fill } of [unlit, lit]) expect(contrast(words, fill)).toBeGreaterThanOrEqual(4.5);
+    const ring = /\.inside button:focus-visible \{ outline: 3px solid (#[0-9a-f]{6})/.exec(css)![1]!;
+    // The lit button's border is white and only sets it off: its fill is what tells it from the stage.
+    for (const plate of Object.values(PLATE)) for (const colour of [unlit.border, lit.fill, ring]) expect(contrast(colour, plate), `${colour} on ${plate}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it("is not cut off by the lines over its foot, which have no plate of their own: the one in X-ray has a halo in the stage's colour, as it is read close up too", () => {
+    const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
+    const [hint, line] = [".view .hint", ".inside-line"].map((selector) => css.split("\n").find((one) => one.startsWith(`${selector} { `) && one.includes("text-align"))!);
+    for (const rule of [hint, line]) expect(rule).not.toContain("background");
+    expect(line).toMatch(/text-shadow: (0 0 \dpx var\(--stage\)(, )?)+;/);
+  });
+
   it("uses the same plate colours as app.css", () => {
     const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
     expect(css).toContain(`--stage: light-dark(${PLATE.light}, ${PLATE.dark});`);

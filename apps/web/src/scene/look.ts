@@ -74,8 +74,11 @@ export const FIBER_FINISH = { metalness: 0, roughness: 0.45 } as const;
 /** The colours of a fiber_bundle, a herl or any other material with a colour ramp in the materials library. */
 export type ColorRamp = Extract<Material, { kind: "fiber_bundle" }>["colorRamp"];
 
-/** A material's colours as #rrggbb, which is what the scene reckons with. The library may write one as #rgb, for the same digits twice over. */
-export const rampOf = ({ colorRamp }: { readonly colorRamp: ColorRamp }): ColorRamp => colorRamp.map((color) => (color.length === 4 ? color.replace(/[0-9a-f]/gi, "$&$&") : color));
+/** A colour as #rrggbb, which is what the scene reckons with. The library may write one as #rgb, for the same digits twice over. */
+const longHex = (color: string): string => (color.length === 4 ? color.replace(/[0-9a-f]/gi, "$&$&") : color);
+
+/** A material's colours as #rrggbb. */
+export const rampOf = ({ colorRamp }: { readonly colorRamp: ColorRamp }): ColorRamp => colorRamp.map(longHex);
 
 /**
  * How a body shell in such a material is drawn: SHELL_FINISH, in one colour
@@ -96,10 +99,30 @@ const UNDER_FIBERS = 0.7;
  * much darker again as they are where they do not glint (iridescence.ts).
  */
 export function underFibersLook(ramp: ColorRamp, iridescence = 0): Look {
-  const kept = UNDER_FIBERS * (1 - iridescence) ** (1 / 2.2);
-  const dark = rgbOf(ramp[0]!).map((byte) => Math.round(byte * kept));
-  return { color: `#${dark.map((byte) => byte.toString(16).padStart(2, "0")).join("")}`, ...SHELL_FINISH };
+  return { color: darker(ramp[0]!, UNDER_FIBERS * (1 - iridescence) ** (1 / 2.2)), ...SHELL_FINISH };
 }
+
+/** A #rrggbb colour with so much of each of its three numbers kept. */
+const darker = (color: string, kept: number): string => `#${rgbOf(color).map((byte) => Math.round(byte * kept).toString(16).padStart(2, "0")).join("")}`;
+
+/** How something is drawn that X-ray sees through (glass.ts): a film of one colour, and how much of what is behind it the film covers, from 0 to 1, where one looks straight at it and at its rim. */
+export interface GlassLook {
+  readonly color: string;
+  readonly face: number;
+  readonly rim: number;
+}
+
+/**
+ * The films, each in its material's own colour. They were chosen by eye on the
+ * light stage: a pale rim is hardly seen there, so the colour of a bead or a
+ * body is darkened a little and is all but solid at its outline. A thread is
+ * thin and its turns lie close, so its film is stronger, and in the colour as
+ * it is.
+ */
+const GLASS_DARK = 0.8;
+export const beadGlass = (color: string): GlassLook => ({ color: darker(longHex(color), GLASS_DARK), face: 0.18, rim: 0.85 });
+export const bodyGlass = (color: string): GlassLook => ({ color: darker(longHex(color), GLASS_DARK), face: 0.2, rim: 0.9 });
+export const threadGlass = (color: string): GlassLook => ({ color: longHex(color), face: 0.35, rim: 0.85 });
 
 /**
  * The hemisphere light: the colour of the light from above, the colour from
