@@ -7,7 +7,7 @@
  * starts with in threadEnd.test.ts.
  */
 import { pressedByTurns, WING_DONE, wingCaseAt, type FiberBundle } from "@hnyta/geometry";
-import { DoubleSide, FrontSide, ShaderLib, type BufferGeometry, type Mesh, type MeshStandardMaterial } from "three";
+import { DoubleSide, ShaderLib, type BufferGeometry, type Mesh, type MeshStandardMaterial } from "three";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
@@ -55,7 +55,7 @@ const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteO
 const swept = { fold: 1, tie: 1, set: 1 };
 
 describe("the turns of a whip finish made ready to draw", () => {
-  it("are drawn as far as they are wound, all five faces of every piece, and from inside too, which a plain ribbon is not", () => {
+  it("are drawn as far as they are wound, all five faces of every piece, and from inside too, as a plain ribbon is, whose far turns are seen past its edges", () => {
     const drawn = makeThread(turns);
     const { geometry, material } = drawn.mesh;
     const { wrap } = turns;
@@ -63,7 +63,7 @@ describe("the turns of a whip finish made ready to draw", () => {
     expect(wrap.vertexCount / wrap.sectionCount).toBe(6);
     expect(material.side).toBe(DoubleSide);
     const base = makeThread(layerOf("thread", 2));
-    expect(base.mesh.material.side).toBe(FrontSide);
+    expect(base.mesh.material.side).toBe(DoubleSide);
     drawn.show({ wind: 0 });
     expect(drawn.mesh.visible).toBe(false);
     for (const wind of [0.1, 0.5, 0.77, 1]) {

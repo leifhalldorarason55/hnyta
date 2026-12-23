@@ -1,11 +1,12 @@
 import { BufferAttribute, MeshStandardMaterial } from "three";
 import { isOn, segmentsFor } from "../play";
-import { toBufferGeometry } from "./ArmatureMesh";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
-import { makeFibers, type SceneFibers } from "./FiberMesh";
+import { FIBER_CHUNKS, makeFibers, type SceneFibers } from "./FiberMesh";
 import { underFibersLook } from "./look";
 import { onChange, type Pressing } from "./poses";
 import { isWound, woundSpans } from "./reach";
+import { insertLines } from "./reveal";
 import type { SceneShell } from "./ShellMesh";
 import { addWindingFront, coveredAt, frontOf, reachedAt, SHELL_BEHIND, woundAt, type BodyEnds } from "./windingFront";
 
@@ -17,6 +18,8 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
   readonly turns: number;
   /** How far from the armature's axis the surface under the shell is, at a place along it. */
   readonly underAt: (x_mm: number) => number;
+  /** The same without what is tied in on one side of the armature alone: what the body's front comes down to while it is wound. */
+  readonly coreAt: (x_mm: number) => number;
   /** Where the body comes down at its two ends. */
   readonly ends: BodyEnds;
   /** The indices of the later steps that lay the fibers down, if any do, in their order: a rib or a wing case, and then whip finishes. And how each does, from where the one before it left them. */
@@ -32,18 +35,22 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
  * It goes on by winding. The shell and the fibers follow one front, the end of
  * the band of fibers going round (windingFront.ts), so a plain shell's flat
  * disc is not needed: at its front the body comes down to what is under it.
+ * The shell mirrors nothing, as a barbule does not (FiberMesh.ts). It keeps its
+ * normals where its front comes down, so there it would be lit as if it were
+ * seen edge on, and a lamp behind it showed on it as a grey patch.
  *
  * A rib that is wound over it later lays its fibers down beside the wire as it
  * comes by, a wing case that is folded over it presses them down, and so do the
  * turns of a whip finish beside its end.
  */
 export function makeBody(layer: SceneBody): Drawn {
-  const { shell, turns, underAt, ends } = layer;
+  const { shell, turns, underAt, coreAt, ends } = layer;
   const { u, ringCount, sides, positions } = shell;
   const front = frontOf(turns, ends);
   const geometry = toBufferGeometry(shell);
   geometry.setAttribute("u", new BufferAttribute(u, 1));
   geometry.setAttribute("under_mm", new BufferAttribute(Float32Array.from(u, (_, v) => underAt(positions[3 * v]!)), 1));
+  geometry.setAttribute("core_mm", new BufferAttribute(Float32Array.from(u, (_, v) => coreAt(positions[3 * v]!)), 1));
   const look = underFibersLook(layer.fibers.ramp, layer.fibers.iridescence);
   const material = new MeshStandardMaterial({
     color: look.color,
@@ -55,10 +62,13 @@ export function makeBody(layer: SceneBody): Drawn {
     polygonOffsetFactor: 0,
     polygonOffsetUnits: -2,
   });
-  material.onBeforeCompile = (shaders) => addWindingFront(shaders, front, SHELL_BEHIND);
+  material.onBeforeCompile = (shaders) => {
+    addWindingFront(shaders, front, SHELL_BEHIND);
+    shaders.fragmentShader = insertLines(shaders.fragmentShader, FIBER_CHUNKS.fragmentLight, "\tmaterial.specularF90 = 0.0;\n\tmaterial.specularColorBlended = vec3(0.0);", "after");
+  };
   const mesh = layerMesh(geometry, material);
   const first_mm = positions[0]!;
-  const fibers = makeFibers(layer.fibers, { front, underAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm }, layer.presses !== undefined);
+  const fibers = makeFibers(layer.fibers, { front, underAt, coreAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm }, layer.presses !== undefined);
   mesh.add(...fibers.meshes);
   const spans = woundSpans(positions, ringCount, sides);
   /** Moves the fibers to where a later step has them, once for each pose of it, or, with none, back to how they were wound. */

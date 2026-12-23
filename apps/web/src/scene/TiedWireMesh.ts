@@ -1,14 +1,14 @@
 import type { WireGeometry } from "@hnyta/geometry";
 import type { Texture } from "three";
 import { isOn } from "../play";
-import { toBufferGeometry } from "./ArmatureMesh";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
 import type { V3 } from "./framing";
 import type { Look } from "./look";
-import { insertLines, REVEAL_CHUNKS, type RevealUniform } from "./reveal";
+import { addThinner, type RevealUniform } from "./reveal";
+import { lookMaterial } from "./sky";
 import { heldAt, wideAt } from "./TailMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
-import { wireMaterial } from "./WireMesh";
 
 /** One drawn wire that is tied in, as the scene gets it: its tag under the armature, and the end left free for a later step to wind. */
 export interface SceneTiedWire {
@@ -61,15 +61,11 @@ export function makeTiedWire(layer: SceneTiedWire, sky: Texture | null): DrawnTi
   const thread = makeThread(layer.thread);
   const { indices, upTo } = fromItsCap(wire);
   const geometry = toBufferGeometry({ ...wire, indices });
-  const material = wireMaterial(layer.look, sky);
+  const material = lookMaterial(layer.look, sky);
   const radius_mm = radiusOf(wire);
   /** How far in from the wire's own surface it is drawn, in millimetres. */
   const thinner: RevealUniform = { value: 0 };
-  material.onBeforeCompile = (shaders) => {
-    shaders.uniforms.thinner = thinner;
-    const vertex = insertLines(shaders.vertexShader, REVEAL_CHUNKS.vertexCommon, "uniform float thinner;", "after");
-    shaders.vertexShader = insertLines(vertex, REVEAL_CHUNKS.vertexBegin, "\ttransformed -= thinner * normal;", "after");
-  };
+  material.onBeforeCompile = (shaders) => addThinner(shaders, thinner);
   const mesh = layerMesh(geometry, material);
   // Under the thread's mesh, so that it comes and goes with it.
   thread.mesh.add(mesh);

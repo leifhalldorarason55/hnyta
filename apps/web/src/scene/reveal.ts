@@ -22,7 +22,7 @@ export const REVEAL_CHUNKS = {
   fragmentClip: "#include <clipping_planes_fragment>",
 } as const;
 
-/** The uniform that holds how far the thread, the wire or the shell is drawn, from 0 to 1. */
+/** A number a shader's lines read, and the mesh changes: how far the thread, the wire or the shell is drawn, from 0 to 1, is one. */
 export interface RevealUniform {
   value: number;
 }
@@ -57,4 +57,11 @@ export function addReveal(shaders: Shaders, p: RevealUniform, lip = false): void
   fragment = insertLines(fragment, REVEAL_CHUNKS.fragmentClip, lip ? "\tif (vU - fwidth(vU) > p) discard;" : "\tif (vU > p) discard;", "before");
   shaders.vertexShader = vertex;
   shaders.fragmentShader = fragment;
+}
+
+/** Draws a round thing so many millimetres in from its own surface, bound to `thinner`: a tied-in wire that comes into sight, and a loose end that goes. */
+export function addThinner(shaders: Shaders, thinner: RevealUniform): void {
+  shaders.uniforms.thinner = thinner;
+  const vertex = insertLines(shaders.vertexShader, REVEAL_CHUNKS.vertexCommon, "uniform float thinner;", "after");
+  shaders.vertexShader = insertLines(vertex, REVEAL_CHUNKS.vertexBegin, "\ttransformed -= thinner * normal;", "after");
 }

@@ -1,8 +1,13 @@
-import { DataTexture, EquirectangularReflectionMapping, LinearFilter, SRGBColorSpace } from "three";
+import { DataTexture, EquirectangularReflectionMapping, LinearFilter, MeshStandardMaterial, SRGBColorSpace, type Texture } from "three";
 import { SKY, skyPixels, type Look } from "./look";
 
 /** Whether a look is a metal's, which shows only what it reflects (look.ts, SKY). */
 export const isMetal = (look: Look): boolean => look.metalness > 0;
+
+/** What a bead or a wire is drawn with: its look, and for a metal one the sky it reflects, on this material alone, since the scene has no environment of its own. The sky is not the material's to dispose of. */
+export function lookMaterial(look: Look, sky: Texture | null): MeshStandardMaterial {
+  return new MeshStandardMaterial({ ...look, envMap: isMetal(look) ? sky : null });
+}
 
 /** A sky for metal to reflect, as a texture three.js reads as a whole sky round the scene. look.ts says why and what is in it. */
 export function makeSky(): DataTexture {

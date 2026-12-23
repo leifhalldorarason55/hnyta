@@ -285,9 +285,10 @@ describe("scenePatternOf", () => {
     expect(abdomen.fibers.bundle).toBe(wound.shell.fibers);
     expect(abdomen.fibers.ramp).toEqual(feather.colorRamp);
     expect(abdomen.turns).toBe(6);
-    // Its front comes down to what it is wound on: the rib's wire where the tail is pinned near the rear, and the lead near the front.
+    // It is wound on the rib's wire where the tail is pinned near the rear, and on the lead near the front. Its front comes down to what goes all the way round there: the thread, and the lead.
     expect(abdomen.underAt(0.97 * L)).toBeCloseTo(0.48, 9);
-    expect(abdomen.underAt(0.45 * L)).toBeCloseTo(0.24 + 0.38, 9);
+    expect(abdomen.coreAt(0.97 * L)).toBeCloseTo(0.27, 9);
+    expect([abdomen.underAt, abdomen.coreAt].map((at) => at(0.45 * L))).toEqual([expect.closeTo(0.24 + 0.38, 9), expect.closeTo(0.24 + 0.38, 9)]);
     // So are the thorax's herls and their flue.
     expect(thorax.fibers.bundle).toBe(ofHerl.shell.fibers);
     expect(thorax.fibers.ramp).toEqual(herl.colorRamp);

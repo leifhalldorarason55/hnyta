@@ -13,6 +13,7 @@ import {
   stackSteps,
   WING_DONE,
   wingCaseAt,
+  wingLineAt,
   type ArmatureGeometry,
   type FiberBundle,
   type RadiusProfile,
@@ -25,7 +26,7 @@ import type { LoadedPattern } from "../content";
 import { timelineOf, type Reveal, type Timeline } from "../play";
 import { stationAtX, type V3 } from "./framing";
 import type { SceneLayer } from "./layers";
-import { beadLook, lookOf, shellLook, wireLook } from "./look";
+import { beadLook, lookOf, rampOf, shellLook, wireLook } from "./look";
 import { ribPoseOf, whipPoseOf, wingPoseOf, type Pressing } from "./poses";
 import type { SceneArmature } from "./Scene";
 import type { BodyEnds } from "./windingFront";
@@ -144,7 +145,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
     const [material, pinned] = [materials[id], materials[wrap.material]];
     if (material?.kind !== "fiber_bundle" || pinned?.kind !== "thread") return;
     const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color } as const;
-    layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: material.colorRamp }, held_mm, thread, ...changedBy(steps, step) });
+    layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: rampOf(material) }, held_mm, thread, ...changedBy(steps, step) });
   };
   steps.forEach((outcome, step) => {
     if (outcome.status !== "built") return;
@@ -184,22 +185,23 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         layBunch(key, step, outcome.tieIn);
         break;
       case "shell": {
-        const { shell } = outcome;
+        const { shell, core } = outcome;
         const material = materials[shell.material];
         if (material?.kind !== "fiber_bundle" && material?.kind !== "herl") break;
         const plain = { key, step, shell: shell.geometry, radiusAt: radiusOf(shell.over), level: shell.level } as const;
         // A shell whose fibers are not built yet is all there is to see of it.
         const { fibers } = shell;
         if (!fibers) {
-          layers.push({ ...plain, kind: "shell", look: shellLook(material.colorRamp) });
+          layers.push({ ...plain, kind: "shell", look: shellLook(rampOf(material)) });
           break;
         }
         layers.push({
           ...plain,
           kind: "body",
-          fibers: { bundle: fibers, ramp: material.colorRamp, ...(material.kind === "herl" && { iridescence: material.iridescence }) },
+          fibers: { bundle: fibers, ramp: rampOf(material), ...(material.kind === "herl" && { iridescence: material.iridescence }) },
           turns: shell.totalTurns,
           underAt: radiusOf(shell.under),
+          coreAt: radiusOf(core),
           ends: bodyEnds(geometry, shell),
           ...pressedBy(steps, step, fibers),
         });
@@ -228,7 +230,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         const pinned = materials[wingCase.wrap.material];
         if (material?.kind !== "fiber_bundle" || pinned?.kind !== "thread") break;
         const { length_mm } = geometry.tyingZone;
-        const ramp = material.colorRamp;
+        const ramp = rampOf(material);
         const holding = changedBy(steps, step);
         const holder = steps[holding.changedBy?.[0] ?? -1];
         const whip = holder?.status === "built" && holder.kind === "whip" ? holder.whip : undefined;
@@ -239,6 +241,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
           fibers: { bundle: wingCase.fibers, ramp },
           spare: { bundle: wingCase.spare, ramp },
           at: (pose, held = 0) => wingCaseAt(wingCase, pose, whip && { by: whip, wound: held * whip.turns }),
+          lineAt: (pose) => wingLineAt(wingCase, pose),
           ...holding,
           thread: { kind: "thread", key, step, wrap: wingCase.wrap.geometry, radiusAt: radiusOf(wingCase.over), color: pinned.color },
           span_mm: [wingCase.span.from * length_mm, wingCase.span.to * length_mm],

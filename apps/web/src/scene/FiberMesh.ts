@@ -22,6 +22,8 @@ export interface WoundOn {
   readonly span_mm: number;
   /** How far from the armature's axis the surface under the body is, at a place along it. */
   readonly underAt: (x_mm: number) => number;
+  /** The same without what is tied in on one side of the armature alone. */
+  readonly coreAt: (x_mm: number) => number;
 }
 
 /** Fibers made ready to draw. */
@@ -110,7 +112,9 @@ export interface Iridescent {
  *   drawn a pixel wide where it is a little less, and not at all where it runs
  *   out to nothing.
  * - An iridescent fiber's colour follows from the angle it is seen from
- *   (iridescence.ts).
+ *   (iridescence.ts). Its quill mirrors as much less as it gives off less where
+ *   it does not glint. With all of it, the quills of a dark herl showed as grey
+ *   slivers between its turns.
  */
 export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: boolean, on?: WoundOn, glints?: Iridescent): void {
   if (on) addWindingFront(shaders, on.front);
@@ -167,7 +171,9 @@ export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: bool
 	normal = normalize(across * off + mix(toward, cross(across, way), square) * sqrt(1.0 - off * off));`,
     "after",
   );
-  fragment = insertLines(fragment, FIBER_CHUNKS.fragmentLight, `\tmaterial.specularF90 = ${glsl(MIRRORS)} * vQuill;\n\tmaterial.specularColorBlended *= vQuill;`, "after");
+  if (glints) fragment = insertLines(fragment, REVEAL_CHUNKS.fragmentCommon, "uniform float iridescence;", "after");
+  const mirrors = `vQuill${glints ? " * (1.0 - iridescence)" : ""}`;
+  fragment = insertLines(fragment, FIBER_CHUNKS.fragmentLight, `\tmaterial.specularF90 = ${glsl(MIRRORS)} * ${mirrors};\n\tmaterial.specularColorBlended *= ${mirrors};`, "after");
   shaders.vertexShader = vertex;
   shaders.fragmentShader = fragment;
 }
@@ -199,6 +205,7 @@ export function makeFibers({ bundle, ramp, iridescence = 0 }: SceneFibers, on?: 
   if (on) {
     attributes.u = new BufferAttribute(strips.u, 1);
     attributes.under_mm = new BufferAttribute(Float32Array.from(strips.u, (_, v) => on.underAt(strips.positions[3 * v]!)), 1);
+    attributes.core_mm = new BufferAttribute(Float32Array.from(strips.u, (_, v) => on.coreAt(strips.positions[3 * v]!)), 1);
   }
   if (moves) for (const name of MOVED) attributes[name]?.setUsage(DynamicDrawUsage);
   const index = new BufferAttribute(strips.indices, 1);

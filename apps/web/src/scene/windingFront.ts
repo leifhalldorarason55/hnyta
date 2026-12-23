@@ -12,6 +12,14 @@
  * both take their front from here. The shell's is SHELL_BEHIND of a turn
  * behind the fibers', so that what comes first is fibers, and not a dark lip.
  *
+ * What a body is wound on may be higher on one side than on the others: a wire
+ * is tied in under the hook, and a bunch of fibers on top. The finished body
+ * goes round the highest of it, as the shell does. Its front does not, or it
+ * would stand off the thread on every other side, and one would look in there.
+ * It comes down to the core, which is the surface without what is tied in on
+ * one side alone (stack.ts). What is tied in stands out of the front for a
+ * moment, until the body is as thick as it.
+ *
  * The body's two ends are not walls either. The first fibers start on the
  * thread, and the last ones are tied down to what is under them, so over ENDS
  * of a turn each end comes down to that surface, round as a quarter circle.
@@ -86,10 +94,28 @@ export function restAt(turns: number, share: number, under_mm: number, [first, l
   return { past_mm: first.past_mm * near[0] + last.past_mm * near[1], radius_mm: from + (last.radius_mm - from) * near[1] };
 }
 
-/** How much of its thickness over the surface under it the body has at a place, 0 to 1. */
-export function thickAt(wound: number, turns: number, share: number, round: number): number {
+/** How far up from its edge the body has come at a place, 0 to 1. */
+export const upAt = (wound: number, turns: number, share: number, round: number): number => smoothstep(0, NOSE, leadOf(wound, turns, share, round));
+
+/** How much of its thickness the finished body has at a place, 0 to 1: less than all of it near its two ends alone, which are rounded off. */
+export function roundedAt(turns: number, share: number): number {
   const end = Math.max(...nearEnds(turns, share));
-  return smoothstep(0, NOSE, leadOf(wound, turns, share, round)) * Math.sqrt(1 - end * end);
+  return Math.sqrt(1 - end * end);
+}
+
+/** How much of its thickness the body has at a place, 0 to 1. */
+export const thickAt = (wound: number, turns: number, share: number, round: number): number => upAt(wound, turns, share, round) * roundedAt(turns, share);
+
+/**
+ * How far from the axis a place of the body is, as a share of where it is when
+ * the body is done and its ends are not rounded off, `off_mm`. Its edge is on
+ * the core, `core_mm`, and it comes up from there to its place in the finished
+ * body, which lies over `under_mm`, the highest of what is under it.
+ */
+export function outAt(wound: number, turns: number, share: number, round: number, off_mm: number, under_mm: number, core_mm: number, ends: BodyEnds): number {
+  const mix = (from: number, to: number, by: number) => from + (to - from) * by;
+  const done = mix(Math.min(1, restAt(turns, share, under_mm, ends).radius_mm / off_mm), 1, roundedAt(turns, share));
+  return mix(Math.min(done, restAt(turns, share, core_mm, ends).radius_mm / off_mm), done, upAt(wound, turns, share, round));
 }
 
 /** How much of the body is on all the way round, as a share of its length. */
@@ -118,14 +144,16 @@ export const frontOf = (turns: number, [first, last]: BodyEnds): FrontUniforms =
 export const glsl = (value: number): string => value.toFixed(4);
 
 /**
- * The vertex shader's own lines. A vertex carries `u`, and `under_mm`, the
- * radius of the surface under the body there. `pressed` gives its place with
- * the thickness thickAt says, over what restAt says. Away from the ends that
- * is the place it was given once the band is well past it.
+ * The vertex shader's own lines. A vertex carries `u`, and the radii of the
+ * surface under the body there and of that surface's core, `under_mm` and
+ * `core_mm`. `pressed` gives its place: as far from the axis as outAt says, and
+ * as far along it as restAt says. Away from the ends that is the place it was
+ * given once the band is well past it.
  */
 export const FRONT_VERTEX = /* glsl */ `
 attribute float u;
 attribute float under_mm;
+attribute float core_mm;
 uniform float wound;
 uniform float turns;
 uniform vec4 ends;
@@ -137,18 +165,28 @@ float leadOf(vec3 at, float share) {
 vec2 nearEnds(float share) {
 	return max(vec2(0.0), 1.0 - vec2(share, 1.0 - share) * turns / ${glsl(ENDS)});
 }
-vec2 restAt(float share) {
+vec2 restAt(float under, float share) {
 	vec2 near = nearEnds(share);
-	return vec2(dot(ends.xz, near), mix(mix(under_mm, ends.y, near.x), ends.w, near.y));
+	return vec2(dot(ends.xz, near), mix(mix(under, ends.y, near.x), ends.w, near.y));
 }
-float thickAt(vec3 at, float share) {
+float upAt(vec3 at, float share) {
+	return smoothstep(0.0, ${glsl(NOSE)}, leadOf(at, share));
+}
+float roundedAt(float share) {
 	vec2 near = nearEnds(share);
 	float end = max(near.x, near.y);
-	return smoothstep(0.0, ${glsl(NOSE)}, leadOf(at, share)) * sqrt(1.0 - end * end);
+	return sqrt(1.0 - end * end);
+}
+float thickAt(vec3 at, float share) {
+	return upAt(at, share) * roundedAt(share);
+}
+float outAt(vec3 at, float share) {
+	float off = max(length(at.yz), 1e-6);
+	float done = mix(min(1.0, restAt(under_mm, share).y / off), 1.0, roundedAt(share));
+	return mix(min(done, restAt(core_mm, share).y / off), done, upAt(at, share));
 }
 vec3 pressed(vec3 at, float share) {
-	vec2 rest = restAt(share);
-	return vec3(at.x + rest.x, at.yz * mix(min(1.0, rest.y / max(length(at.yz), 1e-6)), 1.0, thickAt(at, share)));
+	return vec3(at.x + restAt(under_mm, share).x, at.yz * outAt(at, share));
 }`;
 
 /** Adds the front to a standard material's shaders: every vertex is pressed down as `pressed` says, and what is past the edge is not drawn, or what is less than `behind` turns behind it. */

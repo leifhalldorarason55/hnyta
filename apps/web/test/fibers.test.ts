@@ -18,7 +18,7 @@ import { makeShell, type SceneShell } from "../src/scene/ShellMesh";
 import { solidAt, stripsOf } from "../src/scene/strips";
 import { heldAt, makeTail, wideAt, type SceneTail } from "../src/scene/TailMesh";
 import { makeThread } from "../src/scene/ThreadMesh";
-import { coveredAt, FRONT_VERTEX, frontOf, restAt, SHELL_BEHIND, thickAt, woundAt, type BodyEnds } from "../src/scene/windingFront";
+import { coveredAt, FRONT_VERTEX, frontOf, outAt, restAt, SHELL_BEHIND, thickAt, woundAt, type BodyEnds } from "../src/scene/windingFront";
 
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
@@ -164,6 +164,7 @@ describe("the fibers' shader lines", () => {
     ]),
     span_mm: -6.9,
     underAt: () => 0.3,
+    coreAt: () => 0.3,
   };
   const made = (faint: boolean, wound = false): Shaders => {
     const shaders = standard();
@@ -226,10 +227,8 @@ describe("the fibers' shader lines", () => {
     for (const grown of [0.3, 0.55, 0.8]) {
       const wound = woundAt(grown, turns);
       const pressed = ([x, y, z]: readonly [number, number, number], share: number): Vector3 => {
-        const rest = restAt(turns, share, thorax.underAt(x), ends);
-        const down = Math.min(1, rest.radius_mm / Math.hypot(y, z));
-        const out = down + (1 - down) * thickAt(wound, turns, share, roundOf(y, z));
-        return new Vector3(x + rest.past_mm, y * out, z * out);
+        const out = outAt(wound, turns, share, roundOf(y, z), Math.hypot(y, z), thorax.underAt(x), thorax.coreAt(x), ends);
+        return new Vector3(x + restAt(turns, share, thorax.underAt(x), ends).past_mm, y * out, z * out);
       };
       for (const [set, quill] of [[bundle.barbs, 1], [bundle.barbules, 0]] as const) {
         const at = (p: number) => new Vector3().fromArray(set.positions, 3 * p);
@@ -269,7 +268,7 @@ describe("the fibers' shader lines", () => {
 
   it("are four programs of their own, which three.js keeps apart, and apart from a thread's and a shell's", () => {
     // The abdomen as it would be drawn without its fibers.
-    const { fibers, turns, underAt, ends, ...bare } = abdomen;
+    const { fibers, turns, underAt, coreAt, ends, ...bare } = abdomen;
     const plain: SceneShell = { ...bare, kind: "shell", look: shellLook(fibers.ramp) };
     const [mesh, shell] = [makeBody(abdomen).mesh, makeShell(plain).mesh];
     const keyed = [...makeFibers(tail.fibers).meshes, ...(mesh.children as Drawable[]), mesh, shell, makeThread(tail.thread).mesh];
@@ -378,6 +377,13 @@ describe("a body of fibers being wound", () => {
     expect(valueOf(all[1]!, "span_mm")).toBeCloseTo(-0.6 * L, 4);
   });
 
+  it("has a shell that mirrors nothing, since its front is lit as if it were seen edge on, and a lamp behind it would show on it", () => {
+    const lit = `${FIBER_CHUNKS.fragmentLight}\n\tmaterial.specularF90 = 0.0;\n\tmaterial.specularColorBlended = vec3(0.0);`;
+    expect(shadersOf(drawn.mesh).fragmentShader).toContain(lit);
+    // three.js still has what the lines set, and sets it itself in the chunk they come after.
+    for (const name of ["specularF90", "specularColorBlended"]) expect(ShaderChunk.lights_physical_fragment).toContain(`material.${name} = `);
+  });
+
   it("knows at every vertex how far out the surface under it is, so that its edge and its ends come down to that and not into the hook", () => {
     for (const { geometry } of [drawn.mesh, solid]) {
       const [at, under] = [geometry.getAttribute("position"), geometry.getAttribute("under_mm")];
@@ -387,6 +393,26 @@ describe("a body of fibers being wound", () => {
         // The body is over it everywhere: over the hook, the lead and the wire of the rib. At the bend it lies on that wire, where the tail is pinned under it.
         const off = Math.hypot(at.getY(v), at.getZ(v));
         if (!(under.getX(v) > 0.24 && under.getX(v) < off + (at.getX(v) > 0.94 * L ? 1e-6 : 0))) throw new Error(`vertex ${v} is not over the surface under it`);
+      }
+    }
+  });
+
+  it("comes down at its front to the thread on every side while it is wound, and not to the wire under the hook, so nobody looks in between the two", () => {
+    const thorax = layers.filter((layer) => layer.kind === "body")[1]!;
+    // The thread of the base is 0.27 mm out and the lead 0.62. The rib's wire is 0.18 thick, and the wing case's bunch 0.08.
+    for (const [body, stations, core_mm, higher_mm] of [
+      [abdomen, [0.95, 0.8, 0.6], 0.27, 0.1],
+      [thorax, [0.35, 0.3], 0.62, 0.05],
+    ] as const) {
+      const { mesh } = makeBody(body);
+      for (const station of stations) {
+        expect(body.coreAt(station * L)).toBeCloseTo(core_mm, 9);
+        expect(body.underAt(station * L)).toBeGreaterThan(core_mm + higher_mm);
+      }
+      for (const { geometry } of [mesh, ...(mesh.children as Drawable[])]) {
+        const [at, core] = [geometry.getAttribute("position"), geometry.getAttribute("core_mm")];
+        expect(core.count).toBe(at.count);
+        for (let v = 0; v < at.count; v += 7) if (Math.abs(core.getX(v) - body.coreAt(at.getX(v))) > 1e-6) throw new Error(`vertex ${v} has its core at ${core.getX(v)}`);
       }
     }
   });
@@ -457,7 +483,7 @@ describe("a body of fibers being wound", () => {
     const made = (from: number, to: number, r0_mm: number, r1_mm: number): SceneBody => {
       const built = fiberWrap({ material: "pt_fibers_natural", from, to, turns: 6, profile: { type: "linear", r0_mm, r1_mm } }, hook, stackSteps({ seed: 1, steps: [] }, hook, materials).surface, 1, materials);
       const at = (over: typeof built.over) => (x_mm: number) => profileRadiusAt(over, Math.min(1, Math.max(0, x_mm / L)));
-      return { kind: "body", key: "k", step: 0, shell: built.geometry, fibers: { bundle: built.fibers!, ramp: abdomen.fibers.ramp }, turns: 6, level: built.level, radiusAt: at(built.over), underAt: at(built.under), ends: bodyEnds(hook, built) };
+      return { kind: "body", key: "k", step: 0, shell: built.geometry, fibers: { bundle: built.fibers!, ramp: abdomen.fibers.ramp }, turns: 6, level: built.level, radiusAt: at(built.over), underAt: at(built.under), coreAt: at(built.under), ends: bodyEnds(hook, built) };
     };
     const backward = makeBody(made(0.4, 1, 0.8, 0.45));
     expect(valueOf(shadersOf(backward.mesh.children[0] as Drawable), "span_mm")).toBeCloseTo(0.6 * L, 4);

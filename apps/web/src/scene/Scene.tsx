@@ -361,6 +361,16 @@ function CameraRig({
     [armature.tyingLength_mm, aspect, box, camera, moveTo, surface],
   );
 
+  // three.js gives the canvas a whole number of pixels by rounding down, and draws on the nearest whole number of them. Once it has
+  // drawn into something else and come back, it rounds down there too. In a view whose size on the screen is no whole number of pixels
+  // the two are one apart, so the same moment would be another picture after the window changed size, or after another fly. Told to
+  // come back now, it rounds down at once.
+  const dpr = useThree((s) => s.viewport.dpr);
+  useEffect(() => {
+    gl.setRenderTarget(null);
+    invalidate();
+  }, [dpr, gl, height, invalidate, width]);
+
   // The window changed size: new zoom limits, with the camera brought inside them. A view nobody has
   // moved since it was fitted or focused is fitted or focused again for the new shape.
   useEffect(() => {

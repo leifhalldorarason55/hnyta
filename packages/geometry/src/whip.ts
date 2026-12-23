@@ -101,6 +101,7 @@ import { figure, shown } from "./shown";
 import { checkProfile, positive, sampleAtOrAfter, sampleAtOrBefore, WALL_MM } from "./surface";
 import { turnOf } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
+import { smooth } from "./vec3";
 import { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, onceRound, restingOn, ringed, type Shape, type ThreadWrapResult } from "./wrap";
 
 /** The parameters of a whip_finish step, as the schema defines them. */
@@ -173,12 +174,6 @@ const REACH_MM = 0.4;
 const LEAD = 0.15;
 
 const clamp = (value: number, least: number, most: number): number => Math.min(most, Math.max(least, value));
-
-/** From 0 to 1, gently at both ends. */
-const smooth = (t: number): number => {
-  const s = clamp(t, 0, 1);
-  return s * s * (3 - 2 * s);
-};
 
 /**
  * How far back the thread has gone when so many turns are on, in widths from

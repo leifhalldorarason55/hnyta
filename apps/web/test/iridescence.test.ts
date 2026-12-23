@@ -159,6 +159,17 @@ describe("iridescent fibers made ready to draw", () => {
     expect(shadersOf(tail).vertexShader).not.toMatch(/glint|ramp/);
   });
 
+  it("mirror as much less along their quill as they give off less where they do not glint, so the quills of a dark herl are not grey between its turns", () => {
+    const { uniforms, fragmentShader } = shadersOf(makeFibers(thorax.fibers).meshes[0]);
+    expect(uniforms).toMatchObject({ iridescence: { value: iridescence } });
+    expect(fragmentShader).toContain("material.specularF90 = 0.0400 * vQuill * (1.0 - iridescence);");
+    expect(fragmentShader).toContain("material.specularColorBlended *= vQuill * (1.0 - iridescence);");
+    expect(shadersOf(makeFibers(abdomen.fibers).meshes[0]).fragmentShader).not.toContain("(1.0 - iridescence)");
+    // three.js has an iridescence of its own, for soap and oil. It declares it only where a material asks for it, and none here does.
+    const declared = fragmentShader.replace(/#ifdef USE_IRIDESCENCE[\s\S]*?#endif/g, "").split("uniform float iridescence;").length - 1;
+    expect(declared).toBe(1);
+  });
+
   it("are programs of their own, by how many colours their ramp has, and wound or not", () => {
     const keysOf = (fibers: typeof thorax.fibers) => makeFibers(fibers).meshes.map(({ material }) => material.customProgramCacheKey());
     const wound = (makeBody(thorax).mesh.children as Drawable[]).map(({ material }) => material.customProgramCacheKey());

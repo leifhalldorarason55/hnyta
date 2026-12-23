@@ -1,12 +1,12 @@
 import type { WireGeometry } from "@hnyta/geometry";
-import { BufferAttribute, DynamicDrawUsage, MeshStandardMaterial, type Texture } from "three";
+import { BufferAttribute, DynamicDrawUsage, type Texture } from "three";
 import { isOn, segmentsFor, type Reveal } from "../play";
-import { toBufferGeometry } from "./ArmatureMesh";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
 import type { Look } from "./look";
 import { isWound, woundSpans } from "./reach";
 import { addReveal, type RevealUniform } from "./reveal";
-import { isMetal } from "./sky";
+import { lookMaterial } from "./sky";
 import { cutTo, endsOf } from "./wireEnds";
 
 /** One drawn coil of wire, as the scene gets it. */
@@ -31,14 +31,9 @@ export interface DrawnWire extends Drawn {
   readonly ends: Drawn["mesh"];
 }
 
-/** What a wire is drawn with: its look, and for a metal one the sky it reflects, on this wire's material alone (makeBead in BeadMesh.ts). The sky is not the wire's to dispose of. */
-export function wireMaterial(look: Look, sky: Texture | null): MeshStandardMaterial {
-  return new MeshStandardMaterial({ color: look.color, metalness: look.metalness, roughness: look.roughness, envMap: isMetal(look) ? sky : null });
-}
-
 /**
  * Makes a coil ready to draw. The typed arrays are shared with the geometry
- * package, not copied. `sky` is what a metal wire reflects (wireMaterial).
+ * package, not copied. `sky` is what a metal wire reflects (lookMaterial in sky.ts).
  *
  * The coil goes on by winding, and is drawn from its start as far as it has
  * been wound, as a thread is. It is wound where the step runner says it was,
@@ -49,7 +44,7 @@ export function makeWire(wire: SceneWire, sky: Texture | null): DrawnWire {
   const geometry = toBufferGeometry(wrap);
   geometry.setAttribute("u", new BufferAttribute(wrap.u, 1));
   const p: RevealUniform = { value: 1 };
-  const material = wireMaterial(wire.look, sky);
+  const material = lookMaterial(wire.look, sky);
   material.onBeforeCompile = (shaders) => addReveal(shaders, p);
 
   const discs = endsOf(wrap);

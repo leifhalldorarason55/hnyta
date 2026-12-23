@@ -102,13 +102,13 @@
  *   the armature the bare stretch between the rim and the thread widens by
  *   one turn's pitch: to about 0.16 mm on the size 14 hook for turns 0.15 mm
  *   apart.
- * - Four operations are seated so far, those built after a bead: the `from`
- *   and `to` of a thread_wrap, a fiber_wrap and a herl_wrap, against these
- *   edges, and the `from` and `to` of a wire_wrap, into the bore where it fits
- *   and against these edges where it does not. Bead steps are not seated.
- *   Single stations (`station`, `tagTo`) are not read yet: each later task
- *   that builds an operation with one settles how that operation reads it,
- *   and seats it on the side the thread is on (docs/BACKLOG.md).
+ * - What is seated so far is the span of a step that is wound after a bead and
+ *   the turns of a whip_finish, against these edges, and the span of a
+ *   wire_wrap, into the bore where it fits and against these edges where it
+ *   does not. A step that ties something in at one station (`station`,
+ *   `tagTo`) is not moved, and is refused where any of it lies under the bead.
+ *   Bead steps are not seated. The header of seating.ts names the operations
+ *   and gives the rule of each.
  * - A limit worth knowing: a step is seated because one of its ends lies
  *   under the bead, as the `from` of the nymph's lead wire does. A bead far
  *   enough back that both `from` and `to` are clear of it, one either side,

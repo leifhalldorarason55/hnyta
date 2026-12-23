@@ -102,7 +102,7 @@ import { figure, shown } from "./shown";
 import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { sinCos, turnOf } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { addScaled, combine, cross, distance, dot, length, normalize, orthonormalize, sub, type Vec3 } from "./vec3";
+import { addScaled, at3, combine, cross, distance, dot, length, normalize, orthonormalize, smooth, sub, type Vec3 } from "./vec3";
 import { MAX_WIRE_SEGMENTS, PITCH_TOLERANCE, tubeAlong, WIRE_SECTIONS_PER_TURN, WIRE_SIDES, type MiddlePoint, type WireGeometry } from "./wire";
 import { FREE_MM, wireAlong, type WireTieInResult } from "./wiretie";
 import { MAX_WRAP_TURNS } from "./wrap";
@@ -225,14 +225,6 @@ const SHADED = 0.35;
 const SHADED_FROM = 1.2;
 
 const TWO_PI = 2 * Math.PI;
-
-/** From 0 to 1, gently at both ends. */
-const smooth = (t: number): number => {
-  const s = Math.min(1, Math.max(0, t));
-  return s * s * (3 - 2 * s);
-};
-
-const at3 = (values: ArrayLike<number>, k: number): Vec3 => [values[3 * k]!, values[3 * k + 1]!, values[3 * k + 2]!];
 
 /**
  * Whether a rib_helix step waits for a generator that does not exist yet, and

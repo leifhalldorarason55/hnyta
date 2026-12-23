@@ -1,6 +1,7 @@
 import type { WrapGeometry } from "@hnyta/geometry";
-import { BufferAttribute, BufferGeometry, DoubleSide, FrontSide, MeshStandardMaterial } from "three";
+import { BufferAttribute, DoubleSide, MeshStandardMaterial } from "three";
 import { isOn, segmentsFor } from "../play";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
 import { ROUNDED_THREAD_FINISH, THREAD_FINISH } from "./look";
 import { isWound, woundSpans } from "./reach";
@@ -33,20 +34,17 @@ export interface SceneThread {
  */
 export function makeThread(thread: SceneThread): Drawn {
   const { wrap } = thread;
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(wrap.positions, 3));
-  geometry.setAttribute("normal", new BufferAttribute(wrap.normals, 3));
+  const geometry = toBufferGeometry(wrap);
   geometry.setAttribute("u", new BufferAttribute(wrap.u, 1));
-  geometry.setIndex(new BufferAttribute(wrap.indices, 1));
-  geometry.computeBoundingSphere();
   const p: RevealUniform = { value: 1 };
-  // A plain ribbon has an edge to each side. A whip finish's turns have walls down to what they lie on too, and until they are all on, the last one is seen from inside.
+  // A plain ribbon has an edge to each side. A whip finish's turns have walls down to what they lie on too.
   const perSection = wrap.vertexCount / wrap.sectionCount;
   const rounded = perSection > 2;
   const material = new MeshStandardMaterial({
     color: thread.color,
     ...(rounded ? ROUNDED_THREAD_FINISH : THREAD_FINISH),
-    side: rounded ? DoubleSide : FrontSide,
+    // At its outline the thread stands a thickness out from what it is on, and past its edges one sees the underside of the turns behind. Without it light would show in there.
+    side: DoubleSide,
     // The thread lies a thread's thickness out from what it is wound on. WebGL promises only 16 bits of depth,
     // and at that the two can come out at one depth, so the armature shows through. This pulls the thread forward,
     // by the smallest step in depth there is. The factor stays 0: it pulls a triangle by its slope, and one that is

@@ -18,6 +18,8 @@ export interface SceneWingCase {
   readonly spare: SceneFibers;
   /** Where both are in a pose. `held` is how much of the turns is wound that a later step lays over the legs, from 0 to 1, and is 0 where it is left out. */
   readonly at: (pose: WingPose, held?: number) => { readonly fibers: FiberBundle; readonly spare: FiberBundle };
+  /** Where the middles of both are in a pose, with nothing wound over the legs: the points alone, three numbers each. It is quicker than `at`. */
+  readonly lineAt: (pose: WingPose) => Float32Array;
   /** The index of the whip finish step whose turns hold the legs, alone in its list, if one does. */
   readonly changedBy?: readonly number[];
   /** The turns of thread that tie it down. */

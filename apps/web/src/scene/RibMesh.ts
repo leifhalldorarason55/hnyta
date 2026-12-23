@@ -1,12 +1,12 @@
 import type { RibPose, WireGeometry } from "@hnyta/geometry";
 import { DynamicDrawUsage, type BufferAttribute, type Texture } from "three";
 import { isOn, segmentsFor } from "../play";
-import { toBufferGeometry } from "./ArmatureMesh";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
 import type { Look } from "./look";
 import { onChange, ribPoseOf } from "./poses";
 import { isWound, woundSpans } from "./reach";
-import { wireMaterial } from "./WireMesh";
+import { lookMaterial } from "./sky";
 
 /** One drawn rib, as the scene gets it. */
 export interface SceneRib {
@@ -38,7 +38,7 @@ export function makeRib(layer: SceneRib, sky: Texture | null): Drawn {
   const { wire } = layer;
   // Its own copies of what a pose writes, because the finished rib's are the geometry package's.
   const geometry = toBufferGeometry({ positions: wire.positions.slice(), normals: wire.normals.slice(), indices: wire.indices });
-  const material = wireMaterial(layer.look, sky);
+  const material = lookMaterial(layer.look, sky);
   const mesh = layerMesh(geometry, material);
   const [positions, normals] = [geometry.getAttribute("position"), geometry.getAttribute("normal")] as [BufferAttribute, BufferAttribute];
   for (const attribute of [positions, normals]) attribute.setUsage(DynamicDrawUsage);

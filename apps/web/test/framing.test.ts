@@ -1,4 +1,4 @@
-import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, profileRadiusAt, ribAt, stackSteps, wingCaseAt, type FiberBundle, type Frame, type WingCaseResult, type WingPose } from "@hnyta/geometry";
+import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, profileRadiusAt, ribAt, stackSteps, wingCaseAt, wingLineAt, type FiberBundle, type Frame, type WingCaseResult, type WingPose } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern } from "@hnyta/schema";
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
@@ -874,7 +874,7 @@ describe("the box the view holds", () => {
 
   it("looks at enough of a wing case's poses: with ten times as many it would hold hardly more", () => {
     const [wing] = NYMPH.wings;
-    const seen = boundsOf(wingWay({ at: (pose) => wingCaseAt(wing!, pose) }));
+    const seen = boundsOf(wingWay({ lineAt: (pose) => wingLineAt(wing!, pose) }));
     const poses = [...Array.from({ length: 101 }, (_, i) => ({ fold: i / 100, collar: 0, sweep: 0 })), ...Array.from({ length: 41 }, (_, i) => ({ fold: 1, collar: 1, sweep: i / 40 }))];
     const all = poses.map((pose) => wingCaseAt(wing!, pose))
       .flatMap(({ fibers, spare }) => [boundsOf(fibers.barbs.positions), boundsOf(spare.barbs.positions)])

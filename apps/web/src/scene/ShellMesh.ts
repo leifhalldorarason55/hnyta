@@ -1,7 +1,7 @@
 import type { ShellGeometry } from "@hnyta/geometry";
 import { BufferAttribute, MeshStandardMaterial } from "three";
 import { cutAt, isOn, segmentsFor } from "../play";
-import { toBufferGeometry } from "./ArmatureMesh";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
 import type { Look } from "./look";
 import { isWound, woundSpans } from "./reach";

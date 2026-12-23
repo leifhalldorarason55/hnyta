@@ -1238,6 +1238,53 @@ describe("a wire that is tied in, and the rib it becomes", () => {
     expect(liesAt(0.77, { id: "turns", op: "whip_finish", params: { station: 0.8, turns: 6 } })).toBeCloseTo(0.27 + 0.09, 5);
   });
 
+  it("a body says how high the surface under it is all the way round, without a tail, a bunch or a wire that lies on one side of it alone", () => {
+    /** How far from the axis the core of the last step's body is at a station of it, and how far the highest there is. */
+    const coreAt = (station: number, ...before: Step[]): readonly [core_mm: number, highest_mm: number] => {
+      const last = run([base, ...before, fibers("last", 0.9, 0.5, { profile: { type: "constant", r_mm: 0.9 } })]).steps.at(-1);
+      if (last?.status !== "built" || last.kind !== "shell") throw new Error("the last body is built");
+      return [profileRadiusAt(last.core, station), profileRadiusAt(last.shell.under, station)];
+    };
+    const are = (core_mm: number, highest_mm: number) => [expect.closeTo(core_mm, 9), expect.closeTo(highest_mm, 9)];
+    // Nothing on one side: the core is the surface.
+    expect(coreAt(0.77)).toEqual(are(0.27, 0.27));
+    const round = fibers("round", 0.9, 0.6, { profile: { type: "constant", r_mm: 0.5 } });
+    expect(coreAt(0.77, round)).toEqual(are(0.5, 0.5));
+    // On top, under the hook, and both. The wire beds into the thread.
+    expect(coreAt(0.77, tailAt("tail", 0.8))).toEqual(are(0.27, 0.38));
+    expect(coreAt(0.77, bunchAt("bunch", 0.8))).toEqual(are(0.27, 0.38));
+    expect(coreAt(0.77, wire)).toEqual(are(0.27, 0.45));
+    expect(coreAt(0.77, tailAt("tail", 0.8), wire)).toEqual(are(0.27, 0.48));
+    // What goes all round after it does so at the height of the highest, and beside it the core is as it was.
+    expect(coreAt(0.77, wire, round)).toEqual(are(0.5, 0.5));
+    expect(coreAt(0.55, wire, round)).toEqual(are(0.27, 0.27));
+    expect(coreAt(0.77, bunchAt("bunch", 0.8), thread("more", { from: 0.6, to: 0.9, pitch_mm: 0.12 }))).toEqual(are(0.41, 0.41));
+    // Also a body that is no higher than what it covers.
+    expect(coreAt(0.77, tailAt("tail", 0.8), fibers("thin", 0.9, 0.6, { profile: { type: "constant", r_mm: 0.38 } }))).toEqual(are(0.38, 0.38));
+    // And one tied in on that starts from there.
+    expect(coreAt(0.77, round, bunchAt("bunch", 0.8))).toEqual(are(0.5, 0.61));
+  });
+
+  it("whatever goes all the way round over a tail raises what a later body's front comes down to as far as the surface itself: a bead, a coil, a rib, a wing case and a whip finish", () => {
+    const [start, tail, last] = [thread("start", { from: 0.6, to: 1, pitch_mm: 0.12 }), tailAt("tail", 0.8), fibers("last", 0.9, 0.55, { profile: { type: "constant", r_mm: 0.9 } })];
+    for (const [station, ...round] of [
+      [0.3, beadAt(0.3)],
+      [0.77, lead("weight", 0.65, 0.9, { material: LIBRARY_WIRE })],
+      [0.77, ribOf("coils", 0.9, 0.65, { turns: 6 })],
+      [0.72, bunchAt("bunch", 0.8), caseOf("case", "bunch", 0.8, 0.65)],
+      [0.78, { id: "turns", op: "whip_finish", params: { station: 0.8, turns: 6 } }],
+    ] as readonly [number, ...Step[]][]) {
+      const { steps } = run([start, tail, ...round, last]);
+      const name = round.at(-1)!.id;
+      expect(steps.map(({ status }) => status), name).toEqual(steps.map(() => "built"));
+      const [before, body] = [run([start, tail, ...round.slice(0, -1)]).surface, steps.at(-1)];
+      if (body?.status !== "built" || body.kind !== "shell") throw new Error("the last body is built");
+      const highest_mm = profileRadiusAt(body.shell.under, station);
+      expect(highest_mm, name).toBeGreaterThan(profileRadiusAt(before, station) + 0.02);
+      expect(profileRadiusAt(body.core, station), name).toBeCloseTo(highest_mm, 9);
+    }
+  });
+
   it("a wire is laid under the whole of a body, also where that is no thicker than the butts of a tail on top", () => {
     const thin = fibers("thin", 1, 0.5, { profile: { type: "constant", r_mm: 0.38 } });
     const { steps } = run([base, tailAt("tail", 1), thin, wireAt("wire", 1, { tagTo: 0.5 })]);

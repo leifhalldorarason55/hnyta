@@ -1,10 +1,20 @@
 /**
- * Minimal 3D vector helpers on plain tuples. Millimetres throughout.
+ * Minimal 3D vector helpers on plain tuples, and the one curve the generators
+ * share. Millimetres throughout.
  * Kept tiny on purpose: this package must not depend on a math or rendering
  * library. Only + - * / and Math.sqrt are used, so results are the same on
  * every JavaScript engine (see trig.ts).
  */
 export type Vec3 = readonly [x: number, y: number, z: number];
+
+/** The `k`th of the points or the ways that a buffer holds, three numbers each. */
+export const at3 = (values: ArrayLike<number>, k: number): Vec3 => [values[3 * k]!, values[3 * k + 1]!, values[3 * k + 2]!];
+
+/** From 0 to 1, gently at both ends. */
+export const smooth = (t: number): number => {
+  const s = Math.min(1, Math.max(0, t));
+  return s * s * (3 - 2 * s);
+};
 
 export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

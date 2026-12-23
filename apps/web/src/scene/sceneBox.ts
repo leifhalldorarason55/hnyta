@@ -19,12 +19,12 @@ const FOLD_POSES = 14;
 const SWEEP_POSES = 6;
 
 /** Where a wing case's fibers are, from the bunch as it was tied in to the legs in their place: the points of their middles, in a row of poses. */
-export function wingWay({ at }: Pick<SceneWingCase, "at">): Float64Array {
+export function wingWay({ lineAt }: Pick<SceneWingCase, "lineAt">): Float64Array {
   const poses = [
     ...Array.from({ length: FOLD_POSES + 1 }, (_, i) => ({ fold: i / FOLD_POSES, collar: 0, sweep: 0 })),
     ...Array.from({ length: SWEEP_POSES }, (_, i) => ({ fold: 1, collar: 1, sweep: (i + 1) / SWEEP_POSES })),
   ];
-  const places = poses.map((pose) => at(pose)).flatMap(({ fibers, spare }) => [fibers.barbs.positions, spare.barbs.positions]);
+  const places = poses.map(lineAt);
   const way = new Float64Array(places.reduce((sum, { length }) => sum + length, 0));
   let next = 0;
   for (const place of places) {
