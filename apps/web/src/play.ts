@@ -11,7 +11,9 @@
  * - a bead slides on;
  * - a coil of wire is wound, and is then pushed into its bead if it was wound
  *   away from its place (the geometry package's push_mm);
- * - thread is wound;
+ * - thread is wound, and so are the turns of a whip finish. The loose end that
+ *   the first thread is started over is trimmed on the way, and takes no time of
+ *   its own;
  * - a tail's fibers, or another bunch that is tied in, are laid on the
  *   armature, and the turns of thread that pin them are then wound;
  * - a wire is brought to its place under the armature, and the turns of thread
@@ -33,6 +35,9 @@
  *   thread's pace its turns would run together, and there are fewer of them;
  * - a rib is wound at 2 turns a second: there are only a few of them, far apart,
  *   and the eye can follow each one round;
+ * - a whip finish is wound at 1.5 turns a second, slower than any other thread:
+ *   there are only a few turns, and the legs going down under them are the thing
+ *   to see;
  * - a body grows slower still, 0.6 s for each turn of its fibers or its herl:
  *   it has only a few turns, and each is wide enough to follow round;
  * - a slide takes 2 s, long enough to follow the bead round the bend;
@@ -44,11 +49,11 @@
  *   because there are only two. Its tips take 1 s to be set;
  * - a slide, a push, a tail laid on, a wire brought or taken up, a fold and tips
  *   being set start and stop gently, as a hand does.
- * The Pheasant Tail Nymph's steps take 40.3 s: the bead 2 s, the lead 3.7 s and its
+ * The Pheasant Tail Nymph's steps take 43.6 s: the bead 2 s, the lead 3.7 s and its
  * push 0.8 s, the thread 6.7 s, the tail 1.2 s and its turns of thread 1 s,
  * the rib's wire 1.2 s and 3.4 s, the abdomen 3.6 s, the rib 0.6 s and 3 s, the
  * wing case's fibers 1.2 s and 1 s, the thorax 2.4 s, the wing case 1.5 s,
- * 0.6 s and 1 s, and nine gaps.
+ * 0.6 s and 1 s, the whip finish 2.7 s, and ten gaps.
  *
  * PROGRESS
  * Progress is the share of the whole time, gaps included, from 0, nothing on,
@@ -66,7 +71,7 @@
  * the next, because the tier at the vise needs to see the step for as long as
  * it takes to tie it.
  *
- * HOW A NEW OPERATION JOINS (a hackle, a whip finish)
+ * HOW A NEW OPERATION JOINS (a hackle, a dubbed body)
  * Give it a plan in planOf, which does not compile until every kind of built
  * step has one: a list of stretches, each with its duration. If it goes on in
  * a way that is not here yet, add a word for it to Move, as "grow" is there
@@ -77,9 +82,9 @@
  * without. The order, the gaps, the repeating, the slider's notches, Back and
  * Next and the step list come with it. No other rule here changes. A step that
  * changes what an earlier one laid down, as a wing case folds a bunch and
- * presses the herl under it, or a rib winds a wire that was tied in, is still
- * one part of its own: the earlier step's layer is told how far the later one
- * is (scene/layers.ts, showLayers).
+ * presses the herl under it, a rib winds a wire that was tied in, or a whip
+ * finish holds down the legs, is still one part of its own: the earlier step's
+ * layer is told how far the later one is (scene/layers.ts, showLayers).
  *
  * THE CONTROLS
  * - Next goes to the step after the one going on, and Back to the one before.
@@ -114,6 +119,9 @@ export const WIRE_TURNS_PER_SECOND = 3;
 
 /** How fast a rib is wound, in turns a second. */
 export const RIB_TURNS_PER_SECOND = 2;
+
+/** How fast a whip finish is wound, in turns a second. */
+export const WHIP_TURNS_PER_SECOND = 1.5;
 
 /** How long a body takes to grow by one turn of what it is wound from, in seconds. */
 export const GROW_S_PER_TURN = 0.6;
@@ -270,6 +278,8 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
     }
     case "wing_case":
       return { step, stretches: [foldOver(), tieDown(outcome.wingCase.wrap.totalTurns), setTips()] };
+    case "whip":
+      return { step, stretches: [windOn(outcome.whip.totalTurns, WHIP_TURNS_PER_SECOND)] };
     default:
       // A new kind of built step does not compile until it has a plan.
       return outcome satisfies never;

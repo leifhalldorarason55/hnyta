@@ -15,9 +15,10 @@
  * about beads.
  *
  * WHAT IS SEATED
- * A span: a `from` and a `to`. The runner seats the spans of the six
- * operations built after a bead so far: a thread_wrap, a fiber_wrap, a
- * herl_wrap, a rib_helix and a wing_case with `seatSpan`, and a wire_wrap with
+ * A span: a `from` and a `to`, and the turns of a whip_finish, which has one
+ * station (seatTurns). The runner seats the spans of the six other operations
+ * that are wound after a bead so far: a thread_wrap, a fiber_wrap, a herl_wrap,
+ * a rib_helix and a wing_case with `seatSpan`, and a wire_wrap with
  * `seatSlidSpan`. The span's two stations are all that is moved. A body
  * shell's profile goes over the span as seated (shell.ts, S2), so the Pheasant
  * Tail Nymph's thorax, which the pattern ends at station 0.1, under the bead,
@@ -25,7 +26,7 @@
  * Its wing case, which the pattern ends there too, is tied down behind the
  * bead in the same way. Bead steps are not seated.
  *
- * A SINGLE STATION IS NOT MOVED: heldClear
+ * A STATION SOMETHING IS TIED IN AT IS NOT MOVED: heldClear
  * A tail is tied in at one station, with its bind in front of it (tail.ts, T1
  * and T2). Moving it would move the tail along the hook, which is the
  * pattern's to say. So a tail_tie_in whose bind lies under a bead anywhere,
@@ -38,6 +39,19 @@
  * the far end of its bind, and is not moved either. The fibers of
  * the Pheasant Tail Nymph's wing case are held from station 0.3049 to 0.4, which is clear of the
  * bead, and its wire from 0.55 to 1.
+ *
+ * EXCEPT THE LAST TURNS: seatTurns
+ * A whip_finish has one station too, and no later step says it again. It ties
+ * the fly off as near to the front as there is room, so its turns are moved,
+ * whole. They lie in front of their station (whip.ts, K1). Where part of that
+ * is in front of the tying zone, they begin at its front end. Where any of it
+ * then lies under a bead, they rest against the bead, behind it, or in front of
+ * it where the bead keeps all behind it. With a second bead right behind the
+ * first they go behind that one too, whatever the order the two were built in,
+ * for each move is looked at afresh. A step is refused where its turns reach
+ * past the rear end of the zone, and where the room between two beads is too
+ * small for them. The Pheasant Tail Nymph's station 0.08 is under the bead,
+ * and its four turns are built from the keep-out's edge at 0.2157 to 0.2574.
  *
  * THE CASES OF seatSpan, for each keep-out in the order the beads were built
  * A station x is under a bead when it lies strictly between the keep-out's
@@ -151,10 +165,10 @@ export interface KeepOut extends KeepOutEdges {
   readonly by: string;
 }
 
-/** One move of one end of a span, made to rest it against a bead or to take it into a bead's bore. */
+/** One move of one end of a span, or of a step's one station, made to rest it against a bead or to take it into a bead's bore. */
 export interface Seated {
   /** Which of the step's stations was moved. */
-  readonly field: "from" | "to";
+  readonly field: "from" | "to" | "station";
   /** The station the step gives. */
   readonly asked: number;
   /** The station that end is built at after this move. */
@@ -253,6 +267,32 @@ export function heldClear(held: { readonly from: number; readonly to: number }, 
     `the step is held on the armature from ${from} ${figure(held.from)} to ${to} ${figure(held.to)}, and the bead ${shown(met.by)} keeps the tying zone ${reachOf(met)}: ` +
     "nothing is tied in on a bead, so use a station further from it"
   );
+}
+
+/** Where some turns lie, as stations, front first, and what was moved to rest them against a bead. */
+export interface SeatedTurns {
+  readonly from: number;
+  readonly to: number;
+  readonly seated: readonly Seated[];
+}
+
+/**
+ * Finds room for turns that lie side by side in front of a step's one station,
+ * `wide` of the zone altogether: with their rear edge at `ends` if they can,
+ * and otherwise as near to it as they can (the header has the cases). `asked`
+ * is the station the step gives. Undefined where there is no room for them.
+ */
+export function seatTurns(asked: number, ends: number, wide: number, keepOuts: readonly KeepOut[]): SeatedTurns | undefined {
+  let [from, to] = ends < wide ? [0, wide] : [ends - wide, ends];
+  const seated: Seated[] = [];
+  const met = (): KeepOut | undefined => keepOuts.find(({ front, rear }) => (rear === null || from < rear) && (front === null || to > front));
+  // Each move is clear of the bead it is made for, so there are no more of them than beads, unless there is no room between two.
+  for (let bead = met(); bead !== undefined; bead = met()) {
+    if (seated.length === keepOuts.length) return undefined;
+    [from, to] = bead.rear !== null ? [bead.rear, bead.rear + wide] : [bead.front! - wide, bead.front!];
+    seated.push({ field: "station", asked, at: to, against: "bead", by: bead.by });
+  }
+  return from >= 0 && to <= 1 ? { from, to, seated } : undefined;
 }
 
 /**

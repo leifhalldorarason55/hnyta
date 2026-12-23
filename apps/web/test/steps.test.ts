@@ -5,7 +5,7 @@ import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
-import { CATALOGS, LOCALES } from "../src/i18n/catalog";
+import { CATALOGS, LOCALES, type Locale } from "../src/i18n/catalog";
 import { inTurn, nextPlay, slideOn, THREAD_TURNS_PER_SECOND, timelineOf, whereAt, windOn, type PlayState, type Timeline } from "../src/play";
 import { arrivalWords, drawnCount, finishedWords, materialOf, MOVE_TEXT, noteLines, OP_NAME, progressWords, SEATED_TEXT, seatedLines, sliderWords, STATE_TEXT, stationsOf, stepLines, stillSaid, wordsOf, type Said } from "../src/steps";
 
@@ -25,8 +25,11 @@ const [nymphBead, nymphLead, nymphBase, nymphTail] = outcomesOf(nymph) as [StepO
 const [nymphAbdomen, nymphThorax] = [outcomesOf(nymph)[5]!, outcomesOf(nymph)[8]!];
 /** The fibers its wing case is folded from, tied in, and the wing case, which the pattern ends under the bead, as it does its thorax. */
 const [nymphBunch, nymphCase] = [outcomesOf(nymph)[7]!, outcomesOf(nymph)[9]!];
-/** Its whip finish, a step that no generator builds yet. */
+/** Its whip finish, which the pattern puts under the bead too. */
 const nymphWhip = outcomesOf(nymph)[10]!;
+/** A hackle, a step that no generator builds yet. */
+const hackle: Step = { id: "hackle", op: "hackle_collar", params: { material: "hackle_cock_ginger", station: 0.3, turns: 3 } };
+const [notBuilt] = outcomesOf(nymph, [hackle]) as [StepOutcome];
 /** The rib's wire tied in, and the rib itself. */
 const [nymphRibTie, nymphRib] = [outcomesOf(nymph)[4]!, outcomesOf(nymph)[6]!];
 /** The nymph's thread base as it was before the lead wire, from under the bead and right behind the bead step: the runner moves its start behind the bead. */
@@ -72,7 +75,7 @@ describe("a step's material", () => {
 });
 
 describe("the outcomes these tests use", () => {
-  it("are the runner's own: a bead, a coil of wire, a thread, a thread moved to rest against the bead, a tail, two body shells, a bunch tied in and the wing case folded from it, a wire tied in and the rib it becomes, a step not built yet, and four refused", () => {
+  it("are the runner's own: a bead, a coil of wire, a thread, a thread moved to rest against the bead, a tail, two body shells, a bunch tied in and the wing case folded from it, a wire tied in and the rib it becomes, a whip finish, a step not built yet, and four refused", () => {
     expect(nymphBead).toMatchObject({ status: "built", kind: "bead" });
     expect(nymphLead).toMatchObject({ status: "built", kind: "wire" });
     expect(nymphBase).toMatchObject({ status: "built", kind: "thread" });
@@ -84,7 +87,8 @@ describe("the outcomes these tests use", () => {
     expect(nymphCase).toMatchObject({ status: "built", kind: "wing_case", step: { op: "wing_case" } });
     expect(nymphRibTie).toMatchObject({ status: "built", kind: "wire_tie_in", step: { op: "tie_in" } });
     expect(nymphRib).toMatchObject({ status: "built", kind: "rib", step: { op: "rib_helix" } });
-    expect(nymphWhip).toMatchObject({ status: "not_built", step: { op: "whip_finish" } });
+    expect(nymphWhip).toMatchObject({ status: "built", kind: "whip", step: { op: "whip_finish" } });
+    expect(notBuilt).toMatchObject({ status: "not_built", step: { op: "hackle_collar" } });
     expect(movedThenRefused.status).toBe("refused");
     expect(refusedBead.status).toBe("refused");
     expect(refusedFibers).toMatchObject({ status: "refused", step: { op: "fiber_wrap" } });
@@ -94,7 +98,7 @@ describe("the outcomes these tests use", () => {
 
 describe("the count of steps drawn", () => {
   it("counts the built steps out of all of them", () => {
-    expect(drawnCount([nymphWhip, refusedBead, nymphWhip])).toEqual({ drawn: 0, total: 3 });
+    expect(drawnCount([notBuilt, refusedBead, notBuilt])).toEqual({ drawn: 0, total: 3 });
     expect(drawnCount([])).toEqual({ drawn: 0, total: 0 });
   });
 
@@ -104,13 +108,14 @@ describe("the count of steps drawn", () => {
     expect(drawnCount([nymphLead])).toEqual({ drawn: 1, total: 1 });
     expect(drawnCount([nymphTail])).toEqual({ drawn: 1, total: 1 });
     expect(drawnCount([nymphRibTie, nymphRib])).toEqual({ drawn: 2, total: 2 });
-    expect(drawnCount([nymphWhip, nymphBase, movedThenRefused, nymphBead, nymphWhip])).toEqual({ drawn: 2, total: 5 });
+    expect(drawnCount([nymphWhip])).toEqual({ drawn: 1, total: 1 });
+    expect(drawnCount([notBuilt, nymphBase, movedThenRefused, nymphBead, notBuilt])).toEqual({ drawn: 2, total: 5 });
   });
 
-  it("counts the nymph's bead, lead, thread, tail, abdomen, wing case fibers, thorax and wing case, its wire and its rib, ten of its eleven steps, and the Red Frances's thread", () => {
-    expect(drawnCount(outcomesOf(nymph))).toEqual({ drawn: 10, total: nymph.steps.length });
+  it("counts every one of the nymph's eleven steps, and the Red Frances's thread and whip finish", () => {
+    expect(drawnCount(outcomesOf(nymph))).toEqual({ drawn: 11, total: nymph.steps.length });
     expect(nymph.steps).toHaveLength(11);
-    expect(drawnCount(outcomesOf(frances))).toEqual({ drawn: 1, total: frances.steps.length });
+    expect(drawnCount(outcomesOf(frances))).toEqual({ drawn: 2, total: frances.steps.length });
   });
 });
 
@@ -155,6 +160,12 @@ describe("the line for a step that was moved", () => {
     expect(seatedLines(nymphThorax)).toEqual(["step.seated.bead"]);
   });
 
+  it("is added to the nymph's whip finish, which the pattern puts under the bead and which is wound right behind it", () => {
+    if (nymphWhip.status !== "built" || nymphWhip.kind !== "whip") throw new Error("the whip finish is built, as a whip");
+    expect(nymphWhip.seated).toHaveLength(1);
+    expect(seatedLines(nymphWhip)).toEqual(["step.seated.bead"]);
+  });
+
   it("is added to a step that was moved and then refused", () => {
     if (movedThenRefused.status !== "refused") throw new Error("the short thread base is refused");
     expect(movedThenRefused.seated).toHaveLength(1);
@@ -180,14 +191,14 @@ describe("the line for a step that was moved", () => {
   it("is not added to a step that was not moved: a bead, a tail, a step not built yet, a refused step, or a thread clear of every bead", () => {
     expect(seatedLines(nymphBead)).toEqual([]);
     expect(seatedLines(nymphTail)).toEqual([]);
-    expect(seatedLines(nymphWhip)).toEqual([]);
+    expect(seatedLines(notBuilt)).toEqual([]);
     expect(seatedLines(refusedBead)).toEqual([]);
     for (const outcome of outcomesOf(frances)) expect(seatedLines(outcome), outcome.step.id).toEqual([]);
     // The nymph's thread starts behind the lead, clear of the bead, and so does its abdomen. Only its lead wire, its
-    // thorax and the wing case over that are moved.
+    // thorax, the wing case over that and the whip finish are moved.
     expect(seatedLines(nymphBase)).toEqual([]);
     expect(seatedLines(nymphAbdomen)).toEqual([]);
-    expect(outcomesOf(nymph).filter((outcome) => seatedLines(outcome).length > 0)).toEqual([nymphLead, nymphThorax, nymphCase]);
+    expect(outcomesOf(nymph).filter((outcome) => seatedLines(outcome).length > 0)).toEqual([nymphLead, nymphThorax, nymphCase, nymphWhip]);
   });
 });
 
@@ -213,9 +224,9 @@ describe("the lines under a step in the list", () => {
     }
   });
 
-  it("are the line for a move alone for a bead, a wire, a thread, a tail, a bunch tied in, a wire tied in, a rib and a wing case, and for a step that is not drawn", () => {
-    expect([nymphBead, nymphLead, nymphBase, nymphTail, nymphWhip].map(noteLines)).toEqual([[], ["step.seated.bore"], [], [], []]);
-    expect([nymphBunch, nymphRibTie, nymphRib, nymphCase].map(noteLines)).toEqual([[], [], [], ["step.seated.bead"]]);
+  it("are the line for a move alone for a bead, a wire, a thread, a tail, a bunch tied in, a wire tied in, a rib, a wing case and a whip finish, and for a step that is not drawn", () => {
+    expect([nymphBead, nymphLead, nymphBase, nymphTail, notBuilt].map(noteLines)).toEqual([[], ["step.seated.bore"], [], [], []]);
+    expect([nymphBunch, nymphRibTie, nymphRib, nymphCase, nymphWhip].map(noteLines)).toEqual([[], [], [], ["step.seated.bead"], ["step.seated.bead"]]);
     expect(noteLines(movedThread)).toEqual(["step.seated.bead"]);
     // A refused step has no shape, plain or not: least of all a body, which would have had one.
     expect(noteLines(refusedFibers)).toEqual([]);
@@ -237,7 +248,7 @@ describe("the nymph's list, line by line", () => {
     ];
   };
 
-  it("says in English that the bead, the lead, the thread, the tail, the body, the rib with its tie-in and the wing case are drawn, that the whip finish is not, and that the lead was pushed into the bead and the thorax and the wing case moved to rest against it", () => {
+  it("says in English that every step is drawn, and that the lead was pushed into the bead and the thorax, the wing case and the whip finish moved to rest against it", () => {
     expect(outcomesOf(nymph).map((outcome) => saysOf(outcome, "en"))).toEqual([
       ["Bead", "Tungsten bead, copper, 3.0 mm", "Drawn"],
       ["Wire wrap", "Lead wire, 0.38 mm", "Drawn", "Pushed into the bead"],
@@ -249,8 +260,10 @@ describe("the nymph's list, line by line", () => {
       ["Tie-in", "Pheasant tail fibers, natural", "Drawn"],
       ["Herl wrap", "Peacock herl", "Drawn", CATALOGS.en["step.seated.bead"]],
       ["Wing case", "Drawn", CATALOGS.en["step.seated.bead"]],
-      ["Whip finish", "Not drawn yet"],
+      ["Whip finish", "Drawn", CATALOGS.en["step.seated.bead"]],
     ]);
+    // And of a step that no generator builds yet, that it is not.
+    expect(saysOf(notBuilt, "en").at(-1)).toBe("Not drawn yet");
   });
 
   it("says the same in Icelandic", () => {
@@ -260,6 +273,7 @@ describe("the nymph's list, line by line", () => {
     expect(saysOf(nymphThorax, "is").slice(-3)).toEqual(["Páfuglsfanir", "Teiknað", CATALOGS.is["step.seated.bead"]]);
     expect(saysOf(nymphBunch, "is").slice(-2)).toEqual(["Fasanafanir, náttúrulegar", "Teiknað"]);
     expect(saysOf(nymphCase, "is")).toEqual(["Vængslíður", "Teiknað", CATALOGS.is["step.seated.bead"]]);
+    expect(saysOf(nymphWhip, "is")).toEqual(["Lokahnútur", "Teiknað", CATALOGS.is["step.seated.bead"]]);
   });
 });
 
@@ -278,6 +292,7 @@ describe("the step being tied", () => {
       { step: 7, place: "Step 8 of 11: Tie-in", text: nymph.steps[7]!.text!.en },
       { step: 8, place: "Step 9 of 11: Herl wrap", text: "Wrap peacock herl to build a full thorax." },
       { step: 9, place: "Step 10 of 11: Wing case", text: nymph.steps[9]!.text!.en },
+      { step: 10, place: "Step 11 of 11: Whip finish", text: nymph.steps[10]!.text!.en },
     ]);
   });
 
@@ -294,15 +309,27 @@ describe("the step being tied", () => {
       "Skref 8 af 11: Festing",
       "Skref 9 af 11: Fanavafningur",
       "Skref 10 af 11: Vængslíður",
+      "Skref 11 af 11: Lokahnútur",
     ]);
-    expect(lines.map(({ text }) => text)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => nymph.steps[step]!.text!.is));
+    expect(lines.map(({ text }) => text)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((step) => nymph.steps[step]!.text!.is));
   });
 
-  it("counts a step's place among every step of the pattern, drawn or not, and gives no line for one that is not drawn", () => {
-    // The whip finish, which has no generator yet, before the bead.
-    const steps = [nymph.steps[10]!, nymph.steps[0]!];
+  it("counts a step's place among every step of the pattern, drawn or not, and gives no line for one that is not drawn, but says so with the next one that is", () => {
+    // A hackle, which has no generator yet, before the bead.
+    const steps = [hackle, nymph.steps[0]!];
     const lines = stepLines({ ...nymph, steps }, timelineOf(outcomesOf(nymph, steps)), wordsOf("en"));
-    expect(lines).toEqual([{ step: 1, place: "Step 2 of 2: Bead", text: "Slide the bead onto the hook, small hole first." }]);
+    expect(lines).toEqual([{ step: 1, place: "Step 2 of 2: Bead", gap: "Step 1 is not drawn yet.", text: "Slide the bead onto the hook, small hole first." }]);
+  });
+
+  it("says which steps Next goes past: none of the nymph's, and seven of the Red Frances's, whose thread is followed by its head", () => {
+    expect(stepLines(nymph, timelineOf(outcomesOf(nymph)), wordsOf("en")).filter(({ gap }) => gap !== undefined)).toEqual([]);
+    const gaps = (locale: Locale) => stepLines(frances, timelineOf(outcomesOf(frances)), wordsOf(locale)).map(({ step, gap }) => [step, gap]);
+    expect(gaps("en")).toEqual([[0, undefined], [8, "Steps 2 to 8 are not drawn yet."]]);
+    expect(gaps("is")).toEqual([[0, undefined], [8, "Skref 2 til 8 eru ekki teiknuð enn."]]);
+    // Two that are not drawn one after another are many, and each gap is told with the step after it. What comes after the last one is told of the finished fly.
+    const [bead, lead] = [nymph.steps[0]!, nymph.steps[1]!];
+    const steps = [bead, hackle, { ...hackle, id: "second" }, lead, { ...hackle, id: "third" }];
+    expect(stepLines({ ...nymph, steps }, timelineOf(outcomesOf(nymph, steps)), wordsOf("en")).map(({ gap }) => gap)).toEqual([undefined, "Steps 2 to 3 are not drawn yet."]);
   });
 
   it("shows its place alone when the pattern has no text for it, and the pattern's own language when it has none in the tier's", () => {
@@ -343,15 +370,28 @@ describe("what is read out when a button moves the tying", () => {
   it("after the last step, is that the fly is finished, or how much of it is drawn so far, and back from there the last step's again", () => {
     const last = { ...bare, playing: true, progress: 1 };
     const rest = press(last, 1, false);
-    expect(says(rest)).toBe("The fly so far, with 10 of its 11 steps drawn");
-    expect(says(rest, "is")).toBe("Flugan hingað til. Teiknuð skref: 10 af 11");
+    expect(says(rest)).toBe("The finished fly");
+    expect(says(rest, "is")).toBe("Fullhnýtt fluga");
+    expect(finishedWords(outcomesOf(frances), wordsOf("en"))).toBe("The fly so far, with 2 of its 9 steps drawn");
+    expect(finishedWords(outcomesOf(frances), wordsOf("is"))).toBe("Flugan hingað til. Teiknuð skref: 2 af 9");
     // Icelandic would bend the word for "drawn" after a one, so the words stand clear of the number.
-    expect(finishedWords(outcomesOf(frances), wordsOf("is"))).toBe("Flugan hingað til. Teiknuð skref: 1 af 9");
-    expect(finishedWords(outcomesOf(frances), wordsOf("en"))).toBe("The fly so far, with 1 of its 9 steps drawn");
+    const one = [nymphBase, notBuilt];
+    expect(finishedWords(one, wordsOf("is"))).toBe("Flugan hingað til. Teiknuð skref: 1 af 2");
+    expect(finishedWords(one, wordsOf("en"))).toBe("The fly so far, with 1 of its 2 steps drawn");
     expect(says(press(rest, -1, false))).toBe(says(last));
-    expect(says(last)).toMatch(/^Step 10 of 11: /);
-    const drawn = outcomesOf(nymph).filter(({ status }) => status === "built");
-    expect(LOCALES.map((locale) => finishedWords(drawn, wordsOf(locale)))).toEqual(["The finished fly", "Fullhnýtt fluga"]);
+    expect(says(last)).toMatch(/^Step 11 of 11: /);
+    // One step that is not drawn, and it is not finished.
+    expect(finishedWords([...outcomesOf(nymph), notBuilt], wordsOf("en"))).toBe("The fly so far, with 11 of its 12 steps drawn");
+  });
+
+  it("says which steps Next went past, between the step's place and its text", () => {
+    const steps = timelineOf(outcomesOf(frances));
+    const arrivesAt = (locale: Locale) => {
+      const first: PlayState = nextPlay(start, { type: "step", way: 1, timeline: steps, reducedMotion: true });
+      return arrivalWords(first, steps, stepLines(frances, steps, wordsOf(locale)), "", "tube", wordsOf(locale));
+    };
+    expect(arrivesAt("en")).toBe(`Step 9 of 9: Whip finish. Steps 2 to 8 are not drawn yet. ${frances.steps[8]!.text!.en}`);
+    expect(arrivesAt("is")).toBe(`Skref 9 af 9: Lokahnútur. Skref 2 til 8 eru ekki teiknuð enn. ${frances.steps[8]!.text!.is}`);
   });
 
   it("back from the first step, says that the hook or the tube is bare, and not what it said when the bead went on", () => {
@@ -389,7 +429,7 @@ describe("what is read out when a button moves the tying", () => {
 describe("what the progress slider says", () => {
   const timeline = timelineOf(outcomesOf(nymph));
   const says = (time_s: number, locale: (typeof LOCALES)[number], of: Timeline = timeline) => progressWords(whereAt(of, time_s / of.total_s)!, nymph.steps, wordsOf(locale));
-  const [, lead, thread, tail, wire, abdomen, rib, bunch, thorax, wing] = timeline.parts;
+  const [, lead, thread, tail, wire, abdomen, rib, bunch, thorax, wing, whip] = timeline.parts;
 
   it("names the step, and says how far it is: a share for what slides, is pushed, laid on, brought or taken up, folded over or set in place, a turn for what is wound, built up or tied down", () => {
     expect(says(0, "en")).toBe("Step 1 of 11, Bead: 0% of the way on");
@@ -415,7 +455,10 @@ describe("what the progress slider says", () => {
     expect(says(wing!.start_s + 0.75, "en")).toBe("Step 10 of 11, Wing case: folded over the body, 50%");
     expect(says(wing!.start_s + 1.5 + 0.1, "en")).toBe("Step 10 of 11, Wing case: tied down, turn 1 of 2");
     expect(says(wing!.start_s + 2.1 + 0.5, "en")).toBe("Step 10 of 11, Wing case: tips set in place and trimmed, 50%");
-    expect(says(timeline.total_s, "en")).toBe("Step 10 of 11, Wing case: tips set in place and trimmed, 100%");
+    expect(says(wing!.end_s, "en")).toBe("Step 10 of 11, Wing case: tips set in place and trimmed, 100%");
+    expect(says(whip!.start_s, "en")).toBe("Step 11 of 11, Whip finish: turn 0 of 4");
+    expect(says(whip!.start_s + 1, "en")).toBe("Step 11 of 11, Whip finish: turn 2 of 4");
+    expect(says(timeline.total_s, "en")).toBe("Step 11 of 11, Whip finish: turn 4 of 4");
   });
 
   it("at rest after the last step, says what the panel says, and not that the last step is still going on", () => {
@@ -455,7 +498,8 @@ describe("what the progress slider says", () => {
     expect(says(thorax!.end_s, "is")).toBe("Skref 9 af 11, Fanavafningur: búkur byggður upp, vafningur 4 af 4");
     expect(says(wing!.start_s + 0.75, "is")).toMatch(/^Skref 10 af 11, Vængslíður: lagt fram yfir búkinn, 50\s?%$/);
     expect(says(wing!.start_s + 1.5 + 0.1, "is")).toBe("Skref 10 af 11, Vængslíður: hnýtt niður, vafningur 1 af 2");
-    expect(says(timeline.total_s, "is")).toMatch(/^Skref 10 af 11, Vængslíður: oddum komið fyrir og þeir snyrtir, 100\s?%$/);
+    expect(says(wing!.end_s, "is")).toMatch(/^Skref 10 af 11, Vængslíður: oddum komið fyrir og þeir snyrtir, 100\s?%$/);
+    expect(says(timeline.total_s, "is")).toBe("Skref 11 af 11, Lokahnútur: vafningur 4 af 4");
   });
 
   it("has a message of its own for each way a step goes on, in every language, and leaves none of its placeholders showing", () => {

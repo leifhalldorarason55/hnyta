@@ -19,9 +19,11 @@
  * bare armature and as the runner builds them over the coil and up to the
  * bead, and the fibers: a tail with the turns that pin it, a bunch that is
  * tied in, a wing case with some of its poses, and the fibers and the herl
- * wound on a body, as the runner builds them with their steps' own seeds. Last
+ * wound on a body, as the runner builds them with their steps' own seeds. Then
  * come a wire that is tied in and the rib it is wound into, with some of the
- * rib's poses and the fibers it catches.
+ * rib's poses and the fibers it catches. Last come the turns that finish the
+ * fly, with the legs under them and the herl beside them on the way and at the
+ * end, and the loose end the thread starts with.
  *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
@@ -35,9 +37,11 @@ import {
   bead,
   buildArmature,
   caughtUnder,
+  fibersNow,
   fiberWrap,
   herlWrap,
   pressedUnder,
+  pressedByTurns,
   PROFILE_SAMPLES,
   RIB_DONE,
   ribAt,
@@ -47,6 +51,7 @@ import {
   tailTieIn,
   threadWrap,
   tieIn,
+  whipFinish,
   WING_DONE,
   wingCase,
   wingCaseAt,
@@ -64,10 +69,13 @@ import {
   type ShellResult,
   type TailResult,
   type TailTieInParams,
+  type ThreadEnd,
   type ThreadWrapParams,
   type ThreadWrapResult,
   type TieInParams,
   type TieInResult,
+  type WhipFinishParams,
+  type WhipFinishResult,
   type WingCaseParams,
   type WingCaseResult,
   type WingPose,
@@ -76,7 +84,7 @@ import {
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, beadCases, foldCases, hexTube, library, materials, nymph, patterns, plasticTube, ribCases, shellCases, tailCases, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
+import { armatureCases, beadCases, foldCases, hexTube, library, materials, nymph, patterns, plasticTube, ribCases, shellCases, tailCases, threadPatterns, whipCases, wireCases, withBeads, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -917,5 +925,99 @@ describe("recorded ribs", () => {
     const moved = structuredClone(made.geometry);
     moved.positions[5]! += 1e-3;
     expect(tubeFingerprint(moved)).not.toBe(tubeFingerprint(made.geometry));
+  });
+});
+
+/** A fingerprint of everything a whip_finish makes: the thread and its surface as any other thread's, and its own numbers. */
+function whipFingerprint(result: WhipFinishResult): string {
+  const hash = createHash("sha256");
+  hash.update(wrapFingerprint(result));
+  const { totalTurns, turns, span, band_mm, level_mm, width_mm } = result;
+  hash.update(Buffer.from(Float64Array.of(totalTurns, turns, span.from, span.to, ...band_mm, level_mm, width_mm).buffer));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** A fingerprint of the loose end a thread starts with. */
+const endFingerprint = ({ cord, radius_mm, heldPieces, leaves_mm }: ThreadEnd): string =>
+  createHash("sha256")
+    .update(tubeFingerprint(cord))
+    .update(Buffer.from(Float64Array.of(radius_mm, heldPieces, ...leaves_mm).buffer))
+    .digest("hex")
+    .slice(0, 16);
+
+/** Each library whip_finish, as the step runner builds it: the thread, and then the fibers of the wing case it holds and of each body it presses, when it is done and with 1.4 of its turns on. Recorded when the whip finish came. */
+const STACKED_WHIPS: Record<string, readonly string[]> = {
+  "pheasant-tail-nymph-bh whip": ["19daf8c7c697cfb0", "721a507ff34b3649", "57770c2afa9ab996", "f4841e39149885f6", "80ba366aeea6bf4a"],
+  "red-frances-tube head": ["dc97c02144381cca"],
+};
+
+/** Made-up ones on a bare armature, for what the library's do not have: one turn, many turns at the front end, a round tube, the default count. */
+const MADE_WHIPS: readonly { name: string; armature: Armature; size: string; params: WhipFinishParams; legs_mm?: number }[] = [
+  { name: "one turn at station 0.5 of the size 14 hook", armature: nymph, size: "14", params: { station: 0.5, turns: 1 } },
+  { name: "12 turns at the front end of the 10 mm hex tube, over legs", armature: hexTube, size: "10mm", params: { station: 0, turns: 12 }, legs_mm: 0.08 },
+  { name: "the turns a step gets that gives none, at the rear end of the 25 mm round tube", armature: plasticTube, size: "25mm", params: { station: 1 } },
+];
+const MADE_WHIP_PRINTS: Record<string, string> = {
+  "one turn at station 0.5 of the size 14 hook": "b03ce7e0b14e12b1",
+  "12 turns at the front end of the 10 mm hex tube, over legs": "39d1b56a9407a2ab",
+  "the turns a step gets that gives none, at the rear end of the 25 mm round tube": "89d71ba8dabeda56",
+};
+
+/** The loose end of the first thread of each library pattern, and of the made-up one's. Recorded when it came. */
+const THREAD_ENDS: Record<string, string> = {
+  "pheasant-tail-nymph-bh base": "fdbf7781840d6f6b",
+  "red-frances-tube base": "5d055e1b1ce5b66b",
+  "bead-then-thread base": "efa68c734982113e",
+};
+
+describe("recorded whip finishes, and the end the thread starts with", () => {
+  it.each(whipCases)("$name: as the step runner builds it, with the legs under it and the herl beside it, it is bit for bit what was recorded", ({ name, armature, size, step }) => {
+    const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
+    const { steps } = stackSteps(pattern, buildArmature(armature, size), materials);
+    const at = steps.findIndex((candidate) => candidate.step === step);
+    const outcome = steps[at]!;
+    if (outcome.status !== "built" || outcome.kind !== "whip") throw new Error(`${name} should be built`);
+    const { whip, holds, presses } = outcome;
+    const folded = holds === undefined ? undefined : steps[holds];
+    const held = [whip.turns, 1.4].flatMap((wound) => (folded?.status === "built" && folded.kind === "wing_case" ? [fiberFingerprint(wingCaseAt(folded.wingCase, WING_DONE, { by: whip, wound }).fibers)] : []));
+    const pressed = presses.flatMap(({ step: of, fibers }) => [fibers, pressedByTurns(whip, fibersNow(steps.slice(0, at), of)!, 1.4)].map(fiberFingerprint));
+    expect([whipFingerprint(whip), ...held, ...pressed]).toEqual(STACKED_WHIPS[name]);
+  });
+
+  it.each(MADE_WHIPS)("$name: bit for bit what was recorded", ({ name, armature, size, params, legs_mm }) => {
+    const g = buildArmature(armature, size);
+    expect(whipFingerprint(whipFinish(params, g, bareRadiusProfile(g), 0, materials, "thread_8_0_red", undefined, legs_mm))).toBe(MADE_WHIP_PRINTS[name]);
+  });
+
+  it.each(wrapCases)("$name: the loose end it is started over is bit for bit what was recorded", ({ name, armature, size, step }) => {
+    const pattern = threadPatterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
+    const outcome = stackSteps(pattern, buildArmature(armature, size), materials).steps.find((candidate) => candidate.step === step);
+    if (outcome?.status !== "built" || outcome.kind !== "thread" || !outcome.start) throw new Error(`${name} should be built, over a loose end`);
+    expect(endFingerprint(outcome.start)).toBe(THREAD_ENDS[name]);
+  });
+
+  it("has a recorded fingerprint for every library whip_finish and every first thread, and none left over, and no two are the same", () => {
+    expect(whipCases).toHaveLength(2);
+    expect(Object.keys(STACKED_WHIPS).sort()).toEqual(whipCases.map(({ name }) => name).sort());
+    expect(Object.keys(THREAD_ENDS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
+    const prints = [STACKED_WHIPS, MADE_WHIP_PRINTS, THREAD_ENDS].flatMap((recorded) => Object.values(recorded).flat());
+    expect(new Set(prints).size).toBe(prints.length);
+    expect(prints).toHaveLength(5 + 1 + 3 + 3);
+  });
+
+  it("notices one number that has changed, in the turns and in the loose end", () => {
+    const g = buildArmature(nymph, "14");
+    const whip = whipFinish({ station: 0.5 }, g, bareRadiusProfile(g), 0, materials, "thread_8_0_black");
+    expect(whipFingerprint(structuredClone(whip))).toBe(whipFingerprint(whip));
+    expect(whipFingerprint({ ...whip, level_mm: whip.level_mm + 1e-9 })).not.toBe(whipFingerprint(whip));
+    expect(whipFingerprint({ ...whip, span: { ...whip.span, to: whip.span.to + 1e-9 } })).not.toBe(whipFingerprint(whip));
+    const moved = structuredClone(whip);
+    moved.geometry.normals[5]! += 1e-3;
+    expect(whipFingerprint(moved)).not.toBe(whipFingerprint(whip));
+    const { steps } = stackSteps({ seed: 0, steps: [{ id: "base", op: "thread_wrap", params: { material: "thread_8_0_black", from: 0.5, to: 1 } }] }, g, materials);
+    const laid = steps[0]!;
+    if (laid.status !== "built" || laid.kind !== "thread" || !laid.start) throw new Error("the thread should be built, over a loose end");
+    expect(endFingerprint(structuredClone(laid.start))).toBe(endFingerprint(laid.start));
+    expect(endFingerprint({ ...laid.start, heldPieces: laid.start.heldPieces + 1 })).not.toBe(endFingerprint(laid.start));
   });
 });

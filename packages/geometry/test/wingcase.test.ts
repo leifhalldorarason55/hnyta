@@ -1,12 +1,14 @@
 /**
  * The wing_case operation: where the case, the collar and the legs lie, what
  * is cut away, the poses it goes through on the way there, the herl it presses
- * down, the surface it leaves, and each thing it refuses.
+ * down, the surface it leaves, its legs under the turns of a later step, and
+ * each thing it refuses.
  *
- * What it should be is worked out here on its own, from the readings W1 to W7
+ * What it should be is worked out here on its own, from the readings W1 to W8
  * in the header of wingcase.ts, not with the package's helpers. stack.test.ts
  * has what the step runner does with a wing case and what it refuses itself,
- * and golden.test.ts its fingerprints.
+ * whip.test.ts whether anything shows through the turns that hold its legs, and
+ * golden.test.ts its fingerprints.
  */
 import type { MaterialLibrary } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
@@ -84,7 +86,9 @@ const nymphs = (seed?: number, { size = "14", thorax_mm = undefined as number | 
   if (tied.status !== "built" || tied.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
   if (thorax.status !== "built" || thorax.kind !== "shell" || !thorax.shell.fibers) throw new Error("the nymph's thorax is built");
   if (made.status !== "built" || made.kind !== "wing_case") throw new Error("the nymph's wing case is built");
-  return { tied: tied.tieIn, thorax: { ...thorax.shell, fibers: thorax.shell.fibers }, made: made.wingCase, presses: made.presses, zone: on.tyingZone.length_mm, bead: keepOuts[0]!.rear! * on.tyingZone.length_mm, ball: { middle_mm: bead.bead.seat.frame.position[0]!, r_mm: Math.max(...bead.bead.over.radii_mm) } };
+  const whip = steps[10]!;
+  if (whip.status !== "built" || whip.kind !== "whip") throw new Error("the nymph's whip finish is built");
+  return { whip: whip.whip, tied: tied.tieIn, thorax: { ...thorax.shell, fibers: thorax.shell.fibers }, made: made.wingCase, presses: made.presses, zone: on.tyingZone.length_mm, bead: keepOuts[0]!.rear! * on.tyingZone.length_mm, ball: { middle_mm: bead.bead.seat.frame.position[0]!, r_mm: Math.max(...bead.bead.over.radii_mm) } };
 };
 const whole = nymphs();
 
@@ -812,6 +816,203 @@ describe("W7: what it leaves", () => {
     const { made, thorax, bead } = whole;
     for (let i = 0; i <= Math.round((bead / ZONE) * 255); i++) expect(made.over.radii_mm[i]).toBe(thorax.over.radii_mm[i]);
     expect(made.motion.collar_mm[0]).toBeGreaterThan(bead + 2 * FIBER_R);
+  });
+});
+
+describe("W8: under later turns", () => {
+  const { made, whip } = whole;
+  const heldAt = (wound: number) => wingCaseAt(made, WING_DONE, { by: whip, wound });
+  /** The number of the first point of each leg past the place the collar holds it at, and of its last. */
+  const legs = Array.from(made.motion.heldAt).flatMap((held, j) => (made.motion.cutAt[j]! > held ? [{ j, from: held - made.motion.starts[j]!, to: made.motion.cutAt[j]! - made.motion.starts[j]! }] : []));
+  const MOMENTS = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1, 1.5, 2, 2.5, 3, 4];
+
+  it("with none of the turns on, it is the finished wing case, byte for byte", () => {
+    const before = wingCaseAt(made, WING_DONE);
+    const none = heldAt(0);
+    for (const [a, b] of [[before.fibers, none.fibers], [before.spare, none.spare]] as const) {
+      for (const which of ["barbs", "barbules"] as const) for (const key of ["positions", "depth", "radii_mm"] as const) expect(a[which][key]).toEqual(b[which][key]);
+    }
+    expect(legs).toHaveLength(6);
+  });
+
+  it("only the legs go down: the case, what the collar holds and what is cut away stay as they are, and every piece of a leg is as long as it was", () => {
+    const swept = made.fibers.barbs;
+    const lengths = (set: FiberSet) => fibersOf(set).map((points) => points.slice(1).map((point, k) => norm(sub(point, points[k]!))));
+    const long = lengths(swept);
+    for (const wound of MOMENTS) {
+      const { fibers, spare } = heldAt(wound);
+      fibersOf(fibers.barbs).forEach((points, j) => {
+        const from = made.motion.heldAt[j]! - made.motion.starts[j]!;
+        expect(points.slice(0, from + 1)).toEqual(pointsOf(swept, j).slice(0, from + 1));
+      });
+      expect(spare.barbs.radii_mm).toEqual(made.spare.barbs.radii_mm);
+      lengths(fibers.barbs).forEach((own, j) => own.forEach((piece, k) => expect(Math.abs(piece - long[j]![k]!)).toBeLessThan(5 * EPS)));
+    }
+  });
+
+  it("each is down when the thread first comes to it, those on the tier's side first and then over the top, and not before 0.4 of a turn ahead of that", () => {
+    /** When the thread first comes over a leg's way under the first turn: it begins under the hook and goes up on the tier's side. */
+    const comesAt = legs.map(({ j, from, to }) => {
+      const under = pointsOf(heldAt(1).fibers.barbs, j).slice(from, to).filter(([x]) => x < whip.band_mm[0] + 1.5 * THREAD_W);
+      return Math.min(...under.map(([, y, z]) => (Math.atan2(z, y) / (2 * Math.PI) + 1.5) % 1));
+    });
+    legs.forEach(({ j, to }, k) => {
+      const tierSide = pointsOf(made.fibers.barbs, j)[to]![2] < 0;
+      expect(comesAt[k]!).toBeGreaterThan(tierSide ? 0.25 : 0.5);
+      expect(comesAt[k]!).toBeLessThan(tierSide ? 0.5 : 0.75);
+    });
+    legs.forEach(({ j }, k) => {
+      const at = (wound: number) => pointsOf(heldAt(wound).fibers.barbs, j);
+      const passes = comesAt[k]!;
+      // One the thread comes to sooner than that begins with it.
+      expect(at(Math.max(0, passes - 0.41))).toEqual(pointsOf(made.fibers.barbs, j));
+      expect(at(Math.max(0.01, passes - 0.37))).not.toEqual(pointsOf(made.fibers.barbs, j));
+      // Down, it moves no more until the thread sets off to the rear, half a turn on.
+      const then = at(passes + 0.02);
+      if (passes < 0.45) expect(then).toEqual(at(0.5));
+      expect(then).not.toEqual(pointsOf(made.fibers.barbs, j));
+    });
+  });
+
+  it("goes back under the thread, on what the thread lies on, and comes out from its rear edge, a width further back with each turn", () => {
+    const [front] = whip.band_mm;
+    for (const wound of [1.5, 2.5, 3.5, 4]) {
+      const edge = front + Math.min(4, wound + 0.5) * THREAD_W;
+      for (const { j, from, to } of legs) {
+        const points = pointsOf(heldAt(wound).fibers.barbs, j).slice(from, to + 1);
+        const out = points.findIndex(([x]) => x > edge);
+        // Under the thread it lies on the collar, a fiber's radius up, and it does not turn back.
+        for (const point of points.slice(0, out)) expect(offAxis(point)).toBeLessThan(whip.level_mm + FIBER_R + EPS);
+        points.slice(1, out + 1).forEach(([x], k) => expect(x).toBeGreaterThan(points[k]![0] - EPS));
+        // Past the edge it bends out, and within half a millimetre it goes the way it was swept.
+        const swept = pointsOf(made.fibers.barbs, j).slice(from, to + 1);
+        const way = (on: readonly Vec3[], k: number): Vec3 => {
+          const step = sub(on[k + 1]!, on[k]!);
+          return step.map((x) => x / norm(step)) as unknown as Vec3;
+        };
+        for (let k = out; k + 1 < points.length; k++) if (points[k]![0] > edge + 1.5) expect(norm(sub(way(points, k), way(swept, k)))).toBeLessThan(1e-3);
+      }
+    }
+  });
+
+  it("the finished nymph's come out 1.17 mm from the axis, 55 to 70 degrees round from the top on either side, and no two of them come closer than a fiber's thickness", () => {
+    const { barbs } = heldAt(4).fibers;
+    const rear = whip.band_mm[1];
+    const out = legs.map(({ j, from, to }) => {
+      const points = pointsOf(barbs, j).slice(from, to + 1);
+      const k = points.findIndex(([x]) => x > rear);
+      const [a, b] = [points[k - 1]!, points[k]!];
+      return a.map((at, axis) => at + ((b[axis]! - at) * (rear - a[0])) / (b[0] - a[0])) as unknown as Vec3;
+    });
+    const round = out.map(([, y, z]) => (Math.atan2(z, y) * 180) / Math.PI);
+    expect(round.filter((angle) => angle < 0)).toHaveLength(3);
+    for (const angle of round) {
+      expect(Math.abs(angle)).toBeGreaterThan(55);
+      expect(Math.abs(angle)).toBeLessThan(70.5);
+    }
+    for (const at of out) expect(offAxis(at)).toBeCloseTo(1.17, 1);
+    // Every leg keeps to its side of its neighbour, all along both of them.
+    const fine = (j: number, from: number, to: number) => {
+      const points = pointsOf(barbs, j).slice(from, to + 1);
+      return points.slice(1).flatMap((b, k) => [0, 0.5].map((share) => points[k]!.map((at, axis) => at + (b[axis]! - at) * share) as unknown as Vec3));
+    };
+    const lines = legs.map(({ j, from, to }) => fine(j, from, to));
+    lines.forEach((line, a) =>
+      lines.slice(a + 1).forEach((other) => {
+        let nearest = Infinity;
+        for (const p of line) for (const q of other) nearest = Math.min(nearest, norm(sub(p, q)));
+        expect(nearest).toBeGreaterThan(0.05);
+      }),
+    );
+  });
+
+  it("goes smoothly: in a twentieth of a turn no point of a leg moves more than 0.11 mm, nor of its barbules more than 0.2", () => {
+    let before = wingCaseAt(made, WING_DONE).fibers;
+    const furthest = { barbs: 0, barbules: 0 };
+    for (let k = 1; k <= 40; k++) {
+      const now = heldAt(k / 20).fibers;
+      for (const which of ["barbs", "barbules"] as const) {
+        const [a, b] = [before[which].positions, now[which].positions];
+        for (let p = 0; p < a.length; p += 3) furthest[which] = Math.max(furthest[which], Math.hypot(a[p]! - b[p]!, a[p + 1]! - b[p + 1]!, a[p + 2]! - b[p + 2]!));
+      }
+      before = now;
+    }
+    expect(furthest.barbs).toBeLessThan(0.11);
+    expect(furthest.barbules).toBeLessThan(0.2);
+  });
+
+  it.each([
+    { name: "with no bead, at the stations where the band begins a width in front of the legs", size: "14", station: 0.14, turns: 4, from: 0 },
+    { name: "on a size 16 hook, the same", size: "16", station: 0.147, turns: 4, from: 0 },
+    { name: "with no bead, one turn", size: "14", station: 0.12, turns: 1, from: 0 },
+    { name: "with no bead, six turns, which come to the legs in the third and the fourth", size: "14", station: 0.14, turns: 6, from: 2 },
+  ])("goes as smoothly wherever the turns begin: $name", ({ size, station, turns, from }) => {
+    const own = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const steps = own.steps.filter(({ op }) => op !== "bead").map((step) => (step.op === "whip_finish" ? { ...step, params: { station, turns } } : step));
+    const outcomes = stackSteps({ seed: own.seed, steps }, buildArmature(nymph, size), materials).steps;
+    const last = outcomes.at(-1)!;
+    if (last.status !== "built" || last.kind !== "whip" || last.holds === undefined) throw new Error("the whip finish holds the legs");
+    const case_ = outcomes[last.holds]!;
+    if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
+    const at = (wound: number) => wingCaseAt(case_.wingCase, WING_DONE, { by: last.whip, wound }).fibers.barbs.positions;
+    let [before, furthest] = [at(from), 0];
+    // A step down in one moment is no smaller in a shorter time.
+    for (let k = 1; k <= 60 * Math.min(turns, 2); k++) {
+      const now = at(from + k / 60);
+      for (let p = 0; p < now.length; p += 3) furthest = Math.max(furthest, Math.hypot(now[p]! - before[p]!, now[p + 1]! - before[p + 1]!, now[p + 2]! - before[p + 2]!));
+      before = now;
+    }
+    expect(furthest).toBeGreaterThan(0.005);
+    expect(furthest).toBeLessThan(0.06);
+  });
+
+  it("the barbules of a leg go with it, and none is taken for one under the collar when the leg lies low over that", () => {
+    let before = heldAt(1).fibers.barbules.positions;
+    let furthest = 0;
+    for (let k = 1; k <= 100; k++) {
+      const now = heldAt(1 + 0.003 * k).fibers.barbules.positions;
+      for (let p = 0; p < now.length; p += 3) furthest = Math.max(furthest, Math.hypot(now[p]! - before[p]!, now[p + 1]! - before[p + 1]!, now[p + 2]! - before[p + 2]!));
+      before = now;
+    }
+    expect(furthest).toBeLessThan(0.08);
+  });
+
+  it("each leg of five on either side goes down on the side it was swept to", () => {
+    const own = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const steps = own.steps.map((step) => (step.op === "wing_case" ? { ...step, params: { ...step.params, legsFromTips: 5 } } : step));
+    const outcomes = stackSteps({ seed: own.seed, steps }, hook, materials).steps;
+    const [case_, last] = [outcomes.at(-2)!, outcomes.at(-1)!];
+    if (case_.status !== "built" || case_.kind !== "wing_case" || last.status !== "built" || last.kind !== "whip") throw new Error("both are built");
+    const { motion, fibers } = case_.wingCase;
+    const held = wingCaseAt(case_.wingCase, WING_DONE, { by: last.whip, wound: 4 }).fibers;
+    const sides = Array.from(motion.heldAt).map((from, j) => {
+      const [a, b] = [from - motion.starts[j]!, motion.cutAt[j]! - motion.starts[j]!];
+      // Where it leaves the thread, and at its tip.
+      const points = pointsOf(held.barbs, j).slice(a, b + 1);
+      const out = points.find(([x]) => x > last.whip.band_mm[1])!;
+      return [pointsOf(fibers.barbs, j)[b]![2], out[2], points.at(-1)![2]].map(Math.sign);
+    });
+    expect(sides).toHaveLength(10);
+    for (const [swept, leaves, tip] of sides) expect([leaves, tip]).toEqual([swept, swept]);
+    expect(sides.filter(([swept]) => swept! < 0)).toHaveLength(5);
+  });
+
+  it("turns that lie over the case behind its collar hold nothing of it: which ones do is by the groove and the collar alone (a known limit)", () => {
+    const own = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const holds = (station: number, turns: number) => {
+      const steps = own.steps.filter(({ op }) => op !== "bead").map((step) => (step.op === "whip_finish" ? { ...step, params: { station, turns } } : step));
+      const last = stackSteps({ seed: own.seed, steps }, hook, materials).steps.at(-1)!;
+      if (last.status !== "built" || last.kind !== "whip") throw new Error("the whip finish is built");
+      return last.holds;
+    };
+    // Without its bead the nymph's case ends at station 0.1, with the groove from there on and the collar behind it to about 0.14.
+    expect(holds(0.12, 4)).toBe(8);
+    expect(holds(0.25, 4)).toBeUndefined();
+    expect(holds(0.25, 12)).toBe(8);
+    expect(holds(0.09, 2)).toBeUndefined();
+    // The groove is as wide as a fiber: turns that end over it, before the collar, hold the legs that come up there, and turns that end in front of it do not.
+    expect(holds(0.111, 4)).toBe(8);
+    expect(holds(0.107, 4)).toBeUndefined();
   });
 });
 

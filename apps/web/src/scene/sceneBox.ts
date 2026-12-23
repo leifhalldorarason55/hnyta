@@ -24,7 +24,7 @@ export function wingWay({ at }: Pick<SceneWingCase, "at">): Float64Array {
     ...Array.from({ length: FOLD_POSES + 1 }, (_, i) => ({ fold: i / FOLD_POSES, collar: 0, sweep: 0 })),
     ...Array.from({ length: SWEEP_POSES }, (_, i) => ({ fold: 1, collar: 1, sweep: (i + 1) / SWEEP_POSES })),
   ];
-  const places = poses.map(at).flatMap(({ fibers, spare }) => [fibers.barbs.positions, spare.barbs.positions]);
+  const places = poses.map((pose) => at(pose)).flatMap(({ fibers, spare }) => [fibers.barbs.positions, spare.barbs.positions]);
   const way = new Float64Array(places.reduce((sum, { length }) => sum + length, 0));
   let next = 0;
   for (const place of places) {
@@ -43,7 +43,11 @@ export function wingWay({ at }: Pick<SceneWingCase, "at">): Float64Array {
  * over the fly. The free end of a wire is not asked about: it is short, and is
  * inside the view of a fly with a tail as it is, from where it is held until it
  * is wound. A longer one would leave the picture for a moment, and not make the
- * fly smaller.
+ * fly smaller. Nor is the loose end a thread is started over, which stands 4 mm
+ * out from the turns that hold it: on a phone held upright it is inside the
+ * view, and in a wide, low window its tip leaves the picture over a bare tube.
+ * The legs of a wing case are looked at as they are swept back. Under a whip
+ * finish they lie closer in.
  */
 export function sceneBox(armature: Pick<SceneArmature, "mesh" | "tyingLength_mm">, layers: readonly SceneLayer[], reach: SurfaceReach, fovDeg: number): Framed {
   const fibers = layers.flatMap((layer) => ((layer.kind === "tail" && layer.changedBy === undefined) || layer.kind === "body" ? [fiberBox(layer.fibers)] : []));

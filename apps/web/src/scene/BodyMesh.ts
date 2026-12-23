@@ -19,9 +19,9 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
   readonly underAt: (x_mm: number) => number;
   /** Where the body comes down at its two ends. */
   readonly ends: BodyEnds;
-  /** The index of the later step that lays the fibers down, a rib or a wing case, if one does, and how it does. */
-  readonly changedBy?: number;
-  readonly press?: Pressing;
+  /** The indices of the later steps that lay the fibers down, if any do, in their order: a rib or a wing case, and then whip finishes. And how each does, from where the one before it left them. */
+  readonly changedBy?: readonly number[];
+  readonly presses?: readonly Pressing[];
 }
 
 /**
@@ -34,7 +34,8 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
  * disc is not needed: at its front the body comes down to what is under it.
  *
  * A rib that is wound over it later lays its fibers down beside the wire as it
- * comes by, and a wing case that is folded over it presses them down.
+ * comes by, a wing case that is folded over it presses them down, and so do the
+ * turns of a whip finish beside its end.
  */
 export function makeBody(layer: SceneBody): Drawn {
   const { shell, turns, underAt, ends } = layer;
@@ -57,15 +58,19 @@ export function makeBody(layer: SceneBody): Drawn {
   material.onBeforeCompile = (shaders) => addWindingFront(shaders, front, SHELL_BEHIND);
   const mesh = layerMesh(geometry, material);
   const first_mm = positions[0]!;
-  const fibers = makeFibers(layer.fibers, { front, underAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm }, layer.press !== undefined);
+  const fibers = makeFibers(layer.fibers, { front, underAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm }, layer.presses !== undefined);
   mesh.add(...fibers.meshes);
   const spans = woundSpans(positions, ringCount, sides);
-  /** Moves the fibers to where the later step has them, once for each pose of it: as they were wound until it begins. */
-  const press = onChange((first: number, second: number) => fibers.move(first > 0 ? layer.press!.at(first, second) : layer.fibers.bundle), [0, 0]);
+  /** Moves the fibers to where a later step has them, once for each pose of it, or, with none, back to how they were wound. */
+  const press = onChange<readonly number[]>((by, ...moves) => fibers.move(by === undefined ? layer.fibers.bundle : layer.presses![by]!.at(...moves)), []);
   return {
     mesh,
-    show: (reveal, later) => {
-      if (layer.press && later) press(...(isOn(later) ? layer.press.poseOf(later) : ([0, 0] as const)));
+    show: (reveal, ...later) => {
+      if (layer.presses) {
+        // The last of them that has begun has the fibers now.
+        const by = later.map(isOn).lastIndexOf(true);
+        press(...(by < 0 ? [] : [by, ...layer.presses[by]!.poseOf(later[by]!)]));
+      }
       const grown = reveal.grow ?? 1;
       mesh.visible = isOn(reveal);
       const wound = woundAt(grown, turns);

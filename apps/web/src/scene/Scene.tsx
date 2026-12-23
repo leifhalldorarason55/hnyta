@@ -1,4 +1,4 @@
-import { profileRadiusAt, type Mesh, type RadiusProfile } from "@hnyta/geometry";
+import { type Mesh, type RadiusProfile } from "@hnyta/geometry";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
@@ -26,7 +26,7 @@ import {
 import { playLayers, showLayers, type SceneLayer } from "./layers";
 import { HEMISPHERE, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
-import { ringSurface } from "./reach";
+import { finishedReach, mostBeside, ringSurface } from "./reach";
 import { makeRing } from "./ring";
 import { sceneBox } from "./sceneBox";
 import { skyFor } from "./sky";
@@ -283,8 +283,8 @@ function CameraRig({
   const aspect = width > 0 && height > 0 ? width / height : 0;
   /** The box the whole-fly view shows in this window. Nothing is framed before the window has a size. */
   const box = useMemo(() => (aspect > 0 ? viewBox(framed, FOV_DEG, aspect) : framed.held), [aspect, framed]);
-  /** The finished surface's radius at the focused station, or null when no station is focused. The ring is never wider than one round that (reach.ts, ringSurface), so the camera is clear of it at every step. */
-  const focusedRadius_mm = focus ? profileRadiusAt(surface, focus.station) : null;
+  /** The finished surface's radius at the focused station and right beside it, or null when no station is focused. The ring is never wider than one round that (reach.ts, ringSurface), so the camera is clear of it at every step. */
+  const focusedRadius_mm = focus ? finishedReach(surface, focus.station, armature.tyingLength_mm) : null;
 
   /** Sets the zoom range and clipping planes for the current fly, window and focused station. */
   const applyLimits = useCallback(() => {
@@ -352,8 +352,8 @@ function CameraRig({
       const direction = goal.current?.direction.clone() ?? camera.position.clone().sub(controls.target);
       if (direction.lengthSq() === 0) direction.copy(SIDE_DIRECTION);
       direction.normalize();
-      // The camera stands off the surface at the station: the bare armature's, or what is tied on there.
-      const distance = focusDistance(box, armature.tyingLength_mm, profileRadiusAt(surface, station), FOV_DEG, aspect);
+      // The camera stands off the surface at the station and right beside it: the bare armature's, or what is tied on there.
+      const distance = focusDistance(box, armature.tyingLength_mm, finishedReach(surface, station, armature.tyingLength_mm), FOV_DEG, aspect);
       moveTo({ target: v3(stationPoint(station, armature.tyingLength_mm)), direction, distance }, animate);
       fitted.current = false;
       focusedOn.current = station;
@@ -530,11 +530,10 @@ function Layers({
     }
     const reveals = revealAt(timeline, state.progress);
     showLayers(drawn, reveals);
-    // The ring goes round what is on at the station now, so on a bead it goes round the bead, once the bead is there.
+    // The ring goes round what is on at the station and right beside it now, so on a bead it goes round the bead, once the bead is there.
     if (focus) {
-      const x_mm = focus.station * armature.tyingLength_mm;
-      const now_mm = drawn.reduce((most, { part, reachAt }) => Math.max(most, reachAt(x_mm, reveals[part] ?? {})), armature.bareRadius_mm);
-      ring.fit(ringSurface(now_mm, profileRadiusAt(surface, focus.station)));
+      const reachNow = (x_mm: number) => drawn.reduce((most, { part, reachAt }) => Math.max(most, reachAt(x_mm, reveals[part] ?? {})), armature.bareRadius_mm);
+      ring.fit(ringSurface(mostBeside(reachNow, focus.station * armature.tyingLength_mm), finishedReach(surface, focus.station, armature.tyingLength_mm)));
     }
     player.show?.(state.progress);
   });

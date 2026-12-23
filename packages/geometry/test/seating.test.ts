@@ -10,7 +10,8 @@
  * with the generator called by hand on the surface inside the bead, and where
  * it stops in a bore is worked out here from the bead's sizes. How far from
  * its place a coil was wound before it was pushed in is tested the same two
- * ways: the rule on its own, and the runner applying it.
+ * ways: the rule on its own, and the runner applying it. The turns of a whip
+ * finish are found room by the rule alone: whip.test.ts has the runner's.
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
@@ -24,6 +25,7 @@ import {
   pushOf,
   seatSlidSpan,
   seatSpan,
+  seatTurns,
   stackSteps,
   threadWrap,
   wireWrap,
@@ -234,7 +236,56 @@ describe("seating against more than one bead", () => {
   });
 });
 
-describe("a single station, which is not moved", () => {
+describe("the last turns, which have one station and are moved whole", () => {
+  const turns = (ends: number, wide: number, keepOuts: readonly KeepOut[]) => seatTurns(0.33, ends, wide, keepOuts);
+  const place = (from: number, to: number) => ({ from: expect.closeTo(from, 12), to: expect.closeTo(to, 12) });
+
+  it("lie in front of the place they are to end at, where there is room, and nothing is listed as moved", () => {
+    expect(turns(0.5, 0.1, [])).toEqual({ ...place(0.4, 0.5), seated: [] });
+    // Beside a bead, touching it on either side, they stay.
+    expect(turns(0.5, 0.1, [middle])).toEqual({ ...place(0.4, 0.5), seated: [] });
+    expect(turns(0.2, 0.1, [middle])).toEqual({ ...place(0.1, 0.2), seated: [] });
+  });
+
+  it("begin at the front end of the zone where they would reach past it: that is their place, and no move against a bead", () => {
+    expect(turns(0.05, 0.1, [])).toEqual({ from: 0, to: 0.1, seated: [] });
+    expect(turns(-0.004, 0.1, [])).toEqual({ from: 0, to: 0.1, seated: [] });
+    expect(turns(0.1, 0.1, [])).toEqual({ from: 0, to: 0.1, seated: [] });
+  });
+
+  it("go right behind a bead that any part of them would lie under, with the step's own station and the edge they end at on the list", () => {
+    const behind = { ...place(0.4, 0.5), seated: [{ field: "station", asked: 0.33, at: expect.closeTo(0.5, 12), against: "bead", by: "bead" }] };
+    for (const ends of [0.21, 0.3, 0.4, 0.45, 0.499]) expect(turns(ends, 0.1, [middle]), String(ends)).toEqual(behind);
+    // Pushed under a bead at the front end by the end of the zone, too.
+    expect(turns(0.05, 0.1, [atFront])).toEqual({ ...place(0.25, 0.35), seated: [{ field: "station", asked: 0.33, at: expect.closeTo(0.35, 12), against: "bead", by: "head" }] });
+  });
+
+  it("go right in front of a bead that keeps all behind it", () => {
+    expect(turns(0.95, 0.1, [atRear])).toEqual({ ...place(0.7, 0.8), seated: [{ field: "station", asked: 0.33, at: 0.8, against: "bead", by: "butt" }] });
+  });
+
+  it("behind one bead and into the next, they go behind that one as well, whichever was built first; where there is room between the two, they stay there", () => {
+    const next: KeepOut = { by: "next", front: 0.45, rear: 0.6 };
+    for (const both of [[middle, next], [next, middle]]) {
+      expect(turns(0.3, 0.1, both)).toMatchObject({ ...place(0.6, 0.7), seated: [{ by: "bead" }, { by: "next" }] });
+      expect(turns(0.3, 0.04, both)).toMatchObject({ ...place(0.4, 0.44), seated: [{ by: "bead" }] });
+    }
+  });
+
+  it("have no place past the rear end of the zone, in front of a bead that is too near the front, or between two beads that are too close; a width less, they have", () => {
+    expect(turns(0.1, 1.001, [])).toBeUndefined();
+    expect(turns(0.1, 1, [])).toEqual({ from: 0, to: 1, seated: [] });
+    expect(turns(0.3, 0.601, [middle])).toBeUndefined();
+    expect(turns(0.3, 0.6, [middle])).toMatchObject(place(0.4, 1));
+    expect(turns(0.9, 0.81, [atRear])).toBeUndefined();
+    expect(turns(0.9, 0.8, [atRear])).toMatchObject(place(0, 0.8));
+    expect(turns(0.9, 0.56, [atFront, atRear])).toBeUndefined();
+    expect(turns(0.9, 0.54, [atFront, atRear])).toMatchObject(place(0.26, 0.8));
+    expect(turns(0.3, 0.1, [{ by: "all", front: null, rear: null }])).toBeUndefined();
+  });
+});
+
+describe("a station something is tied in at, which is not moved", () => {
   // What a tail_tie_in holds down: its bind, and its station at the rear end of it.
   const beads = [atFront, middle, atRear];
 

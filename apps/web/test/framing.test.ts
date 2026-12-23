@@ -47,10 +47,11 @@ import {
   type Box,
   type V3,
 } from "../src/scene/framing";
-import { ringSurface } from "../src/scene/reach";
+import { finishedReach, mostBeside, ringSurface } from "../src/scene/reach";
 import { makeRing } from "../src/scene/ring";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { sceneBox, wingWay } from "../src/scene/sceneBox";
+import { endAt } from "../src/scene/threadEnd";
 import { stationsOf } from "../src/steps";
 
 const FOV = 35;
@@ -194,6 +195,12 @@ function flyOf(json: unknown, through = Infinity) {
         wings.push(outcome.wingCase);
         break;
       }
+      // The turns of a whip finish are thread like any other.
+      case "whip": {
+        const at = outcome.whip.geometry.positions;
+        for (let i = 0; i < at.length; i += 3) points.push([at[i]!, at[i + 1]!, at[i + 2]!]);
+        break;
+      }
       default:
         // A new kind of built step does not compile until these tests place it.
         outcome satisfies never;
@@ -211,7 +218,7 @@ function flyOf(json: unknown, through = Infinity) {
   const scene = scenePatternOf({ ok: true, file: pattern.id, pattern: { ...pattern, steps: pattern.steps.slice(0, through) }, armature: library[pattern.armature.model]!, warnings: [] }, materials);
   const framed = sceneBox(scene.armature, scene.layers, surfaceReach(scene.surface), FOV);
   const viewAt = (aspect: number): Box => viewBox(framed, FOV, aspect);
-  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, framed, viewAt, drawn, beads, coils, wings, pointsOf, fibers, held, passing, free };
+  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, framed, viewAt, drawn, beads, coils, wings, pointsOf, fibers, held, passing, free, layers: scene.layers };
 }
 
 const NYMPH = flyOf(nymphJson);
@@ -414,7 +421,7 @@ describe("whether a step is in the picture", () => {
   const DRAWN = [0, 1, 2, 3, 5, 7, 8, 9];
   /** The nymph's drawn steps that are in the picture with a station focused, on a phone held upright. */
   const inFocus = (station: number) => {
-    const distance = focusDistance(NYMPH.viewAt(UPRIGHT_ASPECT), NYMPH.L, profileRadiusAt(NYMPH.surface, station), FOV, UPRIGHT_ASPECT);
+    const distance = focusDistance(NYMPH.viewAt(UPRIGHT_ASPECT), NYMPH.L, finishedReach(NYMPH.surface, station, NYMPH.L), FOV, UPRIGHT_ASPECT);
     return DRAWN.filter((i) => isInPicture(stationsOf(steps[i]!), NYMPH.L, seenFrom(stationPoint(station, NYMPH.L), distance, UPRIGHT_ASPECT)));
   };
 
@@ -829,6 +836,42 @@ describe("the box the view holds", () => {
     }
   });
 
+  it("is not made for the loose end a thread is started over: on a phone held upright all of it is in the view of either fly, as it stands and as it falls, and the nymph's is in every one", () => {
+    for (const [fly, shapes] of [[NYMPH, VIEWS], [FRANCES, VIEWS.filter((aspect) => aspect <= 393 / 244)]] as const) {
+      const [thread] = fly.layers.filter((layer) => layer.kind === "thread");
+      const { start } = thread!;
+      if (!start) throw new Error("a fly's first thread has a loose end");
+      const { positions } = start.end.cord;
+      for (const aspect of shapes) {
+        const seen = seenIn(fly, aspect);
+        let furthest = 0;
+        // Until it begins to get thinner, three fifths of the way.
+        for (const wound of [0, ...Array.from({ length: 13 }, (_, i) => (6 + i / 4) / start.turns)]) {
+          const { down_mm, aside_mm } = endAt(start, wound);
+          for (let v = 0; v < positions.length; v += 3) furthest = Math.max(furthest, ...seen([positions[v]!, positions[v + 1]! - down_mm, positions[v + 2]! - aside_mm]).map(Math.abs));
+        }
+        // 1 is the edge. The tube is drawn large, and its thread's end comes to 0.99 on its way down, toward the tier and past the tube.
+        expect(furthest, `${fly.name}, aspect ${aspect}`).toBeLessThan(fly === NYMPH ? 0.6 : 1);
+      }
+    }
+    // The box itself does not know of it: the tube is no higher than its thread.
+    expect(FRANCES.framed.passing).toEqual(FRANCES.framed.held);
+  });
+
+  it("has the legs of the nymph in it under the whip finish too, as far from the edge as the rest of the fly", () => {
+    const wing = NYMPH.layers.find((layer) => layer.kind === "wing_case")!;
+    if (wing.kind !== "wing_case") throw new Error("the nymph has a wing case");
+    for (const aspect of VIEWS) {
+      const seen = seenIn(NYMPH, aspect);
+      for (const held of [0.2, 0.5, 1]) {
+        const { positions } = wing.at({ fold: 1, collar: 1, sweep: 1 }, held).fibers.barbs;
+        let furthest = 0;
+        for (let v = 0; v < positions.length; v += 3) furthest = Math.max(furthest, ...seen([positions[v]!, positions[v + 1]!, positions[v + 2]!]).map(Math.abs));
+        expect(furthest, `aspect ${aspect}, ${held} of the turns`).toBeLessThan(1 / FIT_MARGIN + 0.01);
+      }
+    }
+  });
+
   it("looks at enough of a wing case's poses: with ten times as many it would hold hardly more", () => {
     const [wing] = NYMPH.wings;
     const seen = boundsOf(wingWay({ at: (pose) => wingCaseAt(wing!, pose) }));
@@ -975,7 +1018,7 @@ describe("focus on the nymph's bead", () => {
 
   it("puts the ring round the bead, clear of it, at every station under it", () => {
     for (const station of UNDER) {
-      const r = profileRadiusAt(NYMPH.surface, station);
+      const r = finishedReach(NYMPH.surface, station, NYMPH.L);
       const ring = focusRing(r);
       expect(r, `station ${station}`).toBeGreaterThan(NYMPH.r);
       expect(ring.radius_mm - ring.thickness_mm, `station ${station}`).toBeGreaterThan(r);
@@ -1005,7 +1048,7 @@ describe("focus on the nymph's bead", () => {
   };
 
   it("fits the whole bead on screen from every side when focused at station 0.1, at every aspect", () => {
-    const r = profileRadiusAt(NYMPH.surface, 0.1);
+    const r = finishedReach(NYMPH.surface, 0.1, NYMPH.L);
     expect(r).toBeGreaterThan(1.4);
     for (const aspect of [...ASPECTS, PHONE_ON_ITS_SIDE]) {
       const d = focusDistance(NYMPH.viewAt(aspect), NYMPH.L, r, FOV, aspect);
@@ -1022,7 +1065,7 @@ describe("focus on the nymph's bead", () => {
 
   it("stands as close to the thread behind the bead and the lead as to a bare hook with one layer of thread on it", () => {
     for (const station of [0.6, 0.9, 1]) {
-      const r = profileRadiusAt(THREADED.surface, station);
+      const r = finishedReach(THREADED.surface, station, THREADED.L);
       expect(r, `station ${station}`).toBeCloseTo(THREADED.r + 0.03, 12);
       for (const aspect of ASPECTS) {
         const here = focusDistance(THREADED.viewAt(aspect), THREADED.L, r, FOV, aspect);
@@ -1040,7 +1083,7 @@ describe("focus on the nymph's bead", () => {
       expect(limits.minDistance, `aspect ${aspect}`).toBeGreaterThan(BEAD.R);
       // This compares distances only. The tests below place a camera, and say where it then is.
       expect(limits.near, `aspect ${aspect}`).toBeLessThan(limits.minDistance - BEAD.R);
-      expect(limits.minDistance, `aspect ${aspect}`).toBeLessThan(focusDistance(NYMPH.viewAt(aspect), NYMPH.L, profileRadiusAt(NYMPH.surface, 0.1), FOV, aspect));
+      expect(limits.minDistance, `aspect ${aspect}`).toBeLessThan(focusDistance(NYMPH.viewAt(aspect), NYMPH.L, finishedReach(NYMPH.surface, 0.1, NYMPH.L), FOV, aspect));
     }
     expect(CLOSEST_ZOOM_RADII).toBe(1.2);
     // On a phone, the bead decides the closest zoom: 1.2 of its radii.
@@ -1069,7 +1112,7 @@ describe("focus on the nymph's bead", () => {
     return [s[0] - distance * Math.sin(a), s[1], s[2] - distance * Math.cos(a)];
   };
   /** The zoom range and clipping planes with a station focused, of the nymph or of the fly that ends at its thread. */
-  const focusedAt = (station: number, aspect: number, fly = NYMPH) => cameraLimits(fly.viewAt(aspect), fly.r, fly.reach.largest_mm, profileRadiusAt(fly.surface, station), FOV, aspect);
+  const focusedAt = (station: number, aspect: number, fly = NYMPH) => cameraLimits(fly.viewAt(aspect), fly.r, fly.reach.largest_mm, finishedReach(fly.surface, station, fly.L), FOV, aspect);
   const PHONE = [PHONE_UPRIGHT, PHONE_ON_ITS_SIDE];
   /**
    * What a camera is inside of, if anything: the bead, or else what is wound behind it, which it is inside when it is nearer
@@ -1117,16 +1160,16 @@ describe("focus on the nymph's bead", () => {
   it("does not keep a turned camera out of the nymph's bead beside the focused station, nor out of its body: the closest zoom is a distance from the point looked at (a known limit)", () => {
     for (const aspect of PHONE) {
       const at = (station: number, way: 1 | -1) => firstInside(NYMPH, station, aspect, way);
-      // At the bead's front rim, turned to the rear, and just behind the bead, turned to the front. The wing case's ring holds
-      // the camera at 2.45 mm there, and not at the bead's 1.8.
+      // At the bead's front rim, turned to the rear, and just behind the bead, turned to the front. The whip finish's ring
+      // holds the camera at 2.57 mm there, and not at the bead's 1.8.
       expect(focusedAt(0, aspect).minDistance).toBeCloseTo(1.8, 5);
       expect(at(0, -1)).toEqual({ deg: 36, of: "bead" });
-      expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.45, 2);
-      expect(at(0.22, 1)).toEqual({ deg: 66, of: "bead" });
-      // In the middle of the thorax the bead is still what the camera meets first, and at its rear end too, where its collar
-      // lies on the end of the rib.
+      expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.57, 2);
+      expect(at(0.22, 1)).toEqual({ deg: 76, of: "bead" });
+      // In the middle of the thorax the bead is still what the camera meets first. At its rear end it is the wing case, for the
+      // ring there goes round the thorax beside it, and holds the camera far enough out to pass the bead.
       expect(at(0.3, 1)).toEqual({ deg: 58, of: "bead" });
-      expect(at(0.4, 1)).toEqual({ deg: 64, of: "bead" });
+      expect(at(0.4, 1)).toEqual({ deg: 60, of: "body" });
       // Along the abdomen it is the body: right behind the thorax the wing case over it, which stands high, and then the body
       // itself with the crests of its rib, seen more and more nearly end on towards the rear, where it is thinner.
       expect(at(0.46, 1)).toEqual({ deg: 50, of: "body" });
@@ -1142,12 +1185,12 @@ describe("focus on the nymph's bead", () => {
   it("nor out of the bead on a fly that ends at its thread, from a smaller turn just behind it (a known limit)", () => {
     for (const aspect of PHONE) {
       // Station 0.22 is just behind the bead, where the lead comes out of it. The point looked at is 1.13 mm from the bead's
-      // centre and the closest zoom 1.8 mm from that point: turned 34 degrees towards the front, the camera is inside the bead.
+      // centre and the closest zoom 1.86 mm from that point: turned 37 degrees towards the front, the camera is inside the bead.
       const behind = focusedAt(0.22, aspect, THREADED).minDistance;
-      expect(behind).toBeCloseTo(1.8, 5);
+      expect(behind).toBeCloseTo(1.86, 2);
       expect(fromCentre(stationPoint(0.22, THREADED.L))).toBeCloseTo(1.13, 2);
-      expect(fromCentre(turnedEye(0.22, behind, 33))).toBeGreaterThan(BEAD.R);
-      expect(fromCentre(turnedEye(0.22, behind, 35))).toBeLessThan(BEAD.R);
+      expect(fromCentre(turnedEye(0.22, behind, 36))).toBeGreaterThan(BEAD.R);
+      expect(fromCentre(turnedEye(0.22, behind, 37))).toBeLessThan(BEAD.R);
       expect(fromCentre(turnedEye(0.22, behind, 90))).toBeLessThan(BEAD.R);
       // Turned the other way, towards the rear, it swings away from the bead.
       expect(fromCentre(turnedEye(0.22, behind, -60))).toBeGreaterThan(BEAD.R);
@@ -1199,7 +1242,7 @@ describe("focus on a lead wire that no body covers: the nymph's, on a fly that e
 
   it("puts the ring round the coil, clear of it, at every station it is in view", () => {
     for (const station of OVER) {
-      const ring = focusRing(profileRadiusAt(THREADED.surface, station));
+      const ring = focusRing(finishedReach(THREADED.surface, station, THREADED.L));
       expect(ring.radius_mm - ring.thickness_mm, `station ${station}`).toBeGreaterThan(OUT + 0.05);
     }
     // Round the bare hook there, the ring would be buried in the lead.
@@ -1208,9 +1251,9 @@ describe("focus on a lead wire that no body covers: the nymph's, on a fly that e
 
   it("stands off the coil: further back than off a bare hook, and nearer than off the bead", () => {
     for (const aspect of [...ASPECTS, PHONE_ON_ITS_SIDE]) {
-      const lead = focusDistance(THREADED.viewAt(aspect), THREADED.L, profileRadiusAt(THREADED.surface, 0.4), FOV, aspect);
+      const lead = focusDistance(THREADED.viewAt(aspect), THREADED.L, finishedReach(THREADED.surface, 0.4, THREADED.L), FOV, aspect);
       expect(lead, `aspect ${aspect}`).toBeGreaterThan(focusDistance(THREADED.bare, THREADED.L, THREADED.r, FOV, aspect));
-      expect(lead, `aspect ${aspect}`).toBeLessThan(focusDistance(THREADED.viewAt(aspect), THREADED.L, profileRadiusAt(THREADED.surface, 0.12), FOV, aspect));
+      expect(lead, `aspect ${aspect}`).toBeLessThan(focusDistance(THREADED.viewAt(aspect), THREADED.L, finishedReach(THREADED.surface, 0.12, THREADED.L), FOV, aspect));
     }
   });
 
@@ -1223,7 +1266,7 @@ describe("focus on a lead wire that no body covers: the nymph's, on a fly that e
       return Math.max(...LEAD.points.filter((point) => Math.abs(point[0] - s[0]) < 0.5).map((point) => Math.abs(project(point)[1])));
     };
     for (const aspect of [...ASPECTS, PHONE_ON_ITS_SIDE]) {
-      expect(tallest(focusDistance(THREADED.viewAt(aspect), THREADED.L, profileRadiusAt(THREADED.surface, station), FOV, aspect), aspect), `aspect ${aspect}`).toBeLessThan(0.9);
+      expect(tallest(focusDistance(THREADED.viewAt(aspect), THREADED.L, finishedReach(THREADED.surface, station, THREADED.L), FOV, aspect), aspect), `aspect ${aspect}`).toBeLessThan(0.9);
     }
     // In a very wide window, standing off the bare hook's radius would cut the coil off.
     expect(tallest(focusDistance(THREADED.bare, THREADED.L, THREADED.r, FOV, 3.9), 3.9)).toBeGreaterThan(1);
@@ -1235,17 +1278,19 @@ describe("focus on a lead wire that no body covers: the nymph's, on a fly that e
     const s = stationPoint(station, THREADED.L);
     return [s[0] - distance * Math.sin(a), s[1], s[2] - distance * Math.cos(a)];
   };
-  const closest = (station: number, aspect: number) => cameraLimits(THREADED.viewAt(aspect), THREADED.r, THREADED.reach.largest_mm, profileRadiusAt(THREADED.surface, station), FOV, aspect);
+  const closest = (station: number, aspect: number) => cameraLimits(THREADED.viewAt(aspect), THREADED.r, THREADED.reach.largest_mm, finishedReach(THREADED.surface, station, THREADED.L), FOV, aspect);
 
   it("from the side, keeps the camera at its closest outside the coil, near plane and all", () => {
     for (const aspect of PHONE) {
       for (const station of OVER) {
         const limits = closest(station, aspect);
-        // The bead's 1.2 radii decide it here too: the coil's ring asks for less.
-        expect(limits.minDistance, `station ${station}`).toBeCloseTo(1.8, 5);
+        // The bead's 1.2 radii decide it here too: the coil's ring asks for less. Only at the first station, right beside the
+        // bead, the ring has the bead's rim to clear, and asks for a little more.
+        const closest_mm = station === OVER[0] ? 1.863 : 1.8;
+        expect(limits.minDistance, `station ${station}`).toBeCloseTo(closest_mm, 3);
         const eye = turnedEye(station, limits.minDistance, 0);
         const nearest = Math.min(...LEAD.points.map((point) => point[2] - eye[2]));
-        expect(nearest, `station ${station}`).toBeCloseTo(1.8 - OUT, 2);
+        expect(nearest, `station ${station}`).toBeCloseTo(closest_mm - OUT, 2);
         expect(nearest, `station ${station}`).toBeGreaterThan(limits.near);
       }
     }
@@ -1313,18 +1358,39 @@ describe("the closest zoom while a station is focused", () => {
     // The ring is drawn over the fly, so one that ran into it would still show, but it would no longer go round it.
     let least = { clear: Infinity, station: NaN };
     for (const station of STATIONS) {
-      for (const [x, y, z] of ringPoints(stationPoint(station, NYMPH.L), profileRadiusAt(NYMPH.surface, station))) {
+      for (const [x, y, z] of ringPoints(stationPoint(station, NYMPH.L), finishedReach(NYMPH.surface, station, NYMPH.L))) {
         // Off the front of the tying zone and past its rear there is only the bare wire.
         const at = x / NYMPH.L;
         const clear = Math.hypot(y, z) - (at < 0 || at > 1 ? NYMPH.r : profileRadiusAt(NYMPH.surface, at));
         if (clear < least.clear) least = { clear, station };
       }
     }
-    expect(least.clear).toBeGreaterThan(0);
-    // It is closest at the bead's front rim: the ring is as wide as the surface at its own station asks for, and its rear edge
-    // reaches over the bead's rise.
-    expect(least.station).toBe(0.01);
-    expect(least.clear).toBeLessThan(0.02);
+    // The ring goes round the highest of what is at its station and right beside it. So nowhere does it come nearer than its
+    // gap less its own thickness, though the surface steps up beside it: at the bead's front rim, at the rear edge of the
+    // whip finish and at the rear end of the thorax.
+    expect(least.clear).toBeGreaterThan(0.0599);
+    expect(least.clear).toBeLessThan(0.0601);
+  });
+
+  it("goes round what steps up right beside its station too: by the station alone it would run into the thorax, right behind its rear end", () => {
+    const station = 0.404;
+    expect(profileRadiusAt(NYMPH.surface, station)).toBeLessThan(0.81);
+    const beside = finishedReach(NYMPH.surface, station, NYMPH.L);
+    expect(beside).toBeCloseTo(profileRadiusAt(NYMPH.surface, station - 0.06 / NYMPH.L), 12);
+    /** How far a ring round this radius is from the surface, where it comes nearest. */
+    const clearOf = (radius_mm: number) => Math.min(...ringPoints(stationPoint(station, NYMPH.L), radius_mm).map(([x, y, z]) => Math.hypot(y, z) - profileRadiusAt(NYMPH.surface, x / NYMPH.L)));
+    expect(clearOf(profileRadiusAt(NYMPH.surface, station))).toBeLessThan(-0.15);
+    expect(clearOf(beside)).toBeGreaterThan(0.0599);
+  });
+
+  it("looks for what steps up as far to either side as the thickest ring reaches, and no further", () => {
+    const x_mm = 0.21 * NYMPH.L;
+    const step = (at_mm: number) => (x: number) => (x >= at_mm ? 2 : 1);
+    expect([mostBeside(step(x_mm + 0.0599), x_mm), mostBeside(step(x_mm + 0.0601), x_mm)]).toEqual([2, 1]);
+    expect(mostBeside((x) => (x <= x_mm - 0.0599 ? 2 : 1), x_mm)).toBe(2);
+    expect(Math.max(...[0.1, 0.24, 1, 1.5, 5].map((r) => focusRing(r).thickness_mm))).toBe(0.06);
+    // Off either end of the zone the surface is the one at the end.
+    expect(finishedReach(NYMPH.surface, 1, NYMPH.L)).toBeCloseTo(profileRadiusAt(NYMPH.surface, 1), 1);
   });
 
   it("is no nearer the ring than that, at every station of the nymph and of the Red Frances", () => {
@@ -1332,7 +1398,7 @@ describe("the closest zoom while a station is focused", () => {
       for (const aspect of [...ASPECTS, ...PHONES]) {
         const unfocused = cameraLimits(fly.viewAt(aspect), fly.r, fly.reach.largest_mm, null, FOV, aspect);
         for (const station of STATIONS) {
-          const r = profileRadiusAt(fly.surface, station);
+          const r = finishedReach(fly.surface, station, fly.L);
           const ring = focusRing(r);
           const limits = cameraLimits(fly.viewAt(aspect), fly.r, fly.reach.largest_mm, r, FOV, aspect);
           const label = `${fly.name}, aspect ${aspect}, station ${station}`;
@@ -1352,7 +1418,7 @@ describe("the closest zoom while a station is focused", () => {
   it("on the nymph's bead is the ring's clearance, 2.82 mm from the axis, and behind it the body's ring decides where the body is thick, and the bead's 1.2 radii elsewhere", () => {
     for (const aspect of PHONES) {
       for (const fly of [THREADED, NYMPH]) {
-        const at = (station: number) => cameraLimits(fly.viewAt(aspect), fly.r, fly.reach.largest_mm, profileRadiusAt(fly.surface, station), FOV, aspect).minDistance;
+        const at = (station: number) => cameraLimits(fly.viewAt(aspect), fly.r, fly.reach.largest_mm, finishedReach(fly.surface, station, fly.L), FOV, aspect).minDistance;
         // Station 0.12 is the bead's thickest place the slider can stop at.
         expect(profileRadiusAt(fly.surface, 0.12)).toBeCloseTo(1.5, 3);
         expect(at(0.12), `aspect ${aspect}`).toBeCloseTo(1.62 + 20 * 0.06, 3);
@@ -1360,7 +1426,7 @@ describe("the closest zoom while a station is focused", () => {
         // rib are that high, its own ring holds the camera further out. Along the thinner rest of the abdomen the bead
         // decides, as it does all along a fly that ends at its thread.
         for (const station of [0.25, 0.3, 0.5, 0.8, 0.9]) {
-          const clearance = focusRingClearance_mm(profileRadiusAt(fly.surface, station));
+          const clearance = focusRingClearance_mm(finishedReach(fly.surface, station, fly.L));
           expect(clearance > 1.8, `aspect ${aspect}, station ${station}`).toBe(fly === NYMPH && station < 0.85);
           expect(at(station), `aspect ${aspect}, station ${station}`).toBeCloseTo(Math.max(1.2 * 1.5, clearance), 5);
         }
@@ -1371,20 +1437,20 @@ describe("the closest zoom while a station is focused", () => {
   it("leaves the ring a bar under a fifth of a phone's screen wide, at every station of the nymph", () => {
     for (const aspect of PHONES) {
       for (const station of STATIONS) {
-        const r = profileRadiusAt(NYMPH.surface, station);
+        const r = finishedReach(NYMPH.surface, station, NYMPH.L);
         const { minDistance } = cameraLimits(NYMPH.viewAt(aspect), NYMPH.r, NYMPH.reach.largest_mm, r, FOV, aspect);
         expect(ringAcross(NYMPH, station, r, minDistance, aspect), `aspect ${aspect}, station ${station}`).toBeLessThan(0.2);
       }
     }
     // Upright, where the screen is narrowest, the ring round the bead is the widest of them: 18% of the width.
-    const r = profileRadiusAt(NYMPH.surface, 0.12);
+    const r = finishedReach(NYMPH.surface, 0.12, NYMPH.L);
     const { minDistance } = cameraLimits(NYMPH.viewAt(PHONE_UPRIGHT), NYMPH.r, NYMPH.reach.largest_mm, r, FOV, PHONE_UPRIGHT);
     expect(ringAcross(NYMPH, 0.12, r, minDistance, PHONE_UPRIGHT)).toBeGreaterThan(0.18);
     expect(ringAcross(NYMPH, 0.12, r, minDistance, PHONE_UPRIGHT)).toBeLessThan(0.19);
   });
 
   it("is needed for that: from the bead's 1.2 radii the ring round the bead covers an upright phone's whole screen", () => {
-    const r = profileRadiusAt(NYMPH.surface, 0.12);
+    const r = finishedReach(NYMPH.surface, 0.12, NYMPH.L);
     const { minDistance } = cameraLimits(NYMPH.viewAt(PHONE_UPRIGHT), NYMPH.r, NYMPH.reach.largest_mm, null, FOV, PHONE_UPRIGHT);
     expect(minDistance).toBeCloseTo(1.8, 5);
     // Three of its thicknesses from the camera, the ring reaches past both edges of the screen.
@@ -1408,7 +1474,7 @@ describe("the closest zoom while a station is focused", () => {
       // Three radii of the bare tube, as before anything was tied on it.
       expect(unfocused.minDistance, `aspect ${aspect}`).toBe(3 * FRANCES.r);
       for (const station of STATIONS) {
-        const r = profileRadiusAt(FRANCES.surface, station);
+        const r = finishedReach(FRANCES.surface, station, FRANCES.L);
         expect(cameraLimits(FRANCES.viewAt(aspect), FRANCES.r, FRANCES.reach.largest_mm, r, FOV, aspect), `aspect ${aspect}, station ${station}`).toEqual(unfocused);
       }
     }
@@ -1418,7 +1484,7 @@ describe("the closest zoom while a station is focused", () => {
     for (const fly of [NYMPH, FRANCES]) {
       for (const aspect of [...ASPECTS, ...PHONES]) {
         for (const station of STATIONS) {
-          const r = profileRadiusAt(fly.surface, station);
+          const r = finishedReach(fly.surface, station, fly.L);
           expect(focusDistance(fly.viewAt(aspect), fly.L, r, FOV, aspect), `${fly.name}, aspect ${aspect}, station ${station}`).toBeGreaterThan(focusRingClearance_mm(r));
         }
       }
@@ -1445,7 +1511,7 @@ describe("a distance inside the zoom range", () => {
   it("leaves every focus on the nymph where it was asked for, at the aspects a phone has and the others in this file", () => {
     for (const aspect of [...ASPECTS, PHONE_UPRIGHT, PHONE_ON_ITS_SIDE]) {
       for (let k = 0; k <= 100; k++) {
-        const r = profileRadiusAt(NYMPH.surface, k / 100);
+        const r = finishedReach(NYMPH.surface, k / 100, NYMPH.L);
         const asked = focusDistance(NYMPH.viewAt(aspect), NYMPH.L, r, FOV, aspect);
         expect(withinLimits(asked, cameraLimits(NYMPH.viewAt(aspect), NYMPH.r, NYMPH.reach.largest_mm, r, FOV, aspect)), `aspect ${aspect}, station ${k / 100}`).toBe(asked);
       }
@@ -1454,7 +1520,7 @@ describe("a distance inside the zoom range", () => {
 
   it("holds a focus on a thread that no body covers at the closest zoom in a window five times as wide as it is tall", () => {
     // On a fly that ends at its thread. The thread is thin, so in so wide a window its focus stands nearer than 1.2 of the bead's radii.
-    const r = profileRadiusAt(THREADED.surface, 0.9);
+    const r = finishedReach(THREADED.surface, 0.9, THREADED.L);
     expect(r).toBeCloseTo(0.27, 12);
     const asked = focusDistance(THREADED.viewAt(5), THREADED.L, r, FOV, 5);
     const limits5 = cameraLimits(THREADED.viewAt(5), THREADED.r, THREADED.reach.largest_mm, r, FOV, 5);
@@ -1463,7 +1529,7 @@ describe("a distance inside the zoom range", () => {
     expect(asked).toBeGreaterThan(1.5);
     expect(withinLimits(asked, limits5)).toBe(limits5.minDistance);
     // The lead is thicker, and its ring already keeps the focus further out than that.
-    expect(focusDistance(THREADED.viewAt(5), THREADED.L, profileRadiusAt(THREADED.surface, 0.5), FOV, 5)).toBeGreaterThan(limits5.minDistance);
+    expect(focusDistance(THREADED.viewAt(5), THREADED.L, finishedReach(THREADED.surface, 0.5, THREADED.L), FOV, 5)).toBeGreaterThan(limits5.minDistance);
   });
 });
 

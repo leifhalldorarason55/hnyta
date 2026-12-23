@@ -3,8 +3,9 @@
  * the bead placed, the thread wrapped, the wire wound, the tail and other
  * bunches of fibers tied in, a wire tied in under the hook, the body shells
  * grown on them with their fibers or their herl, the wire wound over a body as
- * a rib, the wing case folded over with its legs, and a runner that builds a
- * pattern's steps one on another and seats the later ones against a bead, or
+ * a rib, the wing case folded over with its legs, the whip finish that ties
+ * the fly off, the loose end the thread starts with, and a runner that builds
+ * a pattern's steps one on another and seats the later ones against a bead, or
  * into its bore.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
@@ -55,7 +56,7 @@ export {
   type RibPose,
   type RibResult,
 } from "./rib";
-export { heldClear, pushOf, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
+export { heldClear, pushOf, seatSlidSpan, seatSpan, seatTurns, type BeadRoom, type KeepOut, type Seated, type SeatedSpan, type SeatedTurns } from "./seating";
 export { childSeed, randomFrom, stepSeed } from "./seed";
 export {
   fiberWrap,
@@ -67,7 +68,7 @@ export {
   type ShellGeometry,
   type ShellResult,
 } from "./shell";
-export { stackSteps, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
+export { fibersNow, stackSteps, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
 export {
   DEFAULT_SPLAY_DEG,
   LENGTH_VARIES,
@@ -76,10 +77,12 @@ export {
   type TailResult,
   type TailTieInParams,
 } from "./tail";
+export { threadStart, type ThreadEnd } from "./threadend";
 export { DEFAULT_TIE_IN_COUNT, TIE_IN_VARIES, tieIn, type TieInParams, type TieInResult } from "./tiein";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";
 export { MAX_BAND_FIBERS, MAX_BAND_SEGMENTS, MAX_OVER_SHELL_MM, MIN_BAND_FIBERS } from "./winding";
+export { DEFAULT_WHIP_TURNS, pressedByTurns, WHIP_SECTION, whipFinish, whipPlace, type Band, type WhipFinishParams, type WhipFinishResult } from "./whip";
 export {
   COLLAR_TURNS,
   DEFAULT_ARCH,
@@ -90,6 +93,7 @@ export {
   WING_DONE,
   wingCase,
   wingCaseAt,
+  type Held,
   type WingCaseParams,
   type WingCaseResult,
   type WingMotion,

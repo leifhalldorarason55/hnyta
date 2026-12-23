@@ -230,8 +230,9 @@ describe("the abdomen under the rib", () => {
     expect([first, second].map(({ presses }) => presses.map(({ step }) => step))).toEqual([[5], [5]]);
     const body = scene.layers.find((layer) => layer.kind === "body" && layer.step === 5)!;
     if (body.kind !== "body") throw new Error("the abdomen has fibers");
-    expect(body.changedBy).toBe(at);
-    expect(body.press!.at(1, 1)).toBe(first.presses[0]!.fibers);
+    expect(body.changedBy).toEqual([at]);
+    expect(body.presses).toHaveLength(1);
+    expect(body.presses![0]!.at(1, 1)).toBe(first.presses[0]!.fibers);
   });
 
   it("stays as the rib left it to the end, and is so when the finished fly is the first thing shown, as with reduced motion", () => {

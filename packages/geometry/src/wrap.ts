@@ -89,10 +89,10 @@
  * between passes, though an outer pass's turns are longer than an inner one's.
  *
  * WHAT IT DOES NOT DO YET
- * It does not draw the tie-in, the turns that trap the tag end where a thread
- * starts; that comes with the full Pheasant Tail Nymph. The seed is accepted
- * because every operation takes one (docs/ARCHITECTURE.md, section 4), and a
- * thread base uses no randomness.
+ * It knows nothing of the loose end that a fly's first thread is started over:
+ * that is made beside it (threadend.ts), and its turns lie as they would
+ * without one. The seed is accepted because every operation takes one
+ * (docs/ARCHITECTURE.md, section 4), and a thread base uses no randomness.
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { cornerRadiusAt, frameAtStation, profileRadiusAt } from "./armature";
@@ -225,7 +225,7 @@ interface Place {
  * A cross-section's shape: the corner distance `sharp` of the sharp hexagon
  * inside it (0 for a circle), and the radius `round` its corners are rounded by.
  */
-interface Shape {
+export interface Shape {
   readonly sharp: number;
   readonly round: number;
 }
@@ -330,7 +330,7 @@ function hull(sections: readonly Section[]): Shape {
 }
 
 /** The surface between two stations, which may come in either order: the hull of every section of `under` there. */
-function restingOn(under: RadiusProfile, a: number, b: number): Shape {
+export function restingOn(under: RadiusProfile, a: number, b: number): Shape {
   return slidingRest(under)(a, b);
 }
 
@@ -452,6 +452,42 @@ function fromSharp(n: number, b: number, c: number): number {
     nearest = Math.min(nearest, Math.sqrt(dx * dx + dy * dy));
   }
   return nearest;
+}
+
+/** One of the places a level turn is cut at: how far round it is, from 0 up to 1, the point it rounds on a hexagon one unit from the axis, and the direction out of the surface there, both [along +Y, along +Z]. */
+export interface PlaceRound {
+  readonly turn: number;
+  readonly at: Pair;
+  readonly normal: Pair;
+}
+
+/**
+ * One turn of thread round a surface that is the same all along, for turns
+ * that are laid level (whip.ts): the places it is cut at, as threadWrap cuts a
+ * turn, but begun under the armature, which looks the same from below as from
+ * above. On a surface of any size with flats in the same directions, a place
+ * lies at `sharp` times its point and `round` times its direction.
+ */
+export function onceRound(rest: Shape, thickness_mm: number): PlaceRound[] {
+  const sheet = rest.sharp < 2 * MIN_STEP_MM ? { sharp: 0, round: rest.sharp + rest.round + thickness_mm } : { sharp: rest.sharp, round: rest.round + thickness_mm };
+  return gridOf(sheet, thickness_mm).map((place) => {
+    const { at, normal } = pointOf(place);
+    return { turn: turnOf(place, sheet), at: [-at[0], -at[1]], normal: [-normal[0], -normal[1]] };
+  });
+}
+
+/** A surface with a level ring round it, over its samples from `first` to `end`, both counted. Each keeps all it held, as `raise` has it. */
+export function ringed(under: RadiusProfile, first: number, end: number, ring: Shape): RadiusProfile {
+  const radii_mm = Float64Array.from(under.radii_mm);
+  const cornerRadii_mm = Float64Array.from(under.cornerRadii_mm);
+  const thread = sectionOf(...pair(ring));
+  for (let i = first; i <= end; i++) [radii_mm[i], cornerRadii_mm[i]] = holdingBoth(thread, sectionOf(radii_mm[i]!, cornerRadii_mm[i]!));
+  return { radii_mm, cornerRadii_mm };
+}
+
+/** The smallest shape that holds the thread and what a sample held, as a profile records it: the thread's own where it holds the other. */
+function holdingBoth(thread: Section, own: Section): [radius: number, corner: number] {
+  return own.radius <= thread.radius && own.flat <= thread.flat ? [thread.radius, thread.corner] : pair(hull([thread, own]));
 }
 
 /**
@@ -790,10 +826,7 @@ function raise(under: RadiusProfile, lowest: number, highest: number, reach: num
     const station = i / last;
     const rest = restOver(Math.max(lowest, station - look), Math.min(highest, station + look));
     const thread = sectionOf(rest.sharp + rest.round + height_mm, rest.round + height_mm);
-    const own = sectionOf(under.radii_mm[i]!, under.cornerRadii_mm[i]!);
-    const after = own.radius <= thread.radius && own.flat <= thread.flat ? thread : sectionOf(...pair(hull([thread, own])));
-    radii_mm[i] = after.radius;
-    cornerRadii_mm[i] = after.corner;
+    [radii_mm[i], cornerRadii_mm[i]] = holdingBoth(thread, sectionOf(under.radii_mm[i]!, under.cornerRadii_mm[i]!));
   }
   return { radii_mm, cornerRadii_mm };
 }

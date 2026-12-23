@@ -1,0 +1,126 @@
+/**
+ * The loose end a pattern's first thread is started over (the geometry
+ * package's threadend.ts), as it is drawn while that thread is wound. It is
+ * there from the first moment. Each turn that goes over it hides a piece of it,
+ * because the cord is thicker than the flat thread that is pulled tight over
+ * it. Once it is held, what stands out is trimmed: it falls away past the side
+ * of the armature that faces the tier, gets thinner, and is gone. The finished
+ * thread shows nothing of it.
+ */
+import type { ThreadEnd } from "@hnyta/geometry";
+import { MeshStandardMaterial, type BufferGeometry, type Mesh } from "three";
+import { toBufferGeometry } from "./ArmatureMesh";
+import { layerMesh } from "./drawn";
+import { THREAD_FINISH } from "./look";
+import { insertLines, REVEAL_CHUNKS, type RevealUniform } from "./reveal";
+
+/** The end that a thread starts over, as the scene gets it, and how many turns the thread makes. */
+export interface SceneThreadEnd {
+  readonly end: ThreadEnd;
+  readonly turns: number;
+}
+
+/** How many turns go on while it falls away, how far it falls by then, in millimetres, and from what share of its fall on it gets thinner. */
+const TRIM_TURNS = 5;
+const FALLS_MM = 5;
+const THINS_FROM = 0.6;
+
+/** How far aside it goes by then, for each millimetre that it was cut from the axis. */
+const ASIDE = 3.2;
+
+/** How a thread's loose end is when so much of the thread is wound. */
+export interface EndPose {
+  /** How many of its pieces, from the first one on, the turns have gone over. */
+  readonly covered: number;
+  /** Whether it is cut off where it leaves the turns. */
+  readonly cut: boolean;
+  /** How far it has fallen, down and toward the tier, in millimetres. */
+  readonly down_mm: number;
+  readonly aside_mm: number;
+  /** How thick it still is, as a share of its own thickness: 0 once it is gone. */
+  readonly thick: number;
+}
+
+/**
+ * The end's pose when `wound` of its thread is on, from 0 to 1. A thread with
+ * few turns has less time to trim it in, and takes its last turn at the least.
+ *
+ * It goes aside at an even pace, and falls slowly at first and then faster and
+ * faster. So it is past the edge of the flat it lay on, on a hexagon, or of the
+ * round, before it is any deeper than that, however thick the hook or the tube.
+ */
+export function endAt({ end: { heldPieces, leaves_mm }, turns }: SceneThreadEnd, wound: number): EndPose {
+  const on = wound * turns;
+  const from = Math.max(0, Math.min(heldPieces, turns - 1));
+  const fallen = wound < 1 ? Math.max(0, (on - from) / (Math.min(turns, heldPieces + TRIM_TURNS) - from)) : 1;
+  const cut = fallen > 0;
+  return {
+    covered: cut ? heldPieces : Math.min(heldPieces, Math.floor(on)),
+    cut,
+    down_mm: FALLS_MM * fallen ** 3,
+    aside_mm: ASIDE * leaves_mm[1] * fallen,
+    thick: Math.min(1, Math.max(0, (1 - fallen) / (1 - THINS_FROM))),
+  };
+}
+
+/** A loose end made ready to draw. */
+export interface DrawnEnd {
+  /** What the scene draws. It belongs to its thread's mesh, and comes and goes with it. */
+  readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
+  /** Shows it with so much of its thread wound, from 0 to 1. */
+  readonly show: (wound: number) => void;
+  readonly dispose: () => void;
+}
+
+/**
+ * The cord's triangles with a disc before each of its pieces, so that what is
+ * left of it is closed wherever it begins. Those further on lie inside it, out
+ * of sight. The discs stand on the vertices of its side, so that they get
+ * thinner with it. `from` gives where the piece after so many others begins.
+ */
+function closedAnywhere({ indices, sides, segmentCount }: ThreadEnd["cord"]): { readonly indices: Uint32Array; readonly from: (piece: number) => number } {
+  const [side, disc] = [6 * sides, 3 * (sides - 2)];
+  const all = new Uint32Array((side + disc) * segmentCount + disc);
+  /** A disc over one of its cross-sections, seen from in front of it or from behind. */
+  const close = (at: number, section: number, back: boolean): void => {
+    const v = section * sides;
+    for (let j = 1; j < sides - 1; j++) all.set(back ? [v, v + j + 1, v + j] : [v, v + j, v + j + 1], at + 3 * (j - 1));
+  };
+  for (let k = 0; k < segmentCount; k++) {
+    close((side + disc) * k, k, true);
+    all.set(indices.subarray(side * k, side * (k + 1)), (side + disc) * k + disc);
+  }
+  close((side + disc) * segmentCount, segmentCount, false);
+  return { indices: all, from: (piece) => (side + disc) * piece };
+}
+
+/** Makes a thread's loose end ready to draw, in the thread's colour. A tap goes past it, as it goes past fibers. */
+export function makeEnd(start: SceneThreadEnd, color: string): DrawnEnd {
+  const { cord, radius_mm } = start.end;
+  const { indices, from } = closedAnywhere(cord);
+  const geometry = toBufferGeometry({ positions: cord.positions, normals: cord.normals, indices });
+  const material = new MeshStandardMaterial({ color, ...THREAD_FINISH });
+  /** How far in from the cord's own surface it is drawn, in millimetres. */
+  const thinner: RevealUniform = { value: 0 };
+  material.onBeforeCompile = (shaders) => {
+    shaders.uniforms.thinner = thinner;
+    const vertex = insertLines(shaders.vertexShader, REVEAL_CHUNKS.vertexCommon, "uniform float thinner;", "after");
+    shaders.vertexShader = insertLines(vertex, REVEAL_CHUNKS.vertexBegin, "\ttransformed -= thinner * normal;", "after");
+  };
+  const mesh = layerMesh(geometry, material);
+  mesh.raycast = () => undefined;
+  return {
+    mesh,
+    show: (wound) => {
+      const { covered, down_mm, aside_mm, thick } = endAt(start, wound);
+      mesh.visible = thick > 0;
+      geometry.setDrawRange(from(covered), indices.length - from(covered));
+      mesh.position.set(0, -down_mm, -aside_mm);
+      thinner.value = radius_mm * (1 - thick);
+    },
+    dispose: () => {
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}

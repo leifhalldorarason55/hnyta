@@ -53,6 +53,7 @@ export type TieInStep = Extract<Step, { op: "tie_in" }>;
 export type WingCaseStep = Extract<Step, { op: "wing_case" }>;
 export type TailTieInStep = Extract<Step, { op: "tail_tie_in" }>;
 export type HerlWrapStep = Extract<Step, { op: "herl_wrap" }>;
+export type WhipFinishStep = Extract<Step, { op: "whip_finish" }>;
 
 /** The library's one bead: 3.0 mm across, a 1.1 mm bore, countersunk. */
 export const LIBRARY_BEAD = "tungsten_bead_copper_3_0";
@@ -261,6 +262,18 @@ export const ribCases: readonly RibCase[] = patterns.flatMap((pattern) => {
     (step.op === "tie_in" || step.op === "rib_helix") && round && materials[step.params.material]?.kind === "wire" ? [{ name: `${pattern.id} ${step.id}`, armature, size: pattern.armature.size, step }] : [],
   );
 });
+
+export interface WhipCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: WhipFinishStep;
+}
+
+/** Every whip_finish step of every pattern, with the armature it is wound on. */
+export const whipCases: readonly WhipCase[] = patterns.flatMap((pattern) =>
+  pattern.steps.flatMap((step) => (step.op === "whip_finish" ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step }] : [])),
+);
 
 export interface BeadCase {
   readonly name: string;

@@ -45,14 +45,14 @@ export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
 export interface PlayedLayer extends Drawn {
   readonly key: string;
   readonly part: number;
-  /** The part of the step that changes the layer after it was made, or -1 where there is none. */
-  readonly laterPart: number;
+  /** The parts of the steps that change the layer after it was made, in their order. */
+  readonly laterParts: readonly number[];
 }
 
 /** Makes a pattern's layers ready to draw, each with its part of the timeline. */
 export function playLayers(layers: readonly SceneLayer[], timeline: Timeline, sky: Texture | null): PlayedLayer[] {
-  const partOf = (step: number | undefined) => timeline.parts.findIndex((part) => part.step === step);
-  return layers.map((layer) => ({ key: layer.key, part: partOf(layer.step), laterPart: partOf("changedBy" in layer ? layer.changedBy : undefined), ...makeLayer(layer, sky) }));
+  const partOf = (step: number) => timeline.parts.findIndex((part) => part.step === step);
+  return layers.map((layer) => ({ key: layer.key, part: partOf(layer.step), laterParts: ("changedBy" in layer ? (layer.changedBy ?? []) : []).map(partOf), ...makeLayer(layer, sky) }));
 }
 
 /**
@@ -61,8 +61,11 @@ export function playLayers(layers: readonly SceneLayer[], timeline: Timeline, sk
  * a rib is wound with the wire an earlier step left free and lays down the
  * fibers beside it. So the layers of those steps are told how far it is too.
  * From its first moment on its fibers or its wire are drawn by it, and until
- * then by the step that tied them in.
+ * then by the step that tied them in. A whip finish lays down fibers as well,
+ * and the legs of a wing case go back under it, but it takes nothing over: the
+ * body and the wing case go on drawing what is theirs. So the herl of the
+ * nymph's thorax has two later steps, the wing case and then the whip finish.
  */
 export function showLayers(drawn: readonly PlayedLayer[], reveals: readonly Reveal[]): void {
-  for (const { part, laterPart, show } of drawn) show(reveals[part] ?? {}, reveals[laterPart]);
+  for (const { part, laterParts, show } of drawn) show(reveals[part] ?? {}, ...laterParts.map((later) => reveals[later] ?? {}));
 }

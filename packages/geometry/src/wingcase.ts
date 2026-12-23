@@ -72,6 +72,21 @@
  *   all the way round, at the collar the collar's, and in the groove in front
  *   of it the height of the fibers that come up there. In front of the groove
  *   it is the surface before the step. It holds nothing of the legs.
+ * - W8. Under later turns. A whip_finish may be wound over the groove and the
+ *   collar (whip.ts). The legs then go down under it, one after another, each
+ *   just before the thread first comes round to it. A held leg goes up in the
+ *   groove and round to its own side, HELD_ROUND parts round for each part up.
+ *   From there it goes back over the collar, under the thread, and HELD_ASIDE
+ *   aside for each part back. It leaves from the rear edge of the turns that
+ *   are on, and within HELD_BEND_MM it bends into the way it was swept, so with
+ *   each turn the place it leaves from goes back by a width of the thread. It
+ *   is as long as it was, piece by piece, and as long as a piece of it begins
+ *   in front of that edge it ends no higher than the thread lies. On the nymph
+ *   the legs come out 1.17 mm from the axis, 55 to 70 degrees round from the
+ *   top on either side. The barbules on the case and the legs go under the
+ *   thread too, and none is left in front of it. The step's own result does not
+ *   change: `wingCaseAt` makes this pose when it is told which turns hold the
+ *   case, and how many are on.
  *
  * WHAT IS REFUSED, with a reason in English for the console
  * - `from` or `to` is not a station, `from` is not where the bunch was tied in
@@ -97,7 +112,7 @@
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
 import { drawnTight, halfRound, isStation, isWithin, pinningWidth } from "./bind";
-import { clearOf, clearOfSurface, laidClear } from "./clear";
+import { clearOf, clearOfSurface, laidClear, type Clear } from "./clear";
 import { BARBULE_POINTS, roomForEach, type FiberBundle, type FiberSet } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
@@ -106,6 +121,7 @@ import type { TieInResult } from "./tiein";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { add, addScaled, combine, cross, dot, length, normalize, orthonormalize, scale, sub, type Vec3 } from "./vec3";
+import { comesDown, comesOver, passesAt, rearEdgeAt, woundTo, type Band } from "./whip";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
 /** The parameters of a wing_case step, as the schema defines them. */
@@ -119,6 +135,12 @@ export interface WingPose {
   readonly collar: number;
   /** How far the legs are swept back. */
   readonly sweep: number;
+}
+
+/** Turns of thread that a later step winds over a wing case (W8), and how many of them are on. */
+export interface Held {
+  readonly by: Band;
+  readonly wound: number;
 }
 
 /** A finished wing case. */
@@ -236,6 +258,20 @@ const SWEEPS_OUT = 2.6;
 const BESIDE_CASE = 1.5;
 const BESIDE_COLLAR = 2;
 
+/** How far a held leg goes round to its own side for each part it comes up in the groove, and for each part it goes back under the thread (W8). */
+const HELD_ROUND = 1.4;
+const HELD_ASIDE = 0.5;
+
+/** How much of a turn before the thread is there a leg begins to go down, and how long it takes to bend from the thread's edge into the way it goes from there, in millimetres (W8). */
+const HELD_LEAD = 0.4;
+const HELD_BEND_MM = 0.35;
+
+/** From how far past the collar on a leg that is swept back has made its bend, in millimetres. */
+const BENT_BY_MM = 1.4;
+
+/** How often a piece that is brought down under the thread is put back at its own length. */
+const HELD_MOVES = 6;
+
 /** How far each side of the collar the flue is pressed too, in millimetres. */
 const COLLAR_REACH_MM = 0.4;
 
@@ -249,6 +285,9 @@ const PACKED: readonly [least: number, most: number] = [0.85, 1];
 /** The streams of random numbers the legs' lengths and the fibers' depths in the case come from, apart from the fibers' own. */
 const LENGTHS = 1_000_000;
 const DEPTHS = 2_000_000;
+
+/** Closer than this, two distances along the zone are the same one: rounding only, in millimetres. */
+const SAME_MM = 1e-9;
 
 /** From 0 to 1, gently at both ends. */
 const smooth = (t: number): number => {
@@ -741,9 +780,9 @@ function turnedTo(frames: Float64Array, q: number, way: Vec3): void {
 }
 
 /** The way each piece of one fiber goes in a pose, written into `ways` at its own place. */
-function writeWays(ways: Float64Array, m: WingMotion, j: number, { fold, sweep }: Pick<WingPose, "fold" | "sweep">): void {
+function writeWays(ways: Float64Array, m: WingMotion, j: number, { fold, sweep }: Pick<WingPose, "fold" | "sweep">, held?: Holding): void {
   const [first, end] = [m.starts[j]!, m.starts[j + 1]! - 1];
-  const [leaves, crosses, held] = [m.leavesAt[j]!, m.crossesAt[j]!, m.heldAt[j]!];
+  const [leaves, crosses, collar] = [m.leavesAt[j]!, m.crossesAt[j]!, m.heldAt[j]!];
   const [s, c] = sinCos(m.around[j]!);
   // How far the fiber lies down already, and the turn that has taken the rest of it there.
   const lies = m.pace[crosses]! * Math.min(1, Math.max(0, fold / ROUND_BY));
@@ -760,13 +799,14 @@ function writeWays(ways: Float64Array, m: WingMotion, j: number, { fold, sweep }
   const down = smooth((fold - DOWN_FROM) / (1 - DOWN_FROM));
   // On the way down between the body and what is in front of it, a fiber slides over the edges of both.
   const clear = down > 0 && down < 1 ? clearOfSurface(m.zone_mm, m.under) : undefined;
-  const isLeg = m.cutAt[j]! > held;
+  const isLeg = m.cutAt[j]! > collar;
   const aside: Vec3 = [0, 0.35, s < 0 ? -0.94 : 0.94];
   // What swings trails behind, until it is pulled down: the tangent of half the angle its tip is behind by.
   const trails = fold < 1 ? TRAILS * smooth(fold / TRAILS_BY) : 0;
   let rest_mm = 0;
   if (trails > 0) for (let q = laid; q < end; q++) rest_mm += m.long_mm[q]!;
   let at = at3(m.positions_mm, first);
+  let under: HeldDown | undefined;
   let loose_mm = 0;
   for (let q = first; q < end; q++) {
     let way = at3(m.folded, q);
@@ -783,15 +823,102 @@ function writeWays(ways: Float64Array, m: WingMotion, j: number, { fold, sweep }
       const free = normalize([x, r * c - e * s, r * s + e * c]);
       way = down > 0 ? normalize(combine(free, 1 - down, way, down)) : free;
     }
-    if (sweep > 0 && isLeg && q >= held) {
+    if (sweep > 0 && isLeg && q >= collar) {
       const back = at3(m.swept, q);
       // The legs go out to their own side on their way back.
       way = sweep >= 1 ? back : normalize(add(combine(way, (1 - sweep) * (1 - sweep), aside, SWEEPS_OUT * sweep * (1 - sweep)), scale(back, sweep * sweep)));
+    }
+    if (held && isLeg && q >= collar) {
+      if (q === collar) under = heldDown(at, m, j, held);
+      if (under!.share > 0) way = normalize(combine(way, 1 - under!.share, at3(under!.ways, q - collar), under!.share));
     }
     if (clear && q >= crosses) way = normalize(sub(laidClear(at, way, m.long_mm[q]!, m.radii_mm[q]!, clear, 0), at));
     at = addScaled(at, way, m.long_mm[q]!);
     ways.set(way, 3 * q);
   }
+}
+
+/** What holds the legs down. */
+interface Holding {
+  readonly by: Band;
+  readonly wound: number;
+  /** Where the rear edge of the turns wound so far is. */
+  readonly edge_mm: number;
+  readonly clear: Clear;
+}
+
+/** The way each piece of a leg goes when it is all the way down, from the collar on, and how far down it is. */
+interface HeldDown {
+  readonly ways: Float64Array;
+  readonly share: number;
+}
+
+/** Whether a wing case has turns of a band over it (W8): over the groove its tips come up in, or over the collar behind that. */
+export const isHeldBy = ({ motion: m }: Pick<WingCaseResult, "motion">, band_mm: Band["band_mm"]): boolean => band_mm[0] < m.collar_mm[1] && band_mm[1] > m.collar_mm[0] - m.fiber_mm;
+
+/** How thick what such a band goes over is, in millimetres: a leg, and nothing where the case has none. */
+export const legsUnder_mm = ({ motion: m }: Pick<WingCaseResult, "motion">): number => (m.cutAt.some((cut, j) => cut > m.heldAt[j]!) ? 2 * m.fiber_mm : 0);
+
+/** What holds the legs down (W8), or nothing where no thread is wound over them yet. */
+function holdingOf({ wrap, motion: m }: Pick<WingCaseResult, "wrap" | "motion">, held: Held | undefined): Holding | undefined {
+  if (!held || !(held.wound > 0)) return undefined;
+  const { by, wound } = held;
+  // A leg lies on the body with the collar on it, and on the thread's own level as far back as the thread goes. In front of the collar nothing is in its way.
+  const last = m.under.radii_mm.length - 1;
+  const radii_mm = wrap.over.radii_mm.map((radius_mm, i) => {
+    const x = (i / last) * m.zone_mm;
+    return x < m.collar_mm[0] ? 0 : x <= by.band_mm[1] ? Math.max(radius_mm, by.level_mm) : radius_mm;
+  });
+  return { by, wound, edge_mm: woundTo(by, wound), clear: clearOfSurface(m.zone_mm, { radii_mm, cornerRadii_mm: radii_mm }) };
+}
+
+/** Lays a leg down from where the collar lets it go, held (W8): on the body, and no higher than under the thread as long as a piece begins in front of the thread's edge. It is down when the thread first comes over any of it. */
+function heldDown(from: Vec3, m: WingMotion, j: number, held: Holding): HeldDown {
+  const { by, wound, edge_mm, clear } = held;
+  const [first, end] = [m.heldAt[j]!, m.starts[j + 1]! - 1];
+  const ways = new Float64Array(3 * (end - first));
+  let at = from;
+  let passes = Infinity;
+  for (let q = first; q < end; q++) {
+    const long_mm = m.long_mm[q]!;
+    let to = laidClear(at, heldWay(at, m, j, q, held), long_mm, m.radii_mm[q]!, clear, 0);
+    passes = Math.min(passes, comesOver(by, at[0], at[1], at[2]));
+    if (at[0] < edge_mm - SAME_MM) {
+      const most_mm = by.level_mm + m.radii_mm[q]!;
+      for (let k = 0; k < HELD_MOVES; k++) {
+        const off = Math.sqrt(to[1] * to[1] + to[2] * to[2]);
+        if (off <= most_mm) break;
+        to = addScaled(at, normalize(sub([to[0], (to[1] * most_mm) / off, (to[2] * most_mm) / off], at)), long_mm);
+      }
+    }
+    ways.set(normalize(sub(to, at)), 3 * (q - first));
+    at = to;
+  }
+  return { ways, share: comesDown(passes, wound, HELD_LEAD) };
+}
+
+/** The way a held leg goes from a place on it: up in the groove and round to its own side, back under the thread, and from the thread's edge on into the way it goes swept back. */
+function heldWay(at: Vec3, m: WingMotion, j: number, q: number, { by, edge_mm }: Holding): Vec3 {
+  const long_mm = m.long_mm[q]!;
+  const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
+  const hand = j < (m.around.length - 1) / 2 ? -1 : 1;
+  const outward: Vec3 = [0, at[1] / off, at[2] / off];
+  const aside: Vec3 = [0, (-hand * at[2]) / off, (hand * at[1]) / off];
+  const back = normalize(add([1, 0, 0], scale(aside, HELD_ASIDE)));
+  // How much of the piece goes up to where a leg lies under the thread.
+  const up = (by.level_mm + m.radii_mm[q]! - off) / long_mm;
+  if (up * long_mm > LEAST_PIECE_MM) {
+    const steepest = 1 / Math.sqrt(1 + HELD_ROUND * HELD_ROUND);
+    // The last piece on the way up goes on back over the edge of the collar.
+    return up > steepest ? add(scale(outward, steepest), scale(aside, HELD_ROUND * steepest)) : add(scale(outward, up), scale(back, Math.sqrt(1 - up * up)));
+  }
+  if (at[0] < edge_mm) return normalize(add(back, scale(outward, up)));
+  let bent = q;
+  for (let past_mm = 0, k = m.heldAt[j]!; k < m.cutAt[j]! && past_mm < BENT_BY_MM; k++) {
+    past_mm += m.long_mm[k]!;
+    bent = Math.max(q, k);
+  }
+  return normalize(combine(back, 1, sub(at3(m.swept, bent), back), smooth((at[0] - edge_mm + 0.5 * long_mm) / HELD_BEND_MM)));
 }
 
 /**
@@ -800,18 +927,20 @@ function writeWays(ways: Float64Array, m: WingMotion, j: number, { fold, sweep }
  * lie in the case, is all that changes from one pose to another, and no fiber
  * is longer or shorter in one than in another. In
  * `{ fold: 0, collar: 0, sweep: 0 }` the two together are the bunch as it was
- * tied in. A pose is for a player: the finished one is in the result.
+ * tied in. A pose is for a player: the finished one is in the result. `held`
+ * says which turns a later step winds over it, and how many are on (W8).
  */
-export function wingCaseAt({ fibers, spare, motion: m }: Pick<WingCaseResult, "fibers" | "spare" | "motion">, pose: WingPose): { readonly fibers: FiberBundle; readonly spare: FiberBundle } {
+export function wingCaseAt({ fibers, spare, motion: m, wrap }: Pick<WingCaseResult, "fibers" | "spare" | "motion" | "wrap">, pose: WingPose, held?: Held): { readonly fibers: FiberBundle; readonly spare: FiberBundle } {
   const count = m.around.length;
   const total = m.starts[count]!;
   const line = m.positions_mm.slice();
   const frames = new Float64Array(9 * total);
   const ways = new Float64Array(3 * total);
   const still = pose.sweep > 0 ? new Float64Array(3 * total) : ways;
+  const holding = holdingOf({ wrap, motion: m }, held);
   for (let j = 0; j < count; j++) {
     const [s, c] = sinCos(m.around[j]!);
-    writeWays(ways, m, j, pose);
+    writeWays(ways, m, j, pose, holding);
     if (still !== ways) writeWays(still, m, j, { fold: pose.fold, sweep: 0 });
     for (let q = m.starts[j]!; q + 1 < m.starts[j + 1]!; q++) {
       if (q >= m.leavesAt[j]!) for (let a = 0; a < 3; a++) line[3 * q + 3 + a] = line[3 * q + a]! + ways[3 * q + a]! * m.long_mm[q]!;
@@ -836,7 +965,7 @@ export function wingCaseAt({ fibers, spare, motion: m }: Pick<WingCaseResult, "f
     }
     return placed;
   };
-  const fuzz = fuzzAt(m, line, frames, pose);
+  const fuzz = fuzzAt(m, line, frames, pose, held);
   const keptPoints = fibers.barbules.pointCount;
   return {
     fibers: { barbs: barbsOf(fibers.barbs, m.starts), barbules: { ...fibers.barbules, positions: fuzz.slice(0, 3 * keptPoints), depth: fuzzDepth.slice(0, keptPoints) } },
@@ -845,28 +974,41 @@ export function wingCaseAt({ fibers, spare, motion: m }: Pick<WingCaseResult, "f
 }
 
 /** The barbules' points in a pose, those that are kept first: each beside its place on its fiber, out of the body, and not through the collar. */
-function fuzzAt(m: WingMotion, line: Float64Array, frames: Float64Array, { fold, sweep }: WingPose): Float32Array {
+function fuzzAt(m: WingMotion, line: Float64Array, frames: Float64Array, { fold, sweep }: WingPose, held?: Held): Float32Array {
   const fuzz = new Float32Array(m.offsets_mm.length);
   const [collarFront, collarRear] = m.collar_mm;
   // The collar comes down on the barbules with the fibers they stand on. In front of it they are let up again as the legs part.
   const above_mm = 1 - smooth((fold - DOWN_FROM) / (1 - DOWN_FROM));
   const free_mm = smooth(4 * sweep);
+  const turnsOn = held !== undefined && held.wound > 0;
+  // Held, a leg lies so low over the collar that how far out its barbules are no longer tells them from what is under the collar. What they stand on does.
+  const onLeg = new Uint8Array(turnsOn ? line.length / 3 : 0);
+  if (turnsOn) for (let j = 0; j < m.around.length; j++) onLeg.fill(1, m.heldAt[j]!, m.starts[j + 1]!);
   for (let b = 0; b < m.goesWith.length; b++) {
     const q = m.goesWith[b]!;
     const along = m.offsets_mm[3 * b]!;
     const out = m.offsets_mm[3 * b + 1]!;
     const side = m.offsets_mm[3 * b + 2]!;
-    const x = line[3 * q]! + along * frames[9 * q]! + out * frames[9 * q + 3]! + side * frames[9 * q + 6]!;
+    let x = line[3 * q]! + along * frames[9 * q]! + out * frames[9 * q + 3]! + side * frames[9 * q + 6]!;
     let y = line[3 * q + 1]! + along * frames[9 * q + 1]! + out * frames[9 * q + 4]! + side * frames[9 * q + 7]!;
     let z = line[3 * q + 2]! + along * frames[9 * q + 2]! + out * frames[9 * q + 5]! + side * frames[9 * q + 8]!;
     if (fold > 0 && x > 0 && x < m.zone_mm) {
       const surface_mm = profileRadiusAt(m.under, x / m.zone_mm);
       const off = Math.sqrt(y * y + z * z);
       let to = off;
+      const under = turnsOn && x > held.by.band_mm[0] - m.fiber_mm && x < held.by.band_mm[1] + COLLAR_REACH_MM;
+      const passes = under ? passesAt(y, z) : 0;
+      const down = under ? comesDown(passes, held.wound, HELD_LEAD) : 0;
       if (x > collarFront - 2 * m.fiber_mm && x < collarRear && off < surface_mm + UNDER_COLLAR_MM) {
-        to = Math.min(to, surface_mm + 2 * m.fiber_mm - m.fuzz_mm[b]! + above_mm + (x < collarFront ? free_mm : 0));
+        to = Math.min(to, surface_mm + 2 * m.fiber_mm - m.fuzz_mm[b]! + above_mm + (x < collarFront ? free_mm : 0) + (onLeg[q] ? UNDER_COLLAR_MM * down : 0));
       }
       to = Math.max(to, surface_mm + m.fuzz_mm[b]!);
+      if (under) {
+        // The turns come down on them as they come round, and beside the last of those they rise. None is left in front of the turns.
+        x += Math.max(0, held.by.band_mm[0] + m.fuzz_mm[b]! - x) * down;
+        const most_mm = held.by.level_mm + m.fuzz_mm[b]! + BESIDE_COLLAR * Math.max(0, x - rearEdgeAt(held.by, passes, held.wound, HELD_LEAD));
+        if (to > most_mm) to += (most_mm - to) * down;
+      }
       if (to !== off) {
         y *= to / off;
         z *= to / off;

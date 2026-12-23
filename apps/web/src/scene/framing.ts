@@ -326,9 +326,9 @@ export const CLOSEST_ZOOM_RING_THICKNESSES = 20;
  * looks at, is not built: it has to hold the goal of a camera move out as
  * well as the camera, or the move never comes to rest.
  *
- * `focusedRadius_mm` is the surface's radius at the focused station, or null
- * when no station is focused. While one is, the closest zoom also stays clear
- * of its ring (CLOSEST_ZOOM_RING_THICKNESSES).
+ * `focusedRadius_mm` is the surface's radius at the focused station and right
+ * beside it, or null when no station is focused. While one is, the closest
+ * zoom also stays clear of its ring (CLOSEST_ZOOM_RING_THICKNESSES).
  */
 export function cameraLimits(box: Box, bareRadius_mm: number, largestRadius_mm: number, focusedRadius_mm: number | null, fovDeg: number, aspect: number): Limits {
   const fit = fitDistance(box, SIDE_VIEW, fovDeg, aspect);
@@ -401,8 +401,8 @@ export function isInPicture([from, to]: readonly [number, number], tyingLength_m
  * and on a thick tube or a bead it stays close, so it never towers over it.
  *
  * `surfaceRadius_mm`, here and in the functions below, is the radius of the
- * surface at the focused station: the bare armature's, or that of whatever is
- * tied on there. The ring itself goes round what is on at the moment
+ * surface at the focused station and right beside it (reach.ts, finishedReach):
+ * the bare armature's, or that of whatever is tied on there. The ring itself goes round what is on at the moment
  * (reach.ts). The camera stands off the finished surface, so it stays where it
  * is as the steps go on.
  */
