@@ -1,7 +1,7 @@
 import { ShaderLib } from "three";
 import { describe, expect, it } from "vitest";
 import { REVEAL_CHUNKS, type Shaders } from "../src/scene/reveal";
-import { addWindingFront, BAND_END, coveredAt, ENDS, FRONT_VERTEX, frontOf, leadOf, nearEnds, NOSE, reachedAt, restAt, SHELL_BEHIND, thickAt, woundAt, type BodyEnds } from "../src/scene/windingFront";
+import { addWindingFront, BAND_END, coveredAt, ENDS, FRONT_VERTEX, frontOf, leadOf, nearEnds, NOSE, outAt, reachedAt, restAt, SHELL_BEHIND, thickAt, woundAt, type BodyEnds } from "../src/scene/windingFront";
 
 const TURNS = [6, 4, 1, 0.4, 17.5];
 const SHARES = Array.from({ length: 21 }, (_, i) => i / 20);
@@ -17,11 +17,11 @@ const ENDINGS: BodyEnds = [
  * are JavaScript once the types are taken off them and the few sums on two
  * numbers at a time are written as calls.
  */
-function shaderAt(wound: number, turns: number, ends: BodyEnds, under_mm: number) {
+function shaderAt(wound: number, turns: number, ends: BodyEnds, under_mm: number, core_mm: number) {
   const bodyOf = (kind: string, fn: string, given: string): string => {
     const found = new RegExp(`${kind} ${fn}\\(${given}\\) \\{([^}]*)\\}`).exec(FRONT_VERTEX);
     if (!found) throw new Error(`the vertex shader has no ${fn}`);
-    return found[1]!.replace(/\b(float|vec2) (?=\w+ =)/g, "const ").replace(/ends\.xz/g, "[ends[0], ends[2]]").replace(/ends\.y/g, "ends[1]").replace(/ends\.w/g, "ends[3]").replace(/\bnear\.x/g, "near[0]").replace(/\bnear\.y/g, "near[1]");
+    return found[1]!.replace(/\b(float|vec2) (?=\w+ =)/g, "const ").replace(/length\(at\.yz\)/g, "Math.hypot(at.y, at.z)").replace(/(restAt\(\w+, share\))\.y/g, "$1[1]").replace(/ends\.xz/g, "[ends[0], ends[2]]").replace(/ends\.y/g, "ends[1]").replace(/ends\.w/g, "ends[3]").replace(/\bnear\.x/g, "near[0]").replace(/\bnear\.y/g, "near[1]");
   };
   const near = bodyOf("vec2", "nearEnds", "float share");
   // The one line that reckons with two numbers at once: checked as text, and written out for each of the two.
@@ -38,13 +38,17 @@ function shaderAt(wound: number, turns: number, ends: BodyEnds, under_mm: number
     const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
     const nearEnds = (share) => [share, 1 - share].map((each) => max(0, 1 - each * turns / ${ENDS}));
     const leadOf = (at, share) => {${bodyOf("float", "leadOf", "vec3 at, float share")}};
+    const upAt = (at, share) => {${bodyOf("float", "upAt", "vec3 at, float share")}};
+    const roundedAt = (share) => {${bodyOf("float", "roundedAt", "float share")}};
     const thickAt = (at, share) => {${bodyOf("float", "thickAt", "vec3 at, float share")}};
-    const restAt = (share) => {${bodyOf("vec2", "restAt", "float share")}};
-    return { leadOf, thickAt, restAt };`;
-  return new Function("wound", "turns", "ends", "under_mm", lines)(wound, turns, frontOf(turns, ends).ends.value, under_mm) as {
+    const restAt = (under, share) => {${bodyOf("vec2", "restAt", "float under, float share")}};
+    const outAt = (at, share) => {${bodyOf("float", "outAt", "vec3 at, float share")}};
+    return { leadOf, thickAt, restAt, outAt };`;
+  return new Function("wound", "turns", "ends", "under_mm", "core_mm", lines)(wound, turns, frontOf(turns, ends).ends.value, under_mm, core_mm) as {
     readonly leadOf: (at: { y: number; z: number }, share: number) => number;
     readonly thickAt: (at: { y: number; z: number }, share: number) => number;
-    readonly restAt: (share: number) => readonly [past_mm: number, radius_mm: number];
+    readonly restAt: (under_mm: number, share: number) => readonly [past_mm: number, radius_mm: number];
+    readonly outAt: (at: { y: number; z: number }, share: number) => number;
   };
 }
 
@@ -132,6 +136,32 @@ describe("the front of a body that is wound", () => {
     expect(nearEnds(6, ENDS / 6)[0]).toBeCloseTo(0, 12);
   });
 
+  it("comes down at its edge to what goes all the way round under it, and not to what is tied in on one side alone, and is on the higher surface once it is done", () => {
+    // A wire tied in under the hook, 0.45 mm out, and thread everywhere else, 0.27: the nymph's abdomen.
+    const [under_mm, core_mm, off_mm] = [0.45, 0.27, 0.7];
+    const wound = 3.4;
+    for (const round of ROUNDS) {
+      const edge = leadOf(wound, 6, 0, round) / 6;
+      expect(outAt(wound, 6, edge, round, off_mm, under_mm, core_mm, ENDINGS) * off_mm).toBeCloseTo(core_mm, 9);
+      expect(outAt(wound, 6, edge - NOSE / 6, round, off_mm, under_mm, core_mm, ENDINGS)).toBeCloseTo(1, 9);
+    }
+    for (const turns of TURNS)
+      for (const share of SHARES)
+        for (const round of ROUNDS) {
+          let before = 0;
+          for (let i = 0; i <= 40; i++) {
+            const now = outAt(woundAt(i / 40, turns), turns, share, round, off_mm, under_mm, core_mm, ENDINGS);
+            expect(now).toBeGreaterThanOrEqual(before - 1e-9);
+            before = now;
+          }
+          // Done, it is where it would be if all of that surface were as high as its highest.
+          const { radius_mm } = restAt(turns, share, under_mm, ENDINGS);
+          const thick = thickAt(woundAt(1, turns), turns, share, round);
+          const rest = Math.min(1, radius_mm / off_mm);
+          expect(before).toBeCloseTo(rest + (1 - rest) * thick, 12);
+        }
+  });
+
   it("says how much of the body is on all the way round, and how much of it has anything on it", () => {
     for (let i = 0; i <= 100; i++) {
       const wound = woundAt(i / 100, 6);
@@ -157,10 +187,10 @@ describe("the front's shader lines", () => {
     for (const turns of TURNS)
       for (const grown of [0, 0.13, 0.5, 0.86, 1]) {
         const wound = woundAt(grown, turns);
-        const shader = shaderAt(wound, turns, ENDINGS, 0.38);
+        const shader = shaderAt(wound, turns, ENDINGS, 0.38, 0.27);
         for (const share of SHARES) {
           const rest = restAt(turns, share, 0.38, ENDINGS);
-          expect(shader.restAt(share)).toEqual([expect.closeTo(rest.past_mm, 9), expect.closeTo(rest.radius_mm, 9)]);
+          expect(shader.restAt(0.38, share)).toEqual([expect.closeTo(rest.past_mm, 9), expect.closeTo(rest.radius_mm, 9)]);
           for (const round of ROUNDS) {
             const at = { y: 0.6 * Math.cos(2 * Math.PI * round), z: 0.6 * Math.sin(2 * Math.PI * round) };
             // On the very side the band's end is at, rounding decides on which side of it a place is, and both are the edge.
@@ -168,6 +198,7 @@ describe("the front's shader lines", () => {
             if (Math.min(gone, 1 - gone) < 1e-6) continue;
             expect(shader.leadOf(at, share)).toBeCloseTo(leadOf(wound, turns, share, round), 6);
             expect(shader.thickAt(at, share)).toBeCloseTo(thickAt(wound, turns, share, round), 4);
+            expect(shader.outAt(at, share)).toBeCloseTo(outAt(wound, turns, share, round, 0.6, 0.38, 0.27, ENDINGS), 4);
           }
         }
       }
@@ -178,8 +209,8 @@ describe("the front's shader lines", () => {
     expect(vertexShader).toContain(FRONT_VERTEX);
     expect(vertexShader).toContain(`${REVEAL_CHUNKS.vertexBegin}\n\tvLead = leadOf(position, u);\n\ttransformed = pressed(position, u);`);
     expect(vertexShader.split("transformed = pressed").length).toBe(2);
-    // Down to what restAt says, and as far along the armature as it says.
-    expect(FRONT_VERTEX).toContain("return vec3(at.x + rest.x, at.yz * mix(min(1.0, rest.y / max(length(at.yz), 1e-6)), 1.0, thickAt(at, share)));");
+    // As far from the axis as outAt says, and as far along the armature as restAt says.
+    expect(FRONT_VERTEX).toContain("return vec3(at.x + restAt(under_mm, share).x, at.yz * outAt(at, share));");
     expect(fragmentShader).toContain("varying float vLead;");
     expect(fragmentShader).toContain(`if (vLead < 0.0000) discard;\n${REVEAL_CHUNKS.fragmentClip}`);
     expect(Object.keys(uniforms).sort()).toEqual(["ends", "turns", "wound"]);

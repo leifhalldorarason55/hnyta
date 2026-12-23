@@ -30,6 +30,7 @@ import {
   WING_DONE,
   wingCase,
   wingCaseAt,
+  wingLineAt,
   type FiberBundle,
   type FiberSet,
   type RadiusProfile,
@@ -445,6 +446,18 @@ describe("W5: the moves", () => {
     const end = wingCaseAt(made, WING_DONE);
     expect(Buffer.from(end.fibers.barbs.positions.buffer).equals(Buffer.from(made.fibers.barbs.positions.buffer))).toBe(true);
     expect(Buffer.from(end.fibers.barbules.positions.buffer).equals(Buffer.from(made.fibers.barbules.positions.buffer))).toBe(true);
+  });
+
+  it("where its fibers are can be asked for alone, and is where they are with their barbules, in every pose and under later turns", () => {
+    const { made, whip } = whole;
+    const asked: readonly { readonly pose: WingPose; readonly wound: number }[] = [...POSES.map((pose) => ({ pose, wound: 0 })), { pose: WING_DONE, wound: 0.6 }, { pose: WING_DONE, wound: 4 }];
+    for (const { pose, wound } of asked) {
+      const { fibers, spare } = wingCaseAt(made, pose, { by: whip, wound });
+      const [line, places] = [wingLineAt(made, pose, { by: whip, wound }), [fibers.barbs.positions, spare.barbs.positions]];
+      const inAll = (positions: Float32Array): string[] => Array.from({ length: positions.length / 3 }, (_, p) => positions.subarray(3 * p, 3 * p + 3).join());
+      // The place a fiber is cut at is in both bundles, and once in the line.
+      expect(new Set(inAll(line))).toEqual(new Set(places.flatMap(inAll)));
+    }
   });
 
   it("the fibers lie deeper in the case as it comes down, each by as much as its own, and nowhere else", () => {

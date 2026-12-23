@@ -9,10 +9,10 @@
  */
 import type { ThreadEnd } from "@hnyta/geometry";
 import { MeshStandardMaterial, type BufferGeometry, type Mesh } from "three";
-import { toBufferGeometry } from "./ArmatureMesh";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh } from "./drawn";
 import { THREAD_FINISH } from "./look";
-import { insertLines, REVEAL_CHUNKS, type RevealUniform } from "./reveal";
+import { addThinner, type RevealUniform } from "./reveal";
 
 /** The end that a thread starts over, as the scene gets it, and how many turns the thread makes. */
 export interface SceneThreadEnd {
@@ -102,11 +102,7 @@ export function makeEnd(start: SceneThreadEnd, color: string): DrawnEnd {
   const material = new MeshStandardMaterial({ color, ...THREAD_FINISH });
   /** How far in from the cord's own surface it is drawn, in millimetres. */
   const thinner: RevealUniform = { value: 0 };
-  material.onBeforeCompile = (shaders) => {
-    shaders.uniforms.thinner = thinner;
-    const vertex = insertLines(shaders.vertexShader, REVEAL_CHUNKS.vertexCommon, "uniform float thinner;", "after");
-    shaders.vertexShader = insertLines(vertex, REVEAL_CHUNKS.vertexBegin, "\ttransformed -= thinner * normal;", "after");
-  };
+  material.onBeforeCompile = (shaders) => addThinner(shaders, thinner);
   const mesh = layerMesh(geometry, material);
   mesh.raycast = () => undefined;
   return {

@@ -9,7 +9,7 @@
 import type { WrapGeometry } from "@hnyta/geometry";
 import { BufferAttribute, type MeshStandardMaterial } from "three";
 import { cutAt } from "../play";
-import { toBufferGeometry } from "./ArmatureMesh";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
 
 /** The faces over a thread's two ends, as one mesh that belongs to the thread's own. */

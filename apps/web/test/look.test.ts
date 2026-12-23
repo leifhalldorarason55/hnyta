@@ -3,7 +3,7 @@ import { ArmatureLibraryFile, MaterialLibraryFile } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
-import { BEAD_FINISH, beadLook, contrast, FOCUS_RING_COLOR, HEMISPHERE, LOOKS, lookOf, luminance, PLATE, rgbOf, SHELL_FINISH, shellLook, SKY, skyPixels, THREAD_FINISH, wireLook } from "../src/scene/look";
+import { BEAD_FINISH, beadLook, contrast, FOCUS_RING_COLOR, HEMISPHERE, LOOKS, lookOf, luminance, PLATE, rampOf, rgbOf, SHELL_FINISH, shellLook, SKY, skyPixels, THREAD_FINISH, wireLook } from "../src/scene/look";
 
 describe("contrast", () => {
   it("matches WCAG's worked values", () => {
@@ -55,6 +55,13 @@ describe("a bead's finish", () => {
   it("gives the library's bead its copper at full metalness", () => {
     expect(beads.map((bead) => bead.id)).toEqual(["tungsten_bead_copper_3_0"]);
     expect(beadLook(beads[0]!.material.pbr)).toEqual({ color: "#c46a32", metalness: 1, roughness: 0.35 });
+  });
+});
+
+describe("a material's colours", () => {
+  it("are the library's own, a short one written out: the schema takes #rgb as well as #rrggbb", () => {
+    expect(rampOf({ colorRamp: ["#321", "#a63", "#ABC", "#102030"] })).toEqual(["#332211", "#aa6633", "#AABBCC", "#102030"]);
+    expect(rampOf({ colorRamp: ["#321"] }).map(rgbOf)).toEqual([[0x33, 0x22, 0x11]]);
   });
 });
 

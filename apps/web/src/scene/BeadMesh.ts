@@ -1,11 +1,11 @@
 import type { Frame, Mesh } from "@hnyta/geometry";
-import { Matrix4, MeshStandardMaterial, type Texture } from "three";
+import { Matrix4, type Texture } from "three";
 import { isOn } from "../play";
-import { toBufferGeometry } from "./ArmatureMesh";
+import { toBufferGeometry } from "./buffers";
 import { layerMesh, type Drawn } from "./drawn";
 import type { Look } from "./look";
 import { ballReach, cutBallOf } from "./reach";
-import { isMetal } from "./sky";
+import { lookMaterial } from "./sky";
 
 /** One drawn bead, as the scene gets it. */
 export interface SceneBead {
@@ -48,12 +48,7 @@ export function frameMatrix(frame: Frame): Matrix4 {
  */
 export function makeBead(bead: SceneBead, sky: Texture | null): Drawn {
   const geometry = toBufferGeometry(bead.mesh);
-  const material = new MeshStandardMaterial({
-    color: bead.look.color,
-    metalness: bead.look.metalness,
-    roughness: bead.look.roughness,
-    envMap: isMetal(bead.look) ? sky : null,
-  });
+  const material = lookMaterial(bead.look, sky);
   const mesh = layerMesh(geometry, material);
   mesh.matrixAutoUpdate = false;
   const ball = cutBallOf(bead.mesh.positions, bead.radius_mm);

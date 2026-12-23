@@ -3,10 +3,11 @@
  * names are checked by the compiler and the rest by tests.
  *
  * - The step list: each step's operation name, its material, whether it is
- *   drawn, whether what is drawn is only a plain shape for now, and whether it
- *   was moved to rest against something or pushed into it.
- * - The step being tied: its place in the pattern, its operation, and the
- *   pattern's own text for it (stepLines).
+ *   drawn while some are not, whether what is drawn is only a plain shape for
+ *   now, and whether it was moved to rest against something or pushed into it.
+ *   Over it stands how many steps are drawn, while some are not (listWords).
+ * - The step being tied: its place in the pattern, its name (stepNames), and
+ *   the pattern's own text for it (stepLines).
  * - The fly at rest after its last step (finishedWords).
  * - What a screen reader is told when a button moves the tying (arrivalWords).
  * - The progress slider's spoken value (sliderWords).
@@ -14,7 +15,7 @@
  */
 import type { Seated, StepOutcome } from "@hnyta/geometry";
 import { resolveText, type Armature, type MaterialLibrary, type Pattern, type Step } from "@hnyta/schema";
-import { translator, type Locale, type MessageKey, type Translate } from "./i18n/catalog";
+import { DEFAULT_LOCALE, translator, type Locale, type MessageKey, type Translate } from "./i18n/catalog";
 import { isBare, whereAt, type Move, type PlayState, type Timeline, type Where } from "./play";
 
 /** Every operation's name in the catalog. A new operation in the schema fails to compile until it has one. */
@@ -34,7 +35,7 @@ export const OP_NAME: { readonly [Op in Step["op"]]: MessageKey } = {
   whip_finish: "op.whip_finish",
 };
 
-/** What the list says of a step. */
+/** What the list says of a step, while not every step is drawn (stateLine). */
 export const STATE_TEXT: { readonly [Status in StepOutcome["status"]]: MessageKey } = {
   built: "step.drawn",
   not_built: "step.notDrawn",
@@ -85,6 +86,18 @@ export function drawnCount(outcomes: readonly StepOutcome[]): { readonly drawn: 
   return { drawn: outcomes.filter((outcome) => outcome.status === "built").length, total: outcomes.length };
 }
 
+/** What the list says of whether a step is drawn, or null once all of them are: then there is nothing left to tell. */
+export function stateLine({ status }: StepOutcome, outcomes: readonly StepOutcome[]): MessageKey | null {
+  const { drawn, total } = drawnCount(outcomes);
+  return drawn === total ? null : STATE_TEXT[status];
+}
+
+/** What the button over the list says: what the list is of, or, while some of its steps are not drawn, how many are. */
+export function listWords(outcomes: readonly StepOutcome[], { t, whole }: Words): string {
+  const { drawn, total } = drawnCount(outcomes);
+  return drawn === total ? t("steps.list") : t("steps.summary", { drawn: whole.format(drawn), total: whole.format(total) });
+}
+
 /** One language's messages and ways of writing numbers, made once and kept: making a number format is slow, and the slider's words are written many times a second. */
 export interface Words {
   readonly locale: Locale;
@@ -104,27 +117,50 @@ export function wordsOf(locale: Locale): Words {
   };
 }
 
+/** What a step is called while it is the one being tied. */
+export interface StepName {
+  readonly operation: string;
+  /** Its material, in brackets, where another step has the same operation with another material: two tie-ins of a fly are not the same step. */
+  readonly material?: string;
+}
+
+/** A step's operation, or its place, with its material behind it where that is part of its name. */
+const withMaterial = (words: string, material: string | undefined): string => (material === undefined ? words : `${words} ${material}`);
+
+/** What each of a pattern's steps is called while it is the one being tied. */
+export function stepNames(steps: readonly Step[], materials: MaterialLibrary, { locale, t }: Pick<Words, "locale" | "t">): readonly StepName[] {
+  return steps.map((step) => {
+    const operation = t(OP_NAME[step.op]);
+    const material = materialOf(step, materials);
+    const hasDouble = steps.some((other) => other.op === step.op && materialOf(other, materials) !== material);
+    return material === undefined || !hasDouble ? { operation } : { operation, material: t("step.material", { material: resolveText(materials[material]!.label, locale, DEFAULT_LOCALE) }) };
+  });
+}
+
 /** What the app shows of a step while it is the one being tied. */
 export interface StepLines {
   /** The step's index in the pattern's steps. */
   readonly step: number;
   /** Its place in the pattern and its operation, as "Step 2 of 11: Wire wrap". The place counts every step of the pattern, drawn or not. */
   readonly place: string;
+  /** Its material, where that is part of its name (StepName). */
+  readonly material?: string;
   /** That the steps right before it are not drawn yet, as "Steps 2 to 8 are not drawn yet.", where some are not: Next goes past them. */
   readonly gap?: string;
   /** The pattern's own instruction, or null for a step that has none, which then shows its place alone. */
   readonly text: string | null;
 }
 
-/** The lines of every step that can be the one being tied, in the timeline's order: a step that is not drawn never is. */
-export function stepLines(pattern: Pick<Pattern, "defaultLocale" | "steps">, timeline: Timeline, { locale, t, whole }: Words): readonly StepLines[] {
+/** The lines of every step that can be the one being tied, in the timeline's order: a step that is not drawn never is. `names` is stepNames' for the pattern's steps. */
+export function stepLines(pattern: Pick<Pattern, "defaultLocale" | "steps">, timeline: Timeline, names: readonly StepName[], { locale, t, whole }: Words): readonly StepLines[] {
   return timeline.parts.map(({ step }, part) => {
-    const { op, text } = pattern.steps[step]!;
-    const place = t("step.place", { step: whole.format(step + 1), steps: whole.format(pattern.steps.length), operation: t(OP_NAME[op]) });
+    const { text } = pattern.steps[step]!;
+    const { operation, material } = names[step]!;
+    const place = t("step.place", { step: whole.format(step + 1), steps: whole.format(names.length), operation });
     // The steps between the drawn one before it and this one, counted from 1.
     const [first, last] = [(timeline.parts[part - 1]?.step ?? -1) + 2, step];
     const gap = first === last ? t("step.gap.one", { step: whole.format(first) }) : t("step.gap.many", { first: whole.format(first), last: whole.format(last) });
-    return { step, place, ...(first <= last ? { gap } : {}), text: text === undefined ? null : resolveText(text, locale, pattern.defaultLocale) };
+    return { step, place, ...(material === undefined ? {} : { material }), ...(first <= last ? { gap } : {}), text: text === undefined ? null : resolveText(text, locale, pattern.defaultLocale) };
   });
 }
 
@@ -136,7 +172,7 @@ export function finishedWords(outcomes: readonly StepOutcome[], { t, whole }: Wo
 
 /**
  * What a screen reader is told once Back, Next or a step chosen in the list has
- * moved the tying to `state`: the step's place, the steps before it that are
+ * moved the tying to `state`: the step's place and name, the steps before it that are
  * not drawn, and its text, or, for the fly at
  * rest after its last step, `finished`, which is finishedWords'. When it has
  * come to rest with nothing on, it is that the armature is bare. The first step
@@ -149,7 +185,8 @@ export function arrivalWords(state: PlayState, timeline: Timeline, lines: readon
   if (!where) return null;
   if (state.finished) return finished;
   if (isBare(state)) return t(kind === "tube" ? "step.bare.tube" : "step.bare.hook");
-  const { place, gap, text } = lines[where.part]!;
+  const { place: at, material, gap, text } = lines[where.part]!;
+  const place = withMaterial(at, material);
   const more = [gap, text].filter((line) => line !== undefined && line !== null);
   return more.length === 0 ? place : `${place}. ${more.join(" ")}`;
 }
@@ -183,12 +220,13 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   set: "play.at.set",
 };
 
-/** What the progress slider says of the step going on: which it is, and how far it is, in turns for what is wound, grown or tied down and as a share for every other move. */
-export function progressWords(where: Where, steps: readonly Step[], { t, whole, percent }: Words): string {
+/** What the progress slider says of the step going on: which it is, and how far it is, in turns for what is wound, grown or tied down and as a share for every other move. `names` is stepNames' for the pattern's steps. */
+export function progressWords(where: Where, names: readonly StepName[], { t, whole, percent }: Words): string {
+  const { operation, material } = names[where.step]!;
   return t(MOVE_TEXT[where.move], {
     step: whole.format(where.step + 1),
-    steps: whole.format(steps.length),
-    operation: t(OP_NAME[steps[where.step]!.op]),
+    steps: whole.format(names.length),
+    operation: withMaterial(operation, material),
     turn: whole.format(where.turn),
     turns: whole.format(where.turns),
     share: percent.format(where.moved),
@@ -196,8 +234,8 @@ export function progressWords(where: Where, steps: readonly Step[], { t, whole, 
 }
 
 /** The progress slider's spoken value: the step going on (progressWords), or, for the fly at rest after its last step, `finished`, as the panel says it (finishedWords). Null with nothing to play. */
-export function sliderWords(state: PlayState, timeline: Timeline, steps: readonly Step[], finished: string, words: Words): string | null {
+export function sliderWords(state: PlayState, timeline: Timeline, names: readonly StepName[], finished: string, words: Words): string | null {
   const where = whereAt(timeline, state.progress);
   if (!where) return null;
-  return state.finished ? finished : progressWords(where, steps, words);
+  return state.finished ? finished : progressWords(where, names, words);
 }

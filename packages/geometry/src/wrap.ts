@@ -5,8 +5,10 @@
  * THE RIBBON
  * Thread is drawn as a ribbon: one sheet of triangles on the outer face of the
  * thread, with its two edges a thread's width apart along the axis. Its other
- * faces lie against the armature or against the turns beside it, where nothing
- * can see them, so they are not drawn.
+ * faces lie against the armature or against the turns beside it, so they are
+ * not made. At its outline, and where its turns stand apart, one can see past an
+ * edge to the underside of the turns behind, so a renderer shows the sheet from
+ * both sides.
  * Each vertex's normal is the direction out of the surface its cross-section
  * rests on. Where the thread climbs onto a body far taller than it is wide, a
  * triangle between two cross-sections can lean more than a right angle from

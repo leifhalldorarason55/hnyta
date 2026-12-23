@@ -21,7 +21,7 @@ import { Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
 import { scenePatternOf, type ScenePattern } from "./scene/sceneArmature";
 import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
 import { listAfter, scrollOnOpen, type ListEvent } from "./stepList";
-import { arrivalWords, drawnCount, finishedWords, materialOf, noteLines, OP_NAME, sliderWords, STATE_TEXT, stationsOf, stepLines, stillSaid, wordsOf, type Said } from "./steps";
+import { arrivalWords, finishedWords, listWords, materialOf, noteLines, OP_NAME, sliderWords, stateLine, stationsOf, stepLines, stepNames, stillSaid, wordsOf, type Said } from "./steps";
 
 const isLocale = (value: string): value is Locale => (LOCALES as readonly string[]).includes(value);
 
@@ -122,7 +122,8 @@ export function App() {
 
   const timeline = built?.ok ? built.scene.timeline : NOTHING_DRAWN;
   const patternSteps = entry?.ok ? entry.pattern.steps : null;
-  const lines = useMemo(() => (entry?.ok ? stepLines(entry.pattern, timeline, words) : []), [entry, timeline, words]);
+  const names = useMemo(() => stepNames(patternSteps ?? [], CONTENT.materials, words), [patternSteps, words]);
+  const lines = useMemo(() => (entry?.ok ? stepLines(entry.pattern, timeline, names, words) : []), [entry, names, timeline, words]);
   const finished = useMemo(() => finishedWords(built?.ok ? built.scene.steps : [], words), [built, words]);
   const [here, setHere] = useState<Here>(() => hereAt(timeline, player.current.state, reducedMotion));
   /** The same, as it is at this moment: React's own follows when it next draws the page. */
@@ -206,13 +207,13 @@ export function App() {
         if (isElsewhere(next, last)) setLastSaid(null);
       }
       const input = progressInput.current;
-      const text = patternSteps && sliderWords(player.current.state, timeline, patternSteps, finished, words);
+      const text = sliderWords(player.current.state, timeline, names, finished, words);
       if (!input || text === null) return;
       input.value = String(progress);
       slider.current.value = Number(input.value);
       if (input.getAttribute("aria-valuetext") !== text) input.setAttribute("aria-valuetext", text);
     },
-    [finished, patternSteps, reducedMotion, timeline, words],
+    [finished, names, reducedMotion, timeline, words],
   );
   // Before the page is painted, so another pattern never shows the last one's step for a moment.
   useLayoutEffect(() => {
@@ -324,7 +325,6 @@ export function App() {
   const showScene = hasWebgl && !sceneFailed && built?.ok === true && entry?.ok === true;
   const kind = entry?.ok ? entry.armature.kind : null;
   const steps = built?.ok ? built.scene.steps : [];
-  const counts = drawnCount(steps);
   const notice = !hasWebgl || sceneFailed ? t("webgl.missing") : patterns.length === 0 ? t("pattern.none") : t("pattern.invalid");
 
   return (
@@ -388,9 +388,12 @@ export function App() {
                   {/* Every step's lines take the same cell, all but the current one's kept invisible, so the cell is as tall as the
                       longest and nothing moves when the step changes. It is not a live region: while the fly plays, nothing reads it out. */}
                   <div className="now" role="group" aria-label={t("step.now")}>
-                    {lines.map(({ step: index, place, gap, text }) => (
+                    {lines.map(({ step: index, place, material, gap, text }) => (
                       <div key={index} className={index === here.step ? undefined : "off"}>
-                        <p className="place">{place}</p>
+                        <p className="place">
+                          {place}
+                          {material !== undefined && <span className="material"> {material}</span>}
+                        </p>
                         {gap !== undefined && <p className="gap">{gap}</p>}
                         {text !== null && <p className="text">{text}</p>}
                       </div>
@@ -482,12 +485,13 @@ export function App() {
                 <summary>
                   {/* The triangle is drawn by the style sheet, and hidden from screen readers, which say open or closed already. */}
                   <span className="marker" aria-hidden="true" />
-                  {t("steps.summary", { drawn: words.whole.format(counts.drawn), total: words.whole.format(counts.total) })}
+                  {listWords(steps, words)}
                 </summary>
                 {/* A list taller than its box scrolls, so it takes focus: keyboards can scroll it in every browser. */}
                 <ol tabIndex={0} aria-label={t("steps.list")}>
                   {steps.map((outcome, i) => {
                     const material = materialOf(outcome.step, CONTENT.materials);
+                    const state = stateLine(outcome, steps);
                     const says = (
                       <>
                         <span className="op">{t(OP_NAME[outcome.step.op])}</span>
@@ -497,10 +501,12 @@ export function App() {
                             {resolveText(CONTENT.materials[material]!.label, locale, DEFAULT_LOCALE)}
                           </span>
                         )}
-                        <span className="state">
-                          <span className="sr-only">: </span>
-                          {t(STATE_TEXT[outcome.status])}
-                        </span>
+                        {state !== null && (
+                          <span className="state">
+                            <span className="sr-only">: </span>
+                            {t(state)}
+                          </span>
+                        )}
                         {noteLines(outcome).map((key) => (
                           <span key={key} className="note">
                             <span className="sr-only">. </span>

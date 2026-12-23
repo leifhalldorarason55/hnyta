@@ -81,23 +81,32 @@ const worstFromPlaces = (g: ArmatureGeometry, result: ThreadWrapResult): number 
   return worst;
 };
 
-/** Signed distance from a point across the zone to a sharp hexagon: negative inside. A circle's centre when sharp is 0. */
+const UNIT_CORNERS = cornersOf(1);
+
+/**
+ * Signed distance from a point across the zone to a sharp hexagon: negative
+ * inside. A circle's centre when sharp is 0. It is asked for millions of times,
+ * so it makes no lists, and takes one square root.
+ */
 function toSharpHexagon(n: number, b: number, sharp: number): number {
-  if (sharp === 0) return Math.hypot(n, b);
-  const corners = cornersOf(sharp);
+  if (sharp === 0) return Math.sqrt(n * n + b * b);
   let nearest = Infinity;
   let inside = true;
   for (let k = 0; k < 6; k++) {
-    const [an, ab] = corners[k]!;
-    const [bn, bb] = corners[(k + 1) % 6]!;
-    const en = bn - an;
-    const eb = bb - ab;
+    const from = UNIT_CORNERS[k]!;
+    const to = UNIT_CORNERS[(k + 1) % 6]!;
+    const an = sharp * from[0];
+    const ab = sharp * from[1];
+    const en = sharp * to[0] - an;
+    const eb = sharp * to[1] - ab;
     const t = Math.max(0, Math.min(1, ((n - an) * en + (b - ab) * eb) / (en * en + eb * eb)));
-    nearest = Math.min(nearest, Math.hypot(n - an - t * en, b - ab - t * eb));
+    const dn = n - an - t * en;
+    const db = b - ab - t * eb;
+    nearest = Math.min(nearest, dn * dn + db * db);
     // The corners go round counter-clockwise in (n, b), so a point outside lies to the right of some edge.
     if (en * (b - ab) - eb * (n - an) < 0) inside = false;
   }
-  return inside ? -nearest : nearest;
+  return inside ? -Math.sqrt(nearest) : Math.sqrt(nearest);
 }
 
 /**

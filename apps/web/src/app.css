@@ -120,6 +120,7 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .now > .off { visibility: hidden; }
 .now p { margin: 0; }
 .now .place { font-weight: 600; }
+.now .place .material { color: var(--soft); font-size: 15px; font-weight: 400; }
 .now .gap { color: var(--soft); font-size: 14px; }
 .now .text { font-size: 15px; line-height: 1.35; }
 

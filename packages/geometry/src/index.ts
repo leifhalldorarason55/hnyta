@@ -93,6 +93,7 @@ export {
   WING_DONE,
   wingCase,
   wingCaseAt,
+  wingLineAt,
   type Held,
   type WingCaseParams,
   type WingCaseResult,

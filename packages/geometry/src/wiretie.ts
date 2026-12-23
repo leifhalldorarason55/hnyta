@@ -80,7 +80,7 @@ import { checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, pos
 import type { TieInParams } from "./tiein";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { add, length, normalize, orthonormalize, sub, type Vec3 } from "./vec3";
+import { add, length, normalize, orthonormalize, smooth, sub, type Vec3 } from "./vec3";
 import { slidingHighest, tubeAlong, WIRE_SIDES, type MiddlePoint, type WireGeometry } from "./wire";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
@@ -129,12 +129,6 @@ const HELD_DOWN = 0.35;
 /** The longest piece the tag is drawn in, in millimetres, and how many pieces the free end is. */
 const TAG_PIECE_MM = 0.1;
 const FREE_PIECES = 30;
-
-/** From 0 to 1, gently at both ends. */
-const smooth = (t: number): number => {
-  const s = Math.min(1, Math.max(0, t));
-  return s * s * (3 - 2 * s);
-};
 
 /** The tag seen the way the free end points: its own end first, and then the station. */
 interface Tag {

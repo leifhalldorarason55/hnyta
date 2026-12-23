@@ -74,6 +74,9 @@ export const FIBER_FINISH = { metalness: 0, roughness: 0.45 } as const;
 /** The colours of a fiber_bundle, a herl or any other material with a colour ramp in the materials library. */
 export type ColorRamp = Extract<Material, { kind: "fiber_bundle" }>["colorRamp"];
 
+/** A material's colours as #rrggbb, which is what the scene reckons with. The library may write one as #rgb, for the same digits twice over. */
+export const rampOf = ({ colorRamp }: { readonly colorRamp: ColorRamp }): ColorRamp => colorRamp.map((color) => (color.length === 4 ? color.replace(/[0-9a-f]/gi, "$&$&") : color));
+
 /**
  * How a body shell in such a material is drawn: SHELL_FINISH, in one colour
  * that stands in for the whole ramp. That is the colour in the ramp's middle,

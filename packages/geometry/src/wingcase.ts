@@ -120,7 +120,7 @@ import { checkProfile, checkRound, clearOfWalls, sampleAtOrAfter, sampleAtOrBefo
 import type { TieInResult } from "./tiein";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { add, addScaled, combine, cross, dot, length, normalize, orthonormalize, scale, sub, type Vec3 } from "./vec3";
+import { add, addScaled, at3, combine, cross, dot, length, normalize, orthonormalize, scale, smooth, sub, type Vec3 } from "./vec3";
 import { comesDown, comesOver, passesAt, rearEdgeAt, woundTo, type Band } from "./whip";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
@@ -288,14 +288,6 @@ const DEPTHS = 2_000_000;
 
 /** Closer than this, two distances along the zone are the same one: rounding only, in millimetres. */
 const SAME_MM = 1e-9;
-
-/** From 0 to 1, gently at both ends. */
-const smooth = (t: number): number => {
-  const s = Math.min(1, Math.max(0, t));
-  return s * s * (3 - 2 * s);
-};
-
-const at3 = (values: ArrayLike<number>, p: number): Vec3 => [values[3 * p]!, values[3 * p + 1]!, values[3 * p + 2]!];
 
 /** A place or a way in the plane through the axis and one fiber: along the axis, and out from it. */
 type Plane = readonly [along: number, out: number];
@@ -921,6 +913,26 @@ function heldWay(at: Vec3, m: WingMotion, j: number, q: number, { by, edge_mm }:
   return normalize(combine(back, 1, sub(at3(m.swept, bent), back), smooth((at[0] - edge_mm + 0.5 * long_mm) / HELD_BEND_MM)));
 }
 
+/** The bunch's fibers in a pose, each whole: where the points of their middles are, and which way each piece goes. */
+function posed({ motion: m, wrap }: Pick<WingCaseResult, "motion" | "wrap">, pose: WingPose, held: Held | undefined): { readonly line: Float64Array; readonly ways: Float64Array } {
+  const line = m.positions_mm.slice();
+  const ways = new Float64Array(line.length);
+  const holding = holdingOf({ wrap, motion: m }, held);
+  for (let j = 0; j < m.around.length; j++) {
+    writeWays(ways, m, j, pose, holding);
+    for (let q = m.leavesAt[j]!; q + 1 < m.starts[j + 1]!; q++) for (let a = 0; a < 3; a++) line[3 * q + 3 + a] = line[3 * q + a]! + ways[3 * q + a]! * m.long_mm[q]!;
+  }
+  return { line, ways };
+}
+
+/**
+ * Where a wing case is in a pose and nothing more: the points of its fibers'
+ * middles, three numbers each. They are the same points as in the bundles
+ * wingCaseAt gives, of its fibers and its spare ends together, and take a
+ * quarter of the time, since most of its time goes to the barbules.
+ */
+export const wingLineAt = (made: Pick<WingCaseResult, "motion" | "wrap">, pose: WingPose, held?: Held): Float32Array => Float32Array.from(posed(made, pose, held).line);
+
 /**
  * The wing case in a pose: the result's own fibers and spare ends, with their
  * points where they are then. Where the points are, and how deep the fibers
@@ -933,17 +945,13 @@ function heldWay(at: Vec3, m: WingMotion, j: number, q: number, { by, edge_mm }:
 export function wingCaseAt({ fibers, spare, motion: m, wrap }: Pick<WingCaseResult, "fibers" | "spare" | "motion" | "wrap">, pose: WingPose, held?: Held): { readonly fibers: FiberBundle; readonly spare: FiberBundle } {
   const count = m.around.length;
   const total = m.starts[count]!;
-  const line = m.positions_mm.slice();
+  const { line, ways } = posed({ motion: m, wrap }, pose, held);
   const frames = new Float64Array(9 * total);
-  const ways = new Float64Array(3 * total);
   const still = pose.sweep > 0 ? new Float64Array(3 * total) : ways;
-  const holding = holdingOf({ wrap, motion: m }, held);
   for (let j = 0; j < count; j++) {
     const [s, c] = sinCos(m.around[j]!);
-    writeWays(ways, m, j, pose, holding);
     if (still !== ways) writeWays(still, m, j, { fold: pose.fold, sweep: 0 });
     for (let q = m.starts[j]!; q + 1 < m.starts[j + 1]!; q++) {
-      if (q >= m.leavesAt[j]!) for (let a = 0; a < 3; a++) line[3 * q + 3 + a] = line[3 * q + a]! + ways[3 * q + a]! * m.long_mm[q]!;
       framed(frames, q, at3(still, q), s, c);
       if (still !== ways && q >= m.heldAt[j]!) turnedTo(frames, q, at3(ways, q));
     }
