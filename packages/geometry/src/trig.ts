@@ -86,3 +86,32 @@ export function sinCos(x: number): readonly [sin: number, cos: number] {
 }
 
 export const DEG_TO_RAD = Math.PI / 180;
+
+/** atan(t) for 0 <= t <= 0.2, Taylor series in Horner form. */
+function atanKernel(t: number): number {
+  const z = t * t;
+  // 1/3, 1/5, ... 1/21
+  const p = -1 / 3 + z * (1 / 5 + z * (-1 / 7 + z * (1 / 9 + z * (-1 / 11 + z * (1 / 13 + z * (-1 / 15 + z * (1 / 17 + z * (-1 / 19 + z * (1 / 21)))))))));
+  return t + t * z * p;
+}
+
+/**
+ * How far round the armature a place is, as a share of a turn from 0 up to 1:
+ * from the top, +Y, toward +Z. The inverse of sinCos, for a place off the
+ * axis, and like it made of the guaranteed operations alone. The angle is
+ * brought under 45 degrees by turning the place, and halved twice, so the
+ * series is short: the error stays under 1e-15 of a turn.
+ */
+export function turnOf(y: number, z: number): number {
+  const [a, b] = [Math.abs(y), Math.abs(z)];
+  const off = Math.sqrt(a * a + b * b);
+  if (!(off > 0)) throw new Error("a place on the axis is not round it anywhere");
+  // The tangent of half the angle from the nearer of the two axes, and then of half of that.
+  const half = Math.min(a, b) / (Math.max(a, b) + off);
+  const eighth = (4 * atanKernel(half / (1 + Math.sqrt(1 + half * half)))) / (2 * Math.PI);
+  const quarter = b <= a ? eighth : 0.25 - eighth;
+  const right = y >= 0 ? quarter : 0.5 - quarter;
+  if (z >= 0 || right === 0) return right;
+  const left = 1 - right;
+  return left < 1 ? left : 0;
+}

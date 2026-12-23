@@ -192,6 +192,9 @@ export interface PathSamples {
  *   them (tail.ts, T6). Below, where there are no fibers, it lies lower. The
  *   fibers wound on a body shell are not recorded: they lie in its surface
  *   and up to MAX_OVER_SHELL_MM over it (winding.ts, A3).
+ * - A wire that is tied in leaves one as high as the thread that binds it is
+ *   under the hook, and a rib one at the wire's outside: the height of its
+ *   crests, as a coil's (wiretie.ts, E6; rib.ts, R6).
  * - A bead leaves a round surface too, the sphere between its rims. Nothing
  *   is wound on it, which the profile alone does not say: the bead reports
  *   that beside it (bead.ts, `keepOut` and `bore`).

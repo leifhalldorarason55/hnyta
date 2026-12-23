@@ -19,7 +19,9 @@
  * bare armature and as the runner builds them over the coil and up to the
  * bead, and the fibers: a tail with the turns that pin it, a bunch that is
  * tied in, a wing case with some of its poses, and the fibers and the herl
- * wound on a body, as the runner builds them with their steps' own seeds.
+ * wound on a body, as the runner builds them with their steps' own seeds. Last
+ * come a wire that is tied in and the rib it is wound into, with some of the
+ * rib's poses and the fibers it catches.
  *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
@@ -32,10 +34,14 @@ import {
   bareRadiusProfile,
   bead,
   buildArmature,
+  caughtUnder,
   fiberWrap,
   herlWrap,
   pressedUnder,
   PROFILE_SAMPLES,
+  RIB_DONE,
+  ribAt,
+  ribHelix,
   samplePath,
   stackSteps,
   tailTieIn,
@@ -44,6 +50,7 @@ import {
   WING_DONE,
   wingCase,
   wingCaseAt,
+  wireTieIn,
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
@@ -51,6 +58,9 @@ import {
   type FiberWrapParams,
   type HerlWrapParams,
   type RadiusProfile,
+  type RibHelixParams,
+  type RibPose,
+  type RibResult,
   type ShellResult,
   type TailResult,
   type TailTieInParams,
@@ -61,10 +71,12 @@ import {
   type WingCaseParams,
   type WingCaseResult,
   type WingPose,
+  type WireGeometry,
+  type WireTieInResult,
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, beadCases, foldCases, hexTube, library, materials, nymph, patterns, plasticTube, shellCases, tailCases, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
+import { armatureCases, beadCases, foldCases, hexTube, library, materials, nymph, patterns, plasticTube, ribCases, shellCases, tailCases, threadPatterns, wireCases, withBeads, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -500,13 +512,15 @@ const SHELLS: Record<string, string> = {
 /**
  * The same steps as the step runner builds them: on the lead and the thread,
  * the thorax on the abdomen's front end too, and seated to end behind the
- * bead. Recorded in task 7. The fibers of the wing case, which have been tied
- * in under the thorax since task 12, part 2, change nothing in it: it is
- * thicker than their bind all the way.
+ * bead. Recorded in task 7, and again when the wire of the rib came: the
+ * abdomen lies over that at the bend, 0.03 mm higher than its own profile, and
+ * the thorax begins on the front of the rib. The fibers of the wing case, which
+ * have been tied in under the thorax since task 12, part 2, change nothing in
+ * it: it is thicker than their bind all the way.
  */
 const STACKED_SHELLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh abdomen": "9112f58f2512f85a",
-  "pheasant-tail-nymph-bh thorax": "9f2a3f8049fc3755",
+  "pheasant-tail-nymph-bh abdomen": "081d9f00a84fdb72",
+  "pheasant-tail-nymph-bh thorax": "8eb50e02d929d8da",
 };
 
 /** Made-up shells, for what the library's two do not have: the other profile types, ends between two samples, growing toward the rear, a tube, and a surface that is higher than the profile on part of the way. */
@@ -599,20 +613,20 @@ const STACKED_TAILS: Record<string, readonly [fibers: string, rest: string]> = {
   "pheasant-tail-nymph-bh tail": ["7ec4ccde4e966f7f", "5fe326ae966db837"],
 };
 
-/** The fibers of each library fiber_wrap, as the step runner builds them. Recorded in task 12. */
+/** The fibers of each library fiber_wrap, as the step runner builds them. Recorded in task 12, and again when the wire came that the abdomen lies on at the bend. */
 const STACKED_FIBERS: Record<string, string> = {
-  "pheasant-tail-nymph-bh abdomen": "628cc57389f702a2",
+  "pheasant-tail-nymph-bh abdomen": "ba9678d98ed63076",
 };
 
-/** The herl of each library herl_wrap, as the step runner builds it. Recorded when the flue came, in task 12, part 2. */
+/** The herl of each library herl_wrap, as the step runner builds it. Recorded when the flue came, in task 12, part 2, and again when the rib came that the thorax begins on. */
 const STACKED_HERLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh thorax": "a0e0ab567b136cd6",
+  "pheasant-tail-nymph-bh thorax": "5af2d6e311c2c802",
 };
 
-/** Each library tie_in of fibers and wing_case, as the step runner builds it: its fibers, and the rest of it. Recorded when they came, in task 12, part 2. */
+/** Each library tie_in of fibers and wing_case, as the step runner builds it: its fibers, and the rest of it. Recorded when they came, in task 12, part 2, and again when the rib came: the bunch leaves over the front of that. */
 const STACKED_FOLDS: Record<string, readonly [fibers: string, rest: string]> = {
-  "pheasant-tail-nymph-bh wingcase_tiein": ["955d7c0404ca4bdb", "e3d7d62c14f1cf65"],
-  "pheasant-tail-nymph-bh wingcase": ["e3885d1320342de0", "800b36ae5e2efa45"],
+  "pheasant-tail-nymph-bh wingcase_tiein": ["631f897da5ae6387", "1f2190d892d3a447"],
+  "pheasant-tail-nymph-bh wingcase": ["0fe3d5abde0df48c", "5a85755327817654"],
 };
 
 /** Made-up tails, for what the library's does not have: no splay of its own, a tail in the middle of the hook that lies over what is behind it, many fibers all the way round, whose lowest go round the bend, and a tube. */
@@ -805,5 +819,103 @@ describe("recorded fibers", () => {
     expect(tailFingerprint({ ...tail, length_mm: tail.length_mm + 1e-9 })).not.toBe(tailFingerprint(tail));
     expect(tailFingerprint({ ...tail, held_mm: [0, tail.held_mm[1] + 1e-9, 0] })).not.toBe(tailFingerprint(tail));
     expect(tailFingerprint({ ...tail, material: "hackle_stems_ginger" })).not.toBe(tailFingerprint(tail));
+  });
+});
+
+/** A fingerprint of a wire's tube: every buffer and count of it. */
+function tubeFingerprint({ positions, normals, u, indices, vertexCount, sectionCount, segmentCount, sides }: WireGeometry): string {
+  const hash = createHash("sha256");
+  for (const array of [positions, normals, u, indices, Float64Array.of(vertexCount, sectionCount, segmentCount, sides)]) hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** A fingerprint of everything a wire that is tied in is but its tube: the turns that bind it, its free end, its numbers and the surface it leaves. */
+function wireTieFingerprint({ material, wrap, span, station, pointing, leavesAt, free_mm, held_mm, length_mm, over }: WireTieInResult): string {
+  const hash = createHash("sha256");
+  hash.update(JSON.stringify([material, pointing, wrapFingerprint(wrap)]));
+  for (const array of [free_mm, over.radii_mm, over.cornerRadii_mm, Float64Array.of(span.from, span.to, station, leavesAt, ...held_mm, length_mm)]) hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** A fingerprint of everything a rib is but its tube: its numbers, the surface it leaves, and what its poses are made from. */
+function ribFingerprint({ material, span, totalTurns, over, motion }: RibResult): string {
+  const hash = createHash("sha256");
+  hash.update(material);
+  const { middles_mm, ways, outs, gone, rides_mm, stands, stood, leads, free_mm, stoodLong, turns, sense, wire_mm, sunk_mm } = motion;
+  for (const array of [over.radii_mm, over.cornerRadii_mm, middles_mm, ways, outs, gone, rides_mm, stands, stood, Float64Array.of(span.from, span.to, totalTurns, leads, free_mm, stoodLong, turns, sense, wire_mm, sunk_mm)]) {
+    hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  }
+  return hash.digest("hex").slice(0, 16);
+}
+
+/** Each library tie_in of wire and rib_helix, as the step runner builds it: its tube, the rest of it, and for a rib the fibers it catches. Recorded when they came. */
+const STACKED_RIBS: Record<string, readonly string[]> = {
+  "pheasant-tail-nymph-bh rib_tiein": ["ada30e7c25ce2f34", "9c3c12f9b60d8808"],
+  "pheasant-tail-nymph-bh rib": ["f9c29b033d76e0a5", "201d7c5eca9af3a2", "b1e46125d6316b92"],
+};
+
+/** Made-up ribs on a fiber body, for what the library's does not have: the thread's sense, no wire to take, toward the rear, on a tube, and another embed. And poses of the first, for what a finished one does not show. */
+const MADE_RIBS: readonly { name: string; armature: Armature; size: string; tie: boolean; params: RibHelixParams; pose?: RibPose }[] = [
+  { name: "five turns the standard way on the size 14 hook", armature: nymph, size: "14", tie: true, params: { material: "copper_wire_small", from: 1, to: 0.3, turns: 5, direction: "standard" } },
+  { name: "the five turns, their wire half taken", armature: nymph, size: "14", tie: true, params: { material: "copper_wire_small", from: 1, to: 0.3, turns: 5, direction: "standard" }, pose: { take: 0.5, wind: 0 } },
+  { name: "the five turns, half wound", armature: nymph, size: "14", tie: true, params: { material: "copper_wire_small", from: 1, to: 0.3, turns: 5, direction: "standard" }, pose: { take: 1, wind: 0.5 } },
+  { name: "12 close turns, so close that a fiber is caught by the next one too", armature: nymph, size: "14", tie: true, params: { material: "copper_wire_small", from: 1, to: 0.3, turns: 12, direction: "standard" } },
+  { name: "7.5 turns toward the rear of the 25 mm round tube, without a tied-in wire", armature: plasticTube, size: "25mm", tie: false, params: { material: "lead_wire_0_38", from: 0.3, to: 0.9, turns: 7.5, direction: "counter", embed: 0.6 } },
+];
+const MADE_RIB_PRINTS: Record<string, readonly [tube: string, rest: string, caught: string]> = {
+  "five turns the standard way on the size 14 hook": ["8ee98b995b0c4ea8", "a27d259f4fee475a", "a80c643c67d7b3aa"],
+  "the five turns, their wire half taken": ["fbb6e7d323d87e4d", "a27d259f4fee475a", "30c6b543c448e0cd"],
+  "the five turns, half wound": ["a7472fff0d766863", "a27d259f4fee475a", "3b44cca2f7db237d"],
+  "12 close turns, so close that a fiber is caught by the next one too": ["8863234436b341a0", "b4f84800f82ab0e3", "ca19ec2824d14bf2"],
+  "7.5 turns toward the rear of the 25 mm round tube, without a tied-in wire": ["f365e8ccff7c3ee0", "143de6eaa4549d01", "8aa8156b281f639a"],
+};
+
+describe("recorded ribs", () => {
+  it.each(ribCases)("$name: as the step runner builds it, it is bit for bit what was recorded", ({ name, armature, size, step }) => {
+    const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
+    const outcome = stackSteps(pattern, buildArmature(armature, size), materials).steps.find((candidate) => candidate.step === step);
+    if (outcome?.status !== "built") throw new Error(`${name} should be built`);
+    if (outcome.kind === "wire_tie_in") expect([tubeFingerprint(outcome.tieIn.geometry), wireTieFingerprint(outcome.tieIn)]).toEqual(STACKED_RIBS[name]);
+    else if (outcome.kind === "rib") expect([tubeFingerprint(outcome.rib.geometry), ribFingerprint(outcome.rib), ...outcome.presses.map(({ fibers }) => fiberFingerprint(fibers))]).toEqual(STACKED_RIBS[name]);
+    else throw new Error(`${name} should be a wire that is tied in or a rib`);
+  });
+
+  it.each(MADE_RIBS)("$name: its wire, the rest of it and the fibers it catches are bit for bit what was recorded", ({ name, armature, size, tie, params, pose = RIB_DONE }) => {
+    const g = buildArmature(armature, size);
+    const bare = bareRadiusProfile(g);
+    const tied = tie ? wireTieIn({ material: params.material, station: params.from }, g, bare, bare, 4127, materials, "thread_8_0_red") : undefined;
+    const [front, rear] = [Math.min(params.from, params.to), Math.max(params.from, params.to)];
+    const body = fiberWrap({ material: "pt_fibers_natural", from: rear, to: front, turns: 9, profile: { type: "constant", r_mm: g.bareRadius_mm + 0.4 } }, g, tied?.over ?? bare, 4127, materials);
+    const made = ribHelix(params, g, body.over, 4127, materials, tied);
+    expect([tubeFingerprint(ribAt(made, pose)), ribFingerprint(made), fiberFingerprint(caughtUnder(made, body.fibers!, pose))]).toEqual(MADE_RIB_PRINTS[name]);
+  });
+
+  it("has a recorded fingerprint for every library step that ties in a wire or winds a rib, and none left over, and no two are the same", () => {
+    expect(ribCases).toHaveLength(2);
+    expect(Object.keys(STACKED_RIBS).sort()).toEqual(ribCases.map(({ name }) => name).sort());
+    // The poses are of one rib, so of them only the wire and the fibers differ from the finished one's.
+    const prints = [...Object.values(STACKED_RIBS).flat(), ...Object.values(MADE_RIB_PRINTS).flatMap(([tube, , caught]) => [tube, caught])];
+    expect(new Set(prints).size).toBe(prints.length);
+    expect(prints).toHaveLength(2 + 3 + 2 * 5);
+  });
+
+  it("notices one number that has changed, in the wire, in what binds it, and in what a rib's poses are made from", () => {
+    const g = buildArmature(nymph, "14");
+    const bare = bareRadiusProfile(g);
+    const tied = wireTieIn({ material: "copper_wire_small", station: 1 }, g, bare, bare, 0, materials, "thread_8_0_black");
+    expect(wireTieFingerprint(structuredClone(tied))).toBe(wireTieFingerprint(tied));
+    expect(wireTieFingerprint({ ...tied, station: tied.station - 1e-9 })).not.toBe(wireTieFingerprint(tied));
+    expect(wireTieFingerprint({ ...tied, free_mm: tied.free_mm.map((x, i) => (i === 7 ? x + 1e-9 : x)) })).not.toBe(wireTieFingerprint(tied));
+    const made = ribHelix({ material: "copper_wire_small", from: 1, to: 0.5, turns: 3 }, g, bare, 0, materials, tied);
+    expect(ribFingerprint(structuredClone(made))).toBe(ribFingerprint(made));
+    expect(tubeFingerprint(structuredClone(made.geometry))).toBe(tubeFingerprint(made.geometry));
+    for (const key of ["middles_mm", "ways", "outs", "gone", "rides_mm", "stands", "stood"] as const) {
+      const changed = structuredClone(made);
+      changed.motion[key][4]! += 1e-9;
+      expect(ribFingerprint(changed), key).not.toBe(ribFingerprint(made));
+    }
+    const moved = structuredClone(made.geometry);
+    moved.positions[5]! += 1e-3;
+    expect(tubeFingerprint(moved)).not.toBe(tubeFingerprint(made.geometry));
   });
 });

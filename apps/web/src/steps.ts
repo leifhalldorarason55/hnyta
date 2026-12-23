@@ -74,9 +74,10 @@ export function materialOf(step: Step, materials: MaterialLibrary): string | und
   return id !== undefined && Object.prototype.hasOwnProperty.call(materials, id) ? id : undefined;
 }
 
-/** The stations a step is tied at, as the pattern gives them: the first and the last of its span, or one station twice. */
+/** The stations a step is tied at, as the pattern gives them: the first and the last of its span, or one station twice. What is tied in with a tag end is bound as far as that goes. */
 export function stationsOf({ params }: Step): readonly [number, number] {
-  return "station" in params ? [params.station, params.station] : [Math.min(params.from, params.to), Math.max(params.from, params.to)];
+  const [a, b] = "station" in params ? [params.station, ("tagTo" in params ? params.tagTo : undefined) ?? params.station] : [params.from, params.to];
+  return [Math.min(a, b), Math.max(a, b)];
 }
 
 /** How many of the steps are drawn, and how many there are. */
@@ -167,6 +168,8 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   wind: "play.at.wind",
   push: "play.at.push",
   lay: "play.at.lay",
+  bring: "play.at.bring",
+  take: "play.at.take",
   grow: "play.at.grow",
   fold: "play.at.fold",
   tie: "play.at.tie",

@@ -45,7 +45,11 @@
     {
       "id": "rib_tiein",
       "op": "tie_in",
-      "params": { "material": "copper_wire_small", "station": 1.0, "tagTo": 0.4 }
+      "params": { "material": "copper_wire_small", "station": 1.0, "tagTo": 0.55 },
+      "text": {
+        "en": "Tie in the copper wire under the hook, from the lead back to the bend. It becomes the rib.",
+        "is": "Hnýttu koparvírinn inn undir önglinum, frá blýinu aftur að bugnum. Hann verður að vöfum."
+      }
     },
     {
       "id": "abdomen",
@@ -66,10 +70,10 @@
     {
       "id": "rib",
       "op": "rib_helix",
-      "params": { "material": "copper_wire_small", "from": 1.0, "to": 0.4, "turns": 5, "direction": "counter", "embed": 0.3 },
+      "params": { "material": "copper_wire_small", "from": 1.0, "to": 0.4, "turns": 6, "direction": "counter", "embed": 0.3 },
       "text": {
-        "en": "Counter-wrap the wire in 5 evenly spaced turns.",
-        "is": "Vefðu vírinn á móti í 5 jöfnum vafningum."
+        "en": "Counter-wrap the wire in 6 evenly spaced turns.",
+        "is": "Vefðu vírinn á móti í 6 jöfnum vafningum."
       }
     },
     {

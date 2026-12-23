@@ -384,8 +384,9 @@ describe("a body of fibers being wound", () => {
       expect(under.count).toBe(at.count);
       for (let v = 0; v < at.count; v += 7) {
         if (Math.abs(under.getX(v) - abdomen.underAt(at.getX(v))) > 1e-6) throw new Error(`vertex ${v} is over ${under.getX(v)}`);
-        // The body is over it everywhere: over the hook, the lead and the turns that pin the tail.
-        if (!(under.getX(v) > 0.24 && under.getX(v) < Math.hypot(at.getY(v), at.getZ(v)))) throw new Error(`vertex ${v} is not over the surface under it`);
+        // The body is over it everywhere: over the hook, the lead and the wire of the rib. At the bend it lies on that wire, where the tail is pinned under it.
+        const off = Math.hypot(at.getY(v), at.getZ(v));
+        if (!(under.getX(v) > 0.24 && under.getX(v) < off + (at.getX(v) > 0.94 * L ? 1e-6 : 0))) throw new Error(`vertex ${v} is not over the surface under it`);
       }
     }
   });
@@ -444,15 +445,15 @@ describe("a body of fibers being wound", () => {
 
   it("goes on past the thread at the bend and down to the bare wire there, and stops at the thread and the lead at its other end", () => {
     const [first, last] = abdomen.ends;
-    // The turns that pin the tail are 0.38 mm out, and the wire 0.24.
-    expect(first).toEqual({ past_mm: expect.closeTo(0.14, 9), radius_mm: expect.closeTo(0.24, 9) });
+    // The turns that bind the rib's wire under the tail's are 0.48 mm out, and the hook's own wire 0.24.
+    expect(first).toEqual({ past_mm: expect.closeTo(0.24, 9), radius_mm: expect.closeTo(0.24, 9) });
     expect(last).toEqual({ past_mm: expect.closeTo(0, 12), radius_mm: expect.closeTo(abdomen.underAt(0.4 * L), 9) });
     const uniform = (shadersOf(solid).uniforms.ends as { value: readonly number[] }).value;
     expect(uniform).toEqual([first.past_mm, first.radius_mm, last.past_mm, last.radius_mm]);
     expect(shadersOf(drawn.mesh).uniforms.ends).toBe(shadersOf(solid).uniforms.ends);
   });
 
-  it("wound the other way its span is that way too, and a body that lies on what is under it is pulled forward as a plain shell is", () => {
+  it("wound the other way its span is that way too, and a body that lies on what is under it is pulled forward, but no further where it is seen edge on", () => {
     const made = (from: number, to: number, r0_mm: number, r1_mm: number): SceneBody => {
       const built = fiberWrap({ material: "pt_fibers_natural", from, to, turns: 6, profile: { type: "linear", r0_mm, r1_mm } }, hook, stackSteps({ seed: 1, steps: [] }, hook, materials).surface, 1, materials);
       const at = (over: typeof built.over) => (x_mm: number) => profileRadiusAt(over, Math.min(1, Math.max(0, x_mm / L)));
@@ -460,9 +461,12 @@ describe("a body of fibers being wound", () => {
     };
     const backward = makeBody(made(0.4, 1, 0.8, 0.45));
     expect(valueOf(shadersOf(backward.mesh.children[0] as Drawable), "span_mm")).toBeCloseTo(0.6 * L, 4);
-    expect([drawn.mesh.material.polygonOffset, backward.mesh.material.polygonOffset]).toEqual([false, false]);
+    // The nymph's abdomen lies on the wire of its rib at the bend.
+    expect([drawn.mesh.material.polygonOffset, backward.mesh.material.polygonOffset]).toEqual([true, false]);
     // A taper that starts under the shank lies on it until it comes out.
     expect(makeBody(made(1, 0.4, 0.1, 0.8)).mesh.material.polygonOffset).toBe(true);
+    // The factor is what grows with the slope. With one the shell comes through its own fibers and the rib along the body's outline.
+    expect([drawn.mesh.material.polygonOffsetFactor, drawn.mesh.material.polygonOffsetUnits]).toEqual([0, -2]);
   });
 
   it("frees its shell and its fibers", () => {

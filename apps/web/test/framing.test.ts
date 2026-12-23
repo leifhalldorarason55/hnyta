@@ -1,4 +1,4 @@
-import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, profileRadiusAt, stackSteps, wingCaseAt, type FiberBundle, type Frame, type WingCaseResult, type WingPose } from "@hnyta/geometry";
+import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, profileRadiusAt, ribAt, stackSteps, wingCaseAt, type FiberBundle, type Frame, type WingCaseResult, type WingPose } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern } from "@hnyta/schema";
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
@@ -126,6 +126,7 @@ function flyOf(json: unknown, through = Infinity) {
   const fibers: V3[] = [];
   const held: V3[] = [];
   const passing: V3[] = [];
+  const free: V3[] = [];
   const pointsOf = ({ barbs, barbules }: FiberBundle): V3[] => [barbs, barbules].flatMap(({ positions, pointCount }) => Array.from({ length: pointCount }, (_, p): V3 => [positions[3 * p]!, positions[3 * p + 1]!, positions[3 * p + 2]!]));
   for (const outcome of stack.steps) {
     if (outcome.status !== "built") continue;
@@ -169,6 +170,23 @@ function flyOf(json: unknown, through = Infinity) {
         if (outcome.shell.fibers) fibers.push(...pointsOf(outcome.shell.fibers));
         break;
       }
+      // The tag of a wire that is tied in and the turns that bind it are on the fly, and so is a rib. The wire's free end is looked at
+      // on its own, from where the wire is held until it is wound to the end.
+      case "wire_tie_in": {
+        const { geometry: wire, wrap, leavesAt, held_mm: [x, y, z] } = outcome.tieIn;
+        for (const at of [wire.positions.subarray(0, 3 * wire.sides * (leavesAt + 1)), wrap.geometry.positions]) for (let i = 0; i < at.length; i += 3) points.push([at[i]!, at[i + 1]!, at[i + 2]!]);
+        for (let i = 0; i < wire.positions.length; i += 3) for (const share of [0, 1]) free.push([wire.positions[i]! + share * x, wire.positions[i + 1]! + share * y, wire.positions[i + 2]! + share * z]);
+        break;
+      }
+      case "rib": {
+        const { positions: at } = outcome.rib.geometry;
+        for (let i = 0; i < at.length; i += 3) points.push([at[i]!, at[i + 1]!, at[i + 2]!]);
+        for (const pose of [...Array.from({ length: 13 }, (_, k) => ({ take: k / 12, wind: 0 })), ...Array.from({ length: 49 }, (_, k) => ({ take: 1, wind: k / 48 }))]) {
+          const { positions: posed } = ribAt(outcome.rib, pose);
+          for (let i = 0; i < posed.length; i += 3) free.push([posed[i]!, posed[i + 1]!, posed[i + 2]!]);
+        }
+        break;
+      }
       // A wing case and its legs are looked at on their own, in every pose. Its turns are thread like any other.
       case "wing_case": {
         const at = outcome.wingCase.wrap.geometry.positions;
@@ -193,7 +211,7 @@ function flyOf(json: unknown, through = Infinity) {
   const scene = scenePatternOf({ ok: true, file: pattern.id, pattern: { ...pattern, steps: pattern.steps.slice(0, through) }, armature: library[pattern.armature.model]!, warnings: [] }, materials);
   const framed = sceneBox(scene.armature, scene.layers, surfaceReach(scene.surface), FOV);
   const viewAt = (aspect: number): Box => viewBox(framed, FOV, aspect);
-  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, framed, viewAt, drawn, beads, coils, wings, pointsOf, fibers, held, passing };
+  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, framed, viewAt, drawn, beads, coils, wings, pointsOf, fibers, held, passing, free };
 }
 
 const NYMPH = flyOf(nymphJson);
@@ -796,6 +814,21 @@ describe("the box the view holds", () => {
     }
   });
 
+  it("is not made for the free end of a wire: the fly is drawn as large as without it, and it is well inside the view all the same", () => {
+    const scene = scenePatternOf({ ok: true, file: "nymph", pattern: Pattern.parse(nymphJson), armature: library["nymph_2xl_2xh"]!, warnings: [] }, materials);
+    const without = scene.layers.filter(({ kind }) => kind !== "tied_wire" && kind !== "rib");
+    expect(without).toHaveLength(scene.layers.length - 2);
+    expect(sceneBox(scene.armature, without, surfaceReach(scene.surface), FOV)).toEqual(NYMPH.framed);
+    expect(NYMPH.free.length).toBeGreaterThan(100_000);
+    for (const aspect of VIEWS) {
+      const seen = seenIn(NYMPH, aspect);
+      let furthest = 0;
+      for (let i = 0; i < NYMPH.free.length; i += 7) furthest = Math.max(furthest, ...seen(NYMPH.free[i]!).map(Math.abs));
+      // 1 is the edge. It comes nearest to it in the view of a phone on its side, 0.611, as the rib is wound: it stays long until the last turn.
+      expect(furthest, `aspect ${aspect}`).toBeLessThan(0.62);
+    }
+  });
+
   it("looks at enough of a wing case's poses: with ten times as many it would hold hardly more", () => {
     const [wing] = NYMPH.wings;
     const seen = boundsOf(wingWay({ at: (pose) => wingCaseAt(wing!, pose) }));
@@ -1090,18 +1123,19 @@ describe("focus on the nymph's bead", () => {
       expect(at(0, -1)).toEqual({ deg: 36, of: "bead" });
       expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.45, 2);
       expect(at(0.22, 1)).toEqual({ deg: 66, of: "bead" });
-      // In the middle of the thorax the bead is still what the camera meets first. At its rear end it is the collar's high round.
+      // In the middle of the thorax the bead is still what the camera meets first, and at its rear end too, where its collar
+      // lies on the end of the rib.
       expect(at(0.3, 1)).toEqual({ deg: 58, of: "bead" });
-      expect(at(0.4, 1)).toEqual({ deg: 62, of: "body" });
+      expect(at(0.4, 1)).toEqual({ deg: 64, of: "bead" });
       // Along the abdomen it is the body: right behind the thorax the wing case over it, which stands high, and then the body
-      // itself, seen more and more nearly end on towards the rear, where it is thinner.
-      expect(at(0.46, 1)).toEqual({ deg: 44, of: "body" });
-      expect(at(0.7, 1)).toEqual({ deg: 67, of: "body" });
-      expect(at(1, 1)).toEqual({ deg: 73, of: "body" });
-      // Those are the least turns: from no stop of the slider is the camera inside the bead before 36 degrees or the body before 44.
+      // itself with the crests of its rib, seen more and more nearly end on towards the rear, where it is thinner.
+      expect(at(0.46, 1)).toEqual({ deg: 50, of: "body" });
+      expect(at(0.7, 1)).toEqual({ deg: 65, of: "body" });
+      expect(at(1, 1)).toEqual({ deg: 69, of: "body" });
+      // Those are the least turns: from no stop of the slider is the camera inside the bead before 36 degrees or the body before 50.
       const all = Array.from({ length: 101 }, (_, k) => [at(k / 100, 1), at(k / 100, -1)]).flat();
       const least = (what: "bead" | "body") => Math.min(...all.flatMap((met) => (met?.of === what ? [met.deg] : [])));
-      expect([least("bead"), least("body")]).toEqual([36, 44]);
+      expect([least("bead"), least("body")]).toEqual([36, 50]);
     }
   });
 
@@ -1322,12 +1356,12 @@ describe("the closest zoom while a station is focused", () => {
         // Station 0.12 is the bead's thickest place the slider can stop at.
         expect(profileRadiusAt(fly.surface, 0.12)).toBeCloseTo(1.5, 3);
         expect(at(0.12), `aspect ${aspect}`).toBeCloseTo(1.62 + 20 * 0.06, 3);
-        // Where the body is more than 0.7 mm from the axis, at the thorax and the front of the abdomen, its own ring holds
-        // the camera further out. Along the thinner rest of the abdomen the bead decides, as it does all along a fly that
-        // ends at its thread.
+        // Where the body is more than 0.7 mm from the axis, at the thorax and along the abdomen as far as the crests of its
+        // rib are that high, its own ring holds the camera further out. Along the thinner rest of the abdomen the bead
+        // decides, as it does all along a fly that ends at its thread.
         for (const station of [0.25, 0.3, 0.5, 0.8, 0.9]) {
           const clearance = focusRingClearance_mm(profileRadiusAt(fly.surface, station));
-          expect(clearance > 1.8, `aspect ${aspect}, station ${station}`).toBe(fly === NYMPH && station < 0.57);
+          expect(clearance > 1.8, `aspect ${aspect}, station ${station}`).toBe(fly === NYMPH && station < 0.85);
           expect(at(station), `aspect ${aspect}, station ${station}`).toBeCloseTo(Math.max(1.2 * 1.5, clearance), 5);
         }
       }

@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshStandardMaterial
 import type { Drawn } from "./drawn";
 import { makeFibers, type SceneFibers } from "./FiberMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
-import { onChange, poseOf } from "./wingPose";
+import { onChange, wingPoseOf } from "./poses";
 
 /** One drawn wing case with its legs, as the scene gets it. */
 export interface SceneWingCase {
@@ -92,7 +92,7 @@ export function makeWingCase(layer: SceneWingCase): Drawn {
   return {
     mesh: thread.mesh,
     show: (reveal) => {
-      const { fold, collar, sweep } = poseOf(reveal);
+      const { fold, collar, sweep } = wingPoseOf(reveal);
       lies = fold >= 1;
       thread.show({ ...reveal, wind: collar });
       if (thread.mesh.visible) move(fold, collar, sweep);
@@ -102,7 +102,7 @@ export function makeWingCase(layer: SceneWingCase): Drawn {
     },
     // The ring goes round the case once it lies down, and round the turns as they are wound.
     reachAt: (x_mm, reveal) => {
-      const { fold, collar } = poseOf(reveal);
+      const { fold, collar } = wingPoseOf(reveal);
       return fold >= 1 && x_mm >= front && x_mm <= rear ? layer.thread.radiusAt(x_mm) : thread.reachAt(x_mm, { wind: collar });
     },
     dispose: () => {

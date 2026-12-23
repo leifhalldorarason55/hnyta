@@ -2,26 +2,31 @@ import {
   armatureMesh,
   beadFrameAt,
   buildArmature,
+  caughtUnder,
+  LEAD_TURNS,
   pressedUnder,
   profileRadiusAt,
+  ribAt,
+  RIB_DONE,
   samplePath,
   stackSteps,
   WING_DONE,
   wingCaseAt,
   type ArmatureGeometry,
   type FiberBundle,
+  type PressedFibers,
   type RadiusProfile,
   type ShellResult,
   type StepOutcome,
   type ThreadWrapResult,
-  type WingPose,
 } from "@hnyta/geometry";
 import type { MaterialLibrary } from "@hnyta/schema";
 import type { LoadedPattern } from "../content";
-import { timelineOf, type Timeline } from "../play";
+import { timelineOf, type Reveal, type Timeline } from "../play";
 import { stationAtX, type V3 } from "./framing";
 import type { SceneLayer } from "./layers";
 import { beadLook, lookOf, shellLook, wireLook } from "./look";
+import { ribPoseOf, wingPoseOf, type Pressing } from "./poses";
 import type { SceneArmature } from "./Scene";
 import type { BodyEnds } from "./windingFront";
 
@@ -63,15 +68,42 @@ export function bodyEnds(geometry: ArmatureGeometry, { geometry: { positions, ri
   return [endAt(first, away), endAt(last, -away)];
 }
 
-type WingCaseOutcome = Extract<StepOutcome, { kind: "wing_case" }>;
+/** The step that changes what an earlier one laid down, as its layer takes it: a wing case that folds its fibers, or a rib that winds its wire. Nothing where there is none. */
+function changedBy(steps: readonly StepOutcome[], step: number): { readonly changedBy?: number } {
+  const by = steps.findIndex((outcome) => outcome.status === "built" && ((outcome.kind === "wing_case" && outcome.folds === step) || (outcome.kind === "rib" && outcome.takes === step)));
+  return by < 0 ? {} : { changedBy: by };
+}
 
-/** The wing case that folds a step's fibers, or presses them down, if there is one: its step's index, and its outcome. Of two over one body it is the first: the runner makes the second's from the fibers as they were wound too, so neither knows of the other (stack.ts). */
-function wingCaseOver(steps: readonly StepOutcome[], step: number): { readonly by: number; readonly outcome: WingCaseOutcome } | undefined {
+/**
+ * The rib or the wing case that lays down the fibers of a body, as the body's
+ * layer takes it, and how it does. Of two over one body it is the first: the
+ * runner makes the second's from the fibers as they were wound too, so neither
+ * knows of the other (stack.ts).
+ */
+function pressedBy(steps: readonly StepOutcome[], step: number, wound: FiberBundle): { readonly changedBy?: number; readonly press?: Pressing } {
+  const on = ({ presses }: { readonly presses: readonly PressedFibers[] }): FiberBundle | undefined => presses.find((pressed) => pressed.step === step)?.fibers;
   for (const [by, outcome] of steps.entries()) {
-    if (outcome.status !== "built" || outcome.kind !== "wing_case") continue;
-    if (outcome.folds === step || outcome.presses.some((pressed) => pressed.step === step)) return { by, outcome };
+    if (outcome.status !== "built" || (outcome.kind !== "wing_case" && outcome.kind !== "rib")) continue;
+    // The runner has made the finished pose already.
+    const finished = on(outcome);
+    if (!finished) continue;
+    if (outcome.kind === "rib") {
+      const { rib } = outcome;
+      const poseOf = (later: Reveal) => {
+        const { take, wind } = ribPoseOf(later);
+        return [take, wind] as const;
+      };
+      return { changedBy: by, press: { poseOf, at: (take, wind) => (take === RIB_DONE.take && wind === RIB_DONE.wind ? finished : caughtUnder(rib, wound, { take, wind })) } };
+    }
+    const { wingCase } = outcome;
+    // Its legs do not press them.
+    const poseOf = (later: Reveal) => {
+      const { fold, collar } = wingPoseOf(later);
+      return [fold, collar] as const;
+    };
+    return { changedBy: by, press: { poseOf, at: (fold, collar) => (fold === WING_DONE.fold && collar === WING_DONE.collar ? finished : pressedUnder(wingCase, wound, { fold, collar, sweep: 0 })) } };
   }
-  return undefined;
+  return {};
 }
 
 /**
@@ -91,8 +123,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
     const [material, pinned] = [materials[id], materials[wrap.material]];
     if (material?.kind !== "fiber_bundle" || pinned?.kind !== "thread") return;
     const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color } as const;
-    const folded = wingCaseOver(steps, step);
-    layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: material.colorRamp }, held_mm, thread, ...(folded && { changedBy: folded.by }) });
+    layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: material.colorRamp }, held_mm, thread, ...changedBy(steps, step) });
   };
   steps.forEach((outcome, step) => {
     if (outcome.status !== "built") return;
@@ -134,10 +165,6 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
           layers.push({ ...plain, kind: "shell", look: shellLook(material.colorRamp) });
           break;
         }
-        const over = wingCaseOver(steps, step);
-        const finished = over?.outcome.presses.find((pressed) => pressed.step === step)?.fibers;
-        /** The runner has made the finished pose already. */
-        const pressedAt = (pose: WingPose): FiberBundle => (finished && pose.fold === WING_DONE.fold && pose.collar === WING_DONE.collar ? finished : pressedUnder(over!.outcome.wingCase, fibers, pose));
         layers.push({
           ...plain,
           kind: "body",
@@ -145,8 +172,25 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
           turns: shell.totalTurns,
           underAt: radiusOf(shell.under),
           ends: bodyEnds(geometry, shell),
-          ...(over && { changedBy: over.by, pressedAt }),
+          ...pressedBy(steps, step, fibers),
         });
+        break;
+      }
+      case "wire_tie_in": {
+        const { geometry: wire, leavesAt, material: id, wrap, held_mm } = outcome.tieIn;
+        const [material, pinned] = [materials[id], materials[wrap.material]];
+        if (material?.kind !== "wire" || pinned?.kind !== "thread") break;
+        const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color } as const;
+        layers.push({ kind: "tied_wire", key, step, wire, leavesAt, look: wireLook(material.pbr), held_mm, thread, ...changedBy(steps, step) });
+        break;
+      }
+      case "rib": {
+        const { rib } = outcome;
+        const material = materials[rib.material];
+        if (material?.kind !== "wire") break;
+        // The winding starts where the wire is on its helix.
+        const liesTo = (wound: number) => (LEAD_TURNS + (rib.totalTurns - LEAD_TURNS) * wound) / rib.totalTurns;
+        layers.push({ kind: "rib", key, step, wire: rib.geometry, at: (pose) => ribAt(rib, pose), liesTo, radiusAt: radiusOf(rib.over), look: wireLook(material.pbr) });
         break;
       }
       case "wing_case": {

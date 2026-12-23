@@ -14,8 +14,12 @@
  * - thread is wound;
  * - a tail's fibers, or another bunch that is tied in, are laid on the
  *   armature, and the turns of thread that pin them are then wound;
+ * - a wire is brought to its place under the armature, and the turns of thread
+ *   that bind it are then wound;
  * - a body grows, from the end it is wound from to the other, with its fibers
  *   on it if they are drawn;
+ * - a rib takes up the end an earlier step left free, if one did, and the wire
+ *   is then wound over the body;
  * - a wing case's fibers are folded over the body, tied down in front with a
  *   few turns of thread, and their tips are then set in place: the legs go
  *   back to their two sides, and what is left over is trimmed away.
@@ -27,20 +31,24 @@
  * - winding goes by turns, because the tier counts turns, at an even pace, 5
  *   turns a second for thread and 3 for wire: wire is thicker, so at the
  *   thread's pace its turns would run together, and there are fewer of them;
+ * - a rib is wound at 2 turns a second: there are only a few of them, far apart,
+ *   and the eye can follow each one round;
  * - a body grows slower still, 0.6 s for each turn of its fibers or its herl:
  *   it has only a few turns, and each is wide enough to follow round;
  * - a slide takes 2 s, long enough to follow the bead round the bend;
  * - a push takes 0.8 s, for a move of a millimetre;
- * - laying a tail on takes 1.2 s, for a move of a few millimetres;
+ * - laying a tail on takes 1.2 s, for a move of a few millimetres, and so does
+ *   bringing a wire to its place. Taking its free end up takes 0.6 s;
  * - folding a wing case over takes 1.5 s: it swings right over, and the eye has
  *   to follow it. Its turns of thread take 0.3 s each, slower than any other,
  *   because there are only two. Its tips take 1 s to be set;
- * - a slide, a push, a tail laid on, a fold and tips being set start and stop
- *   gently, as a hand does.
- * The Pheasant Tail Nymph's steps take 30.9 s: the bead 2 s, the lead 3.7 s and its
+ * - a slide, a push, a tail laid on, a wire brought or taken up, a fold and tips
+ *   being set start and stop gently, as a hand does.
+ * The Pheasant Tail Nymph's steps take 40.3 s: the bead 2 s, the lead 3.7 s and its
  * push 0.8 s, the thread 6.7 s, the tail 1.2 s and its turns of thread 1 s,
- * the abdomen 3.6 s, the wing case's fibers 1.2 s and 1 s, the thorax 2.4 s,
- * the wing case 1.5 s, 0.6 s and 1 s, and seven gaps.
+ * the rib's wire 1.2 s and 3.4 s, the abdomen 3.6 s, the rib 0.6 s and 3 s, the
+ * wing case's fibers 1.2 s and 1 s, the thorax 2.4 s, the wing case 1.5 s,
+ * 0.6 s and 1 s, and nine gaps.
  *
  * PROGRESS
  * Progress is the share of the whole time, gaps included, from 0, nothing on,
@@ -58,7 +66,7 @@
  * the next, because the tier at the vise needs to see the step for as long as
  * it takes to tie it.
  *
- * HOW A NEW OPERATION JOINS (a rib, a hackle)
+ * HOW A NEW OPERATION JOINS (a hackle, a whip finish)
  * Give it a plan in planOf, which does not compile until every kind of built
  * step has one: a list of stretches, each with its duration. If it goes on in
  * a way that is not here yet, add a word for it to Move, as "grow" is there
@@ -69,8 +77,9 @@
  * without. The order, the gaps, the repeating, the slider's notches, Back and
  * Next and the step list come with it. No other rule here changes. A step that
  * changes what an earlier one laid down, as a wing case folds a bunch and
- * presses the herl under it, is still one part of its own: the earlier step's
- * layer is told how far the later one is (scene/layers.ts, showLayers).
+ * presses the herl under it, or a rib winds a wire that was tied in, is still
+ * one part of its own: the earlier step's layer is told how far the later one
+ * is (scene/layers.ts, showLayers).
  *
  * THE CONTROLS
  * - Next goes to the step after the one going on, and Back to the one before.
@@ -86,9 +95,9 @@
  *   first step.
  * - Next does nothing on the fly at rest. Back does nothing in the first step,
  *   unless reduced motion is asked for.
- * - The slider's keys stop at notches: every turn, and every tenth of a slide,
- *   a push, a tail laid on, a fold or tips being set. Its page keys show a step
- *   finished, as Next and Back do under reduced motion. A screen reader that
+ * - The slider's keys stop at notches: every turn, and every tenth of any move
+ *   that does not go round. Its page keys show a step finished, as Next and Back
+ *   do under reduced motion. A screen reader that
  *   moves the slider by its own step goes to the next notch too (sliderMoved).
  */
 import type { StepOutcome } from "@hnyta/geometry";
@@ -103,6 +112,9 @@ export const THREAD_TURNS_PER_SECOND = 5;
 /** How fast wire is wound, in turns a second. */
 export const WIRE_TURNS_PER_SECOND = 3;
 
+/** How fast a rib is wound, in turns a second. */
+export const RIB_TURNS_PER_SECOND = 2;
+
 /** How long a body takes to grow by one turn of what it is wound from, in seconds. */
 export const GROW_S_PER_TURN = 0.6;
 
@@ -114,6 +126,12 @@ export const PUSH_S = 0.8;
 
 /** How long fibers take to be laid on the armature, in seconds. */
 export const LAY_S = 1.2;
+
+/** How long a wire takes to be brought to its place under the armature, in seconds. */
+export const BRING_S = 1.2;
+
+/** How long its free end takes to be taken up to where a rib's winding starts, in seconds. */
+export const TAKE_S = 0.6;
 
 /** How long a wing case takes to be folded over the body, in seconds. */
 export const FOLD_S = 1.5;
@@ -156,11 +174,12 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
 
 /**
  * The ways something goes on: slid along the armature, wound round it, pushed
- * along it into its place, laid down on it, or grown along it as a body is. And
- * the three a wing case makes: folded over the body, tied down in front, and
- * its tips set in place.
+ * along it into its place, laid down on it, or grown along it as a body is. Two
+ * of a wire: brought to its place under the armature, and its free end taken up
+ * to be wound. And the three a wing case makes: folded over the body, tied down
+ * in front, and its tips set in place.
  */
-export type Move = "slide" | "wind" | "push" | "lay" | "grow" | "fold" | "tie" | "set";
+export type Move = "slide" | "wind" | "push" | "lay" | "bring" | "take" | "grow" | "fold" | "tie" | "set";
 
 /** One movement of a part, from start to finish. */
 export interface Stretch {
@@ -206,6 +225,12 @@ export const pushIn = (): Stretch => ({ move: "push", duration_s: PUSH_S, eased:
 /** Fibers laid down on the armature, from where they are held over it. */
 export const layOn = (): Stretch => ({ move: "lay", duration_s: LAY_S, eased: true, turns: 0 });
 
+/** A wire brought to its place under the armature, from where it is held below it. */
+export const bringUnder = (): Stretch => ({ move: "bring", duration_s: BRING_S, eased: true, turns: 0 });
+
+/** The free end of a wire taken up, from where it was left to the line its winding starts on. */
+export const takeUp = (): Stretch => ({ move: "take", duration_s: TAKE_S, eased: true, turns: 0 });
+
 /** A body grown along the armature, by so many turns of what it is wound from. */
 export const growOn = (turns: number): Stretch => ({ move: "grow", duration_s: turns * GROW_S_PER_TURN, eased: false, turns });
 
@@ -236,6 +261,13 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
       return { step, stretches: [growOn(outcome.shell.totalTurns)] };
     case "tie_in":
       return { step, stretches: [layOn(), windOn(outcome.tieIn.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
+    case "wire_tie_in":
+      return { step, stretches: [bringUnder(), windOn(outcome.tieIn.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
+    case "rib": {
+      const wound = windOn(outcome.rib.totalTurns, RIB_TURNS_PER_SECOND);
+      // A rib that had no wire tied in for it has no end to take up.
+      return { step, stretches: outcome.takes === undefined ? [wound] : [takeUp(), wound] };
+    }
     case "wing_case":
       return { step, stretches: [foldOver(), tieDown(outcome.wingCase.wrap.totalTurns), setTips()] };
     default:

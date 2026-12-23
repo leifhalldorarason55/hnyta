@@ -15,9 +15,9 @@
  * about beads.
  *
  * WHAT IS SEATED
- * A span: a `from` and a `to`. The runner seats the spans of the five
+ * A span: a `from` and a `to`. The runner seats the spans of the six
  * operations built after a bead so far: a thread_wrap, a fiber_wrap, a
- * herl_wrap and a wing_case with `seatSpan`, and a wire_wrap with
+ * herl_wrap, a rib_helix and a wing_case with `seatSpan`, and a wire_wrap with
  * `seatSlidSpan`. The span's two stations are all that is moved. A body
  * shell's profile goes over the span as seated (shell.ts, S2), so the Pheasant
  * Tail Nymph's thorax, which the pattern ends at station 0.1, under the bead,
@@ -35,8 +35,9 @@
  * reason and one more: a later step says that station again. A wing case's
  * `from` is where its fibers were tied in, and a wire's rib begins where the
  * wire was. If the tie_in moved, the two would no longer agree. Its `tagTo` is
- * the far end of its bind, and is not moved either. The Pheasant Tail Nymph's
- * is held from station 0.3087 to 0.4, which is clear of the bead.
+ * the far end of its bind, and is not moved either. The fibers of
+ * the Pheasant Tail Nymph's wing case are held from station 0.3049 to 0.4, which is clear of the
+ * bead, and its wire from 0.55 to 1.
  *
  * THE CASES OF seatSpan, for each keep-out in the order the beads were built
  * A station x is under a bead when it lies strictly between the keep-out's

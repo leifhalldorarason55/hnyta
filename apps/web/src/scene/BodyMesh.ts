@@ -1,14 +1,13 @@
-import type { FiberBundle, WingPose } from "@hnyta/geometry";
 import { BufferAttribute, MeshStandardMaterial } from "three";
 import { isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./ArmatureMesh";
 import { layerMesh, type Drawn } from "./drawn";
 import { makeFibers, type SceneFibers } from "./FiberMesh";
 import { underFibersLook } from "./look";
+import { onChange, type Pressing } from "./poses";
 import { isWound, woundSpans } from "./reach";
 import type { SceneShell } from "./ShellMesh";
 import { addWindingFront, coveredAt, frontOf, reachedAt, SHELL_BEHIND, woundAt, type BodyEnds } from "./windingFront";
-import { onChange, poseOf } from "./wingPose";
 
 /** One drawn body of wound fibers, as the scene gets it: a shell, and the fibers on it. */
 export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
@@ -20,9 +19,9 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
   readonly underAt: (x_mm: number) => number;
   /** Where the body comes down at its two ends. */
   readonly ends: BodyEnds;
-  /** The index of the wing case step that presses the fibers down, if one does, and the fibers as they are under it in a pose. */
+  /** The index of the later step that lays the fibers down, a rib or a wing case, if one does, and how it does. */
   readonly changedBy?: number;
-  readonly pressedAt?: (pose: WingPose) => FiberBundle;
+  readonly press?: Pressing;
 }
 
 /**
@@ -34,7 +33,8 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
  * the band of fibers going round (windingFront.ts), so a plain shell's flat
  * disc is not needed: at its front the body comes down to what is under it.
  *
- * A wing case that is folded over it later presses its fibers down as it comes.
+ * A rib that is wound over it later lays its fibers down beside the wire as it
+ * comes by, and a wing case that is folded over it presses them down.
  */
 export function makeBody(layer: SceneBody): Drawn {
   const { shell, turns, underAt, ends } = layer;
@@ -48,26 +48,24 @@ export function makeBody(layer: SceneBody): Drawn {
     color: look.color,
     metalness: look.metalness,
     roughness: look.roughness,
-    // As a plain shell's (ShellMesh.ts).
+    // Where it lies on what is under it, it is pulled forward by the smallest step in depth there is, twice, and no further where it is
+    // seen edge on, as a plain shell is (ShellMesh.ts): there it would come through its own fibers and through a rib wound over them.
     polygonOffset: layer.level,
-    polygonOffsetFactor: -2,
+    polygonOffsetFactor: 0,
     polygonOffsetUnits: -2,
   });
   material.onBeforeCompile = (shaders) => addWindingFront(shaders, front, SHELL_BEHIND);
   const mesh = layerMesh(geometry, material);
   const first_mm = positions[0]!;
-  const fibers = makeFibers(layer.fibers, { front, underAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm }, layer.pressedAt !== undefined);
+  const fibers = makeFibers(layer.fibers, { front, underAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm }, layer.press !== undefined);
   mesh.add(...fibers.meshes);
   const spans = woundSpans(positions, ringCount, sides);
-  /** Moves the fibers to where they are under the wing case, once for each pose of it. Its legs do not press them. */
-  const press = onChange((fold: number, collar: number) => fibers.move(fold > 0 ? layer.pressedAt!({ fold, collar, sweep: 0 }) : layer.fibers.bundle), [0, 0]);
+  /** Moves the fibers to where the later step has them, once for each pose of it: as they were wound until it begins. */
+  const press = onChange((first: number, second: number) => fibers.move(first > 0 ? layer.press!.at(first, second) : layer.fibers.bundle), [0, 0]);
   return {
     mesh,
     show: (reveal, later) => {
-      if (layer.pressedAt && later) {
-        const { fold, collar } = poseOf(later);
-        press(fold, collar);
-      }
+      if (layer.press && later) press(...(isOn(later) ? layer.press.poseOf(later) : ([0, 0] as const)));
       const grown = reveal.grow ?? 1;
       mesh.visible = isOn(reveal);
       const wound = woundAt(grown, turns);

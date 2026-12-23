@@ -1,10 +1,11 @@
 /**
  * @hnyta/geometry: armature centerlines, frames, radius profiles and meshes,
  * the bead placed, the thread wrapped, the wire wound, the tail and other
- * bunches of fibers tied in, the body shells grown on them with their fibers
- * or their herl, the wing case folded over with its legs, and a runner that
- * builds a pattern's steps one on another and seats the later ones against a
- * bead, or into its bore.
+ * bunches of fibers tied in, a wire tied in under the hook, the body shells
+ * grown on them with their fibers or their herl, the wire wound over a body as
+ * a rib, the wing case folded over with its legs, and a runner that builds a
+ * pattern's steps one on another and seats the later ones against a bead, or
+ * into its bore.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -39,6 +40,21 @@ export { DEFAULT_STRANDS, FLUE_FREE, FLUE_PER_MM, FLUE_RADIUS_MM, MAX_QUILL_SEGM
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, frameBeyond, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
+export {
+  caughtUnder,
+  DEFAULT_EMBED,
+  LEAD_TURNS,
+  LIES_AHEAD,
+  RIB_DONE,
+  RIB_WITHIN,
+  ribAt,
+  ribHelix,
+  TUCK_TURNS,
+  type RibHelixParams,
+  type RibMotion,
+  type RibPose,
+  type RibResult,
+} from "./rib";
 export { heldClear, pushOf, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 export { childSeed, randomFrom, stepSeed } from "./seed";
 export {
@@ -80,6 +96,7 @@ export {
   type WingPose,
 } from "./wingcase";
 export { WIRE_SECTIONS_PER_TURN, WIRE_SIDES, wireWrap, type WireGeometry, type WireWrapParams, type WireWrapResult } from "./wire";
+export { FREE_MM, TAG_PITCH, wireTieIn, type WireTieInResult } from "./wiretie";
 export { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, threadWrap, type ThreadWrapParams, type ThreadWrapResult } from "./wrap";
 export type {
   ArcSegment,

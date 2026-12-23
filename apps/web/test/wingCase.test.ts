@@ -15,11 +15,11 @@ import { loadContent } from "../src/content";
 import { initialPlay, progressAt, revealAt } from "../src/play";
 import { makeBody } from "../src/scene/BodyMesh";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
+import { onChange, wingPoseOf } from "../src/scene/poses";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
 import { makeTail } from "../src/scene/TailMesh";
 import { makeWingCase, spareWideAt } from "../src/scene/WingCaseMesh";
-import { onChange, poseOf } from "../src/scene/wingPose";
 
 const content = loadContent(armaturesJson, materialsJson, { "frances.json": francesJson, "nymph.json": nymphJson });
 const [frances, nymph] = content.patterns.map((entry) => {
@@ -44,11 +44,11 @@ const isDrawn = (mesh: Drawable): boolean => mesh.visible && (mesh.parent === nu
 
 describe("the pose of a wing case", () => {
   it("is the fold, then the collar as it is tied down, then the tips as they are set", () => {
-    expect(poseOf({ fold: 0.3, tie: 0, set: 0 })).toEqual({ fold: 0.3, collar: 0, sweep: 0 });
-    expect(poseOf({ fold: 1, tie: 0.5, set: 0 })).toEqual({ fold: 1, collar: 0.5, sweep: 0 });
-    expect(poseOf({ fold: 1, tie: 1, set: 0.25 })).toEqual({ fold: 1, collar: 1, sweep: 0.25 });
+    expect(wingPoseOf({ fold: 0.3, tie: 0, set: 0 })).toEqual({ fold: 0.3, collar: 0, sweep: 0 });
+    expect(wingPoseOf({ fold: 1, tie: 0.5, set: 0 })).toEqual({ fold: 1, collar: 0.5, sweep: 0 });
+    expect(wingPoseOf({ fold: 1, tie: 1, set: 0.25 })).toEqual({ fold: 1, collar: 1, sweep: 0.25 });
     // A move that is left out is done.
-    expect(poseOf({})).toEqual(WING_DONE);
+    expect(wingPoseOf({})).toEqual(WING_DONE);
   });
 
   it("is acted on when it is a new one, and not again for every frame drawn", () => {
@@ -183,8 +183,8 @@ describe("the herl under a wing case", () => {
     expect(same(at({ fold: 0, tie: 0, set: 0 }), wound)).toBe(true);
     const half = { fold: 0.7, collar: 0, sweep: 0 };
     expect(same(at({ fold: 0.7, tie: 0, set: 0 }), wound)).toBe(false);
-    expect(same(placesOf(solid), stripsOf(herl.pressedAt!(half), herl.fibers.ramp).positions)).toBe(true);
-    const finished = stripsOf(herl.pressedAt!(WING_DONE), herl.fibers.ramp).positions;
+    expect(same(placesOf(solid), stripsOf(herl.press!.at(half.fold, half.collar), herl.fibers.ramp).positions)).toBe(true);
+    const finished = stripsOf(herl.press!.at(WING_DONE.fold, WING_DONE.collar), herl.fibers.ramp).positions;
     for (const set of [0, 0.5, 1]) expect(same(at({ fold: 1, tie: 1, set }), finished)).toBe(true);
     expect(same(at({ fold: 0, tie: 0, set: 0 }), wound)).toBe(true);
     drawn.dispose();
@@ -195,12 +195,12 @@ describe("the herl under a wing case", () => {
     const drawn = playLayers(layers, timeline, null);
     showLayers(drawn, revealAt(timeline, initialPlay(true).progress));
     const body = drawn[layers.indexOf(herl)]!;
-    expect(same(placesOf(childrenOf(body)[0]!), stripsOf(herl.pressedAt!(WING_DONE), herl.fibers.ramp).positions)).toBe(true);
+    expect(same(placesOf(childrenOf(body)[0]!), stripsOf(herl.press!.at(WING_DONE.fold, WING_DONE.collar), herl.fibers.ramp).positions)).toBe(true);
   });
 
   it("is pressed once for each pose of the fold and the collar, and not again as the legs go back or the view is turned", () => {
     let pressed = 0;
-    const drawn = makeBody({ ...herl, pressedAt: (pose) => (pressed++, herl.pressedAt!(pose)) });
+    const drawn = makeBody({ ...herl, press: { ...herl.press!, at: (fold, collar) => (pressed++, herl.press!.at(fold, collar)) } });
     for (let i = 0; i < 4; i++) drawn.show({ grow: 0.5 }, { fold: 0, tie: 0, set: 0 });
     expect(pressed).toBe(0);
     for (let i = 0; i < 4; i++) drawn.show({ grow: 1 }, { fold: 0.5, tie: 0, set: 0 });
@@ -242,15 +242,17 @@ describe("the layers of a pattern as they are played", () => {
   const [tiedIn, folded] = [7, 9].map((step) => drawn[layers.findIndex((layer) => layer.step === step)]!) as [(typeof drawn)[number], (typeof drawn)[number]];
   const startOf = (step: number) => timeline.parts.find((part) => part.step === step)!.start_s;
 
-  it("each go by their own part, and the bunch and the herl by the wing case's too", () => {
-    expect(drawn.map(({ part }) => part)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-    expect(drawn.map(({ laterPart }) => laterPart)).toEqual([-1, -1, -1, -1, -1, 7, 7, -1]);
+  it("each go by their own part, the bunch and the herl by the wing case's too, and the wire and the abdomen by the rib's", () => {
+    expect(drawn.map(({ part }) => part)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(drawn.map(({ laterPart }) => laterPart)).toEqual([-1, -1, -1, -1, 6, 6, -1, 9, 9, -1]);
     expect(playLayers(frances.layers, frances.timeline, null).map(({ part, laterPart }) => [part, laterPart])).toEqual([[0, -1]]);
   });
 
   it("draw the wing case's fibers once at every moment, as the bunch until the fold begins and as the case from then on", () => {
     let [byBunch, byCase] = [0, 0];
-    const moments = [...Array.from({ length: 601 }, (_, i) => (timeline.total_s * i) / 600), startOf(9), startOf(9) + 1e-6, startOf(9) - 1e-6, startOf(9) + 1.5, startOf(9) + 2.1];
+    // Most of them in the last steps, where the bunch and the case are.
+    const late_s = startOf(7);
+    const moments = [...Array.from({ length: 40 }, (_, i) => (late_s * i) / 40), ...Array.from({ length: 201 }, (_, i) => late_s + ((timeline.total_s - late_s) * i) / 200), startOf(9), startOf(9) + 1e-6, startOf(9) - 1e-6, startOf(9) + 1.5, startOf(9) + 2.1];
     for (const time_s of moments) {
       showLayers(drawn, revealAt(timeline, progressAt(timeline, time_s)));
       const [bunchDrawn, caseDrawn] = [childrenOf(tiedIn).some(isDrawn), childrenOf(folded).some(isDrawn)];
@@ -270,31 +272,32 @@ describe("the layers of a pattern as they are played", () => {
       return drawn.flatMap(({ mesh }) => [mesh, ...(mesh.children as Drawable[])]).map((each) => (isDrawn(each) ? [each.geometry.drawRange.start, Buffer.from(placesOf(each).buffer).toString("latin1").length, placesOf(each).reduce((sum, value) => sum + value, 0)].join() : "hidden"));
     };
     const stops = [...timeline.parts.slice(1).map(({ start_s }) => progressAt(timeline, start_s)), 1];
-    stops.push(progressAt(timeline, startOf(9) + 0.8), progressAt(timeline, startOf(9) + 1.7));
+    // And in the middle of the moves that a layer's own buffers follow: the rib's two, and the wing case's.
+    stops.push(...[startOf(6) + 0.3, startOf(6) + 2.1, startOf(9) + 0.8, startOf(9) + 1.7].map((time_s) => progressAt(timeline, time_s)));
     const first = new Map(stops.map((progress) => [progress, pictureAt(progress)]));
     for (const progress of [...stops].reverse()) expect(pictureAt(progress)).toEqual(first.get(progress));
   });
 
-  it("end with 8 of the 11 steps drawn: the tie-in of the wire, the rib and the whip finish are left", () => {
-    expect(layers).toHaveLength(8);
-    expect(nymph.steps.flatMap(({ status, step }) => (status === "built" ? [] : [[step.op, status]]))).toEqual([
-      ["tie_in", "not_built"],
-      ["rib_helix", "not_built"],
-      ["whip_finish", "not_built"],
-    ]);
+  it("end with 10 of the 11 steps drawn: the whip finish is left", () => {
+    expect(layers).toHaveLength(10);
+    expect(nymph.steps.flatMap((outcome) => (outcome.status === "built" ? [] : [[outcome.step.op, outcome.status]]))).toEqual([["whip_finish", "not_built"]]);
   });
 
-  it("stay inside the budget at every moment: at most 90,000 triangles of fibers and 125,000 in all, with every piece drawn", () => {
-    const trianglesOf = ({ geometry }: Drawable) => geometry.getIndex()!.count / 3;
+  it("stay inside the budget at every moment: at most 90,000 triangles of fibers, with every piece of them drawn, and 125,000 in all", () => {
+    const wholeOf = ({ geometry }: Drawable) => geometry.getIndex()!.count / 3;
+    /** What is drawn of a mesh: of a wire a rib has taken, the tag alone. */
+    const trianglesOf = ({ geometry }: Drawable) => Math.min(geometry.drawRange.count, geometry.getIndex()!.count) / 3;
+    const [hasFibers, isTied] = [new Set(["tail", "body", "wing_case"]), (i: number) => layers[i]!.kind === "tied_wire"];
     let [mostFibers, mostOfAll] = [0, 0];
     // The last step begins with the most on the hook, and ends with its spare ends gone.
     const last_s = startOf(9);
-    for (let i = 0; i <= 40; i++) {
-      showLayers(drawn, revealAt(timeline, progressAt(timeline, last_s - 1 + ((timeline.total_s - last_s + 1) * i) / 40)));
-      const meshes = drawn.map(({ mesh }) => mesh).filter(isDrawn);
+    const moments = [...Array.from({ length: 24 }, (_, i) => (last_s * i) / 24), ...Array.from({ length: 41 }, (_, i) => last_s - 1 + ((timeline.total_s - last_s + 1) * i) / 40)];
+    for (const time_s of moments) {
+      showLayers(drawn, revealAt(timeline, progressAt(timeline, time_s)));
+      const shown = drawn.flatMap(({ mesh }, i) => (isDrawn(mesh) ? [{ i, mesh }] : []));
       // Of each pair of a set's meshes, one draws the pieces that the other leaves out.
-      const fibers = meshes.flatMap((mesh) => (mesh.children as Drawable[]).filter((child, k) => isDrawn(child) && k % 2 === 0)).reduce((sum, mesh) => sum + trianglesOf(mesh), 0);
-      const others = meshes.reduce((sum, mesh) => sum + trianglesOf(mesh), nymph.armature.mesh.indices.length / 3);
+      const fibers = shown.flatMap(({ i, mesh }) => (hasFibers.has(layers[i]!.kind) ? (mesh.children as Drawable[]).filter((child, k) => isDrawn(child) && k % 2 === 0) : [])).reduce((sum, mesh) => sum + wholeOf(mesh), 0);
+      const others = shown.flatMap(({ i, mesh }) => (isTied(i) ? [mesh, ...(mesh.children as Drawable[])] : [mesh])).reduce((sum, mesh) => sum + trianglesOf(mesh), nymph.armature.mesh.indices.length / 3);
       mostFibers = Math.max(mostFibers, fibers);
       mostOfAll = Math.max(mostOfAll, fibers + others);
     }
@@ -310,6 +313,6 @@ describe("where the fibers of a wing case are", () => {
     if (outcome.status !== "built" || outcome.kind !== "wing_case") throw new Error("the nymph's tenth step is its wing case");
     const pose = { fold: 0.5, collar: 0, sweep: 0 };
     expect(same(stripsFor(wing.at(pose).fibers), stripsFor(wingCaseAt(outcome.wingCase, pose).fibers))).toBe(true);
-    expect(same(stripsFor(herl.pressedAt!(pose)), stripsFor(pressedUnder(outcome.wingCase, herl.fibers.bundle, pose)))).toBe(true);
+    expect(same(stripsFor(herl.press!.at(pose.fold, pose.collar)), stripsFor(pressedUnder(outcome.wingCase, herl.fibers.bundle, pose)))).toBe(true);
   });
 });

@@ -1,0 +1,402 @@
+/**
+ * The tie_in operation, for a wire: where its tag lies under the hook, the
+ * turns that bind it, where its free end stands, the surface it leaves, what
+ * waits for a generator of its own, and each thing it refuses.
+ *
+ * What it should be is worked out here on its own, from the readings E1 to E7
+ * in the header of wiretie.ts, not with the package's helpers. stack.test.ts
+ * has what the step runner does with a wire, golden.test.ts its fingerprints,
+ * and wire.test.ts the tube, which is a coil's.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  bareRadiusProfile,
+  buildArmature,
+  FREE_MM,
+  frameAtStation,
+  profileRadiusAt,
+  samplePath,
+  stackSteps,
+  TAG_PITCH,
+  tailTieIn,
+  threadWrap,
+  wireTieIn,
+  type ArmatureGeometry,
+  type RadiusProfile,
+  type TieInParams,
+  type Vec3,
+  type WireTieInResult,
+} from "../src/index";
+import { wireTieInWaits } from "../src/wiretie";
+import { hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_LEAD, LIBRARY_WIRE, materials, middlesOf, norm, nymph, patterns, plasticTube, sub, toPiece, vec, withWires } from "./fixtures";
+
+const DEG = 180 / Math.PI;
+/** Float32 numbers a dozen millimetres from 0 are good to about a millionth. */
+const EPS = 2e-6;
+const THREAD = "thread_8_0_black";
+/** The library's fine wire, and its thread. */
+const D = 0.18;
+const THICK = 0.03;
+const WIDE = 0.12;
+const ZONE = 11.5;
+
+const hook = buildArmature(nymph, "14");
+const threaded = (g: ArmatureGeometry): RadiusProfile => threadWrap({ material: THREAD, from: 0, to: 1, pitch_mm: 0.12 }, g, bareRadiusProfile(g), 0, materials).over;
+/** Thread over all of the hook: a level surface at 0.27 mm. */
+const level = threaded(hook);
+const roundOf = (radius: (station: number) => number): RadiusProfile => {
+  const radii_mm = Float64Array.from({ length: 256 }, (_, i) => radius(i / 255));
+  return { radii_mm, cornerRadii_mm: Float64Array.from(radii_mm) };
+};
+const turned = ({ radii_mm, cornerRadii_mm }: RadiusProfile): RadiusProfile => ({ radii_mm: Float64Array.from(radii_mm).reverse(), cornerRadii_mm: Float64Array.from(cornerRadii_mm).reverse() });
+
+const asks = (changes: Partial<TieInParams> = {}): TieInParams => ({ material: LIBRARY_WIRE, station: 0.9, tagTo: 0.4, ...changes });
+interface On {
+  readonly g?: ArmatureGeometry;
+  readonly under?: RadiusProfile;
+  readonly below?: RadiusProfile;
+  readonly library?: typeof materials;
+  readonly thread?: string | undefined;
+}
+const tie = (changes: Partial<TieInParams> = {}, { g = hook, under = level, below = under, library: from = materials, ...on }: On = {}): WireTieInResult =>
+  wireTieIn(asks(changes), g, under, below, 0, from, "thread" in on ? on.thread : THREAD);
+/** The middle of each of the tag's sections, from its own end to the station, and those of the free end from the station on. */
+const partsOf = (tied: WireTieInResult) => {
+  const middles = middlesOf(tied.geometry);
+  return { tag: middles.slice(0, tied.leavesAt + 1), free: middles.slice(tied.leavesAt) };
+};
+const highestIn = (profile: RadiusProfile, from: number, to: number): number => {
+  let highest = Math.max(profileRadiusAt(profile, Math.max(0, from)), profileRadiusAt(profile, Math.min(1, to)));
+  for (let i = 0; i < 256; i++) if (i / 255 > from && i / 255 < to) highest = Math.max(highest, profile.radii_mm[i]!);
+  return highest;
+};
+
+describe("E1 and E2: the station and the tag", () => {
+  it("lies straight under the hook from the station to tagTo, and the free end leaves over the station, to the rear", () => {
+    const tied = tie();
+    const { tag, free } = partsOf(tied);
+    expect(tag[0]![0]).toBeCloseTo(0.4 * ZONE, 5);
+    expect(tag.at(-1)![0]).toBeCloseTo(0.9 * ZONE, 5);
+    for (const [k, [x, y, z]] of tag.entries()) {
+      expect(Math.abs(z)).toBeLessThan(EPS);
+      expect(y).toBeLessThan(0);
+      if (k > 0) expect(x).toBeGreaterThan(tag[k - 1]![0]);
+    }
+    for (const [x] of free.slice(1)) expect(x).toBeGreaterThan(0.9 * ZONE);
+    expect(tied).toMatchObject({ material: LIBRARY_WIRE, station: 0.9, pointing: "rear", span: { from: 0.4, to: 0.9 }, length_mm: 5 });
+  });
+
+  it("without a tagTo it is as long as five of its own turns take: 1.62 mm", () => {
+    const { tagTo: _, ...rest } = asks();
+    const tied = wireTieIn(rest, hook, level, level, 0, materials, THREAD);
+    expect(tied.wrap.totalTurns).toBe(5);
+    expect((0.9 - tied.span.from) * ZONE).toBeCloseTo((5 * 2.5 + 1) * WIDE, 9);
+    expect(partsOf(tied).tag[0]![0]).toBeCloseTo(0.9 * ZONE - 1.62, 5);
+  });
+
+  it("one that points to the front is the same thing turned round, but that its free end goes to its own side", () => {
+    const under = roundOf((s) => (s < 0.5 ? 0.27 : 0.4));
+    const [rear, front] = [tie({}, { under }), tie({ station: 0.1, tagTo: 0.6, pointing: "front" }, { under: turned(under) })];
+    expect(front.span.from).toBeCloseTo(0.1, 12);
+    expect(front.span.to).toBeCloseTo(0.6, 12);
+    const [there, back] = [middlesOf(front.geometry), middlesOf(rear.geometry)];
+    expect(there).toHaveLength(back.length);
+    there.forEach(([x, y, z], k) => {
+      expect(ZONE - x).toBeCloseTo(back[k]![0], 5);
+      expect(y).toBeCloseTo(back[k]![1], 5);
+      expect(z).toBeCloseTo(back[k]![2], 5);
+    });
+    for (let i = 0; i < 256; i++) expect(front.over.radii_mm[i]).toBeCloseTo(rear.over.radii_mm[255 - i]!, 12);
+  });
+});
+
+describe("E3: what it lies on", () => {
+  it("beds into the thread by the thickness of the thread that binds it, and never into the hook", () => {
+    // Thread at 0.27 mm: the wire goes down to 0.24, which is the shank.
+    for (const [, y] of partsOf(tie()).tag) expect(-y).toBeCloseTo(0.24 + D / 2, 5);
+    // On something thicker it goes as deep, and on the bare shank not at all.
+    for (const [, y] of partsOf(tie({}, { under: roundOf(() => 0.5) })).tag) expect(-y).toBeCloseTo(0.47 + D / 2, 5);
+    for (const [, y] of partsOf(tie({}, { under: bareRadiusProfile(hook) })).tag) expect(-y).toBeCloseTo(0.24 + D / 2, 5);
+  });
+
+  it("on a surface that changes along its length it is over the highest within half a diameter of it, less that, and comes up to a step no steeper than one in five", () => {
+    const under = roundOf((s) => (s < 0.5 ? 0.3 : s < 0.55 ? 0.6 : s < 0.7 ? 0.6 - (s - 0.55) * 2 : 0.3));
+    const { tag } = partsOf(tie({}, { under }));
+    let atRest = 0;
+    tag.forEach(([x, y], k) => {
+      const rests = Math.max(0.24, highestIn(under, (x - D / 2) / ZONE, (x + D / 2) / ZONE) - THICK) + D / 2;
+      expect(-y).toBeGreaterThan(rests - 1e-5);
+      if (-y < rests + 1e-5) atRest++;
+      if (k > 0) expect(Math.abs((y - tag[k - 1]![1]) / (x - tag[k - 1]![0]))).toBeLessThan(0.2 + 1e-3);
+    });
+    // It lies on all but the ways up to the step: on the front of it 0.3 mm of rise take 1.5 mm.
+    expect(atRest / tag.length).toBeGreaterThan(0.6);
+    expect(atRest).toBeLessThan(tag.length);
+  });
+
+  it("goes down again behind a step as gently as it goes up to one", () => {
+    // The steps up and down that a body's or a coil's square end makes.
+    for (const under of [roundOf((s) => (s < 0.6 ? 0.6 : 0.3)), roundOf((s) => (s < 0.6 ? 0.3 : 0.6)), roundOf((s) => (s > 0.55 && s < 0.7 ? 0.6 : 0.3))]) {
+      const { tag } = partsOf(tie({}, { under }));
+      const slopes = tag.slice(1).map(([x, y], k) => Math.abs((y - tag[k]![1]) / (x - tag[k]![0])));
+      expect(Math.max(...slopes)).toBeLessThan(0.2 + 1e-3);
+      expect(Math.max(...slopes)).toBeGreaterThan(0.2 - 1e-3);
+    }
+  });
+
+  it("lies on what is really under the hook where a tail is tied in on top, and not where the round surface says", () => {
+    const tail = tailTieIn({ material: LIBRARY_FIBERS, station: 0.9, count: 6, length: { mm: 8 } }, hook, level, 0, materials, THREAD);
+    // The butts are 0.08 mm thick, and a thread lies over them. Under the hook there is that thread alone.
+    expect(profileRadiusAt(tail.over, 0.87)).toBeCloseTo(0.38, 9);
+    expect(profileRadiusAt(tail.below, 0.87)).toBeCloseTo(0.3, 9);
+    const { tag } = partsOf(tie({}, { under: tail.over, below: tail.below }));
+    expect(-tag.at(-1)![1]).toBeCloseTo(0.27 + D / 2, 5);
+    expect(-partsOf(tie({}, { under: tail.over })).tag.at(-1)![1]).toBeCloseTo(0.35 + D / 2, 5);
+  });
+
+  it("on every round armature the library has, at each of its sizes, it lies on the thread there", () => {
+    let sizes = 0;
+    for (const armature of [nymph, library["double_salmon"]!, library["treble_salmon"]!, plasticTube]) {
+      for (const size of Object.keys(armature.sizes)) {
+        const g = buildArmature(armature, size);
+        const start = frameAtStation(g, 0).position;
+        for (const [x, y, z] of partsOf(tie({ station: 1 }, { g, under: threaded(g) })).tag) {
+          expect(x - start[0]).toBeGreaterThan(0.4 * g.tyingZone.length_mm - 1e-4);
+          expect(Math.hypot(y - start[1], z - start[2])).toBeCloseTo(g.bareRadius_mm + D / 2, 5);
+          expect(y).toBeLessThan(start[1]);
+        }
+        sizes++;
+      }
+    }
+    expect(sizes).toBe(8);
+  });
+});
+
+describe("the wire's tube", () => {
+  const tied = tie();
+  const { positions, normals, indices, sides, sectionCount, vertexCount } = tied.geometry;
+
+  it("is round and as thick as the wire all the way, from a square cut to its tip", () => {
+    const middles = middlesOf(tied.geometry);
+    for (let k = 0; k < sectionCount; k++) for (let j = 0; j < sides; j++) expect(norm(sub(vec(positions, k * sides + j), middles[k]!))).toBeCloseTo(D / 2, 5);
+    // The cut at the tag's front end lies across the hook.
+    for (let j = 0; j < sides; j++) expect(positions[3 * j]).toBeCloseTo(0.4 * ZONE, 5);
+    for (let v = 0; v < vertexCount; v++) expect(norm(vec(normals, v))).toBeCloseTo(1, 5);
+    expect(indices.length / 3).toBe(2 * sides * (sectionCount - 1) + 2 * (sides - 2));
+  });
+
+  it("the free end's middle is given beside it, from the station to the tip", () => {
+    const { free } = partsOf(tied);
+    expect(tied.free_mm).toHaveLength(3 * free.length);
+    free.forEach((at, k) => expect(norm(sub(at, vec(tied.free_mm, k)))).toBeLessThan(EPS));
+  });
+
+  it("the nymph's has 83 sections, 1020 vertices and 1988 triangles, as the header says", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const outcome = stackSteps(pattern, hook, materials).steps[4]!;
+    if (outcome.status !== "built" || outcome.kind !== "wire_tie_in") throw new Error("the nymph's wire is tied in");
+    const { geometry, wrap, over, leavesAt } = outcome.tieIn;
+    expect([geometry.sectionCount, geometry.vertexCount, geometry.indices.length / 3]).toEqual([83, 1020, 1988]);
+    expect(leavesAt).toBe(52);
+    expect(wrap.totalTurns).toBeCloseTo(16.85, 9);
+    // Its middle is 0.33 mm from the axis, and 0.36 where the tail is pinned; the surface over it is at 0.45, and 0.48.
+    const middles = middlesOf(geometry);
+    expect(-middles[10]![1]).toBeCloseTo(0.33, 5);
+    expect(-middles[leavesAt]![1]).toBeCloseTo(0.36, 5);
+    expect([profileRadiusAt(over, 0.7), profileRadiusAt(over, 1)]).toEqual([expect.closeTo(0.45, 9), expect.closeTo(0.48, 9)]);
+  });
+});
+
+describe("E4: the turns that bind it", () => {
+  const tied = tie();
+  const { positions, sectionCount } = tied.wrap.geometry;
+
+  it("run along the whole tag two and a half widths of the thread apart, so the wire shows between them", () => {
+    expect(TAG_PITCH).toBe(2.5);
+    expect(tied.wrap.material).toBe(THREAD);
+    // One width more than they travel is thread.
+    expect(tied.wrap.totalTurns).toBeCloseTo((0.5 * ZONE - WIDE) / (2.5 * WIDE), 9);
+    const xs = Array.from({ length: 2 * sectionCount }, (_, v) => positions[3 * v]!);
+    expect(Math.min(...xs)).toBeCloseTo(0.4 * ZONE, 5);
+    expect(Math.max(...xs)).toBeCloseTo(0.9 * ZONE, 5);
+  });
+
+  it("are pulled tight: over the wire a thread's thickness out, straight down from it on both sides, and on the surface over the top", () => {
+    let [over, on, between] = [0, 0, 0];
+    for (let v = 0; v < 2 * sectionCount; v++) {
+      const [, y, z] = vec(positions, v);
+      const off = Math.hypot(y, z);
+      const fromWire = Math.hypot(y + 0.33, z);
+      // Clear of the wire by its own thickness, and of what is under it.
+      expect(fromWire).toBeGreaterThan(D / 2 + THICK - 1e-4);
+      expect(off).toBeGreaterThan(0.27 + THICK - 1e-4);
+      if (Math.abs(fromWire - D / 2 - THICK) < 1e-3) over++;
+      else if (Math.abs(off - 0.3) < 1e-3) on++;
+      else between++;
+      if (y > 0) expect(off).toBeCloseTo(0.3, 5);
+    }
+    expect(over).toBeGreaterThan(0);
+    expect(on).toBeGreaterThan(over);
+    expect(between).toBeLessThan(on);
+  });
+
+  it("do not lie on what stands right past the tag's two ends, as the nymph's lead does in front of it: no loop of them stands up in the open", () => {
+    // A coil in front of the tag and a body behind the station, each half a sample away. A turn is 2.7 samples wide.
+    const under = roundOf((s) => (s < 0.394 || s > 0.905 ? 0.62 : 0.27));
+    const { wrap } = tie({}, { under });
+    for (let v = 0; v < 2 * wrap.geometry.sectionCount; v++) {
+      const [, y, z] = vec(wrap.geometry.positions, v);
+      if (y > 0) expect(Math.hypot(y, z)).toBeCloseTo(0.3, 5);
+    }
+  });
+});
+
+describe("E5: the free end", () => {
+  it("is 5 mm long, and leaves along the hook and bends to the far side and a little down", () => {
+    expect(FREE_MM).toBe(5);
+    const { free } = partsOf(tie());
+    expect(free.slice(1).reduce((sum, at, k) => sum + norm(sub(at, free[k]!)), 0)).toBeCloseTo(5, 4);
+    const way = (a: Vec3, b: Vec3): Vec3 => {
+      const d = sub(b, a);
+      return [d[0] / norm(d), d[1] / norm(d), d[2] / norm(d)];
+    };
+    expect(way(free[0]!, free[1]!)[0]).toBeGreaterThan(0.999);
+    const [x, y, z] = way(free.at(-2)!, free.at(-1)!);
+    expect(Math.atan2(z, x) * DEG).toBeCloseTo(32, 1);
+    expect(Math.asin(-y) * DEG).toBeCloseTo(14, 1);
+    // No corner anywhere.
+    for (let k = 2; k < free.length; k++) {
+      const [a, b] = [way(free[k - 2]!, free[k - 1]!), way(free[k - 1]!, free[k]!)];
+      expect(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).toBeGreaterThan(Math.cos(8 / DEG));
+    }
+  });
+
+  it("from the very end of the zone it goes through no part of any hook in the library, at each size: it leaves the shank it is bedded down to, and is off the bend and the point", () => {
+    for (const armature of [nymph, library["double_salmon"]!, library["treble_salmon"]!]) {
+      for (const size of Object.keys(armature.sizes)) {
+        const g = buildArmature(armature, size);
+        const zone_mm = g.tyingZone.length_mm;
+        const { free } = partsOf(tie({ station: 1 }, { g, under: threaded(g) }));
+        let least = Infinity;
+        for (const path of g.paths) {
+          const { count, positions, radii_mm } = samplePath(path);
+          for (let i = 0; i < count; i++) {
+            const at = vec(positions, i);
+            if (at[0] < zone_mm && at[1] > -g.bareRadius_mm) continue;
+            for (let k = 1; k < free.length; k++) least = Math.min(least, toPiece(at, free[k - 1]!, free[k]!) - radii_mm[i]! - D / 2);
+          }
+        }
+        expect(least, `${size}`).toBeGreaterThan(-EPS);
+        expect(least, `${size}`).toBeLessThan(1);
+      }
+    }
+  });
+
+  it("to the front too: past the front end of the zone it touches the hook's wire at the most", () => {
+    for (const size of ["14", "16"]) {
+      const g = buildArmature(nymph, size);
+      const front = g.paths.flatMap((path) => {
+        const { count, positions, radii_mm } = samplePath(path);
+        return Array.from({ length: count }, (_, i) => ({ at: vec(positions, i), r: radii_mm[i]! })).filter(({ at }) => at[0] < 0);
+      });
+      for (const station of [0.02, 0]) {
+        const { free } = partsOf(tie({ station, tagTo: 0.5, pointing: "front" }, { g, under: threaded(g) }));
+        expect(free.at(-1)![0]).toBeLessThan(-2);
+        let least = Infinity;
+        for (let k = 1; k < free.length; k++) for (const { at, r } of front) least = Math.min(least, toPiece(at, free[k - 1]!, free[k]!) - r - D / 2);
+        expect(least, `size ${size}, station ${station}`).toBeGreaterThan(-1e-3);
+      }
+    }
+  });
+
+  it("does not go through a body that is higher just past the station", () => {
+    const under = roundOf((s) => (s <= 0.705 ? 0.27 : 0.8));
+    const { free } = partsOf(tie({ station: 0.7 }, { under }));
+    for (const [x, y, z] of free) if (x > 0.72 * ZONE && x < ZONE) expect(Math.hypot(y, z)).toBeGreaterThan(0.77 + D / 2 - 0.01);
+  });
+});
+
+describe("E6 and E7: what it leaves, and where it is held", () => {
+  it("leaves a round surface a wire and a thread over what the wire rests on, from the tag's end to the station, and nothing changed past them", () => {
+    const { over } = tie();
+    const [first, end] = [Math.floor(0.4 * 255), Math.ceil(0.9 * 255)];
+    for (let i = 0; i < 256; i++) {
+      expect(over.radii_mm[i]).toBeCloseTo(i >= first && i <= end ? 0.24 + D + THICK : 0.27, 9);
+      expect(over.cornerRadii_mm[i]).toBe(over.radii_mm[i]);
+    }
+  });
+
+  it("where what is on top is higher than the wire below, the thread over that is the surface", () => {
+    const { over } = tie({}, { under: roundOf(() => 0.8), below: level });
+    expect(profileRadiusAt(over, 0.6)).toBeCloseTo(0.83, 9);
+  });
+
+  it("is held straight below its place, as far as 0.35 of its free end is long", () => {
+    expect(tie().held_mm).toEqual([0, -1.75, 0]);
+  });
+});
+
+describe("what is refused, each beside one that is built", () => {
+  const builds = (changes: Partial<TieInParams> = {}, on: On = {}) => expect(tie(changes, on).geometry.sectionCount).toBeGreaterThan(0);
+  const refused = (changes: Partial<TieInParams>, reason: string | RegExp, on: On = {}) => expect(() => tie(changes, on)).toThrow(reason);
+
+  it("a material that is not in the library, that is no wire, or that has no thickness", () => {
+    refused({ material: "no_such_wire" }, /no_such_wire/);
+    refused({ material: LIBRARY_BEAD }, 'is a material of kind "bead"');
+    for (const diameter_mm of [0, -0.1, Number.NaN]) refused({}, `"${LIBRARY_WIRE}"'s diameter_mm must be`, { library: { ...materials, [LIBRARY_WIRE]: { ...materials[LIBRARY_WIRE]!, diameter_mm } as (typeof materials)[string] } });
+    builds();
+    builds({ material: "thin" }, { library: withWires({ thin: 0.09 }) });
+  });
+
+  it("no thread before it, one that is not in the library, and one that is no thread", () => {
+    refused({}, "a wire is tied in with the thread laid before it, and no thread is laid before this step", { thread: undefined });
+    refused({}, /no_such_thread/, { thread: "no_such_thread" });
+    refused({}, 'a wire is tied in with thread, but "lead_wire_0_38" is a material of kind "wire"', { thread: LIBRARY_LEAD });
+    builds({}, { thread: "thread_8_0_red" });
+  });
+
+  it("a station or a tagTo that is not one, a direction that is neither end, and more wires than one", () => {
+    for (const station of [-0.1, 1.1, Number.NaN]) refused({ station }, "station is a station from 0 to 1, got");
+    for (const tagTo of [-0.1, 2, Number.NaN]) refused({ tagTo }, "tagTo is a station from 0 to 1, got");
+    refused({ pointing: "up" as "front" }, 'pointing is "front" or "rear", got "up"');
+    refused({ count: 2 }, "count is of fibers, and a step ties in one wire, got 2");
+    builds({ count: 1, pointing: "rear" });
+  });
+
+  it("no room for the tag, whichever way it points, and a tagTo with no room for a turn or on the wrong side", () => {
+    refused({ station: 0.14, tagTo: undefined }, "the 5 turns that bind the wire take 1.62 mm in front of station 0.14, and there are only 1.61 mm; tie it in further back, or give a tagTo");
+    refused({ station: 0.86, tagTo: undefined, pointing: "front" }, "take 1.62 mm behind station 0.86, and there are only 1.61 mm; tie it in further forward, or give a tagTo");
+    builds({ station: 0.141, tagTo: undefined });
+    builds({ station: 0.859, tagTo: undefined, pointing: "front" });
+    // One turn is two and a half widths of travel and the width it has itself: 0.42 mm.
+    const reason = /^the wire is bound from station 0\.9 to tagTo .*, in front of it, and there is not room for one turn of thread between them; move tagTo further from the station$/;
+    for (const tagTo of [0.9 - 0.41 / ZONE, 0.9, 0.95]) refused({ tagTo }, reason);
+    builds({ tagTo: 0.9 - 0.43 / ZONE });
+    refused({ pointing: "front" }, /, behind it, and there is not room/);
+  });
+
+  it("a surface that is not one the armature could have, above or below, and one that is not round where it is bound", () => {
+    refused({}, /./, { under: roundOf(() => 0.1) });
+    refused({}, /./, { below: roundOf(() => 0.1) });
+    refused({}, "the underside has 2 samples, and the surface it is part of 256", { below: { radii_mm: Float64Array.of(0.3, 0.3), cornerRadii_mm: Float64Array.of(0.3, 0.3) } });
+    const flatAt = (sample: number) => ({ radii_mm: level.radii_mm, cornerRadii_mm: level.cornerRadii_mm.map((r, i) => (i === sample ? 0.05 : r)) });
+    refused({}, "A tie_in is built on a round surface only: a wire laid on a flat is not built yet", { under: flatAt(150) });
+    builds({}, { under: flatAt(50) });
+  });
+});
+
+describe("a tie_in of a wire that waits for a generator of its own", () => {
+  const waits = (changes: Partial<TieInParams>, g = hook, surface = level) => wireTieInWaits(asks(changes), g, surface, materials, THREAD);
+
+  it("is one on flats where it would be bound, and no other", () => {
+    const hexes = buildArmature(hexTube, "10mm");
+    expect(waits({}, hexes, bareRadiusProfile(hexes))).toBe(true);
+    const flatAt = (sample: number): RadiusProfile => ({ radii_mm: level.radii_mm, cornerRadii_mm: level.cornerRadii_mm.map((r, i) => (i === sample ? 0.05 : r)) });
+    expect(waits({}, hook, flatAt(150))).toBe(true);
+    expect(waits({}, hook, flatAt(50))).toBe(false);
+    expect(waits({ tagTo: undefined }, hook, flatAt(150))).toBe(false);
+    expect(waits({ station: 0.1, tagTo: 0.6, pointing: "front" }, hook, flatAt(100))).toBe(true);
+    expect(waits({})).toBe(false);
+    for (const changes of [{ station: 2 }, { tagTo: -1 }]) expect(waits(changes, hexes, bareRadiusProfile(hexes))).toBe(false);
+  });
+});

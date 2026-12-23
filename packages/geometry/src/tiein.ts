@@ -2,7 +2,7 @@
  * The tie_in operation, for a bundle of fibers: a flat bunch laid on top of
  * the armature, pinned there with the thread in hand, and left lying to the
  * rear or to the front for a later step to use. A wing case folds it over
- * (wingcase.ts).
+ * (wingcase.ts). A tie_in of a wire is made in wiretie.ts.
  *
  * WHAT IT MAKES
  * The fibers, as a FiberBundle (fibers.ts), and the turns that pin them, as a
@@ -25,16 +25,17 @@
  *   turns are as many as that takes at the same distance.
  * - B3. The edge. What is past the station may be higher than what is under
  *   the bind. On the nymph it is: the bind lies on the lead at 0.62 mm, and
- *   the abdomen begins at 0.80. The fibers go up to that edge at 45 degrees
- *   and leave over it, so the bind ends as far from the station as the edge is
- *   higher than the bind. On the nymph it lies from 3.55 to 4.42 mm along the
- *   zone, and the station is at 4.6. On a level surface it ends at the station.
+ *   the abdomen and its rib reach 0.84. The fibers go up to that edge at 45
+ *   degrees and leave over it, so the bind ends as far from the station as the
+ *   edge is higher than the bind. On the nymph it lies from 3.51 to 4.38 mm
+ *   along the zone, and the station is at 4.6. On a level surface it ends at
+ *   the station.
  * - B4. How many. A step that does not say has DEFAULT_TIE_IN_COUNT fibers.
  * - B5. How long. The schema has no length for a tie_in, and the step does not
  *   know what will be made of it. So a fiber is as long as the middle of the
  *   material's `fiberLength_mm`, butt and all, or up to TIE_IN_VARIES less,
  *   and the longest is exactly that. On the nymph that is 11 mm, of which 9.3
- *   to 9.9 stand free. Whoever uses the bunch trims it.
+ *   to 9.8 stand free. Whoever uses the bunch trims it.
  * - B6. The free fibers. They leave flat and side by side, and bend up over
  *   the first BEND_UP_MM until they rise as RISES_DEG says, and less toward
  *   their tips. So they are out of the way of what is wound in front of them.
@@ -44,15 +45,17 @@
  * - B7. What it leaves. `over` is round: over the bind the highest of the
  *   turns, as a tail's is (tail.ts, T6), and from there to the station the
  *   height of the fibers on their way up. Past the station nothing changes:
- *   later steps are wound under the free fibers, and not over them.
+ *   later steps are wound under the free fibers, and not over them. `below` is
+ *   how high the turns really are under the hook, as a tail's is.
  * - B8. The held pose. `held_mm` is how far the bunch is from its place before
  *   it is laid on, as a tail's is (tail.ts, T7): straight up, HELD_UP of its
  *   length. On the nymph that is 2.96 mm.
  *
  * WHAT WAITS FOR A GENERATOR
- * The schema lets a tie_in be of wire, tinsel, herl, hackle or hair, and on
- * any surface. This one builds fiber bundles on a round surface. The others
- * are not wrong, and `tieInWaits` tells them from what is refused.
+ * The schema lets a tie_in be of tinsel, herl, hackle or hair too, and on any
+ * surface. This one builds fiber bundles on a round surface, and wiretie.ts
+ * wire on one. The others are not wrong, and `tieInWaits` tells them from what
+ * is refused.
  *
  * WHAT IS REFUSED, with a reason in English for the console
  * - The material is missing from the library, or is of a kind that is not tied
@@ -72,7 +75,7 @@
  * (seating.ts, heldClear).
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
-import { BIND_PITCH, bindLength, BIND_TURNS, checkCount, drawnTight, isStation, materialOf, pinningWidth, sideBySide } from "./bind";
+import { BIND_PITCH, bindLength, BIND_TURNS, checkCount, drawnTight, isStation, materialOf, pinningWidth, sideBySide, undersideOf } from "./bind";
 import { clearOf, laidClear, turnedRound, type Pointing } from "./clear";
 import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
@@ -114,6 +117,8 @@ export interface TieInResult {
   readonly length_mm: number;
   /** The surface after this step, for the next step to stack on. */
   readonly over: RadiusProfile;
+  /** How high that surface really is under the hook, where no fiber lies, as a tail's is (tail.ts, T6). */
+  readonly below: RadiusProfile;
 }
 
 /** How many fibers a bunch has whose step does not say. */
@@ -168,7 +173,7 @@ const LENGTHS = 3_000_000;
 const BARBULES = 5_000_000;
 
 /** The kinds of material a tie_in may be of that have no generator yet. */
-const NOT_BUILT_YET: ReadonlySet<string> = new Set(["wire", "tinsel", "herl", "hackle", "hair"]);
+const NOT_BUILT_YET: ReadonlySet<string> = new Set(["tinsel", "herl", "hackle", "hair"]);
 
 /** Where a bunch is bound, seen the way its tips point (clear.ts): the bind in front, then the way up to the edge, then the station. */
 interface Place {
@@ -273,7 +278,7 @@ export function tieInHold(params: TieInParams, geometry: ArmatureGeometry, under
  * step, or undefined if none was. `under` is the surface before the step.
  */
 export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary, thread: string | undefined): TieInResult {
-  const material = fiberBundleNamed(params.material, materials, "tie_in ties in fiber bundles so far");
+  const material = fiberBundleNamed(params.material, materials, "tie_in ties in fiber bundles and wire so far");
   const width_mm = pinningWidth(thread, materials, "fibers are tied in");
   checkProfile(under, geometry);
   const { count = DEFAULT_TIE_IN_COUNT, pointing = "rear" } = params;
@@ -395,6 +400,7 @@ export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: Ra
     if (at > place.to && at < station) raise(over, i, middle_mm + (up_mm * (at - place.to)) / (station - place.to) + radius_mm);
   }
 
+  const below = undersideOf(under, over, wrap.over, rest_mm, radius_mm, middle * apart);
   const length_mm = Math.max(...lengths) - held_mm;
-  return { fibers: { barbs, barbules }, material: params.material, wrap, span, station: params.station, pointing, around, leaves_mm, leavesAt, stands: Float64Array.from(stands), held_mm: [0, HELD_UP * length_mm, 0], length_mm, over };
+  return { fibers: { barbs, barbules }, material: params.material, wrap, span, station: params.station, pointing, around, leaves_mm, leavesAt, stands: Float64Array.from(stands), held_mm: [0, HELD_UP * length_mm, 0], length_mm, over, below };
 }

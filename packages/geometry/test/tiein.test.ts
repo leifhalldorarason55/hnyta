@@ -158,18 +158,19 @@ describe("B1 to B3: the station, the bind and the edge", () => {
     expect(offAxis(vec(tie({}, { under }).fibers.barbs.positions, 0))).toBeCloseTo(0.27 + 0.05 + FIBER_R, 5);
   });
 
-  it("the Pheasant Tail Nymph's: the bind lies on the lead at 0.62 mm from 3.55 to 4.42 mm along the zone, and the fibers leave over the abdomen's end at 0.80", () => {
+  it("the Pheasant Tail Nymph's: the bind lies on the lead at 0.62 mm from 3.51 to 4.38 mm along the zone, and the fibers leave over the abdomen's end and its rib at 0.84", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const outcome = stackSteps(pattern, hook, materials).steps[7]!;
     if (outcome.status !== "built" || outcome.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
     const { span, leaves_mm, leavesAt, fibers } = outcome.tieIn;
-    // Of each fiber 9.3 to 9.9 mm stand free.
+    // Of each fiber 9.3 to 9.8 mm stand free.
     const free = fibersOf(fibers.barbs).map((points) => lengthOf(points.slice(leavesAt)));
     expect(Math.min(...free)).toBeCloseTo(9.3, 1);
-    expect(Math.max(...free)).toBeCloseTo(9.9, 1);
-    expect(span.from * ZONE).toBeCloseTo(3.55, 2);
-    expect(span.to * ZONE).toBeCloseTo(4.42, 2);
-    expect(leaves_mm).toBeCloseTo(0.84, 9);
+    expect(Math.max(...free)).toBeCloseTo(9.8, 1);
+    expect(span.from * ZONE).toBeCloseTo(3.51, 2);
+    expect(span.to * ZONE).toBeCloseTo(4.38, 2);
+    // The station is between two samples: 0.80 at the one in front, the abdomen's own, and up to the rib's crest behind it.
+    expect(leaves_mm).toBeCloseTo(0.8431 + FIBER_R, 4);
     expect(offAxis(vec(fibers.barbs.positions, 0))).toBeCloseTo(0.62 + FIBER_R, 5);
   });
 
@@ -374,7 +375,7 @@ describe("what is refused, each beside one that is built", () => {
 
   it("a material that is not in the library, and one that is not a bundle of fibers", () => {
     refused({ material: "no_such_fibers" }, /no_such_fibers/);
-    refused({ material: LIBRARY_BEAD }, 'tie_in ties in fiber bundles so far, but "tungsten_bead_copper_3_0" is a material of kind "bead"');
+    refused({ material: LIBRARY_BEAD }, 'tie_in ties in fiber bundles and wire so far, but "tungsten_bead_copper_3_0" is a material of kind "bead"');
     refused({ material: THREAD }, 'is a material of kind "thread"');
     builds({});
   });
@@ -445,8 +446,8 @@ describe("a tie_in that waits for a generator of its own", () => {
   const hexes = buildArmature(hexTube, Object.keys(hexTube.sizes)[0]!);
   const waits = (changes: Partial<TieInParams>, g = hook, surface = level, thread: string | undefined = THREAD) => tieInWaits(asks(changes), g, surface, materials, thread);
 
-  it("is one of wire, tinsel, herl, hackle or hair, or one on flats, whether there is thread to pin it or not", () => {
-    for (const material of ["copper_wire_small", "tinsel_oval_gold_small", LIBRARY_HERL, "hackle_cock_ginger", "calf_tail_brown"]) {
+  it("is one of tinsel, herl, hackle or hair, or one on flats, whether there is thread to pin it or not", () => {
+    for (const material of ["tinsel_oval_gold_small", LIBRARY_HERL, "hackle_cock_ginger", "calf_tail_brown"]) {
       expect(waits({ material })).toBe(true);
       expect(waits({ material, station: 0 }, hook, level, undefined)).toBe(true);
     }

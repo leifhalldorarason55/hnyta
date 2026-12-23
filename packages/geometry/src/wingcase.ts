@@ -96,7 +96,7 @@
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
-import { drawnTight, isStation, pinningWidth } from "./bind";
+import { drawnTight, halfRound, isStation, isWithin, pinningWidth } from "./bind";
 import { clearOf, clearOfSurface, laidClear } from "./clear";
 import { BARBULE_POINTS, roomForEach, type FiberBundle, type FiberSet } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
@@ -104,7 +104,7 @@ import { figure, shown } from "./shown";
 import { checkProfile, checkRound, clearOfWalls, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import type { TieInResult } from "./tiein";
 import { DEG_TO_RAD, sinCos } from "./trig";
-import type { ArmatureGeometry, RadiusProfile, WrapGeometry } from "./types";
+import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { add, addScaled, combine, cross, dot, length, normalize, orthonormalize, scale, sub, type Vec3 } from "./vec3";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
@@ -384,7 +384,7 @@ export function wingCase(
   if (!(typeof legs === "number" && Number.isInteger(legs) && legs >= 0)) throw new Error(`legsFromTips is a whole number from 0 up, got ${shown(legs)}`);
   if (2 * legs > count) throw new Error(`legsFromTips ${legs} makes ${2 * legs} legs, ${legs} on each side, and the bunch has only ${count} fibers`);
   const width_mm = pinningWidth(thread, materials, "a wing case is tied down");
-  if (!(Math.abs(from - tied.station) <= FROM_WITHIN)) {
+  if (!isWithin(from, tied.station, FROM_WITHIN)) {
     throw new Error(`from ${figure(from)} is not where the bunch was tied in, which is station ${figure(tied.station)}; it may be up to ${FROM_WITHIN} to either side of that`);
   }
   if (tied.pointing !== "rear") throw new Error("the bunch was tied in pointing to the front; a wing case folds one that points to the rear forward");
@@ -474,14 +474,14 @@ export function wingCase(
     }
   });
 
-  // W3: the collar, wound over the round surface that holds the fibers, which gives the surface it leaves, and then drawn tight.
+  // W3: the collar, wound over the round surface that holds the fibers, which gives the surface it leaves, turned to begin and end under the hook, and then drawn tight.
   const laid = { radii_mm: Float64Array.from(under.radii_mm), cornerRadii_mm: Float64Array.from(under.cornerRadii_mm) };
   const [first, end] = [sampleAtOrBefore(collar_mm[0] / zone_mm, last), sampleAtOrAfter(collar_mm[1] / zone_mm, last)];
   const level_mm = Math.max(...under.radii_mm.slice(first, end + 1)) + 2 * fiber_mm;
   laid.radii_mm.fill(level_mm, first, end + 1);
   laid.cornerRadii_mm.fill(level_mm, first, end + 1);
   const round = threadWrap({ material: thread!, from: collar_mm[1] / zone_mm, to: collar_mm[0] / zone_mm, turns: COLLAR_TURNS }, geometry, laid, seed, materials);
-  const wrap = { ...round, geometry: drawnTight(fromBelow(round.geometry), (off_mm) => off_mm - 2 * fiber_mm, fiber_mm, Math.abs(tied.around[0]!)) };
+  const wrap = { ...round, geometry: drawnTight(halfRound(round.geometry), (off_mm) => off_mm - 2 * fiber_mm, fiber_mm, Math.abs(tied.around[0]!)) };
 
   // What the case and the collar leave. The bead's place, and the groove's own front, are as they were.
   const over = { radii_mm: Float64Array.from(under.radii_mm), cornerRadii_mm: Float64Array.from(under.cornerRadii_mm) };
@@ -606,12 +606,6 @@ function sweptBack(past_mm: number, leg_mm: number, outward: Vec3, aside: Vec3, 
   const bent = Math.min(1, Math.max(0, (past_mm - 0.6) / (leg_mm - 0.6)));
   const leaves = normalize(combine(outward, 1 - out, round, out));
   return normalize(combine(leaves, 1 - along, normalize(combine(back, 1 - bent, tip, bent)), along));
-}
-
-/** Turns that lie on a round surface, half a turn further round, so that they begin and end under the hook (W3). */
-function fromBelow(wrap: WrapGeometry): WrapGeometry {
-  const halfRound = (values: Float32Array): Float32Array => values.map((value, i) => (i % 3 === 0 ? value : -value));
-  return { ...wrap, positions: halfRound(wrap.positions), normals: halfRound(wrap.normals) };
 }
 
 /** A way in the plane through the axis and a fiber, and out of it to the fiber's side. */

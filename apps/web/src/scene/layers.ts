@@ -3,14 +3,16 @@ import type { Reveal, Timeline } from "../play";
 import { makeBead, type SceneBead } from "./BeadMesh";
 import { makeBody, type SceneBody } from "./BodyMesh";
 import type { Drawn } from "./drawn";
+import { makeRib, type SceneRib } from "./RibMesh";
 import { makeShell, type SceneShell } from "./ShellMesh";
 import { makeTail, type SceneTail } from "./TailMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
+import { makeTiedWire, type SceneTiedWire } from "./TiedWireMesh";
 import { makeWingCase, type SceneWingCase } from "./WingCaseMesh";
 import { makeWire, type SceneWire } from "./WireMesh";
 
 /** One built step, as the scene draws it. */
-export type SceneLayer = SceneBead | SceneWire | SceneThread | SceneTail | SceneShell | SceneBody | SceneWingCase;
+export type SceneLayer = SceneBead | SceneWire | SceneThread | SceneTail | SceneTiedWire | SceneShell | SceneBody | SceneRib | SceneWingCase;
 
 /** Makes a layer ready to draw. `sky` is what the metal ones reflect. */
 export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
@@ -23,10 +25,14 @@ export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
       return makeThread(layer);
     case "tail":
       return makeTail(layer);
+    case "tied_wire":
+      return makeTiedWire(layer, sky);
     case "shell":
       return makeShell(layer);
     case "body":
       return makeBody(layer);
+    case "rib":
+      return makeRib(layer, sky);
     case "wing_case":
       return makeWingCase(layer);
     default:
@@ -51,9 +57,11 @@ export function playLayers(layers: readonly SceneLayer[], timeline: Timeline, sk
 
 /**
  * Shows every layer as far on as its part of the timeline is. A wing case is
- * made of what an earlier step laid down and presses down what others did, so
- * the layers of those steps are told how far it is too. From its first moment
- * on its fibers are drawn by it, and until then by the step that tied them in.
+ * made of what an earlier step laid down and presses down what others did, and
+ * a rib is wound with the wire an earlier step left free and lays down the
+ * fibers beside it. So the layers of those steps are told how far it is too.
+ * From its first moment on its fibers or its wire are drawn by it, and until
+ * then by the step that tied them in.
  */
 export function showLayers(drawn: readonly PlayedLayer[], reveals: readonly Reveal[]): void {
   for (const { part, laterPart, show } of drawn) show(reveals[part] ?? {}, reveals[laterPart]);

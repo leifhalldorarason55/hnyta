@@ -2,7 +2,8 @@
  * The bind: a few turns of the thread in hand that pin a bunch of fibers to
  * the armature. A tail (tail.ts), a bunch that is tied in (tiein.ts) and a
  * wing case (wingcase.ts) are held by one, and it is read and built alike for
- * all three.
+ * all three. A wire that is tied in (wiretie.ts) is pinned the same way, as a
+ * bunch of one under the hook.
  *
  * The fibers lie on the top of the armature under it, side by side in one
  * layer, touching. The turns are BIND_PITCH of the thread's widths apart, so
@@ -14,7 +15,7 @@ import type { Material, MaterialLibrary } from "@hnyta/schema";
 import { figure, shown } from "./shown";
 import { materialNamed, positive } from "./surface";
 import { sinCos } from "./trig";
-import type { WrapGeometry } from "./types";
+import type { RadiusProfile, WrapGeometry } from "./types";
 
 /** How many turns of thread pin a bunch, and how far apart they are, in widths of the thread. */
 export const BIND_TURNS = 5;
@@ -26,6 +27,12 @@ export const MAX_BUNCH_FIBERS = 64;
 const TWO_PI = 2 * Math.PI;
 
 export const isStation = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1;
+
+/** Closer than this, two distances along the zone are the same one: rounding only, in stations. 1 less 0.99 is a hair over 0.01. */
+const SAME_STATION = 1e-9;
+
+/** Whether one station is no further from another than `most`, for a step that finds what an earlier one tied in by where it is. */
+export const isWithin = (station: number, of: number, most: number): boolean => Math.abs(station - of) <= most + SAME_STATION;
 
 /** A material by its id, or nothing where the library has none by that. */
 export const materialOf = (id: string, materials: MaterialLibrary): Material | undefined => (Object.prototype.hasOwnProperty.call(materials, id) ? materials[id] : undefined);
@@ -66,6 +73,19 @@ export function sideBySide(count: number, rest_mm: number, radius_mm: number): n
   return Math.min((2 * sine) / Math.sqrt(1 - sine * sine), TWO_PI / count);
 }
 
+/** Turns that lie on a round surface, half a turn further round: what was on top of the armature is under it. */
+export function halfRound(wrap: WrapGeometry): WrapGeometry {
+  const turned = (values: Float32Array): Float32Array => values.map((value, i) => (i % 3 === 0 ? value : -value));
+  return { ...wrap, positions: turned(wrap.positions), normals: turned(wrap.normals) };
+}
+
+/** What a turn that pins a bunch has under it at one of its points: how far from the axis the surface is under the bunch, and where the thread lies on it beside the bunch, and how far over what it is wound on the point is. */
+export interface Lies {
+  readonly rest_mm: number;
+  readonly beside_mm: number;
+  readonly over_mm: number;
+}
+
 /**
  * The turns that pin a bunch, drawn tight: each of their points is brought in
  * toward the axis as far as thread pulled tight round the armature and the
@@ -79,6 +99,24 @@ export function sideBySide(count: number, rest_mm: number, radius_mm: number): n
  * that touches both, and from there it lies on the armature.
  */
 export function drawnTight(wrap: WrapGeometry, restOf: (off_mm: number) => number, radius_mm: number, spread: number): WrapGeometry {
+  return drawnTightOver(
+    wrap,
+    (_along_mm, off_mm) => {
+      const rest_mm = restOf(off_mm);
+      return { rest_mm, beside_mm: rest_mm, over_mm: off_mm - (rest_mm + 2 * radius_mm) };
+    },
+    radius_mm,
+    spread,
+  );
+}
+
+/**
+ * The same where the surface is not alike all the way along the bunch, or all
+ * the way round. `liesOf` is asked about every point that is not over the
+ * bunch: where it is along the zone, how far from the axis, and the cosine of
+ * its angle from the middle of the bunch.
+ */
+export function drawnTightOver(wrap: WrapGeometry, liesOf: (along_mm: number, off_mm: number, facing: number) => Lies, radius_mm: number, spread: number): WrapGeometry {
   const positions = Float32Array.from(wrap.positions);
   const normals = Float32Array.from(wrap.normals);
   const [outerSin, outerCos] = sinCos(spread);
@@ -87,14 +125,13 @@ export function drawnTight(wrap: WrapGeometry, restOf: (off_mm: number) => numbe
     const off = Math.sqrt(y * y + z * z);
     const [c, s] = [y / off, Math.abs(z) / off];
     if (c >= outerCos) continue;
-    const rest_mm = restOf(off);
+    const { rest_mm, beside_mm, over_mm } = liesOf(positions[3 * v]!, off, c);
     // The line that touches both circles, the armature's and the outermost fiber's, faces this far round from that fiber, as a cosine and a sine.
-    const faces = (rest_mm - radius_mm) / (rest_mm + radius_mm);
+    const faces = (beside_mm - radius_mm) / (rest_mm + radius_mm);
     const facesSin = Math.sqrt(1 - faces * faces);
     // How far round from the outermost fiber on its side.
     const past = c * outerCos + s * outerSin;
-    const thickness_mm = off - (rest_mm + 2 * radius_mm);
-    let at_mm = rest_mm + thickness_mm;
+    let at_mm = beside_mm + over_mm;
     let normal: readonly [number, number] = [c, s];
     if (past > faces) {
       const pastSin = s * outerCos - c * outerSin;
@@ -111,4 +148,40 @@ export function drawnTight(wrap: WrapGeometry, restOf: (off_mm: number) => numbe
     normals[3 * v + 2] = side * normal[1];
   }
   return { ...wrap, positions, normals };
+}
+
+/** How far to either side of straight down the underside of the armature reaches, as a cosine: 60 degrees. A wire that is tied in under the hook, and the thread that runs from it to the armature, lie within that. */
+export const UNDERSIDE_COS = 0.5;
+
+/**
+ * The underside of the armature after a bunch is bound on top of it. `over` is
+ * the surface the step leaves, which is round and as high as the fibers and
+ * the turns over them. Under the hook there are no fibers, and the same turns
+ * lie on what was there: so the underside is that and the thread, unless the
+ * bunch goes so far round that it, or the thread on its way down from it, is
+ * there too. `turns` is the surface the turns alone leave, and the rest is
+ * drawnTight's.
+ */
+export function undersideOf(under: RadiusProfile, over: RadiusProfile, turns: RadiusProfile, rest_mm: number, radius_mm: number, spread: number): RadiusProfile {
+  // The edge of the underside, seen from the outermost fiber on its side: as a cosine and a sine.
+  const [outerSin, outerCos] = sinCos(Math.min(spread, Math.PI));
+  const edgeSin = Math.sqrt(1 - UNDERSIDE_COS * UNDERSIDE_COS);
+  const past = edgeSin * outerSin - UNDERSIDE_COS * outerCos;
+  const pastSin = edgeSin * outerCos + UNDERSIDE_COS * outerSin;
+  // The bunch itself goes further round than that edge.
+  if (!(pastSin > 0)) return over;
+  const faces = (rest_mm - radius_mm) / (rest_mm + radius_mm);
+  // How much further out than on the armature the thread is there.
+  const further = past > faces ? 1 / (past * faces + pastSin * Math.sqrt(1 - faces * faces)) : 1;
+  const radii_mm = Float64Array.from(under.radii_mm);
+  const cornerRadii_mm = Float64Array.from(under.cornerRadii_mm);
+  for (let i = 0; i < radii_mm.length; i++) {
+    const top_mm = turns.radii_mm[i]!;
+    if (!(top_mm > radii_mm[i]!)) continue;
+    const to = Math.min(top_mm, (top_mm - 2 * radius_mm) * further);
+    if (!(to > radii_mm[i]!)) continue;
+    radii_mm[i] = to;
+    cornerRadii_mm[i] = to;
+  }
+  return { radii_mm, cornerRadii_mm };
 }

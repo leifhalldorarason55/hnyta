@@ -2,7 +2,9 @@
  * Keeping fibers out of the fly: what a fiber that stands free of the armature
  * may not lie in, and how a piece of it is laid clear of that. A tail (tail.ts),
  * a bunch of fibers that is tied in (tiein.ts) and the tips and legs of a wing
- * case (wingcase.ts) are laid with it.
+ * case (wingcase.ts) are laid with it. So is the free end of a wire that is
+ * tied in (wiretie.ts), and a rib's way out from under its body keeps clear of
+ * a hook's bend with it (rib.ts).
  *
  * WHICH WAY THE FIBERS POINT
  * Everything here is seen the way the fibers point. For fibers that point to
