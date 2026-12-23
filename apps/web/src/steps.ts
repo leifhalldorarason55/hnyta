@@ -9,14 +9,16 @@
  * - The step being tied: its place in the pattern, its name (stepNames), and
  *   the pattern's own text for it (stepLines).
  * - The fly at rest after its last step (finishedWords).
- * - What a screen reader is told when a button moves the tying (arrivalWords).
+ * - What a screen reader is told when a button or a key moves the tying, or
+ *   starts the step again (arrivalWords).
  * - The progress slider's spoken value (sliderWords).
+ * - The speeds the tier can pick (speedWords).
  * - The stations a step is tied at (stationsOf).
  */
 import type { Seated, StepOutcome } from "@hnyta/geometry";
 import { resolveText, type Armature, type MaterialLibrary, type Pattern, type Step } from "@hnyta/schema";
-import { DEFAULT_LOCALE, translator, type Locale, type MessageKey, type Translate } from "./i18n/catalog";
-import { isBare, whereAt, type Move, type PlayState, type Timeline, type Where } from "./play";
+import { DECIMALS, DEFAULT_LOCALE, translator, type Locale, type MessageKey, type Translate } from "./i18n/catalog";
+import { isBare, whereAt, type Move, type PlayState, type Speed, type Timeline, type Where } from "./play";
 
 /** Every operation's name in the catalog. A new operation in the schema fails to compile until it has one. */
 export const OP_NAME: { readonly [Op in Step["op"]]: MessageKey } = {
@@ -106,6 +108,10 @@ export interface Words {
   readonly whole: Intl.NumberFormat;
   /** A share from 0 to 1, in whole percent. */
   readonly percent: Intl.NumberFormat;
+  /** A number with up to two decimals, and no more of them than it has. */
+  readonly decimal: Intl.NumberFormat;
+  /** A number with two decimals, also where they are noughts, as a station. */
+  readonly hundredths: Intl.NumberFormat;
 }
 
 export function wordsOf(locale: Locale): Words {
@@ -114,6 +120,8 @@ export function wordsOf(locale: Locale): Words {
     t: translator(locale),
     whole: new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
     percent: new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }),
+    decimal: new Intl.NumberFormat(DECIMALS[locale], { maximumFractionDigits: 2 }),
+    hundredths: new Intl.NumberFormat(DECIMALS[locale], { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
   };
 }
 
@@ -171,10 +179,10 @@ export function finishedWords(outcomes: readonly StepOutcome[], { t, whole }: Wo
 }
 
 /**
- * What a screen reader is told once Back, Next or a step chosen in the list has
- * moved the tying to `state`: the step's place and name, the steps before it that are
- * not drawn, and its text, or, for the fly at
- * rest after its last step, `finished`, which is finishedWords'. When it has
+ * What a screen reader is told once Back, Next, a key that does the same, a step
+ * chosen in the list or "Replay step" has moved the tying to `state`: the step's
+ * place and name, the steps before it that are not drawn, and its text, or, for
+ * the fly at rest after its last step, `finished`, which is finishedWords'. When it has
  * come to rest with nothing on, it is that the armature is bare. The first step
  * is the current one there too, so its own words would say again what they said
  * when it was finished. Null with nothing to play. `lines` is stepLines' for
@@ -232,6 +240,9 @@ export function progressWords(where: Where, names: readonly StepName[], { t, who
     share: percent.format(where.moved),
   });
 }
+
+/** What a speed is called where the tier picks one, as "0.25×". */
+export const speedWords = (speed: Speed, { t, decimal }: Words): string => t("play.speed.value", { speed: decimal.format(speed) });
 
 /** The progress slider's spoken value: the step going on (progressWords), or, for the fly at rest after its last step, `finished`, as the panel says it (finishedWords). Null with nothing to play. */
 export function sliderWords(state: PlayState, timeline: Timeline, names: readonly StepName[], finished: string, words: Words): string | null {

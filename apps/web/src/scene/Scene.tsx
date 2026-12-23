@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { countFrame, frameGap_s, holdLeft_s, isMoving, nextPlay, revealAt, type FrameCount, type PlayState, type Timeline } from "../play";
+import { countFrame, frameGap_s, holdLeft_s, isMoving, isSameHold, nextPlay, revealAt, type FrameCount, type PlayState, type Timeline } from "../play";
 import { ArmatureMesh } from "./ArmatureMesh";
 import {
   approach,
@@ -521,9 +521,9 @@ function Layers({
       player.last_ms = null;
     }
     // One timer for each hold, set on the first frame that shows it, whatever drew that frame. Any change to the state, as a
-    // pause, makes a timer set before it do nothing.
+    // pause, makes a timer set before it do nothing. Another speed alone does not: the hold goes on as it was.
     const left_s = holdLeft_s(timeline, state);
-    if (hold.current && hold.current.state !== state) {
+    if (hold.current && !isSameHold(hold.current.state, state)) {
       clearTimeout(hold.current.timer);
       hold.current = null;
     }
@@ -531,8 +531,8 @@ function Layers({
       const holding = state;
       const timer = setTimeout(() => {
         hold.current = null;
-        if (player.state !== holding) return;
-        player.state = nextPlay(holding, { type: "holdEnded", timeline });
+        if (!isSameHold(player.state, holding)) return;
+        player.state = nextPlay(player.state, { type: "holdEnded", timeline });
         player.last_ms = null;
         invalidate();
       }, left_s * 1000);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOGS, DEFAULT_LOCALE, format, LOCALES, pickLocale, placeholders, translator, type MessageKey } from "../src/i18n/catalog";
+import { CATALOGS, DECIMALS, DEFAULT_LOCALE, format, LOCALES, pickLocale, placeholders, translator, type MessageKey } from "../src/i18n/catalog";
 
 const reference = CATALOGS[DEFAULT_LOCALE];
 const keys = Object.keys(reference) as MessageKey[];
@@ -25,6 +25,27 @@ describe("interface catalog", () => {
     for (const locale of LOCALES) {
       // At the hint's 13 pixels a letter is about 6 wide, and a phone 360 pixels wide leaves it 328.
       for (const key of ["station.hint.short.hook", "station.hint.short.tube"] as const) expect(CATALOGS[locale][key].length, `${locale} ${key}`).toBeLessThanOrEqual(50);
+    }
+  });
+
+  it("lets the count of drawn steps break in two, each short enough to stand beside the speed and the language on a phone", () => {
+    for (const locale of LOCALES) {
+      // At the button's 14 pixels a letter is about 6.5 wide, and a phone 360 pixels wide leaves its words 95.
+      const lines = format(CATALOGS[locale]["steps.summary"], { drawn: "11", total: "12" }).split(" ");
+      expect(lines, locale).toHaveLength(2);
+      for (const line of lines) expect(line.length, `${locale} ${line}`).toBeLessThanOrEqual(14);
+    }
+  });
+
+  it("writes decimals the same way in every locale that stands in for one the browser does not know", () => {
+    for (const locale of LOCALES) {
+      expect(DECIMALS[locale][0]).toBe(locale);
+      for (const other of DECIMALS[locale]) {
+        for (const digits of [0, 2]) {
+          const written = (l: string) => [0, 0.25, 0.5, 1, 2, 0.07].map((n) => new Intl.NumberFormat(l, { minimumFractionDigits: digits, maximumFractionDigits: 2 }).format(n));
+          expect(written(other), `${locale} as ${other}`).toEqual(written(locale));
+        }
+      }
     }
   });
 

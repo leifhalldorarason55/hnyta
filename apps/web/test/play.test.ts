@@ -26,6 +26,7 @@ import {
   isMoving,
   isOffered,
   isOn,
+  isSameHold,
   MAX_FRAME_GAP_MS,
   nextPlay,
   NO_FRAMES,
@@ -46,6 +47,8 @@ import {
   slideOn,
   SLIDER_STEP,
   sliderMoved,
+  SPEEDS,
+  START_SPEED,
   stepShown,
   TAKE_S,
   takeUp,
@@ -59,16 +62,20 @@ import {
   windOn,
   WIRE_TURNS_PER_SECOND,
   type Part,
+  type PlayEvent,
   type PlayState,
+  type Speed,
   type Stretch,
   type Timeline,
   type Way,
 } from "../src/play";
 
-const playing = (progress: number, held_s = 0): PlayState => ({ playing: true, progress, held_s, finished: false });
-const paused = (progress: number): PlayState => ({ playing: false, progress, held_s: 0, finished: false });
+const playing = (progress: number, held_s = 0): PlayState => ({ playing: true, progress, held_s, finished: false, speed: 1 });
+const paused = (progress: number): PlayState => ({ playing: false, progress, held_s: 0, finished: false, speed: 1 });
 /** The fly at rest after its last step. */
-const atRest: PlayState = { playing: false, progress: 1, held_s: 0, finished: true };
+const atRest: PlayState = { playing: false, progress: 1, held_s: 0, finished: true, speed: 1 };
+/** The same state at another speed. */
+const atSpeed = (speed: Speed, state: PlayState): PlayState => ({ ...state, speed });
 /** A timeline of made-up parts, each given by its stretches. Part i is step i of its pattern. */
 const partsOf = (...stretches: readonly (readonly Stretch[])[]): Timeline => inTurn(stretches.map((list, step) => ({ step, stretches: list })));
 /** The timeline of one thread wrap alone, by its turns. */
@@ -900,6 +907,169 @@ describe("a step repeats", () => {
 
   it("from the fly at rest, Play starts with the first step", () => {
     expect(nextPlay(atRest, { type: "play", timeline: nymphs })).toEqual(playing(0));
+  });
+});
+
+describe("the speed", () => {
+  /** A thread of 5 turns: one second at its own pace. */
+  const thread = threadOf(5);
+  const tick = (state: PlayState, dt_s: number, timeline = thread) => nextPlay(state, { type: "tick", dt_s, timeline });
+
+  it("is one of four, and starts at the paces as they are", () => {
+    expect(SPEEDS).toEqual([0.25, 0.5, 1, 2]);
+    expect(START_SPEED).toBe(1);
+    for (const reducedMotion of [false, true]) expect(initialPlay(reducedMotion).speed).toBe(START_SPEED);
+  });
+
+  it("is how fast time runs through the timeline: at a quarter, thread goes on at 1.25 turns a second", () => {
+    for (const speed of SPEEDS) {
+      expect(tick(atSpeed(speed, playing(0)), 1, threadOf(70)).progress * 70).toBeCloseTo(5 * speed, 12);
+      // The bead's slide of 2 s, in frames as the scene draws them.
+      expect(secondsAt(nymphs, playFor(atSpeed(speed, playing(0)), 0.9, nymphs).progress)).toBeCloseTo(0.9 * speed, 9);
+    }
+    expect(tick(atSpeed(0.25, playing(0)), 1, threadOf(70)).progress * 70).toBeCloseTo(1.25, 12);
+  });
+
+  it.each(SPEEDS)("at %d times, a step stays finished for 1.5 real seconds, and then goes on at the speed again", (speed) => {
+    const played_s = 1 / speed;
+    // Just at the end, all of the hold still to come, and half of it gone.
+    const end = tick(atSpeed(speed, playing(0)), played_s);
+    expect(end).toEqual(atSpeed(speed, playing(1)));
+    expect(holdLeft_s(thread, end)).toBe(HOLD_S);
+    expect(tick(end, HOLD_S / 2)).toEqual(atSpeed(speed, playing(1, HOLD_S / 2)));
+    expect(holdLeft_s(thread, tick(end, HOLD_S / 2))).toBeCloseTo(HOLD_S / 2, 12);
+    expect(tick(end, HOLD_S - 0.01).progress).toBe(1);
+    expect(tick(end, HOLD_S + 0.1).progress).toBeCloseTo(0.1 * speed, 12);
+    expect(nextPlay(end, { type: "holdEnded", timeline: thread })).toEqual(atSpeed(speed, playing(0)));
+  });
+
+  it("one tick across the end of a step and the end of the hold shares its time out: at the speed to the end, in real time through the hold, and at the speed after it", () => {
+    // A tenth of the thread is left. At a quarter that takes 0.4 s, and 0.6 s after the hold it is 0.15 of the way.
+    expect(tick(atSpeed(0.25, playing(0.9)), 0.4 + 1.5 + 0.6)).toMatchObject({ playing: true, held_s: 0, speed: 0.25 });
+    expect(tick(atSpeed(0.25, playing(0.9)), 0.4 + 1.5 + 0.6).progress).toBeCloseTo(0.15, 12);
+    expect(tick(atSpeed(0.25, playing(0.9)), 0.4 + 0.7).held_s).toBeCloseTo(0.7, 12);
+    // Twice as fast it takes 0.05 s, and 0.2 s after the hold it is 0.4 of the way.
+    expect(tick(atSpeed(2, playing(0.9)), 0.05 + 1.5 + 0.2).progress).toBeCloseTo(0.4, 12);
+    expect(tick(atSpeed(2, playing(0.9)), 0.05 + 0.7).held_s).toBeCloseTo(0.7, 12);
+    // However much is left over, it does not run on past the step's end.
+    for (const speed of SPEEDS) expect(tick(atSpeed(speed, playing(endOf(nymphs, 0), 1.4)), 60, nymphs)).toEqual(atSpeed(speed, playing(endOf(nymphs, 0))));
+  });
+
+  it.each(SPEEDS)("at %d times, one long tick from anywhere in any step comes to where many short ones do", (speed) => {
+    for (const { timeline } of TIMELINES) {
+      timeline.parts.forEach((part, i) => {
+        const length_s = part.end_s - part.start_s;
+        for (const share of [0.3, 0.95]) {
+          const from = atSpeed(speed, playing(progressAt(timeline, part.start_s + share * length_s)));
+          for (const seconds of [((1 - share) * length_s) / speed / 2, ((1 - share) * length_s) / speed + 0.8, ((1 - share) * length_s) / speed + HOLD_S + (0.5 * length_s) / speed]) {
+            const [long, short] = [tick(from, seconds, timeline), playFor(from, seconds, timeline, seconds / 97)];
+            expect(whereAt(timeline, long.progress)!.part).toBe(i);
+            expect(secondsAt(timeline, long.progress)).toBeCloseTo(secondsAt(timeline, short.progress), 6);
+            expect(long.held_s).toBeCloseTo(short.held_s, 6);
+            expect([long.speed, short.speed]).toEqual([speed, speed]);
+          }
+        }
+      });
+    }
+  });
+
+  it("changed while a step plays, goes on from the same place at once, at the new speed", () => {
+    const half = tick(atSpeed(1, playing(0)), 0.5);
+    const slowed = nextPlay(half, { type: "speed", speed: 0.25 });
+    expect(slowed).toEqual({ ...half, speed: 0.25 });
+    expect(tick(slowed, 0.4).progress).toBeCloseTo(0.5 + 0.1, 12);
+    expect(tick(nextPlay(slowed, { type: "speed", speed: 2 }), 0.1).progress).toBeCloseTo(0.5 + 0.2, 12);
+  });
+
+  it("changed while nothing moves, moves nothing: not the fly paused or at rest, nor the hold, which ends when it would have", () => {
+    for (const state of [paused(0), paused(0.4), paused(1), atRest]) expect(nextPlay(state, { type: "speed", speed: 0.25 })).toEqual(atSpeed(0.25, state));
+    const held = playing(endOf(nymphs, 2), 0.7);
+    for (const speed of SPEEDS) {
+      const changed = nextPlay(held, { type: "speed", speed });
+      expect(changed).toEqual(atSpeed(speed, held));
+      expect(isMoving(nymphs, changed)).toBe(false);
+      expect(holdLeft_s(nymphs, changed)).toBe(holdLeft_s(nymphs, held));
+      // The timer that was set when the hold began still ends it, and the step then plays at the new speed.
+      expect(isSameHold(held, changed)).toBe(true);
+      expect(nextPlay(changed, { type: "holdEnded", timeline: nymphs })).toEqual(atSpeed(speed, playing(startOf(nymphs, 2))));
+    }
+  });
+
+  it("picked again, changes nothing", () => {
+    for (const speed of SPEEDS) {
+      const state = atSpeed(speed, playing(0.3));
+      expect(nextPlay(state, { type: "speed", speed })).toBe(state);
+    }
+  });
+
+  it("is kept by everything else that happens, in every state", () => {
+    /** One of every kind of event. A new kind does not compile until it is here. */
+    const events = (timeline: Timeline): { readonly [Type in PlayEvent["type"]]: readonly PlayEvent[] } => {
+      const motions = [false, true];
+      return {
+        play: [{ type: "play", timeline }],
+        pause: [{ type: "pause" }],
+        seek: [{ type: "seek", progress: 0.4 }, { type: "seek", progress: 1 }],
+        step: motions.flatMap((reducedMotion) => ([1, -1] as const).map((way) => ({ type: "step", way, timeline, reducedMotion }) as const)),
+        goTo: motions.flatMap((reducedMotion) => [0, 2, 99].map((step) => ({ type: "goTo", step, timeline, reducedMotion }) as const)),
+        repeat: [{ type: "repeat", timeline }],
+        speed: [],
+        reducedMotion: [{ type: "reducedMotion" }],
+        patternChanged: [{ type: "patternChanged" }],
+        tick: [0.01, 1, 3, 60].map((dt_s) => ({ type: "tick", dt_s, timeline }) as const),
+        holdEnded: [{ type: "holdEnded", timeline }],
+      };
+    };
+    let seen = 0;
+    for (const timeline of [nymphs, awkward, inTurn([])]) {
+      for (const state of [playing(0), playing(0.3), playing(1, 0.7), ...(timeline.parts.length > 0 ? [playing(endOf(timeline, 0), 1.4)] : []), paused(0), paused(0.3), paused(1), atRest]) {
+        for (const event of Object.values(events(timeline)).flat()) {
+          for (const speed of SPEEDS) expect(nextPlay(atSpeed(speed, state), event).speed, event.type).toBe(speed);
+          seen += 1;
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(400);
+  });
+
+  it("does not start a hold over, while anything else that ends a hold does", () => {
+    const held = playing(1, 0.7);
+    expect(isSameHold(held, held)).toBe(true);
+    for (const other of [playing(1, 0.8), playing(0.5, 0.7), paused(1), { ...held, playing: false }, playing(0), atRest]) expect(isSameHold(held, other)).toBe(false);
+  });
+});
+
+describe("starting the step again", () => {
+  const repeat = (state: PlayState, timeline = nymphs) => nextPlay(state, { type: "repeat", timeline });
+
+  it.each(TIMELINES)("$name: plays the step going on from its beginning, wherever it is, playing, staying finished or paused, and never another", ({ timeline }) => {
+    const last = timeline.parts.length - 1;
+    timeline.parts.forEach((part, i) => {
+      const middle = progressAt(timeline, (part.start_s + part.end_s) / 2);
+      const gap = i < last ? [paused(progressAt(timeline, part.end_s + PAUSE_S / 2))] : [];
+      for (const state of [playing(startOf(timeline, i)), playing(middle), playing(endOf(timeline, i), 0.7), paused(startOf(timeline, i)), paused(middle), paused(endOf(timeline, i)), ...gap]) {
+        for (const speed of SPEEDS) expect(repeat(atSpeed(speed, state), timeline)).toEqual(atSpeed(speed, playing(startOf(timeline, i))));
+        expect(hereAt(timeline, state, false).step).not.toBeNull();
+      }
+    });
+  });
+
+  it("plays the first step on the bare hook, where that step is the one going on", () => {
+    expect(repeat(paused(0))).toEqual(playing(0));
+  });
+
+  it("does nothing on the fly at rest and with nothing to play, where the page has no step to offer it for", () => {
+    for (const [state, timeline] of [[atRest, nymphs], [playing(0), inTurn([])], [paused(0.5), inTurn([])], [atRest, inTurn([])]] as const) {
+      expect(repeat(state, timeline)).toBe(state);
+      expect(hereAt(timeline, state, false).step).toBeNull();
+    }
+  });
+
+  it("after the fly was at rest, is the last step's again once Back has led to it", () => {
+    for (const reducedMotion of [false, true]) {
+      const back = nextPlay(atRest, { type: "step", way: -1, timeline: nymphs, reducedMotion });
+      expect(repeat(back)).toEqual(playing(startOf(nymphs, 10)));
+    }
   });
 });
 
