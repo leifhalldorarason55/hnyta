@@ -25,7 +25,7 @@ import {
   type Issue,
   type Step,
 } from "@hnyta/schema";
-import type { Vec3 } from "../src/index";
+import type { Vec3, WireGeometry } from "../src/index";
 
 export type Hook = Extract<Armature, { kind: "hook" }>;
 export type Tube = Extract<Armature, { kind: "tube" }>;
@@ -47,6 +47,7 @@ export const patterns: readonly Pattern[] = readdirSync(patternsDir)
 export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
 export type BeadStep = Extract<Step, { op: "bead" }>;
 export type WireWrapStep = Extract<Step, { op: "wire_wrap" }>;
+export type RibHelixStep = Extract<Step, { op: "rib_helix" }>;
 export type FiberWrapStep = Extract<Step, { op: "fiber_wrap" }>;
 export type TieInStep = Extract<Step, { op: "tie_in" }>;
 export type WingCaseStep = Extract<Step, { op: "wing_case" }>;
@@ -58,6 +59,8 @@ export const LIBRARY_BEAD = "tungsten_bead_copper_3_0";
 
 /** The library's lead wire: 0.38 mm across. */
 export const LIBRARY_LEAD = "lead_wire_0_38";
+/** The library's fine wire, 0.18 mm across: the rib of the Pheasant Tail Nymph. */
+export const LIBRARY_WIRE = "copper_wire_small";
 
 /** The library's natural pheasant tail fibers, and its peacock herl. */
 export const LIBRARY_FIBERS = "pt_fibers_natural";
@@ -240,6 +243,22 @@ export const foldCases: readonly FoldCase[] = patterns.flatMap((pattern) => {
   const round = armature.kind === "hook" || armature.crossSection === "round";
   return pattern.steps.flatMap((step) =>
     step.op === "wing_case" || (step.op === "tie_in" && round && materials[step.params.material]?.kind === "fiber_bundle") ? [{ name: `${pattern.id} ${step.id}`, armature, size: pattern.armature.size, step }] : [],
+  );
+});
+
+export interface RibCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: TieInStep | RibHelixStep;
+}
+
+/** Every tie_in and rib_helix step of every pattern whose material is a wire and whose armature is round: the ones that are built so far. */
+export const ribCases: readonly RibCase[] = patterns.flatMap((pattern) => {
+  const armature = library[pattern.armature.model]!;
+  const round = armature.kind === "hook" || armature.crossSection === "round";
+  return pattern.steps.flatMap((step) =>
+    (step.op === "tie_in" || step.op === "rib_helix") && round && materials[step.params.material]?.kind === "wire" ? [{ name: `${pattern.id} ${step.id}`, armature, size: pattern.armature.size, step }] : [],
   );
 });
 
@@ -465,6 +484,23 @@ export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] -
 export const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export const norm = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
+
+/** How far a point is from the straight piece between two others. */
+export function toPiece(p: Vec3, a: Vec3, b: Vec3): number {
+  const along = sub(b, a);
+  const from = sub(p, a);
+  const t = Math.min(1, Math.max(0, dot(from, along) / Math.max(dot(along, along), 1e-18)));
+  return norm(sub(from, [along[0] * t, along[1] * t, along[2] * t]));
+}
+
+/** The middle of each of a wire's sections: the mean of the vertices round it. */
+export function middlesOf({ positions, sides, sectionCount }: WireGeometry): Vec3[] {
+  return Array.from({ length: sectionCount }, (_, k) => {
+    const sum = [0, 0, 0];
+    for (let j = 0; j < sides; j++) for (let i = 0; i < 3; i++) sum[i]! += positions[3 * (k * sides + j) + i]!;
+    return [sum[0]! / sides, sum[1]! / sides, sum[2]! / sides];
+  });
+}
 export const dist = (a: Vec3, b: Vec3): number => norm(sub(a, b));
 /** Angle between two unit vectors, safe against rounding just outside -1..1. */
 export const angle = (a: Vec3, b: Vec3): number => Math.atan2(norm(cross(a, b)), dot(a, b));

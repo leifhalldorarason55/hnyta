@@ -461,7 +461,7 @@ function Layers({
   const camera = useThree((s) => s.camera);
   const drawn = useMemo(() => {
     // One sky for every metal bead and wire, on this pattern and on the next: it outlives the layers (sky.ts, sharedSky).
-    const sky = skyFor(layers.filter((layer) => layer.kind === "bead" || layer.kind === "wire"));
+    const sky = skyFor(layers.filter((layer) => "look" in layer));
     return playLayers(layers, timeline, sky);
   }, [layers, timeline]);
   useEffect(() => () => drawn.forEach(({ dispose }) => dispose()), [drawn]);

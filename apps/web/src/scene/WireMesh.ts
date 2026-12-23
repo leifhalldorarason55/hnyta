@@ -31,11 +31,14 @@ export interface DrawnWire extends Drawn {
   readonly ends: Drawn["mesh"];
 }
 
+/** What a wire is drawn with: its look, and for a metal one the sky it reflects, on this wire's material alone (makeBead in BeadMesh.ts). The sky is not the wire's to dispose of. */
+export function wireMaterial(look: Look, sky: Texture | null): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color: look.color, metalness: look.metalness, roughness: look.roughness, envMap: isMetal(look) ? sky : null });
+}
+
 /**
  * Makes a coil ready to draw. The typed arrays are shared with the geometry
- * package, not copied. `sky` is what a metal wire reflects, as a metal bead
- * does (makeBead in BeadMesh.ts): it is set on this coil's material alone,
- * and it is not the coil's to dispose of.
+ * package, not copied. `sky` is what a metal wire reflects (wireMaterial).
  *
  * The coil goes on by winding, and is drawn from its start as far as it has
  * been wound, as a thread is. It is wound where the step runner says it was,
@@ -46,12 +49,7 @@ export function makeWire(wire: SceneWire, sky: Texture | null): DrawnWire {
   const geometry = toBufferGeometry(wrap);
   geometry.setAttribute("u", new BufferAttribute(wrap.u, 1));
   const p: RevealUniform = { value: 1 };
-  const material = new MeshStandardMaterial({
-    color: wire.look.color,
-    metalness: wire.look.metalness,
-    roughness: wire.look.roughness,
-    envMap: isMetal(wire.look) ? sky : null,
-  });
+  const material = wireMaterial(wire.look, sky);
   material.onBeforeCompile = (shaders) => addReveal(shaders, p);
 
   const discs = endsOf(wrap);

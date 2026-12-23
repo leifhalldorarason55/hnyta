@@ -40,7 +40,10 @@ export function wingWay({ at }: Pick<SceneWingCase, "at">): Float64Array {
  * the body is long. The view holds the way of whatever comes onto it too: a
  * bead's slide, and a tail held over its place. What only swings past is the
  * bunch a wing case is folded from, held over its place and then on its way
- * over the fly.
+ * over the fly. The free end of a wire is not asked about: it is short, and is
+ * inside the view of a fly with a tail as it is, from where it is held until it
+ * is wound. A longer one would leave the picture for a moment, and not make the
+ * fly smaller.
  */
 export function sceneBox(armature: Pick<SceneArmature, "mesh" | "tyingLength_mm">, layers: readonly SceneLayer[], reach: SurfaceReach, fovDeg: number): Framed {
   const fibers = layers.flatMap((layer) => ((layer.kind === "tail" && layer.changedBy === undefined) || layer.kind === "body" ? [fiberBox(layer.fibers)] : []));

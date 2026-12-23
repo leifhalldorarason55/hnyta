@@ -96,9 +96,9 @@ describe("a body shell made ready to draw", () => {
   });
 
   it("is pulled forward, further than a thread, only if it lies on what is under it along part of its way", () => {
-    // The nymph's two have some thickness all the way. Pulled forward, the abdomen's edge would show through the disc over the thorax's front.
-    expect([abdomen.level, thorax.level]).toEqual([false, false]);
-    for (const layer of [abdomen, thorax]) expect(makeShell(layer).mesh.material.polygonOffset).toBe(false);
+    // The nymph's thorax has some thickness all the way. Its abdomen lies on the wire of the rib at the bend.
+    expect([abdomen.level, thorax.level]).toEqual([true, false]);
+    for (const layer of [abdomen, thorax]) expect(makeShell(layer).mesh.material.polygonOffset).toBe(layer.level);
     // A taper that starts under the shank lies on it until it comes out.
     const taper = fiberWrap({ material: "pt_fibers_natural", from: 1, to: 0.4, turns: 6, profile: { type: "linear", r0_mm: 0.1, r1_mm: 0.8 } }, hook, bareRadiusProfile(hook), 0, materials);
     const layer = sceneShell(taper);
@@ -240,7 +240,8 @@ describe("a body shell growing", () => {
         const past = grow - (1 - station) / 0.6;
         if (Math.abs(past) < 0.01) continue;
         const reach = reachAt(station * L, { grow });
-        if (past > 0) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(0.8 - (0.35 * (station - 0.4)) / 0.6, 6);
+        // Its own taper, and at the bend the wire of the rib that it lies on there, 0.48 mm out.
+        if (past > 0) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(Math.max(0.48, 0.8 - (0.35 * (station - 0.4)) / 0.6), 6);
         else expect(reach, `${grow} grown, station ${station}`).toBe(0);
       }
     }

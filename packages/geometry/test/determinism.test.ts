@@ -4,11 +4,14 @@ import {
   bareRadiusProfile,
   bead,
   buildArmature,
+  caughtUnder,
   fiberWrap,
   frameAtStation,
   herlWrap,
   MAX_WRAP_SEGMENTS,
   pressedUnder,
+  ribAt,
+  ribHelix,
   samplePath,
   sinCos,
   stackSteps,
@@ -18,12 +21,14 @@ import {
   WING_DONE,
   wingCase,
   wingCaseAt,
+  wireTieIn,
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
   type FiberBundle,
   type FiberSet,
   type FiberWrapParams,
+  type RibHelixParams,
   type ShellResult,
   type TailResult,
   type TailTieInParams,
@@ -31,7 +36,8 @@ import {
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, materials, nymph, patterns, plasticTube, wireCases, withBeads, type Hook } from "./fixtures";
+import { armatureCases, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, LIBRARY_WIRE, materials, nymph, patterns, plasticTube, wireCases, withBeads, type Hook } from "./fixtures";
+import { turnOf } from "../src/trig";
 
 const bytes = (array: Float64Array | Float32Array | Uint32Array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
 
@@ -457,6 +463,8 @@ describe("determinism of the fibers", () => {
           return [{ name, fibers: outcome.tieIn.fibers }];
         case "shell":
           return [{ name, fibers: outcome.shell.fibers }];
+        case "rib":
+          return outcome.presses.map(({ step, fibers }) => ({ name: `step ${step}, caught`, fibers }));
         case "wing_case":
           return [{ name, fibers: outcome.wingCase.fibers }, { name: `${name}, cut away`, fibers: outcome.wingCase.spare }, ...outcome.presses.map(({ step, fibers }) => ({ name: `step ${step}, pressed`, fibers }))];
         default:
@@ -467,7 +475,7 @@ describe("determinism of the fibers", () => {
 
   it("the nymph's fibers as the step runner builds them, all of them, are byte for byte the same from one run to the next, and each run builds its own", () => {
     const [first, second] = [nymphsFibers(), nymphsFibers()];
-    expect(first.map(({ name }) => name)).toEqual(["tail", "abdomen", "wingcase_tiein", "thorax", "wingcase", "wingcase, cut away", "step 8, pressed"]);
+    expect(first.map(({ name }) => name)).toEqual(["tail", "abdomen", "step 5, caught", "wingcase_tiein", "thorax", "wingcase", "wingcase, cut away", "step 8, pressed"]);
     first.forEach((made, i) => {
       sameBytes(buffersOf(made), buffersOf(second[i]!));
       expect(second[i]!.fibers!.barbs.positions).not.toBe(made.fibers!.barbs.positions);
@@ -590,6 +598,73 @@ describe("sinCos", () => {
     expect(() => sinCos(1e6 + 1)).toThrow(/takes angles up to 1000000 radians/);
     expect(() => sinCos(-1e22)).toThrow(/takes angles up to 1000000 radians/);
     expect(sinCos(-1e6)).toEqual([0.34999350217129294, 0.9367521275331447]);
+  });
+});
+
+/** A rib that takes a wire tied in before it, both ways round and at two sizes, and one without on a tube, toward the rear. */
+const ribTypes: readonly { name: string; armature: Hook | typeof plasticTube; size: string; tie: boolean; params: RibHelixParams }[] = [
+  { name: "the nymph's rib on the size 14 hook", armature: nymph, size: "14", tie: true, params: { material: LIBRARY_WIRE, from: 1, to: 0.4, turns: 6, direction: "counter", embed: 0.3 } },
+  { name: "a rib on the size 16 hook, the standard way", armature: nymph, size: "16", tie: true, params: { material: LIBRARY_WIRE, from: 0.95, to: 0.35, turns: 4.5 } },
+  { name: "a rib of lead on the 25 mm round tube, toward the rear", armature: plasticTube, size: "25mm", tie: false, params: { material: LIBRARY_LEAD, from: 0.1, to: 0.8, turns: 9, embed: 0 } },
+];
+
+describe("determinism of a wire that is tied in and of the rib it becomes", () => {
+  const poses = [{ take: 0, wind: 0 }, { take: 0.4, wind: 0 }, { take: 1, wind: 0.7 }, { take: 1, wind: 1 }];
+  /** All a rib step makes: the wire tied in where there is one, a body on that, the rib, its poses, and the fibers it has caught in each. */
+  const build = ({ armature, size, tie, params }: (typeof ribTypes)[number]) => {
+    const g = buildArmature(armature, size);
+    const bare = bareRadiusProfile(g);
+    const tied = tie ? wireTieIn({ material: params.material, station: params.from }, g, bare, bare, 5, materials, TAIL_THREAD) : undefined;
+    const body = fiberWrap({ material: LIBRARY_FIBERS, from: 1, to: 0.1, turns: 12, profile: { type: "constant", r_mm: g.bareRadius_mm + 0.4 } }, g, tied?.over ?? bare, 5, materials);
+    const rib = ribHelix(params, g, body.over, 5, materials, tied);
+    return { g, bare, tied, body, rib, posed: poses.map((pose) => ({ wire: ribAt(rib, pose), caught: caughtUnder(rib, body.fibers!, pose) })) };
+  };
+  const arraysOf = ({ tied, rib, posed }: ReturnType<typeof build>) => [
+    ...(tied ? [tied.geometry.positions, tied.geometry.normals, tied.geometry.u, tied.geometry.indices, tied.wrap.geometry.positions, tied.free_mm, tied.over.radii_mm, tied.over.cornerRadii_mm] : []),
+    ...[rib.geometry, ...posed.map(({ wire }) => wire)].flatMap(({ positions, normals, u, indices }) => [positions, normals, u, indices]),
+    ...[rib.over.radii_mm, rib.over.cornerRadii_mm, rib.motion.middles_mm, rib.motion.ways, rib.motion.outs, rib.motion.gone, rib.motion.rides_mm, rib.motion.stands, rib.motion.stood],
+    ...posed.flatMap(({ caught }) => [caught.barbs, caught.barbules]).flatMap(({ positions, depth }) => [positions, depth]),
+  ];
+
+  it.each(ribTypes)("$name: the same input gives byte-identical buffers, whatever was built in between", (type) => {
+    const first = build(type);
+    build(ribTypes[type === ribTypes[0] ? 1 : 0]!);
+    const [was, now] = [arraysOf(first), arraysOf(build(type))];
+    expect(now).toHaveLength(was.length);
+    was.forEach((array, i) => expect(bytes(now[i]!).equals(bytes(array)), `array ${i}`).toBe(true));
+  });
+
+  it("neither writes to what it is given, and each returns arrays of its own, so a caller that edits one cannot corrupt the next", () => {
+    for (const type of ribTypes) {
+      const { g, bare, tied, body } = build(type);
+      const [bareBefore, overBefore, tiedBefore] = [structuredClone(bare), structuredClone(body.over), structuredClone(tied)];
+      const reference = build(type);
+      const spoiled = ribHelix(type.params, g, body.over, 5, materials, tied);
+      for (const array of [spoiled.geometry.positions, spoiled.over.radii_mm, spoiled.over.cornerRadii_mm, spoiled.motion.middles_mm, spoiled.motion.stood]) array.fill(7);
+      const same = (a: Float32Array | Float64Array, b: Float32Array | Float64Array) => expect(bytes(a).equals(bytes(b))).toBe(true);
+      same(bare.radii_mm, bareBefore.radii_mm);
+      same(body.over.radii_mm, overBefore.radii_mm);
+      if (tied && tiedBefore) same(tied.free_mm, tiedBefore.free_mm);
+      same(ribHelix(type.params, g, body.over, 5, materials, tied).geometry.positions, reference.rib.geometry.positions);
+    }
+  });
+});
+
+describe("turnOf", () => {
+  it("is how far round a place is, in turns from 0 to 1, to the last few bits of what sinCos was given", () => {
+    for (let k = 0; k < 4096; k++) {
+      const turn = k / 4096;
+      const [s, c] = sinCos(2 * Math.PI * turn);
+      const off = Math.abs(turnOf(0.7 * c, 0.7 * s) - turn);
+      expect(Math.min(off, 1 - off)).toBeLessThan(1e-15);
+    }
+    expect([turnOf(1, 0), turnOf(0, 1), turnOf(-1, 0), turnOf(0, -1)]).toEqual([0, 0.25, 0.5, 0.75]);
+    expect(() => turnOf(0, 0)).toThrow("a place on the axis is not round it anywhere");
+  });
+
+  it("gives these exact bits on every engine", () => {
+    // Recorded from this implementation, as sinCos's are.
+    expect([turnOf(3, 1), turnOf(-0.2, 0.9), turnOf(-5, -4), turnOf(0.01, -2)]).toEqual([0.05120819117478336, 0.28480224363653195, 0.6073883562613613, 0.750795768084103]);
   });
 });
 
@@ -727,6 +802,20 @@ describe("speed", () => {
     expect(median_ms(() => [wingCaseAt(made, { fold: 0.7, collar: 0, sweep: 0 }), pressedUnder(made, herl.fibers!, { fold: 0.7, collar: 0, sweep: 0 })])).toBeLessThan(10);
   });
 
+  it("ties in a wire and winds a rib, each in well under 50 ms, and makes one of its poses in a part of a frame", () => {
+    const g = buildArmature(nymph, "14");
+    const under = bareRadiusProfile(g);
+    const tie = () => wireTieIn({ material: LIBRARY_WIRE, station: 1, tagTo: 0.4 }, g, under, under, 0, materials, TAIL_THREAD);
+    const tied = tie();
+    const body = fiberWrap({ material: LIBRARY_FIBERS, from: 1, to: 0.4, turns: 6, profile: { type: "linear", r0_mm: 0.45, r1_mm: 0.8 } }, g, tied.over, 0, materials);
+    const rib = () => ribHelix({ material: LIBRARY_WIRE, from: 1, to: 0.4, turns: 6, direction: "counter" }, g, body.over, 0, materials, tied);
+    const made = rib();
+    expect(median_ms(tie)).toBeLessThan(20);
+    expect(median_ms(rib)).toBeLessThan(20);
+    // What a player makes anew for a frame of the winding: the wire, and the fibers it is wound over.
+    for (const pose of [{ take: 0.6, wind: 0 }, { take: 1, wind: 0.6 }]) expect(median_ms(() => [ribAt(made, pose), caughtUnder(made, body.fibers!, pose)])).toBeLessThan(10);
+  });
+
   it("the finished nymph's fibers, all of them together, are at most 90,000 triangles as the app draws them, about 77,000; and while the legs are parted, with what is then cut away, about 84,000", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const { steps } = stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials);
@@ -739,6 +828,8 @@ describe("speed", () => {
       if (outcome.kind === "tail") each.set("tail", triangles(outcome.tail.fibers));
       if (outcome.kind === "tie_in") each.set("bunch", triangles(outcome.tieIn.fibers));
       if (outcome.kind === "shell") each.set(outcome.step.id, triangles(outcome.shell.fibers!));
+      // Under the rib the abdomen is drawn from fibers of its own too.
+      if (outcome.kind === "rib") expect(outcome.presses.map(({ fibers }) => triangles(fibers))).toEqual([each.get("abdomen")]);
       if (outcome.kind !== "wing_case") continue;
       each.set("case and legs", triangles(outcome.wingCase.fibers));
       each.set("cut away", triangles(outcome.wingCase.spare));
@@ -752,6 +843,28 @@ describe("speed", () => {
     expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(90_000);
   });
 
+  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, and its two pieces of copper wire about 6,700 of them", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
+    const triangles = ({ barbs, barbules }: FiberBundle) => 4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount);
+    const { steps } = stackSteps(pattern, g, materials);
+    let [all, copper] = [armatureMesh(g).indices.length / 3, 0];
+    for (const outcome of steps) {
+      if (outcome.status !== "built") continue;
+      if (outcome.kind === "bead") all += outcome.bead.geometry.mesh.indices.length / 3;
+      if (outcome.kind === "wire" || outcome.kind === "thread") all += outcome.wrap.geometry.indices.length / 3;
+      if (outcome.kind === "tail") all += triangles(outcome.tail.fibers) + outcome.tail.wrap.geometry.indices.length / 3;
+      if (outcome.kind === "shell") all += triangles(outcome.shell.fibers!) + outcome.shell.geometry.indices.length / 3;
+      if (outcome.kind === "wire_tie_in") [all, copper] = [all + outcome.tieIn.wrap.geometry.indices.length / 3, copper + outcome.tieIn.geometry.indices.length / 3];
+      if (outcome.kind === "rib") copper += outcome.rib.geometry.indices.length / 3;
+      // The bunch itself is folded into the wing case, which has its fibers. Its turns of thread stay.
+      if (outcome.kind === "tie_in") all += outcome.tieIn.wrap.geometry.indices.length / 3;
+      if (outcome.kind === "wing_case") all += triangles(outcome.wingCase.fibers) + triangles(outcome.wingCase.spare) + outcome.wingCase.wrap.geometry.indices.length / 3;
+    }
+    expect(copper).toBe(1988 + 4676);
+    expect(all + copper).toBeLessThan(140_000);
+  });
+
   it("a shell on a surface the package makes has at most 256 rings of 48: 12384 vertices and 24572 triangles", () => {
     for (const { armature, size, params } of shellTypes) {
       const g = buildArmature(armature, size);
@@ -760,7 +873,7 @@ describe("speed", () => {
     }
   });
 
-  it("builds the nymph's bead, coil, thread, tail, two shells, bunch and wing case, fibers and all, as the step runner does, in under 50 ms", () => {
+  it("builds the nymph's bead, coil, thread, tail, wire, two shells, rib, bunch and wing case, fibers and all, as the step runner does, in under 50 ms", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const build = () => stackSteps(pattern, g, materials);

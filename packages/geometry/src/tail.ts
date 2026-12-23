@@ -51,7 +51,9 @@
  * - T6. What it leaves. `over` is round under the bind: the highest of the
  *   turns, all the way round. So under the hook, where they lie lower, it is
  *   up to a fiber's diameter over them, and what is wound on the bind stands
- *   that far off them there. The surface is read between samples, so the
+ *   that far off them there. `below` says how high they really are under the
+ *   hook, for a wire that is laid along it there (wiretie.ts): 0.30 mm on the
+ *   nymph, where `over` is 0.38. The surface is read between samples, so the
  *   sample after the station is raised too where the station falls between
  *   two. Behind that nothing changes: later steps are wound under the tail,
  *   and not over it.
@@ -85,7 +87,7 @@
  * (seating.ts, heldClear).
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
-import { BIND_TURNS, bindLength, checkCount, drawnTight, isStation, materialOf, MAX_BUNCH_FIBERS, pinningWidth, sideBySide } from "./bind";
+import { BIND_TURNS, bindLength, checkCount, drawnTight, isStation, materialOf, MAX_BUNCH_FIBERS, pinningWidth, sideBySide, undersideOf } from "./bind";
 import { clearOf, laidClear } from "./clear";
 import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
@@ -115,6 +117,8 @@ export interface TailResult {
   readonly length_mm: number;
   /** The surface after this step, for the next step to stack on. */
   readonly over: RadiusProfile;
+  /** How high that surface really is under the hook, where the butts do not lie (T6). `over` is no lower anywhere. */
+  readonly below: RadiusProfile;
 }
 
 /** The splay of a tail whose step gives none, in degrees (T4). */
@@ -321,7 +325,8 @@ export function tailTieIn(
     laid.cornerRadii_mm[i] = rest_mm + 2 * radius_mm;
   }
   const round = threadWrap({ material: thread!, from: span.from, to: span.to, turns: BIND_TURNS }, geometry, laid, seed, materials);
-  const wrap = { ...round, geometry: drawnTight(round.geometry, () => rest_mm, radius_mm, ((count - 1) / 2) * apart) };
+  const spread = ((count - 1) / 2) * apart;
+  const wrap = { ...round, geometry: drawnTight(round.geometry, () => rest_mm, radius_mm, spread) };
 
   return {
     fibers: { barbs, barbules },
@@ -331,6 +336,7 @@ export function tailTieIn(
     held_mm: [0, HELD_UP * length_mm, 0],
     length_mm,
     over: wrap.over,
+    below: undersideOf(under, wrap.over, wrap.over, rest_mm, radius_mm, spread),
   };
 }
 

@@ -4,17 +4,17 @@
  *
  * Each step that an operation generator exists for is built on the surface
  * the steps before it left, and the surface it leaves is what the next step
- * is built on. Eight operations have a generator so far: bead, thread_wrap,
- * wire_wrap, tail_tie_in, tie_in, fiber_wrap, herl_wrap and wing_case. Every
- * other step is reported as not built yet and leaves the surface as it was, so
- * a step after it lies where it would without it. A step its generator refuses
- * is reported with the generator's reason and also leaves the surface as it
- * was.
+ * is built on. Nine operations have a generator so far: bead, thread_wrap,
+ * wire_wrap, tail_tie_in, tie_in, fiber_wrap, herl_wrap, rib_helix and
+ * wing_case. Every other step is reported as not built yet and leaves the
+ * surface as it was, so a step after it lies where it would without it. A step
+ * its generator refuses is reported with the generator's reason and also
+ * leaves the surface as it was.
  *
  * A bead is rigid, and nothing is wound on it. So the runner keeps what each
  * built bead reports as its keep-out, and seats every later thread_wrap,
- * fiber_wrap, herl_wrap and wing_case against them before it calls the
- * generator: an end of the wrap that lies under a bead is moved to rest
+ * fiber_wrap, herl_wrap, rib_helix and wing_case against them before it calls
+ * the generator: an end of the wrap that lies under a bead is moved to rest
  * against it, and a wrap that lies wholly under a bead or runs across one is
  * refused (seating.ts has the rule, bead.ts the reading behind it). The
  * generator is then called with the moved stations, and does not know about
@@ -41,13 +41,39 @@
  * read from the kind of its material and from the surface (tail.ts,
  * tailWaits).
  *
- * A tie_in of fibers is treated in all of that as a tail is. A tie_in of wire,
- * tinsel, herl, hackle or hair has no generator yet, and neither has one on a
- * surface that is not round (tiein.ts, tieInWaits). On the Pheasant Tail Nymph
- * the wing case's fibers are tied in, and the wire of the rib is not yet.
+ * A tie_in of fibers is treated in all of that as a tail is, and so is one of
+ * wire, which has a generator and a kind of outcome of its own (wiretie.ts). A
+ * tie_in of tinsel, herl, hackle or hair has no generator yet, and neither has
+ * one on a surface that is not round (tiein.ts, tieInWaits; wiretie.ts,
+ * wireTieInWaits).
+ *
+ * THE UNDERSIDE. A bunch that is tied in on top raises the surface all the way
+ * round, but under the hook there are no fibers. A wire is laid just there. So
+ * the runner keeps a second profile, how high the surface really is under the
+ * hook, and hands it to a tie_in of wire beside the surface itself. A tail and
+ * a tie_in of fibers say what they leave there (tail.ts, T6). What covers the
+ * armature from all sides, as a body does all along its span, leaves both
+ * alike, and a wing case is taken to do so too, though its fibers lie on top. A
+ * thread that goes round it raises both by as much, for thread pulled tight
+ * over the butts of a tail lies on the hook below them. The thread itself is
+ * drawn round, though, as high below as on top (wrap.ts). So where a wire is
+ * tied in after a thread that was wound over a bunch, it is sunk into that
+ * thread by about the thickness of the bunch. No other generator is given this
+ * profile, and no result holds it.
+ *
+ * A rib_helix takes the free end of the wire an earlier tie_in left standing:
+ * the last one of the same wire that was tied in where the rib starts and
+ * points away from where it goes, and that no other rib has taken (rib.ts,
+ * takesFrom). It is given that tie_in's result, and its outcome says in `takes`
+ * whose the end was. A rib without one is wound all the same: its wire starts
+ * inside the body. It is wound over the bodies its span crosses, and their
+ * fibers lie down by the wire: those are on its outcome, as `presses`, as a
+ * wing case's are, and are made from the fibers as they were wound. A rib of
+ * tinsel, and one on a surface that is not round, have no generator yet
+ * (rib.ts, ribWaits).
  *
  * A wing_case folds the fibers of an earlier tie_in, which its `tieIn` names.
- * It is the one step that is given what another made: the tie_in's own result.
+ * Like a rib, it is given what another step made: the tie_in's own result.
  * - A wing case whose tie_in is not built is not built either. One whose
  *   `tieIn` is no step before it, or no tie_in, or was refused, or whose
  *   fibers another wing case has already folded, is refused.
@@ -58,8 +84,9 @@
  *   their fibers down. A step's own result does not change after it: the
  *   pressed fibers are on the wing case's outcome, as `presses`. They are made
  *   from the fibers as they were wound. So a second wing case over the same
- *   body does not know what the first one pressed, and the app draws the body
- *   as the first left it. No pattern in the library has two.
+ *   body does not know what the first one pressed, nor what a rib did, and the
+ *   app draws the body as the first left it. No pattern in the library has two
+ *   over one body.
  *
  * A wire_wrap is a coil that is slid along the armature after it is wound, so
  * it meets a bead in another way: it goes into the bead's bore as far as it
@@ -102,15 +129,19 @@
 import type { MaterialLibrary, Pattern, Step } from "@hnyta/schema";
 import { bareRadiusProfile } from "./armature";
 import { bead, type BeadResult } from "./bead";
+import { materialOf } from "./bind";
 import type { FiberBundle } from "./fibers";
+import { caughtUnder, RIB_DONE, ribHelix, ribWaits, takesFrom, type RibHelixParams, type RibResult } from "./rib";
 import { stepSeed } from "./seed";
 import { heldClear, pushOf, seatedShown, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 import { fiberWrap, herlWrap, type ShellResult } from "./shell";
 import { shown } from "./shown";
+import { sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { tailBind, tailTieIn, tailWaits, type TailResult } from "./tail";
 import { tieIn, tieInHold, tieInWaits, type TieInResult } from "./tiein";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { wireWrap, type WireWrapParams, type WireWrapResult } from "./wire";
+import { wireTieIn, wireTieInHold, wireTieInWaits, type WireTieInResult } from "./wiretie";
 import { pressedUnder, WING_DONE, wingCase, type WingCaseResult } from "./wingcase";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
@@ -148,8 +179,28 @@ export type StepOutcome =
   | { readonly status: "built"; readonly kind: "shell"; readonly step: Step; readonly shell: ShellResult; readonly seated?: readonly Seated[] }
   /** Built, a tail_tie_in step: the fibers it tied in and the turns that pin them. */
   | { readonly status: "built"; readonly kind: "tail"; readonly step: Step; readonly tail: TailResult }
-  /** Built, a tie_in step: the bunch of fibers it tied in and the turns that pin them. */
+  /** Built, a tie_in step of fibers: the bunch it tied in and the turns that pin them. */
   | { readonly status: "built"; readonly kind: "tie_in"; readonly step: Step; readonly tieIn: TieInResult }
+  /** Built, a tie_in step of a wire: the wire, its tag bound under the hook and its free end, and the turns that bind it. */
+  | { readonly status: "built"; readonly kind: "wire_tie_in"; readonly step: Step; readonly tieIn: WireTieInResult }
+  /**
+   * Built, a rib_helix step: the rib it wound. `takes` is the number, among the
+   * pattern's steps, of the tie_in whose free end it took, and is absent when
+   * it took none: from here on that end is this step's, and a player draws it
+   * once. `presses` holds the fibers of each step before it that it is wound
+   * over, laid down beside the wire or caught under it, with the number of that
+   * step. Their own outcome keeps them as they were wound. `seated` lists what
+   * was moved to rest the step against a bead, and is absent when nothing was.
+   */
+  | {
+      readonly status: "built";
+      readonly kind: "rib";
+      readonly step: Step;
+      readonly rib: RibResult;
+      readonly takes?: number;
+      readonly presses: readonly PressedFibers[];
+      readonly seated?: readonly Seated[];
+    }
   /**
    * Built, a wing_case step: the bunch folded over, the collar that ties it
    * down and the legs. `folds` is the number, among the pattern's steps, of
@@ -171,9 +222,9 @@ export type StepOutcome =
     }
   /**
    * No generator exists for the step yet: none for its operation, or, for a
-   * tail_tie_in or a tie_in, none for the kind of its material or for a
-   * surface that is not round. A wing_case whose tie_in is not built waits
-   * with it.
+   * tail_tie_in, a tie_in or a rib_helix, none for the kind of its material or
+   * for a surface that is not round. A wing_case whose tie_in is not built
+   * waits with it.
    */
   | { readonly status: "not_built"; readonly step: Step }
   /**
@@ -185,11 +236,11 @@ export type StepOutcome =
    */
   | { readonly status: "refused"; readonly step: Step; readonly reason: string; readonly seated?: readonly Seated[] };
 
-/** An earlier step's fibers, as a wing case has pressed them down. */
+/** An earlier step's fibers, as a later one has pressed them down: a wing case or a rib. */
 export interface PressedFibers {
   /** The number of that step, among the pattern's steps. */
   readonly step: number;
-  /** All its fibers, in the order they had, those under the case lowered. */
+  /** All its fibers, in the order they had, those under the case or by the wire lowered. */
   readonly fibers: FiberBundle;
 }
 
@@ -241,14 +292,48 @@ function withBeadSamples(surface: RadiusProfile, beads: readonly BuiltBead[], fr
   return { radii_mm, cornerRadii_mm };
 }
 
+/**
+ * The underside of a surface once a step has changed the surface from `before`
+ * to `after`. What goes round the armature raises the one by as much as the
+ * other. What covers it from all sides, a body or a bead, leaves both alike,
+ * and is told by `covers`: wherever it raised the surface, or all along the
+ * span that is given. A body lies all round there also where it is no higher
+ * than what was on top.
+ */
+function undersideAfter(below: RadiusProfile, before: RadiusProfile, after: RadiusProfile, covers: boolean | { readonly from: number; readonly to: number } = false): RadiusProfile {
+  if (below === before) return after;
+  const radii_mm = Float64Array.from(after.radii_mm);
+  const cornerRadii_mm = Float64Array.from(after.cornerRadii_mm);
+  const last = radii_mm.length - 1;
+  const [first, end] = typeof covers === "object" ? [sampleAtOrBefore(covers.from, last), sampleAtOrAfter(covers.to, last)] : [0, -1];
+  for (let i = 0; i <= last; i++) {
+    const lower_mm = before.radii_mm[i]! - below.radii_mm[i]!;
+    if (!(lower_mm > 0) || (i >= first && i <= end) || (covers !== false && after.radii_mm[i] !== before.radii_mm[i])) continue;
+    radii_mm[i] = after.radii_mm[i]! - lower_mm;
+    cornerRadii_mm[i] = Math.min(cornerRadii_mm[i]!, radii_mm[i]!);
+  }
+  return { radii_mm, cornerRadii_mm };
+}
+
 /** The bunch a wing case folds, from the step it names, or the reason there is none to fold. */
 function bunchOf(id: string, tied: StepOutcome | undefined, before: readonly StepOutcome[]): TieInResult {
   if (tied === undefined) throw new Error(`a wing case folds the fibers of an earlier tie_in, and no step before it has the id ${shown(id)}`);
   if (tied.step.op !== "tie_in") throw new Error(`a wing case folds the fibers of an earlier tie_in, and the step ${shown(id)} is a ${tied.step.op}`);
+  if (tied.status === "built" && tied.kind === "wire_tie_in") throw new Error(`a wing case folds fibers, and the step ${shown(id)} ties in a wire`);
   if (tied.status !== "built" || tied.kind !== "tie_in") throw new Error(`the step ${shown(id)}, whose fibers it folds, was refused, so there are none`);
   const other = before.find((step) => step.status === "built" && step.kind === "wing_case" && step.step.op === "wing_case" && step.step.params.tieIn === id);
   if (other) throw new Error(`the fibers of the step ${shown(id)} are folded already, by the wing case ${shown(other.step.id)}`);
   return tied.tieIn;
+}
+
+/** The number of the tie_in whose free end a rib takes: of those before it that fit (rib.ts, takesFrom), the last one no other rib has taken. -1 where there is none. */
+function freeWireFor(params: RibHelixParams, before: readonly StepOutcome[]): number {
+  const taken = new Set(before.map((step) => (step.status === "built" && step.kind === "rib" ? step.takes : undefined)));
+  for (let index = before.length - 1; index >= 0; index--) {
+    const step = before[index]!;
+    if (step.status === "built" && step.kind === "wire_tie_in" && !taken.has(index) && takesFrom(params, step.tieIn)) return index;
+  }
+  return -1;
 }
 
 /** The diameter of a step's wire, or undefined where its material is not a wire with one. */
@@ -268,6 +353,8 @@ function wireDiameterOf(params: WireWrapParams, materials: MaterialLibrary): num
  */
 export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: ArmatureGeometry, materials: MaterialLibrary): SteppedPattern {
   let surface = bareRadiusProfile(geometry);
+  /** The same surface as it really is under the hook, where a bunch that is tied in on top does not reach. */
+  let below = surface;
   const steps: StepOutcome[] = [];
   const keepOuts: KeepOut[] = [];
   let beads: readonly BuiltBead[] = [];
@@ -285,6 +372,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
       }
       steps.push({ status: "built", kind: "bead", step, bead: placed });
       beads = [...beads, { by: step.id, keepOut: placed.keepOut, span: placed.span, bore: placed.bore, holds: false, under: surface }];
+      below = undersideAfter(below, surface, placed.over, true);
       surface = placed.over;
       keepOuts.push({ by: step.id, ...placed.keepOut });
       continue;
@@ -304,6 +392,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         continue;
       }
       steps.push({ status: "built", kind: "thread", step, wrap, ...moved });
+      below = undersideAfter(below, surface, wrap.over);
       surface = wrap.over;
       thread = wrap.material;
       continue;
@@ -323,7 +412,28 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         continue;
       }
       steps.push({ status: "built", kind: "tail", step, tail });
+      below = undersideAfter(below, surface, tail.below);
       surface = tail.over;
+      continue;
+    }
+    if (step.op === "tie_in" && materialOf(step.params.material, materials)?.kind === "wire") {
+      if (wireTieInWaits(step.params, geometry, surface, materials, thread)) {
+        steps.push({ status: "not_built", step });
+        continue;
+      }
+      let wire: WireTieInResult;
+      try {
+        const underBead = heldClear(wireTieInHold(step.params, geometry, materials, thread), keepOuts, step.params.pointing === "front" ? "from" : "to");
+        if (underBead !== undefined) throw new Error(underBead);
+        wire = wireTieIn(step.params, geometry, surface, below, seed, materials, thread);
+      } catch (error) {
+        steps.push({ status: "refused", step, reason: reasonOf(error) });
+        continue;
+      }
+      steps.push({ status: "built", kind: "wire_tie_in", step, tieIn: wire });
+      // The wire is under the hook, and its thread goes round.
+      surface = wire.over;
+      below = wire.over;
       continue;
     }
     if (step.op === "tie_in") {
@@ -341,6 +451,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         continue;
       }
       steps.push({ status: "built", kind: "tie_in", step, tieIn: bunch });
+      below = undersideAfter(below, surface, bunch.below);
       surface = bunch.over;
       continue;
     }
@@ -369,7 +480,38 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         return [{ step: index, fibers: pressedUnder(folded, earlier.shell.fibers, WING_DONE) }];
       });
       steps.push({ status: "built", kind: "wing_case", step, wingCase: folded, folds: at, presses, ...moved });
+      below = undersideAfter(below, surface, folded.over, true);
       surface = folded.over;
+      continue;
+    }
+    if (step.op === "rib_helix") {
+      if (ribWaits(step.params, surface, materials)) {
+        steps.push({ status: "not_built", step });
+        continue;
+      }
+      const { params, seated, refused } = seatSpan(step.params, keepOuts);
+      const { moved, afterSeating } = movesOf(seated);
+      if (refused !== undefined) {
+        steps.push({ status: "refused", step, reason: refused + afterSeating, ...moved });
+        continue;
+      }
+      const takes = freeWireFor(params, steps);
+      let rib: RibResult;
+      try {
+        const tied = steps[takes];
+        rib = ribHelix(params, geometry, surface, seed, materials, tied?.status === "built" && tied.kind === "wire_tie_in" ? tied.tieIn : undefined);
+      } catch (error) {
+        steps.push({ status: "refused", step, reason: reasonOf(error) + afterSeating, ...moved });
+        continue;
+      }
+      const presses = steps.flatMap((earlier, index) => {
+        if (earlier.status !== "built" || earlier.kind !== "shell" || !earlier.shell.fibers) return [];
+        const { span, fibers } = earlier.shell;
+        return span.from < rib.span.to && span.to > rib.span.from ? [{ step: index, fibers: caughtUnder(rib, fibers, RIB_DONE) }] : [];
+      });
+      steps.push({ status: "built", kind: "rib", step, rib, ...(takes >= 0 && { takes }), presses, ...moved });
+      below = undersideAfter(below, surface, rib.over, true);
+      surface = rib.over;
       continue;
     }
     if (step.op === "fiber_wrap" || step.op === "herl_wrap") {
@@ -388,6 +530,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         continue;
       }
       steps.push({ status: "built", kind: "shell", step, shell, ...moved });
+      below = undersideAfter(below, surface, shell.over, shell.span);
       surface = shell.over;
       continue;
     }
@@ -420,6 +563,7 @@ export function stackSteps(pattern: Pick<Pattern, "seed" | "steps">, geometry: A
         return { ...placed, span: fromRear ? { from: front ?? 0, to: placed.span.to } : { from: placed.span.from, to: rear ?? 1 } };
       });
       surface = beads.length > 0 ? withBeadSamples(wrap.over, kept, () => before) : wrap.over;
+      below = undersideAfter(below, before, surface, true);
       const entered = new Set(seated.filter((move) => move.against === "bore").map((move) => move.by));
       if (entered.size > 0) beads = beads.map((placed) => (entered.has(placed.by) ? { ...placed, holds: true } : placed));
       continue;

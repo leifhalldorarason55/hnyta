@@ -32,7 +32,7 @@ Done when: it runs on the owner's phone and the owner has recorded the result in
 
 The first line of the outline below is split into tasks here. Tasks 5 to 11 and task 14 do not depend on how fibers are drawn. Task 7 drew its shells in a stand-in look, and task 12 has given both of them their fibers since. The fiber spike checkpoint in `docs/DECISIONS.md` has its result, so tasks 12 and 13 no longer wait for it.
 
-The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (task 10 and part 1 of task 12, built), then the herl, the wing case and the legs (part 2 of task 12, built), then the wire tie-in and the copper rib (tasks 6 and 8), which come next, then the thread's start and the whip finish (task 9). Tasks 11 and 13 come last. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
+The tasks stand here in the order they are to be built, and keep the numbers they were given first. The order follows the owner's requests of 2026-12-22: the steps of the tying on screen (tasks 5 and 14, built), then the body shells (task 7, built), then the seeds and the fibers of the pheasant tail (task 10 and part 1 of task 12, built), then the herl, the wing case and the legs (part 2 of task 12, built), then the wire tie-in and the copper rib (tasks 6 and 8, built for wire), then the thread's start and the whip finish (task 9), which come next. Tasks 11 and 13 come last. Each operation joins the player's steps as it is built, in the place its step has in the pattern, whatever the order here. When an earlier step of a pattern gains a generator, the recorded fingerprints of the layers above it are recorded again.
 
 ### 5. Bead (built)
 
@@ -82,17 +82,25 @@ Done when: the nymph's thorax shows as herl and its wing case and legs as fibers
 
 A tail of hair and a tail on a hex tube, which the Red Frances needs and which are reported as not built until then. So are a bunch of hair and one on a flat surface.
 
-### 6. Wire tie-in
+### 6. Wire tie-in (built for wire)
 
-Add `tie_in` for wire and tinsel: the tag end laid along the armature from `station` to `tagTo`, the turns that bind it, and the surface they leave. A tie-in of a material kind that has no generator yet is reported as not built. Task 12 built `tie_in` for bundles of fibers and read its `station` as the edge the fibers leave over, never moved for a bead, because a later step names that station again. Settle whether a wire's is read alike.
+Add `tie_in` for wire and tinsel: the tag end laid along the armature from `station` to `tagTo`, the turns that bind it, and the surface they leave. A tie-in of a material kind that has no generator yet is reported as not built. Task 12 built `tie_in` for bundles of fibers and read its `station` as the edge the fibers leave over, never moved for a bead, because a later step names that station again. A wire's is read alike.
 
-Done when: the nymph's copper wire is tied in under the abdomen and raises the surface there, and the operation has one example that builds and one that is refused.
+The owner asked for it on 2026-12-22: "start the copper wire rib once the fibers are done". The nymph's copper wire is laid along the underside of the hook and bound there with thread, and 5 mm of its free end stand out at the bend until the rib takes it. In the player it is brought under the hook as the tail is laid on, and then bound. It lies on what is really under the hook, where a tail tied in on top leaves only its thread. The nymph's `tagTo` went from 0.4 to 0.55, right behind the lead, where the reference video stops the wire. On the lead it would not fit under the abdomen. The step has a text now, which it did not have. How the generator reads the step (`packages/geometry/src/wiretie.ts`, E1 to E7) is a working assumption awaiting the owner's confirmation.
 
-### 8. Rib
+What waits: a `tie_in` of tinsel, and one on a flat surface, which come with the Red Frances. They are reported as not built.
+
+Done when: the nymph's copper wire is tied in under the abdomen and raises the surface there by no more than 0.03 mm over the abdomen's own profile, and the operation has one example that builds and one that is refused.
+
+### 8. Rib (built for wire)
 
 Add `rib_helix`: a wire or tinsel on a helix over the current surface, sunk in by `embed`, wound in either sense.
 
-Done when: the nymph's copper rib counter-wraps the abdomen in five even turns and sits on it, and a rib over a surface that changes along its length never sinks below that surface.
+It comes from the same request. The nymph's rib has six turns, where the pattern had five: the owner was told that it would have six unless they would rather have another number, and named none. The wire comes out from under the rear end of the abdomen, goes round against the fibers, and its end goes down into the abdomen in front, where the wing case's fibers are tied in. What it is wound over lies down beside it, so the wire shows as a clean line. In the player the free end is taken up from the bend and then wound forward turn by turn, and it is drawn once all the way. How the generator reads the step (`packages/geometry/src/rib.ts`, R1 to R8) is a working assumption awaiting the owner's confirmation. For the owner to say, beside the reference video: whether the wire is to be sunk in less or more than 0.3 of its thickness, and whether it is to be gold, as it is there, where the library's is copper.
+
+What waits: a rib of tinsel, and one on a flat surface, which come with the Red Frances. They are reported as not built.
+
+Done when: the nymph's copper rib counter-wraps the abdomen in six even turns and sits on it, and a rib over a surface that changes along its length never sinks below that surface.
 
 ### 9. Thread start and whip finish
 
@@ -108,7 +116,7 @@ Keep each step's result and the surface it left, so that changing step k rebuild
 
 Done when: changing the bead or the abdomen profile re-seats every later layer, an unchanged earlier step is not rebuilt, and a pattern rebuilt this way is identical to one built from nothing.
 
-### 13. The whole fly (waits for tasks 6, 8 and 9)
+### 13. The whole fly (waits for task 9)
 
 Done when: the Pheasant Tail Nymph renders from its JSON with no hand-made assets, and the same seed gives the same image.
 

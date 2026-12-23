@@ -845,6 +845,8 @@ describe("what is refused, each beside one that is built", () => {
   });
 
   it("a from that is not where the bunch was tied in", () => {
+    // Exactly 0.01 to either side is where it was, though 0.6 less 0.59 comes out a hair more.
+    for (const from of [0.59, 0.61]) builds({ from });
     refused({ from: 0.589 }, "from 0.589 is not where the bunch was tied in, which is station 0.6; it may be up to 0.01 to either side of that");
     refused({ from: 0.611 }, "from 0.611 is not where the bunch was tied in");
     for (const from of [0.591, 0.609]) builds({ from });

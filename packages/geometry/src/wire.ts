@@ -18,8 +18,8 @@
  * made before it over all the step's turns, 0 at `from` and 1 at the far end.
  * The Pheasant Tail Nymph's lead wire, as the step runner builds it, has 356
  * sections: 4296 vertices and 8540 triangles.
- * One function builds the tube from a middle line and a radius, so a rib can
- * use it too (rib_helix, docs/BACKLOG.md task 8).
+ * One function builds the tube from a middle line and a radius, `tubeAlong`.
+ * A wire that is tied in (wiretie.ts) and a rib (rib.ts) are built with it too.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
@@ -190,10 +190,10 @@ export const WIRE_SIDES = 12;
 export const WIRE_SECTIONS_PER_TURN = 32;
 
 /** The most segments a coil may have along the wire: its side then has no more triangles than a thread may have. */
-const MAX_WIRE_SEGMENTS = Math.floor(MAX_WRAP_SEGMENTS / WIRE_SIDES);
+export const MAX_WIRE_SEGMENTS = Math.floor(MAX_WRAP_SEGMENTS / WIRE_SIDES);
 
 /** A pitch this much under the wire's diameter, as a fraction of it, still counts as touching turns: rounding, not overlap. */
-const PITCH_TOLERANCE = 1e-9;
+export const PITCH_TOLERANCE = 1e-9;
 
 /** A cross-section on the grid closer to the wire's end than this fraction of a grid step is left out, so no segment is a sliver. */
 const SLIVER = 1e-3;
@@ -201,7 +201,7 @@ const SLIVER = 1e-3;
 const TWO_PI = 2 * Math.PI;
 
 /** One point of a wire's middle line. */
-interface MiddlePoint {
+export interface MiddlePoint {
   readonly position: Vec3;
   /** Unit: the way the wire runs here. A section is cut across it. */
   readonly direction: Vec3;
@@ -219,7 +219,7 @@ interface MiddlePoint {
  * section is an exact copy of the one before only if two points are, so give
  * it points that differ. WireGeometry says how the buffers are laid out.
  */
-function tubeAlong(middle: readonly MiddlePoint[], radius_mm: number, sides: number): WireGeometry {
+export function tubeAlong(middle: readonly MiddlePoint[], radius_mm: number, sides: number): WireGeometry {
   const sectionCount = middle.length;
   if (sectionCount < 2) throw new Error(`a tube needs at least 2 sections, got ${sectionCount}`);
   const segmentCount = sectionCount - 1;
@@ -418,7 +418,7 @@ export function wireWrap(params: WireWrapParams, geometry: ArmatureGeometry, und
  * ones that can still be the largest, so sliding the stretch along the whole
  * profile takes time in proportion to its samples, not to their square.
  */
-function slidingHighest(profile: RadiusProfile): (from: number, to: number) => number {
+export function slidingHighest(profile: RadiusProfile): (from: number, to: number) => number {
   const radii = profile.radii_mm;
   const last = radii.length - 1;
   // Samples in the stretch that can still be the largest, the front one largest.
