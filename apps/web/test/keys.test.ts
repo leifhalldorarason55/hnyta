@@ -16,7 +16,7 @@ const press = (key: string, more: Partial<KeyPress> = {}): KeyPress => ({
 const KEYS = ["PageDown", "ArrowRight", "PageUp", "ArrowLeft", " "] as const;
 /** What each does: 1 is what Next does and -1 what Back does, as in the player's own event. */
 const MEANS = { PageDown: 1, ArrowRight: 1, PageUp: -1, ArrowLeft: -1, " ": "pauseOrPlay" } as const;
-const FOCUSED: readonly Focused[] = ["slider", "select", "view", "button", "list", "text", "none"];
+const FOCUSED: readonly Focused[] = ["slider", "select", "view", "button", "list", "instruction", "text", "none"];
 
 describe("a page-turner's keys", () => {
   it("page down and the right arrow go on, page up and the left arrow go back, and the space bar pauses or plays", () => {
@@ -67,6 +67,7 @@ describe("a control that uses one of the keys itself", () => {
     view: ["ArrowRight", "ArrowLeft"],
     button: [" "],
     list: ["PageDown", "PageUp", " "],
+    instruction: ["PageDown", "PageUp", " "],
     text: [...KEYS],
     none: [],
   };
@@ -96,6 +97,9 @@ describe("what has the focus", () => {
       [{ tag: "summary" }, "button"],
       [{ tag: "div", keys: "view" }, "view"],
       [{ tag: "ol", keys: "list" }, "list"],
+      [{ tag: "div", keys: "instruction" }, "instruction"],
+      // A text that does not scroll says nothing, and uses no key.
+      [{ tag: "div" }, "none"],
       [{ tag: "input" }, "text"],
       [{ tag: "input", type: "search" }, "text"],
       [{ tag: "textarea" }, "text"],
@@ -120,6 +124,18 @@ describe("whether a key is taken before what has the focus gets it", () => {
     expect(taken({ tag: "div", keys: "view" })).toEqual(["ArrowRight", "ArrowLeft"]);
     expect(taken({ tag: "button" })).toEqual([" "]);
     expect(taken({ tag: "body" })).toEqual([]);
+    // An instruction that scrolls does so with the page keys and the space bar, as the open list does.
+    expect(taken({ tag: "div", keys: "instruction" })).toEqual(["PageDown", "PageUp", " "]);
+    expect(taken({ tag: "ol", keys: "list" })).toEqual(taken({ tag: "div", keys: "instruction" }));
+  });
+
+  it("an instruction that scrolls keeps the page keys and the space bar for somebody who came to it with the keyboard, and the arrows to the sides still go to the next step and back", () => {
+    const focused = focusedOf({ tag: "div", keys: "instruction" });
+    for (const key of ["PageDown", "PageUp", " "]) expect(playerKey(press(key, { focused })), key).toBeNull();
+    expect(playerKey(press("ArrowRight", { focused }))).toBe(1);
+    expect(playerKey(press("ArrowLeft", { focused }))).toBe(-1);
+    // Touched, as when a finger scrolled it, it gives them all to the player, as every control but a field does.
+    for (const key of KEYS) expect(playerKey(press(key, { focused, touched: true })), key).toBe(MEANS[key]);
   });
 
   it("is so for the arrows on a button over the 3D view, which would move the view on their way", () => {

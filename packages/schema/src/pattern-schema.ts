@@ -20,6 +20,12 @@
  *   pattern's defaultLocale. A step may omit `text`; the app is then expected
  *   to generate the instruction from the operation and its parameters (that
  *   generator is not written yet).
+ * - A step's `text` may have several lines, with a line break between them.
+ *   Each line that has words in it is one action, and the app shows them as a
+ *   numbered list in that order, one action a line. A text of one line is
+ *   shown as it is. This is a rule for showing a text and not for what a file
+ *   may hold: every string is as valid as it was, so the version stays as it
+ *   is.
  * - Sizes that belong to a material (thread width, wire diameter, bead bore)
  *   live in the materials library, not in the pattern.
  *

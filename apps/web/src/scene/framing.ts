@@ -185,6 +185,42 @@ export function fitDistance(box: Box, basis: Basis, fovDeg: number, aspect: numb
   return distance;
 }
 
+/** How many times leastHeight halves the heights it looks between. */
+const HEIGHT_HALVINGS = 40;
+
+/**
+ * The least height of a view this wide in which the width still decides how
+ * large the box is drawn from the side: lower than that, the height decides,
+ * and the box is drawn smaller with every pixel the view loses. Higher, the
+ * view only has more room over and under the box. In the units of `width`.
+ * The same corners and the same margin as fitDistance.
+ */
+export function leastHeight(box: Box, fovDeg: number, width: number, margin = FIT_MARGIN): number {
+  if (!(width > 0)) throw new Error(`a view has a width above 0, got ${width}`);
+  const c = centerOf(box);
+  /** Whether the width decides the camera's distance in a view of this height. */
+  const widthDecides = (height: number): boolean => {
+    const { vertical, horizontal } = halfFov(fovDeg, width / height);
+    let [across, upright] = [-Infinity, -Infinity];
+    for (let i = 0; i < 8; i++) {
+      const corner: V3 = [(i & 1 ? box.max[0] : box.min[0]) - c[0], (i & 2 ? box.max[1] : box.min[1]) - c[1], (i & 4 ? box.max[2] : box.min[2]) - c[2]];
+      const z = dot(corner, SIDE_VIEW.forward);
+      across = Math.max(across, (Math.abs(dot(corner, SIDE_VIEW.right)) * margin) / Math.tan(horizontal) - z);
+      upright = Math.max(upright, (Math.abs(dot(corner, SIDE_VIEW.up)) * margin) / Math.tan(vertical) - z);
+    }
+    return across >= upright;
+  };
+  // A view as tall as it is wide many times over is decided by its width, and one that is nearly flat by its height.
+  let [low, high] = [width / 1000, width * 1000];
+  if (widthDecides(low)) return low;
+  for (let i = 0; i < HEIGHT_HALVINGS; i++) {
+    const middle = Math.sqrt(low * high);
+    if (widthDecides(middle)) high = middle;
+    else low = middle;
+  }
+  return high;
+}
+
 /** The fly may be drawn this share smaller to hold the way of what slides on, and no more. */
 export const MOST_SMALLER = 0.1;
 
