@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.1.0",
+  "schemaVersion": "1.2.0",
   "id": "pheasant-tail-nymph-bh",
   "defaultLocale": "en",
   "name": { "en": "Beadhead Pheasant Tail Nymph", "is": "Pheasant Tail með kúluhaus" },
@@ -117,6 +117,15 @@
       "text": {
         "en": "Whip finish behind the bead.",
         "is": "Gerðu endahnút aftan við kúluna."
+      }
+    },
+    {
+      "id": "cement",
+      "op": "head_cement",
+      "params": { "material": "head_cement_clear", "on": "whip" },
+      "text": {
+        "en": "Touch a tiny drop of head cement to the whip finish.",
+        "is": "Settu örlítinn dropa af hauslakki á endahnútinn."
       }
     }
   ]

@@ -209,8 +209,9 @@ describe.each(FLIES)("$file", ({ json }) => {
   });
 
   it("is the same with other ids for its steps, but for the fibers, whose seeds follow them", () => {
-    // A wing case names the step whose fibers it folds.
-    const steps = json.steps.map((step, i) => ({ ...step, id: `step_${i}`, params: { ...step.params, ...("tieIn" in step.params && { tieIn: `step_${json.steps.findIndex(({ id }) => id === step.params.tieIn)}` }) } }));
+    // A wing case names the step whose fibers it folds, and a head cement the one whose turns it goes on.
+    const again = (named: unknown) => `step_${json.steps.findIndex(({ id }) => id === named)}`;
+    const steps = json.steps.map((step, i) => ({ ...step, id: `step_${i}`, params: { ...step.params, ...("tieIn" in step.params && { tieIn: again(step.params.tieIn) }), ...("on" in step.params && { on: again(step.params.on) }) } }));
     const [first, second] = [open(json), open({ ...json, steps })];
     const changed = others(first.at(1), second.at(1)).filter((name) => name !== "still");
     for (const name of changed) expect(name).not.toMatch(/^\d+ 0 /);

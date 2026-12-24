@@ -115,6 +115,18 @@ function variant(file: string, change: (p: any) => void) {
   expect("wire wrap: the same 10 turns wound toward the eye", raw[PTN].steps[1].op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
 }
 
+/* ---------- a drop of head cement on a whip finish ---------- */
+
+{
+  const r = variant(PTN, () => {});
+  const last = raw[PTN].steps.at(-1);
+  expect("head cement: the Pheasant Tail as it is, whose last step puts a drop on its whip finish", last.op === "head_cement" && last.params.on === "whip" && r.ok && r.issues.length === 0, show(r.issues));
+}
+{
+  const r = variant(FRANCES, (p) => { p.steps.push({ id: "cement", op: "head_cement", params: { material: "head_cement_clear", on: p.steps.at(-1).id } }); });
+  expect("head cement: a drop on the whip finish of the Frances", raw[FRANCES].steps.at(-1).op === "whip_finish" && r.ok && r.issues.length === 0, show(r.issues));
+}
+
 /* ---------- inputs that must be rejected ---------- */
 
 function rejects(label: string, file: string, change: (p: any) => void, needle: string): void {
@@ -143,12 +155,28 @@ rejects("whip finish before any thread", FRANCES, (p) => { p.steps = [p.steps[8]
 rejects("wire wrap made of thread", PTN, (p) => { p.steps[1].params.material = "thread_8_0_black"; }, "wire_wrap cannot use");
 rejects("wire wrap whose turns would lie on each other", PTN, (p) => { p.steps[1].params.turns = 20; }, "steps.1.params.turns 20 turns of a wire 0.38 mm across would lie on each other");
 rejects("wire wrap with a key its shape does not have", PTN, (p) => { p.steps[1].params.pitch_mm = 0.4; }, "steps.1.params");
+rejects("head cement made of thread", PTN, (p) => { p.steps[11].params.material = "thread_8_0_black"; }, "head_cement cannot use a thread material; expected cement");
+rejects("head cement on a missing step", PTN, (p) => { p.steps[11].params.on = "nope"; }, 'steps.11.params.on no earlier step with id "nope"');
+rejects("head cement put on before the whip finish it names", PTN, (p) => { p.steps.splice(10, 0, p.steps.pop()); }, 'steps.10.params.on no earlier step with id "whip"');
+rejects("head cement on a step that is not a whip finish", PTN, (p) => { p.steps[11].params.on = "thorax"; }, 'step "thorax" is a herl_wrap; head cement goes on a whip_finish');
+rejects("head cement with a key its shape does not have", PTN, (p) => { p.steps[11].params.station = 0.08; }, "steps.11.params");
 rejects(
   "bead whose bore is smaller than the tube",
   FRANCES,
   (p) => { p.steps.unshift({ id: "bead", op: "bead", params: { material: "tungsten_bead_copper_3_0", station: 0 } }); },
   "will not slide",
 );
+
+/* ---------- a cement in the materials library ---------- */
+
+{
+  const cement = (change: object) => MaterialLibraryFile.safeParse({ schemaVersion: SCHEMA_VERSION, materials: { cement: { kind: "cement", label: { en: "Cement" }, darkens: 0.35, roughness: 0.25, ...change } } });
+  expect("materials: a cement that says how dark and how rough it is", cement({}).success);
+  const dark = cement({ darkens: 1.2 });
+  expect("rejects: a cement that takes more than all of the light", !dark.success && dark.error.issues[0]!.path.join(".") === "materials.cement.darkens", dark.success ? "" : dark.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+  const coloured = cement({ color: "#000000" });
+  expect("rejects: a cement with a key its shape does not have", !coloured.success && JSON.stringify(coloured.error.issues).includes("color"), coloured.success ? "" : coloured.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+}
 
 /* ---------- inputs that should pass with a warning ---------- */
 

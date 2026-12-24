@@ -5,9 +5,10 @@
  * grown on them with their fibers or their herl, what ties a body in, its free
  * end while it is wound and the turns that tie it off, the wire wound over a
  * body as a rib, the wing case folded over with its legs, the whip finish that
- * ties the fly off, the loose end the thread starts with, and a runner that
- * builds a pattern's steps one on another, seats the later ones against a bead,
- * or into its bore, and builds again only from a changed step on.
+ * ties the fly off, the drop of head cement on it, the loose end the thread
+ * starts with, and a runner that builds a pattern's steps one on another, seats
+ * the later ones against a bead, or into its bore, and builds again only from a
+ * changed step on.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -27,6 +28,19 @@ export {
   type KeepOutEdges,
 } from "./bead";
 export { BIND_PITCH, BIND_TURNS } from "./bind";
+export {
+  CEMENT_DONE,
+  cementAt,
+  FILM_MM,
+  headCement,
+  HELD_MM,
+  TOUCH_AT,
+  type CementCoat,
+  type CementMotion,
+  type CementPose,
+  type CementResult,
+  type HeadCementParams,
+} from "./cement";
 export {
   BARBULE_LENGTH_MM,
   BARBULE_POINTS,

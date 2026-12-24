@@ -5,9 +5,11 @@ import {
   bead,
   buildArmature,
   caughtUnder,
+  cementAt,
   fibersNow,
   fiberWrap,
   frameAtStation,
+  headCement,
   herlWrap,
   MAX_WRAP_SEGMENTS,
   pressedByTurns,
@@ -28,6 +30,7 @@ import {
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type CementPose,
   type FiberBundle,
   type FiberSet,
   type FiberWrapParams,
@@ -39,7 +42,7 @@ import {
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, LIBRARY_WIRE, materials, nymph, patterns, plasticTube, wireCases, withBeads, type Hook } from "./fixtures";
+import { armatureCases, hexTube, library, LIBRARY_BEAD, LIBRARY_CEMENT, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, LIBRARY_WIRE, materials, nymph, patterns, plasticTube, wireCases, withBeads, type Hook } from "./fixtures";
 import { turnOf } from "../src/trig";
 
 const bytes = (array: Float64Array | Float32Array | Uint32Array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength);
@@ -653,6 +656,26 @@ describe("determinism of a wire that is tied in and of the rib it becomes", () =
   });
 });
 
+describe("determinism of the head cement", () => {
+  const wetted = (g = buildArmature(nymph, "14")) => {
+    const whip = whipFinish({ station: 0.3, turns: 3 }, g, bareRadiusProfile(g), 0, materials, TAIL_THREAD);
+    return headCement({ material: LIBRARY_CEMENT, on: "whip" }, g, whip.over, 0, materials, whip);
+  };
+  const buffersOf = ({ coat, indices, over, motion }: ReturnType<typeof wetted>) => [coat.positions, coat.normals, coat.wet, indices, over.radii_mm, over.cornerRadii_mm, motion.feet, motion.faces, motion.thick_mm, motion.away_mm];
+
+  it("the same input gives byte-identical buffers, and so do its poses, whenever they are asked for and in whatever order", () => {
+    const first = wetted();
+    wetted(buildArmature(hexTube, "10mm"));
+    const second = wetted();
+    buffersOf(second).forEach((array, i) => expect(bytes(array).equals(bytes(buffersOf(first)[i]!)), `buffer ${i}`).toBe(true));
+    const poses: readonly CementPose[] = [{ touch: 0, spread: 0 }, { touch: 0.5, spread: 0 }, { touch: 1, spread: 0.1 }, { touch: 1, spread: 0.7 }, { touch: 1, spread: 1 }];
+    const back = [...poses].reverse().map((pose) => cementAt(second, pose)).reverse();
+    poses.map((pose) => cementAt(first, pose)).forEach((coat, i) => {
+      for (const key of ["positions", "normals", "wet"] as const) expect(bytes(coat[key]).equals(bytes(back[i]![key])), `pose ${i}: ${key}`).toBe(true);
+    });
+  });
+});
+
 describe("turnOf", () => {
   it("is how far round a place is, in turns from 0 to 1, to the last few bits of what sinCos was given", () => {
     for (let k = 0; k < 4096; k++) {
@@ -819,6 +842,17 @@ describe("speed", () => {
     for (const wound of [0.4, 2.5]) expect(median_ms(() => frame(wound))).toBeLessThan(10);
   });
 
+  it("puts head cement on the nymph's whip finish, and makes a frame of it, each in a part of a millisecond or two", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
+    const { steps } = stackSteps(pattern, g, materials);
+    const [whip, last] = [steps[10]!, steps[11]!];
+    if (whip.status !== "built" || whip.kind !== "whip") throw new Error("the nymph's whip finish is built");
+    if (last.status !== "built" || last.kind !== "cement") throw new Error("the nymph's head cement is built");
+    expect(median_ms(() => headCement({ material: LIBRARY_CEMENT, on: "whip" }, g, whip.whip.over, 0, materials, whip.whip))).toBeLessThan(5);
+    for (const pose of [{ touch: 0.5, spread: 0 }, { touch: 1, spread: 0.2 }]) expect(median_ms(() => cementAt(last.cement, pose))).toBeLessThan(5);
+  });
+
   it("ties in a wire and winds a rib, each in well under 50 ms, and makes one of its poses in a part of a frame", () => {
     const g = buildArmature(nymph, "14");
     const under = bareRadiusProfile(g);
@@ -860,7 +894,7 @@ describe("speed", () => {
     expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(90_000);
   });
 
-  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 6,800 of them and its whip finish 1,200, and the end its thread starts with 236 more until that is trimmed", () => {
+  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 6,800 of them, its whip finish 1,200 and its head cement 2,160, and the end its thread starts with 236 more until that is trimmed, and the drop of cement 528 until it has sunk in", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const triangles = ({ barbs, barbules }: FiberBundle) => 4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount);
@@ -880,6 +914,8 @@ describe("speed", () => {
       // The legs that go under it and the herl beside it are the wing case's and the thorax's own fibers, in other places.
       if (outcome.kind === "whip") all += outcome.whip.geometry.indices.length / 3;
       if (outcome.kind === "whip") expect(outcome.whip.geometry.indices.length / 3).toBe(1200);
+      if (outcome.kind === "cement") all += outcome.cement.indices.length / 3;
+      if (outcome.kind === "cement") expect([outcome.cement.filmIndexCount / 3, outcome.cement.indices.length / 3]).toEqual([2160, 2160 + 528]);
       if (outcome.kind === "thread") expect(outcome.start!.cord.indices.length / 3).toBe(236);
     }
     expect(copper).toBe(2108 + 4676);
@@ -894,7 +930,7 @@ describe("speed", () => {
     }
   });
 
-  it("builds the nymph's bead, coil, thread, tail, wire, two shells, rib, bunch, wing case and whip finish, fibers and all, as the step runner does, in under 50 ms", () => {
+  it("builds the nymph's bead, coil, thread, tail, wire, two shells, rib, bunch, wing case, whip finish and head cement, fibers and all, as the step runner does, in under 50 ms", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const build = () => stackSteps(pattern, g, materials);

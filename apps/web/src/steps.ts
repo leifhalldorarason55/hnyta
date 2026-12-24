@@ -35,6 +35,7 @@ export const OP_NAME: { readonly [Op in Step["op"]]: MessageKey } = {
   hackle_collar: "op.hackle_collar",
   wing_case: "op.wing_case",
   whip_finish: "op.whip_finish",
+  head_cement: "op.head_cement",
 };
 
 /** What the list says of a step, while not every step is drawn (stateLine). */
@@ -77,8 +78,14 @@ export function materialOf(step: Step, materials: MaterialLibrary): string | und
   return id !== undefined && Object.prototype.hasOwnProperty.call(materials, id) ? id : undefined;
 }
 
-/** The stations a step is tied at, as the pattern gives them: the first and the last of its span, or one station twice. What is tied in with a tag end is bound as far as that goes. */
-export function stationsOf({ params }: Step): readonly [number, number] {
+/** The stations a step is tied at, as the pattern gives them: the first and the last of its span, or one station twice. What is tied in with a tag end is bound as far as that goes, and a head cement goes where the whip finish is that it names among `steps`, the pattern's. */
+export function stationsOf({ params }: Step, steps: readonly Step[]): readonly [number, number] {
+  if ("on" in params) {
+    // The schema's checks hold it to be there.
+    const whip = steps.find(({ id }) => id === params.on);
+    if (whip?.op !== "whip_finish") throw new Error(`a head cement goes on a whip_finish, and "${params.on}" is none of the pattern's`);
+    return [whip.params.station, whip.params.station];
+  }
   const [a, b] = "station" in params ? [params.station, ("tagTo" in params ? params.tagTo : undefined) ?? params.station] : [params.from, params.to];
   return [Math.min(a, b), Math.max(a, b)];
 }
@@ -229,6 +236,8 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   bind: "play.at.bind",
   lead: "play.at.lead",
   trim: "play.at.trim",
+  touch: "play.at.touch",
+  spread: "play.at.spread",
 };
 
 /** What the progress slider says of the step going on: which it is, and how far it is, in turns for what is wound, grown, bound, taken ahead or tied down and as a share for every other move. `names` is stepNames' for the pattern's steps. */

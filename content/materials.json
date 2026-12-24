@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.2.0",
   "note": "All dimensions and colors are illustrative placeholders. Icelandic labels are drafts and need review by a tier.",
   "materials": {
     "thread_8_0_black": {
@@ -104,6 +104,12 @@
       "barbLength_mm": [6, 9],
       "barbsPerMm": 4,
       "colorRamp": ["#a8672c", "#d39a55"]
+    },
+    "head_cement_clear": {
+      "kind": "cement",
+      "label": { "en": "Head cement, clear", "is": "Hauslakk, glært" },
+      "darkens": 0.35,
+      "roughness": 0.25
     }
   }
 }

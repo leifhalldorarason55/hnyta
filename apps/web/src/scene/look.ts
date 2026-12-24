@@ -125,6 +125,14 @@ export const bodyGlass = (color: string): GlassLook => ({ color: darker(longHex(
 export const threadGlass = (color: string): GlassLook => ({ color: longHex(color), face: 0.35, rim: 0.85 });
 
 /**
+ * How much of the light behind a drop of head cement in the air it takes, from 0
+ * to 1, where one looks straight at it and how much more at its rim. It has no
+ * colour of its own. Chosen by eye: on the light stage a drop with less of a rim
+ * is hard to find, and one with a stronger face is no longer clear.
+ */
+export const DROP_FILM = { face: 0.06, rim: 0.6 } as const;
+
+/**
  * The hemisphere light: the colour of the light from above, the colour from
  * below, and how strong it is. The scene's light and the sky that metal
  * reflects (SKY) are both made from these, so the two cannot drift apart.

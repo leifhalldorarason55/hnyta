@@ -4,6 +4,7 @@ import {
   beadFrameAt,
   buildArmature,
   caughtUnder,
+  cementAt,
   ENDS,
   LEAD_TURNS,
   pressedByTurns,
@@ -173,6 +174,8 @@ function overOf(outcome: Built): RadiusProfile {
       return outcome.wrap.over;
     case "whip":
       return outcome.whip.over;
+    case "cement":
+      return outcome.cement.over;
     case "bead":
       return outcome.bead.over;
     case "tail":
@@ -268,6 +271,12 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         const { whip } = outcome;
         const material = materials[whip.material];
         if (material?.kind === "thread") layers.push({ kind: "thread", key, step, wrap: whip.geometry, radiusAt: radiusOf(whip.over), color: material.color, covers: threadCovers(geometry, before, whip) });
+        break;
+      }
+      case "cement": {
+        const { cement } = outcome;
+        const material = materials[cement.material];
+        if (material?.kind === "cement") layers.push({ kind: "cement", key, step, cement, at: (pose) => cementAt(cement, pose), radiusAt: radiusOf(cement.over), finish: { darkens: material.darkens, roughness: material.roughness } });
         break;
       }
       case "bead": {

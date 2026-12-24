@@ -50,6 +50,8 @@ import {
   SLIDER_STEP,
   sliderMoved,
   SPEEDS,
+  SPREAD_S,
+  spreadOver,
   START_SPEED,
   stepShown,
   TAKE_S,
@@ -58,6 +60,8 @@ import {
   TIE_S_PER_TURN,
   tieDown,
   timelineOf,
+  TOUCH_S,
+  touchOn,
   TRIM_S,
   trimOff,
   turnOf,
@@ -402,11 +406,18 @@ describe("the timeline of a pattern", () => {
     expect([BRING_S, TAKE_S, RIB_TURNS_PER_SECOND]).toEqual([1.2, 0.6, 2]);
   });
 
+  it("the paces of a head cement: its drop is brought in 0.8 s, as a coil is pushed, and spreads in 1.8 s", () => {
+    expect([touchOn(), spreadOver()]).toEqual([
+      { move: "touch", duration_s: 0.8, turns: 0, eased: true },
+      { move: "spread", duration_s: 1.8, turns: 0, eased: true },
+    ]);
+  });
+
   it("the pace of a whip finish: 1.5 turns a second, slower than any other thread", () => {
     expect(WHIP_TURNS_PER_SECOND).toBe(1.5);
   });
 
-  it("the Pheasant Tail Nymph: the bead slides on, the lead is wound and pushed in, the thread is wound, the tail is laid on and pinned, the wire is brought to its place and bound, the abdomen is tied in, the thread taken ahead, its free end taken up and wound, tied off and trimmed, the wire is taken up and wound, the wing case's fibers are laid on and pinned, the thorax goes on as the abdomen does, the case is folded over, tied down and its tips set, and the whip finish is wound, in 55.6 s", () => {
+  it("the Pheasant Tail Nymph: the bead slides on, the lead is wound and pushed in, the thread is wound, the tail is laid on and pinned, the wire is brought to its place and bound, the abdomen is tied in, the thread taken ahead, its free end taken up and wound, tied off and trimmed, the wire is taken up and wound, the wing case's fibers are laid on and pinned, the thorax goes on as the abdomen does, the case is folded over, tied down and its tips set, the whip finish is wound, and the drop of head cement is brought to it and spreads, in 58.8 s", () => {
     expect(movesOf(nymphs)).toEqual([
       [0, ["slide"]],
       [1, ["wind", "push"]],
@@ -419,12 +430,13 @@ describe("the timeline of a pattern", () => {
       [8, ["lay", "bind", "lead", "take", "grow", "tie", "trim"]],
       [9, ["fold", "tie", "set"]],
       [10, ["wind"]],
+      [11, ["touch", "spread"]],
     ]);
     const lead_s = totalTurnsOf(nymphSteps[1]) / 3;
     const thread_s = totalTurnsOf(nymphSteps[2]) / 5;
     expect(lead_s).toBeCloseTo(3.38, 2);
     expect(thread_s).toBeCloseTo(7.35, 2);
-    const [bead, lead, thread, tail, wire, abdomen, rib, bunch, thorax, wing, whip] = nymphs.parts;
+    const [bead, lead, thread, tail, wire, abdomen, rib, bunch, thorax, wing, whip, cement] = nymphs.parts;
     expect([bead!.start_s, bead!.end_s]).toEqual([0, 2]);
     expect(lead!.start_s).toBeCloseTo(2.6, 12);
     expect(lead!.end_s).toBeCloseTo(2.6 + lead_s + 0.8, 12);
@@ -454,9 +466,11 @@ describe("the timeline of a pattern", () => {
     // Its 4 turns go at 1.5 a second, slower than any other thread.
     expect(whip!.start_s).toBeCloseTo(wing!.end_s + 0.6, 12);
     expect(whip!.end_s).toBeCloseTo(wing!.end_s + 0.6 + 4 / 1.5, 12);
+    expect(cement!.start_s).toBeCloseTo(whip!.end_s + 0.6, 12);
+    expect(cement!.end_s).toBeCloseTo(whip!.end_s + 0.6 + 0.8 + 1.8, 12);
     // No pause after the last step: the hold follows.
-    expect(nymphs.total_s).toBe(whip!.end_s);
-    expect(nymphs.total_s).toBeCloseTo(55.57, 2);
+    expect(nymphs.total_s).toBe(cement!.end_s);
+    expect(nymphs.total_s).toBeCloseTo(58.77, 2);
   });
 
   it("a body goes on by the ties it has: one with no thread in hand grows and no more, and one with no room for a free end is not taken up or trimmed", () => {
@@ -566,7 +580,7 @@ describe("how far each part is", () => {
     const at = (time_s: number) => revealAt(nymphs, progressAt(nymphs, time_s));
     const lead_s = totalTurnsOf(nymphSteps[1]) / 3;
     const [bare, done] = [0, 1].map((share) => ({ lay: share, bind: share, lead: share, take: share, grow: share, tie: share, trim: share }));
-    const later = [{ lay: 0, wind: 0 }, bare, { fold: 0, tie: 0, set: 0 }, { wind: 0 }];
+    const later = [{ lay: 0, wind: 0 }, bare, { fold: 0, tie: 0, set: 0 }, { wind: 0 }, { touch: 0, spread: 0 }];
     const ribbed = [{ take: 0, wind: 0 }, ...later];
     const body = [{ bring: 0, wind: 0 }, bare, ...ribbed];
     const rest = [{ lay: 0, wind: 0 }, ...body];
@@ -609,15 +623,19 @@ describe("how far each part is", () => {
     expect(at(nymphs.parts[8]!.start_s + 3.4 + 1.2).slice(4)).toEqual([...tied, { ...done, grow: expect.closeTo(0.5, 12), tie: 0, trim: 0 }, ...later.slice(2)]);
     // The wing case half folded over, then with one of its two turns on, and then with its tips half way.
     const wing_s = nymphs.parts[9]!.start_s;
-    expect(at(wing_s + 0.75).slice(4)).toEqual([...tied, done, { fold: expect.closeTo(0.5, 12), tie: 0, set: 0 }, { wind: 0 }]);
-    expect(at(wing_s + 1.5 + 0.3).slice(4)).toEqual([...tied, done, { fold: 1, tie: expect.closeTo(0.5, 12), set: 0 }, { wind: 0 }]);
-    expect(at(wing_s + 2.1 + 0.5).slice(4)).toEqual([...tied, done, { fold: 1, tie: 1, set: expect.closeTo(0.5, 12) }, { wind: 0 }]);
+    expect(at(wing_s + 0.75).slice(4)).toEqual([...tied, done, { fold: expect.closeTo(0.5, 12), tie: 0, set: 0 }, ...later.slice(3)]);
+    expect(at(wing_s + 1.5 + 0.3).slice(4)).toEqual([...tied, done, { fold: 1, tie: expect.closeTo(0.5, 12), set: 0 }, ...later.slice(3)]);
+    expect(at(wing_s + 2.1 + 0.5).slice(4)).toEqual([...tied, done, { fold: 1, tie: 1, set: expect.closeTo(0.5, 12) }, ...later.slice(3)]);
     // The whip finish with one of its four turns on.
-    expect(at(nymphs.parts[10]!.start_s + 1 / 1.5).slice(4)).toEqual([...tied, done, { fold: 1, tie: 1, set: 1 }, { wind: expect.closeTo(0.25, 12) }]);
-    expect(revealAt(nymphs, 1)).toEqual([{ slide: 1 }, { wind: 1, push: 1 }, { wind: 1 }, { lay: 1, wind: 1 }, ...tied, done, { fold: 1, tie: 1, set: 1 }, { wind: 1 }]);
+    expect(at(nymphs.parts[10]!.start_s + 1 / 1.5).slice(4)).toEqual([...tied, done, { fold: 1, tie: 1, set: 1 }, { wind: expect.closeTo(0.25, 12) }, { touch: 0, spread: 0 }]);
+    // The drop of cement half way to it, and then half spread.
+    const cement_s = nymphs.parts[11]!.start_s;
+    expect(at(cement_s + 0.4).slice(10)).toEqual([{ wind: 1 }, { touch: expect.closeTo(0.5, 12), spread: 0 }]);
+    expect(at(cement_s + 0.8 + 0.9).slice(10)).toEqual([{ wind: 1 }, { touch: 1, spread: expect.closeTo(0.5, 12) }]);
+    expect(revealAt(nymphs, 1)).toEqual([{ slide: 1 }, { wind: 1, push: 1 }, { wind: 1 }, { lay: 1, wind: 1 }, ...tied, done, { fold: 1, tie: 1, set: 1 }, { wind: 1 }, { touch: 1, spread: 1 }]);
   });
 
-  it("a slide, a push, a tail laid on, a wire brought or taken up, a fold and tips being set start and stop gently, and winding, growing and tying down go at an even pace", () => {
+  it("a slide, a push, a tail laid on, a wire brought or taken up, a fold, tips being set and a drop brought and spreading start and stop gently, and winding, growing and tying down go at an even pace", () => {
     const one = partsOf([slideOn()]);
     const slid = (share: number) => revealAt(one, share)[0]!.slide!;
     expect([slid(0), slid(0.5), slid(1)]).toEqual([0, 0.5, 1]);
@@ -635,6 +653,8 @@ describe("how far each part is", () => {
     expect(revealAt(partsOf([takeUp()]), 0.25)[0]!.take).toBeCloseTo(0.15625, 12);
     expect(revealAt(partsOf([foldOver()]), 0.25)[0]!.fold).toBeCloseTo(0.15625, 12);
     expect(revealAt(partsOf([setTips()]), 0.25)[0]!.set).toBeCloseTo(0.15625, 12);
+    expect(revealAt(partsOf([touchOn()]), 0.25)[0]!.touch).toBeCloseTo(0.15625, 12);
+    expect(revealAt(partsOf([spreadOver()]), 0.25)[0]!.spread).toBeCloseTo(0.15625, 12);
     for (const share of [0.01, 0.3, 0.77]) expect(revealAt(partsOf([tieDown(2)]), share)[0]!.tie).toBeCloseTo(share, 12);
     const wound = partsOf([windOn(12.5, 3)]);
     for (const share of [0.01, 0.3, 0.77]) expect(revealAt(wound, share)[0]!.wind).toBeCloseTo(share, 12);
@@ -661,15 +681,16 @@ describe("how far each part is", () => {
     expect(isOn({ wind: 0.4, push: 0 })).toBe(true);
     expect([isOn({ grow: 0 }), isOn({ grow: 1e-6 })]).toEqual([false, true]);
     expect([isOn({ fold: 0, tie: 0, set: 0 }), isOn({ fold: 1e-6, tie: 0, set: 0 })]).toEqual([false, true]);
-    /** The nymph's eleven parts, the first so many of them on. */
+    /** The nymph's twelve parts, the first so many of them on. */
     const first = (count: number) => nymphs.parts.map((_, i) => i < count);
-    expect(nymphs.parts).toHaveLength(11);
+    expect(nymphs.parts).toHaveLength(12);
     expect(revealAt(nymphs, 0).map(isOn)).toEqual(first(0));
     expect(revealAt(nymphs, startOf(nymphs, 1)).map(isOn)).toEqual(first(1));
     expect(revealAt(nymphs, startOf(nymphs, 1) + 1e-4).map(isOn)).toEqual(first(2));
     expect(revealAt(nymphs, startOf(nymphs, 5)).map(isOn)).toEqual(first(5));
     expect(revealAt(nymphs, startOf(nymphs, 9)).map(isOn)).toEqual(first(9));
     expect(revealAt(nymphs, startOf(nymphs, 10)).map(isOn)).toEqual(first(10));
+    expect(revealAt(nymphs, startOf(nymphs, 11)).map(isOn)).toEqual(first(11));
   });
 
   it("two threads, one after another in the order given, each take their time by their turns", () => {
@@ -781,7 +802,7 @@ describe("which step is going on", () => {
 
   it("says which move is going on and how far it has gone, and during a pause the last one made", () => {
     const at = (time_s: number) => whereAt(nymphs, progressAt(nymphs, time_s))!;
-    const [bead, lead, thread, tail, wire, abdomen, rib, bunch, thorax, wing, whip] = nymphs.parts as [Part, Part, Part, Part, Part, Part, Part, Part, Part, Part, Part];
+    const [bead, lead, thread, tail, wire, abdomen, rib, bunch, thorax, wing, whip, cement] = nymphs.parts as [Part, Part, Part, Part, Part, Part, Part, Part, Part, Part, Part, Part];
     expect(at(0)).toMatchObject({ step: 0, move: "slide", moved: 0 });
     // As far as the bead has moved, which is less than the time it has taken: it starts gently.
     expect(at(0.5)).toMatchObject({ move: "slide", moved: revealAt(nymphs, progressAt(nymphs, 0.5))[0]!.slide });
@@ -833,7 +854,12 @@ describe("which step is going on", () => {
     expect(at(wing.end_s - SET_S / 2)).toMatchObject({ step: 9, move: "set", moved: expect.closeTo(0.5, 12) });
     expect(at(wing.end_s + 0.3)).toMatchObject({ step: 9, move: "set", moved: 1 });
     expect(at(whip.start_s)).toMatchObject({ step: 10, move: "wind", moved: 0 });
-    expect(whereAt(nymphs, 1)).toMatchObject({ step: 10, move: "wind", moved: 1 });
+    expect(at(whip.end_s + 0.3)).toMatchObject({ step: 10, move: "wind", moved: 1 });
+    // The drop has touched the thread before it begins to spread.
+    expect(at(cement.start_s)).toMatchObject({ step: 11, move: "touch", moved: 0 });
+    expect(at(cement.start_s + TOUCH_S)).toMatchObject({ step: 11, move: "touch", moved: 1 });
+    expect(at(cement.start_s + TOUCH_S + SPREAD_S / 2)).toMatchObject({ step: 11, move: "spread", moved: expect.closeTo(0.5, 12) });
+    expect(whereAt(nymphs, 1)).toMatchObject({ step: 11, move: "spread", moved: 1 });
   });
 
   it("counts the turns of the move going on alone, and while none goes round, those of the next one that does, or else of the last that did", () => {
@@ -1163,7 +1189,7 @@ describe("starting the step again", () => {
   it("after the fly was at rest, is the last step's again once Back has led to it", () => {
     for (const reducedMotion of [false, true]) {
       const back = nextPlay(atRest, { type: "step", way: -1, timeline: nymphs, reducedMotion });
-      expect(repeat(back)).toEqual(playing(startOf(nymphs, 10)));
+      expect(repeat(back)).toEqual(playing(startOf(nymphs, 11)));
     }
   });
 });
@@ -1219,11 +1245,11 @@ describe("Back and Next", () => {
 
   it("under reduced motion, Next shows one more step finished, from the bare hook to the last, and then the fly at rest", () => {
     let state = paused(0);
-    for (const part of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    for (const part of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
       state = step(state, 1, nymphs, true);
       expect(state).toEqual(paused(endOf(nymphs, part)));
       expect(whereAt(nymphs, state.progress)).toMatchObject({ part, share: 1 });
-      expect(revealAt(nymphs, state.progress).map(isOn)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => i <= part));
+      expect(revealAt(nymphs, state.progress).map(isOn)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => i <= part));
     }
     expect(state).toEqual(paused(1));
     expect(step(state, 1, nymphs, true)).toEqual(atRest);
@@ -1231,10 +1257,10 @@ describe("Back and Next", () => {
 
   it("under reduced motion, Back shows the last step finished, then one fewer each time, to the bare hook", () => {
     let state = atRest;
-    for (const part of [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]) {
+    for (const part of [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]) {
       state = step(state, -1, nymphs, true);
       expect(state).toEqual(paused(endOf(nymphs, part)));
-      expect(revealAt(nymphs, state.progress).map(isOn)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => i <= part));
+      expect(revealAt(nymphs, state.progress).map(isOn)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => i <= part));
     }
     state = step(state, -1, nymphs, true);
     expect(state).toEqual(paused(0));
@@ -1314,7 +1340,7 @@ describe("what the page shows of where the tying is", () => {
           for (const state of [playing(progress), paused(progress)]) expect(hereAt(nymphs, state, reducedMotion).step).toBe(step);
         }
       });
-      expect(hereAt(nymphs, playing(1, 0.7), reducedMotion).step).toBe(10);
+      expect(hereAt(nymphs, playing(1, 0.7), reducedMotion).step).toBe(11);
       expect(hereAt(nymphs, atRest, reducedMotion)).toEqual({ step: null, bare: false, back: true, next: false });
       expect(hereAt(inTurn([]), playing(0), reducedMotion)).toEqual({ step: null, bare: false, back: false, next: false });
     }
@@ -1387,12 +1413,12 @@ describe("the slider's arrow keys", () => {
     return stops;
   };
 
-  it("on the nymph: ten notches along the slide, one for each turn of lead, ten along its push, one for each turn of thread, ten as the tail is laid on, one for each turn of its pinning thread, the same as the wire is brought to its place and bound, ten as the pheasant tail is laid on, one for each turn that binds it, for each that is taken ahead, ten as its free end is taken up, one for each turn of it and for each that ties it off, and ten as it is trimmed, ten as the wire is taken up and one for each turn of the rib, ten and five for the wing case's fibers, the same for the herl, ten as the case is folded over, one for each turn that ties it down and ten as its tips are set, and one for each turn of the whip finish", () => {
+  it("on the nymph: ten notches along the slide, one for each turn of lead, ten along its push, one for each turn of thread, ten as the tail is laid on, one for each turn of its pinning thread, the same as the wire is brought to its place and bound, ten as the pheasant tail is laid on, one for each turn that binds it, for each that is taken ahead, ten as its free end is taken up, one for each turn of it and for each that ties it off, and ten as it is trimmed, ten as the wire is taken up and one for each turn of the rib, ten and five for the wing case's fibers, the same for the herl, ten as the case is folded over, one for each turn that ties it down and ten as its tips are set, one for each turn of the whip finish, and ten as the drop of cement is brought and ten as it spreads", () => {
     expect(NOTCHES_PER_MOVE).toBe(10);
     const stops = walk(nymphs, 1);
-    expect(stops).toHaveLength(10 + 11 + 10 + 37 + 10 + 5 + 10 + 19 + (10 + 5 + 5 + 10 + 8 + 3 + 10) + 10 + 6 + 10 + 5 + (10 + 5 + 3 + 10 + 4 + 3 + 10) + 10 + 2 + 10 + 4);
+    expect(stops).toHaveLength(10 + 11 + 10 + 37 + 10 + 5 + 10 + 19 + (10 + 5 + 5 + 10 + 8 + 3 + 10) + 10 + 6 + 10 + 5 + (10 + 5 + 3 + 10 + 4 + 3 + 10) + 10 + 2 + 10 + 4 + 10 + 10);
     const said = stops.map((progress) => whereAt(nymphs, progress)!);
-    expect(said.map(({ step }) => step)).toEqual([...Array(10).fill(0), ...Array(21).fill(1), ...Array(37).fill(2), ...Array(15).fill(3), ...Array(29).fill(4), ...Array(51).fill(5), ...Array(16).fill(6), ...Array(15).fill(7), ...Array(45).fill(8), ...Array(22).fill(9), ...Array(4).fill(10)]);
+    expect(said.map(({ step }) => step)).toEqual([...Array(10).fill(0), ...Array(21).fill(1), ...Array(37).fill(2), ...Array(15).fill(3), ...Array(29).fill(4), ...Array(51).fill(5), ...Array(16).fill(6), ...Array(15).fill(7), ...Array(45).fill(8), ...Array(22).fill(9), ...Array(4).fill(10), ...Array(20).fill(11)]);
     expect(said.slice(10, 21).map(({ turn }) => turn)).toEqual(Array.from({ length: 11 }, (_, k) => k + 1));
     expect(said.slice(31, 68).map(({ turn }) => turn)).toEqual(Array.from({ length: 37 }, (_, k) => k + 1));
     expect(said.slice(68, 78).map(({ move, turn }) => [move, turn])).toEqual(Array(10).fill(["lay", 0]));
@@ -1415,7 +1441,7 @@ describe("the slider's arrow keys", () => {
     expect(said.slice(179, 189).map(({ move, turn }) => [move, turn])).toEqual(Array(10).fill(["lay", 0]));
     expect(said.slice(189, 194).map(({ turn }) => turn)).toEqual([1, 2, 3, 4, 5]);
     expect(said.slice(194, 239).map(({ move, turn, turns }) => [move, turn, turns])).toEqual(inBody(3, 4));
-    expect(said.slice(239).map(({ move, turn }) => [move, turn])).toEqual([...Array(10).fill(["fold", 0]), ["tie", 1], ["tie", 2], ...Array(10).fill(["set", 2]), ["wind", 1], ["wind", 2], ["wind", 3], ["wind", 4]]);
+    expect(said.slice(239).map(({ move, turn }) => [move, turn])).toEqual([...Array(10).fill(["fold", 0]), ["tie", 1], ["tie", 2], ...Array(10).fill(["set", 2]), ["wind", 1], ["wind", 2], ["wind", 3], ["wind", 4], ...Array(10).fill(["touch", 0]), ...Array(10).fill(["spread", 0])]);
     // The slide's are even in time.
     for (let k = 1; k <= 10; k++) expect(secondsAt(nymphs, stops[k - 1]!)).toBeCloseTo(k / 5, 12);
   });

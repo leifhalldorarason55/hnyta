@@ -28,7 +28,7 @@ import {
   type StepOutcome,
   type TieOff,
 } from "../src/index";
-import { accepted, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, materials, nymph, NYMPH_BEAD, patterns, withBeads } from "./fixtures";
+import { accepted, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, materials, nymph, NYMPH_BEAD, NYMPH_TO_WHIP as NYMPH, withBeads } from "./fixtures";
 
 const THREAD = "thread_8_0_black";
 /** The size 14 hook's tying length and bare radius, the thread's width and thickness, a fiber's radius, and how far apart two samples of the surface are. */
@@ -65,7 +65,6 @@ const same = (a: Float32Array, b: Float32Array): boolean => a.length === b.lengt
 /** The samples of a surface that are not another's. */
 const changed = (before: RadiusProfile, after: RadiusProfile): number[] => [...after.radii_mm.keys()].filter((i) => before.radii_mm[i] !== after.radii_mm[i] || before.cornerRadii_mm[i] !== after.cornerRadii_mm[i]);
 
-const NYMPH = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
 type Body = Extract<StepOutcome, { kind: "shell" }>;
 /** The nymph with its own bead or another, in its own size or another, its steps as built. */
 const nymphWith = (bead = NYMPH_BEAD, size = "14", lib: MaterialLibrary = materials) => {

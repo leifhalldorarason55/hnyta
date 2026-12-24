@@ -2,6 +2,7 @@ import type { Texture } from "three";
 import type { Reveal, Timeline } from "../play";
 import { makeBead, type SceneBead } from "./BeadMesh";
 import { makeBody, type SceneBody } from "./BodyMesh";
+import { makeCement, type SceneCement } from "./CementMesh";
 import type { Drawn } from "./drawn";
 import { makeRib, type SceneRib } from "./RibMesh";
 import { makeShell, type SceneShell } from "./ShellMesh";
@@ -12,7 +13,7 @@ import { makeWingCase, type SceneWingCase } from "./WingCaseMesh";
 import { makeWire, type SceneWire } from "./WireMesh";
 
 /** One built step, as the scene draws it. */
-export type SceneLayer = SceneBead | SceneWire | SceneThread | SceneTail | SceneTiedWire | SceneShell | SceneBody | SceneRib | SceneWingCase;
+export type SceneLayer = SceneBead | SceneWire | SceneThread | SceneTail | SceneTiedWire | SceneShell | SceneBody | SceneRib | SceneWingCase | SceneCement;
 
 /** Makes a layer ready to draw. `sky` is what the metal ones reflect. */
 export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
@@ -35,6 +36,8 @@ export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
       return makeRib(layer, sky);
     case "wing_case":
       return makeWingCase(layer);
+    case "cement":
+      return makeCement(layer);
     default:
       // A new kind of layer does not compile until it is drawn here.
       return layer satisfies never;

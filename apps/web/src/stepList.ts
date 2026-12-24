@@ -19,9 +19,9 @@ export interface ListItem {
 
 /**
  * How far the list is scrolled when it opens: so that the step being tied is
- * in its middle, or as near to it as the list's ends allow. A list of eleven
- * steps is three times as tall as what shows of it on a phone, and opened at
- * its top it would hide a step from the middle on.
+ * in its middle, or as near to it as the list's ends allow. A list of twelve
+ * steps is two and a half times as tall as what shows of it on a phone, and
+ * opened at its top it would hide a step from the middle on.
  */
 export function scrollOnOpen({ height, content }: ListBox, current: ListItem): number {
   const middle = current.top + current.height / 2 - height / 2;

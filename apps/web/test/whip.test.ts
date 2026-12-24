@@ -25,6 +25,9 @@ import { makeThread } from "../src/scene/ThreadMesh";
 import { makeWingCase } from "../src/scene/WingCaseMesh";
 import { bodyParts, type Drawable } from "./bodyParts";
 
+/** The nymph's own steps as far as its whip finish: the head cement on it is another step's, and is refused where these tests leave the whip finish out. */
+const STEPS = nymphJson.steps.filter(({ op }) => op !== "head_cement");
+
 type Steps = readonly { readonly id: string; readonly op: string; readonly params: object }[];
 /** The nymph with these steps, as the scene draws it. */
 const sceneOf = (steps: Steps): ScenePattern => {
@@ -33,7 +36,7 @@ const sceneOf = (steps: Steps): ScenePattern => {
   if (!entry?.ok) throw new Error("the nymph loads");
   return scenePatternOf(entry, content.materials);
 };
-const nymph = sceneOf(nymphJson.steps);
+const nymph = sceneOf(STEPS);
 const { layers, timeline, steps } = nymph;
 const layerOf = <K extends SceneLayer["kind"]>(kind: K, step: number, from = nymph) => from.layers.find((layer): layer is Extract<SceneLayer, { kind: K }> => layer.kind === kind && layer.step === step)!;
 /** Steps 9, 10 and 11 of the nymph: the herl, the wing case, and the whip finish. */
@@ -136,7 +139,7 @@ describe("the turns of a whip finish made ready to draw", () => {
     faces.geometry.addEventListener("dispose", () => freed++);
     drawn.dispose();
     expect(freed).toBe(1);
-    const flat = sceneOf(nymphJson.steps.slice(0, 3));
+    const flat = sceneOf(STEPS.slice(0, 3));
     const { start, ...without } = layerOf("thread", 2, flat);
     expect(start).toBeDefined();
     const plain = makeThread(without);
@@ -199,7 +202,7 @@ describe("the legs under a whip finish", () => {
   });
 
   it("are left alone where no whip finish holds them", () => {
-    const without = sceneOf(nymphJson.steps.filter(({ op }) => op !== "whip_finish"));
+    const without = sceneOf(STEPS.filter(({ op }) => op !== "whip_finish"));
     const alone = layerOf("wing_case", 9, without);
     expect(alone).not.toHaveProperty("changedBy");
     expect(same(alone.at(WING_DONE, 1).fibers.barbs.positions, wingCase.fibers.barbs.positions)).toBe(true);
@@ -257,7 +260,7 @@ describe("the herl beside a whip finish", () => {
   });
 
   it("is pressed by the whip finish alone where there is no wing case, and by each of two whip finishes from where the one before left it", () => {
-    const own = nymphJson.steps.filter(({ id }) => !["wingcase_tiein", "wingcase"].includes(id));
+    const own = STEPS.filter(({ id }) => !["wingcase_tiein", "wingcase"].includes(id));
     const last = own.at(-1)!;
     const scene = sceneOf([...own, { ...last, id: "again", params: { ...last.params, turns: 6 } }]);
     const [body, first, second] = [layerOf("body", 7, scene), whipOf(scene, 8), whipOf(scene, 9)];
@@ -269,7 +272,7 @@ describe("the herl beside a whip finish", () => {
   });
 
   it("is the abdomen's fibers just as well, once the rib has laid them down: a whip finish wound over them goes on from the rib", () => {
-    const scene = sceneOf([...nymphJson.steps.slice(0, 7), { id: "whip", op: "whip_finish", params: { station: 0.7, turns: 4 } }]);
+    const scene = sceneOf([...STEPS.slice(0, 7), { id: "whip", op: "whip_finish", params: { station: 0.7, turns: 4 } }]);
     const [body, whip, rib] = [layerOf("body", 5, scene), whipOf(scene, 7), scene.steps[6]!];
     if (rib.status !== "built" || rib.kind !== "rib") throw new Error("the nymph's seventh step is its rib");
     expect(body.changedBy).toEqual([5, 6, 7]);
@@ -283,7 +286,7 @@ describe("the herl beside a whip finish", () => {
 
   it("follows a rib alone where a wing case is folded over the same body after it, a known limit, and its own tie-off and the whip finish all the same", () => {
     const over = { id: "over_herl", op: "rib_helix", params: { material: "copper_wire_small", from: 0.4, to: 0.1, turns: 3 } };
-    const scene = sceneOf([...nymphJson.steps.slice(0, 9), over, ...nymphJson.steps.slice(9)]);
+    const scene = sceneOf([...STEPS.slice(0, 9), over, ...STEPS.slice(9)]);
     const [body, rib, folded] = [layerOf("body", 8, scene), scene.steps[9]!, scene.steps[10]!];
     if (rib.status !== "built" || rib.kind !== "rib" || folded.status !== "built" || folded.kind !== "wing_case") throw new Error("the rib and the wing case should be built");
     expect([rib, folded].map(({ presses }) => presses.some(({ step }) => step === 8))).toEqual([true, true]);
