@@ -114,6 +114,44 @@ describe("a wire wrap that gives its turns", () => {
   });
 });
 
+describe("a drop of head cement on a whip finish", () => {
+  it("the Pheasant Tail as it is, whose last step puts one on its whip finish", () => {
+    expect(raw[PTN].steps).toHaveLength(12);
+    expect(raw[PTN].steps[11]).toMatchObject({ op: "head_cement", params: { material: "head_cement_clear", on: "whip" } });
+    expect(raw[PTN].steps[10]).toMatchObject({ id: "whip", op: "whip_finish" });
+    const r = variant(PTN, () => {});
+    expect(r.ok, show(r.issues)).toBe(true);
+    expect(r.issues, show(r.issues)).toEqual([]);
+  });
+
+  it("on the whip finish of the Frances", () => {
+    expect(raw[FRANCES].steps.at(-1).op).toBe("whip_finish");
+    const r = variant(FRANCES, (p) => { p.steps.push({ id: "cement", op: "head_cement", params: { material: "head_cement_clear", on: p.steps.at(-1).id } }); });
+    expect(r.ok, show(r.issues)).toBe(true);
+    expect(r.issues, show(r.issues)).toEqual([]);
+  });
+});
+
+describe("a cement in the materials library", () => {
+  const cement = (change: object) => MaterialLibraryFile.safeParse({ schemaVersion: SCHEMA_VERSION, materials: { cement: { kind: "cement", label: { en: "Cement" }, darkens: 0.35, roughness: 0.25, ...change } } });
+
+  it("says how dark and how rough it is", () => {
+    expect(cement({}).success).toBe(true);
+    expect(cement({ darkens: 0, roughness: 1 }).success).toBe(true);
+  });
+
+  it.each([
+    ["darker than all of the light", { darkens: 1.2 }, "darkens"],
+    ["rougher than matte", { roughness: 1.2 }, "roughness"],
+    ["without how rough it is", { roughness: undefined }, "roughness"],
+    ["with a key its shape does not have", { color: "#000000" }, "color"],
+  ])("is refused %s", (_, change, key) => {
+    const r = cement(change);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(JSON.stringify(r.error.issues)).toContain(key);
+  });
+});
+
 describe("inputs that must be rejected", () => {
   /** The variant must fail, with an error whose path or message contains `needle`. */
   function rejects(label: string, file: string, change: (p: any) => void, needle: string): void {
@@ -145,6 +183,11 @@ describe("inputs that must be rejected", () => {
   rejects("wire wrap made of thread", PTN, (p) => { p.steps[1].params.material = "thread_8_0_black"; }, "wire_wrap cannot use");
   rejects("wire wrap whose turns would lie on each other", PTN, (p) => { p.steps[1].params.turns = 20; }, "steps.1.params.turns 20 turns of a wire 0.38 mm across would lie on each other");
   rejects("wire wrap with a key its shape does not have", PTN, (p) => { p.steps[1].params.pitch_mm = 0.4; }, "steps.1.params");
+  rejects("head cement made of thread", PTN, (p) => { p.steps[11].params.material = "thread_8_0_black"; }, "head_cement cannot use a thread material; expected cement");
+  rejects("head cement on a missing step", PTN, (p) => { p.steps[11].params.on = "nope"; }, 'steps.11.params.on no earlier step with id "nope"');
+  rejects("head cement put on before the whip finish it names", PTN, (p) => { p.steps.splice(10, 0, p.steps.pop()); }, 'steps.10.params.on no earlier step with id "whip"');
+  rejects("head cement on a step that is not a whip finish", PTN, (p) => { p.steps[11].params.on = "thorax"; }, 'step "thorax" is a herl_wrap; head cement goes on a whip_finish');
+  rejects("head cement with a key its shape does not have", PTN, (p) => { p.steps[11].params.station = 0.08; }, "steps.11.params");
   rejects(
     "bead whose bore is smaller than the tube",
     FRANCES,

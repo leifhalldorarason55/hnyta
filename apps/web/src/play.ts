@@ -29,7 +29,9 @@
  *   is then wound over the body;
  * - a wing case's fibers are folded over the body, tied down in front with a
  *   few turns of thread, and their tips are then set in place: the legs go
- *   back to their two sides, and what is left over is trimmed away.
+ *   back to their two sides, and what is left over is trimmed away;
+ * - a drop of head cement is brought to the turns it goes on, and spreads round
+ *   them.
  * Between two parts lies a gap of PAUSE_S, in which nothing moves. So the end of
  * one step and the start of the next are two places on the slider, though they
  * look the same. A step that is not drawn has no part and takes no time.
@@ -56,17 +58,21 @@
  *   to follow it. The turns of thread that tie it down take 0.3 s each, slower
  *   than a thread that is wound along the armature, because there are only two.
  *   So do the three that tie a body off. Its tips take 1 s to be set;
+ * - a drop of head cement takes 0.8 s to be brought, as a push does, for a
+ *   millimetre, and 1.8 s to spread: the gloss has to be seen running out from
+ *   where the drop was touched;
  * - a slide, a push, a tail laid on, a wire brought, a free end taken up or
- *   trimmed, a fold and tips being set start and stop gently, as a hand does.
- * The Pheasant Tail Nymph's steps take 55.6 s: the bead 2 s, the lead 3.4 s and its
+ *   trimmed, a fold, tips being set and a drop brought and spreading start and
+ *   stop gently, as a hand does.
+ * The Pheasant Tail Nymph's steps take 58.8 s: the bead 2 s, the lead 3.4 s and its
  * push 0.8 s, the thread 7.4 s, the tail 1.2 s and its turns of thread 1 s,
  * the rib's wire 1.2 s and 3.7 s, the abdomen 10.1 s, the rib 0.6 s and 3 s, the
  * wing case's fibers 1.2 s and 1 s, the thorax 7.3 s, the wing case 1.5 s, 0.6 s
- * and 1 s, the whip finish 2.7 s, and ten gaps. The abdomen's 10.1 s are its
- * fibers laid on 1.2 s, bound 1 s, the thread taken ahead 1 s, the free end
- * taken up 0.6 s, the body wound 4.8 s, tied off 0.9 s and trimmed 0.6 s. The
- * thorax's 7.3 s are the same, but for the thread taken ahead 0.6 s and the body
- * 2.4 s.
+ * and 1 s, the whip finish 2.7 s, the head cement 0.8 s and 1.8 s, and eleven
+ * gaps. The abdomen's 10.1 s are its fibers laid on 1.2 s, bound 1 s, the thread
+ * taken ahead 1 s, the free end taken up 0.6 s, the body wound 4.8 s, tied off
+ * 0.9 s and trimmed 0.6 s. The thorax's 7.3 s are the same, but for the thread
+ * taken ahead 0.6 s and the body 2.4 s.
  *
  * PROGRESS
  * Progress is the share of the whole time, gaps included, from 0, nothing on,
@@ -188,6 +194,12 @@ export const TIE_S_PER_TURN = 0.3;
 /** How long its tips take to be set in place, in seconds. */
 export const SET_S = 1;
 
+/** How long a drop of head cement takes to be brought to the thread, in seconds. */
+export const TOUCH_S = 0.8;
+
+/** How long it takes to spread round the thread, in seconds. */
+export const SPREAD_S = 1.8;
+
 /**
  * How fast the tier can have the fly tied, as so many times the paces above. At
  * a quarter, thread goes on at 1.25 turns a second, which the eye can follow
@@ -239,8 +251,10 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
  * front, and its tips set in place. And what a body's step does besides growing:
  * its fibers are laid on, bound, the thread is taken ahead ("lead"), their free
  * end is taken up, the body is tied down where it ends, and the rest trimmed.
+ * Two of a head cement: its drop is brought to the thread ("touch"), and spreads
+ * round it.
  */
-export type Move = "slide" | "wind" | "push" | "lay" | "bring" | "take" | "grow" | "fold" | "tie" | "set" | "bind" | "lead" | "trim";
+export type Move = "slide" | "wind" | "push" | "lay" | "bring" | "take" | "grow" | "fold" | "tie" | "set" | "bind" | "lead" | "trim" | "touch" | "spread";
 
 /** One movement of a part, from start to finish. */
 export interface Stretch {
@@ -313,6 +327,12 @@ export const trimOff = (): Stretch => ({ move: "trim", duration_s: TRIM_S, eased
 /** The tips of what was tied down set in place: some swept back as legs, and the rest trimmed away. */
 export const setTips = (): Stretch => ({ move: "set", duration_s: SET_S, eased: true, turns: 0 });
 
+/** A drop of head cement brought to the thread, from where it is held out from it. */
+export const touchOn = (): Stretch => ({ move: "touch", duration_s: TOUCH_S, eased: true, turns: 0 });
+
+/** The drop spreading round the thread, until nothing of it is left but a film. */
+export const spreadOver = (): Stretch => ({ move: "spread", duration_s: SPREAD_S, eased: true, turns: 0 });
+
 /** How a step goes on, or null for a step that is not drawn. */
 function planOf(outcome: StepOutcome, step: number): PartPlan | null {
   if (outcome.status !== "built") return null;
@@ -356,6 +376,8 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
       return { step, stretches: [foldOver(), tieDown(outcome.wingCase.wrap.totalTurns), setTips()] };
     case "whip":
       return { step, stretches: [windOn(outcome.whip.totalTurns, WHIP_TURNS_PER_SECOND)] };
+    case "cement":
+      return { step, stretches: [touchOn(), spreadOver()] };
     default:
       // A new kind of built step does not compile until it has a plan.
       return outcome satisfies never;

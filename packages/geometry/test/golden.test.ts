@@ -25,7 +25,8 @@
  * come a wire that is tied in and the rib it is wound into, with some of the
  * rib's poses and the fibers it catches. Last come the turns that finish the
  * fly, with the legs under them and the herl beside them on the way and at the
- * end, and the loose end the thread starts with.
+ * end, the loose end the thread starts with, and the head cement on those last
+ * turns, with two of its poses.
  *
  * The nymph's own steps were recorded again when its numbers changed to match
  * a video of the fly, and so was every made-up case that is tied with the
@@ -56,8 +57,10 @@ import {
   bead,
   buildArmature,
   caughtUnder,
+  cementAt,
   fibersNow,
   fiberWrap,
+  headCement,
   herlWrap,
   pressedUnder,
   pressedByTurns,
@@ -79,6 +82,8 @@ import {
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type CementCoat,
+  type CementResult,
   type FiberBundle,
   type FiberWrapParams,
   type Hold,
@@ -107,7 +112,7 @@ import {
   type WireWrapParams,
   type WireWrapResult,
 } from "../src/index";
-import { armatureCases, beadCases, foldCases, hexTube, library, materials, nymph, patterns, plasticTube, ribCases, shellCases, tailCases, threadPatterns, whipCases, wireCases, withBeads, wrapCases } from "./fixtures";
+import { armatureCases, beadCases, cementCases, foldCases, hexTube, library, LIBRARY_CEMENT, materials, nymph, patterns, plasticTube, ribCases, shellCases, tailCases, threadPatterns, whipCases, wireCases, withBeads, wrapCases } from "./fixtures";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -1127,5 +1132,65 @@ describe("recorded whip finishes, and the end the thread starts with", () => {
     if (laid.status !== "built" || laid.kind !== "thread" || !laid.start) throw new Error("the thread should be built, over a loose end");
     expect(endFingerprint(structuredClone(laid.start))).toBe(endFingerprint(laid.start));
     expect(endFingerprint({ ...laid.start, heldPieces: laid.start.heldPieces + 1 })).not.toBe(endFingerprint(laid.start));
+  });
+});
+
+/** Fingerprints of a head cement: everything it makes and the surface it leaves, and then the drop on its way and the film half spread. */
+function cementFingerprints(result: CementResult): string[] {
+  const print = (...arrays: readonly (Float32Array | Float64Array | Uint32Array)[]): string => {
+    const hash = createHash("sha256").update(result.material);
+    for (const array of arrays) hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+    return hash.digest("hex").slice(0, 16);
+  };
+  const of = ({ positions, normals, wet, vertexCount }: CementCoat) => [positions, normals, wet, Float64Array.of(vertexCount)];
+  const { coat, indices, over, span, filmIndexCount, filmVertexCount, motion } = result;
+  const { feet, faces, thick_mm, away_mm, furthest_mm, at, out, radius_mm, half_mm } = motion;
+  return [
+    print(...of(coat), indices, over.radii_mm, over.cornerRadii_mm, Float64Array.of(span.from, span.to, filmIndexCount, filmVertexCount), feet, faces, thick_mm, away_mm, Float64Array.of(furthest_mm, ...at, ...out, radius_mm, half_mm)),
+    print(...of(cementAt(result, { touch: 0.5, spread: 0 }))),
+    print(...of(cementAt(result, { touch: 1, spread: 0.4 }))),
+  ];
+}
+
+/** Each library head_cement as the step runner builds it, and one on three turns on the flats of a hex tube: the finished film, the drop half way to the thread, and the film 0.4 of the way on. Recorded when they came. */
+const CEMENTS: Record<string, readonly string[]> = {
+  "pheasant-tail-nymph-bh cement": ["af4b8ed4d75e5ba3", "e27858c33bd179b2", "f1fe0765a6725f23"],
+  "three turns on a hex tube": ["3250da099242ae32", "033add2377c40417", "feeda48591062f90"],
+};
+
+describe("recorded head cements", () => {
+  const onHex = (): CementResult => {
+    const g = buildArmature(hexTube, "10mm");
+    const whip = whipFinish({ station: 0.4 }, g, bareRadiusProfile(g), 0, materials, "thread_8_0_black");
+    return headCement({ material: LIBRARY_CEMENT, on: "whip" }, g, whip.over, 0, materials, whip);
+  };
+
+  it.each(cementCases)("$name: as the step runner builds it, with two of its poses, it is bit for bit what was recorded", ({ name, armature, size, step }) => {
+    const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
+    const outcome = stackSteps(pattern, buildArmature(armature, size), materials).steps.find((candidate) => candidate.step === step);
+    if (outcome?.status !== "built" || outcome.kind !== "cement") throw new Error(`${name} should be built`);
+    expect(cementFingerprints(outcome.cement)).toEqual(CEMENTS[name]);
+  });
+
+  it("three turns on a hex tube: bit for bit what was recorded", () => {
+    expect(cementFingerprints(onHex())).toEqual(CEMENTS["three turns on a hex tube"]);
+  });
+
+  it("has recorded fingerprints for every library head_cement and none left over, and no two are the same", () => {
+    expect(Object.keys(CEMENTS).sort()).toEqual([...cementCases.map(({ name }) => name), "three turns on a hex tube"].sort());
+    expect(new Set(Object.values(CEMENTS).flat()).size).toBe(2 * 3);
+  });
+
+  it("notices one number that has changed", () => {
+    const made = onHex();
+    expect(cementFingerprints(structuredClone(made))).toEqual(cementFingerprints(made));
+    const others = [structuredClone(made), structuredClone(made), structuredClone(made)];
+    others[0]!.coat.wet[70]! += 1e-3;
+    others[1]!.over.radii_mm[100]! += 1e-12;
+    // The one the drop is nearest to, which is wet early on.
+    const near = made.motion.away_mm.reduce((best, away, v, all) => (away < all[best]! ? v : best), 0);
+    others[2]!.motion.thick_mm[near]! += 1e-6;
+    for (const other of others) expect(cementFingerprints(other)[0]).not.toBe(cementFingerprints(made)[0]);
+    expect(cementFingerprints(others[2]!)[2]).not.toBe(cementFingerprints(made)[2]);
   });
 });

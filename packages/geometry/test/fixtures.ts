@@ -44,6 +44,9 @@ export const patterns: readonly Pattern[] = readdirSync(patternsDir)
   .sort()
   .map((name) => Pattern.parse(JSON.parse(readFileSync(patternsDir + name, "utf8"))));
 
+/** The Pheasant Tail Nymph as far as its whip finish, for the tests of that step and of those before it: the head cement that comes after it has tests of its own (cement.test.ts). */
+export const NYMPH_TO_WHIP: Pattern = ((nymph) => ({ ...nymph, steps: nymph.steps.filter(({ op }) => op !== "head_cement") }))(patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!);
+
 export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
 export type BeadStep = Extract<Step, { op: "bead" }>;
 export type WireWrapStep = Extract<Step, { op: "wire_wrap" }>;
@@ -54,6 +57,7 @@ export type WingCaseStep = Extract<Step, { op: "wing_case" }>;
 export type TailTieInStep = Extract<Step, { op: "tail_tie_in" }>;
 export type HerlWrapStep = Extract<Step, { op: "herl_wrap" }>;
 export type WhipFinishStep = Extract<Step, { op: "whip_finish" }>;
+export type HeadCementStep = Extract<Step, { op: "head_cement" }>;
 
 /** The library's larger bead: 3.0 mm across, a 1.1 mm bore, countersunk. The Pheasant Tail Nymph had it at first, and the made-up cases are written with it. */
 export const LIBRARY_BEAD = "tungsten_bead_copper_3_0";
@@ -66,6 +70,9 @@ export const NYMPH_THREAD = "thread_8_0_dark_brown";
 export const LIBRARY_LEAD = "lead_wire_0_38";
 /** The library's fine wire, 0.15 mm across: the rib of the Pheasant Tail Nymph. */
 export const LIBRARY_WIRE = "copper_wire_small";
+
+/** The library's head cement. */
+export const LIBRARY_CEMENT = "head_cement_clear";
 
 /** The library's natural pheasant tail fibers, and its peacock herl. */
 export const LIBRARY_FIBERS = "pt_fibers_natural";
@@ -278,6 +285,18 @@ export interface WhipCase {
 /** Every whip_finish step of every pattern, with the armature it is wound on. */
 export const whipCases: readonly WhipCase[] = patterns.flatMap((pattern) =>
   pattern.steps.flatMap((step) => (step.op === "whip_finish" ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step }] : [])),
+);
+
+export interface CementCase {
+  readonly name: string;
+  readonly armature: Armature;
+  readonly size: string;
+  readonly step: HeadCementStep;
+}
+
+/** Every head_cement step of every pattern, with the armature it is put on. */
+export const cementCases: readonly CementCase[] = patterns.flatMap((pattern) =>
+  pattern.steps.flatMap((step) => (step.op === "head_cement" ? [{ name: `${pattern.id} ${step.id}`, armature: library[pattern.armature.model]!, size: pattern.armature.size, step }] : [])),
 );
 
 export interface BeadCase {

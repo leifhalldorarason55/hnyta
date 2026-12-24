@@ -1,5 +1,5 @@
 /**
- * Fly pattern schema, v1.1.0 (revised draft)
+ * Fly pattern schema, v1.2.0 (revised draft)
  *
  * One pattern document drives both the step-by-step player and the designer.
  * This file holds the shapes (Zod), the cross-reference checks that Zod cannot
@@ -41,13 +41,25 @@
  *   underbody. This is an additive change, so every 1.0.0 pattern is still
  *   valid as it stands.
  * - A file's `schemaVersion` names the version it was written for. This code
- *   reads every 1.x.y. The library's pattern that uses `wire_wrap` says
- *   1.1.0, and the files that do not use it still say 1.0.0. Nothing checks
- *   an operation against the version a file names.
+ *   reads every 1.x.y. A library file that uses what a version added names
+ *   that version or a later one, and the files that use none of it still say
+ *   1.0.0. Nothing checks an operation against the version a file names.
  * - How `wire_wrap` differs from `rib_helix`: a wire wrap is a free coil of
  *   close turns that can be slid along the armature after it is wound, as a
  *   lead underbody is pushed into the back of a bead. A rib stays where it is
  *   wound, sunk into the body under it.
+ *
+ * CHANGES IN 1.2.0
+ * - `head_cement` was added: a drop of cement put on the turns of an earlier
+ *   `whip_finish`, and the material kind `cement` it is made of. This is an
+ *   additive change, so every 1.0.0 and 1.1.0 file is still valid as it stands.
+ * - It names the step it is put on (`on`), as a `wing_case` names its `tieIn`,
+ *   and gives no station: it goes where that step's turns are.
+ * - It gives no amount. The drop is as much as a thin film over those turns
+ *   takes, which is the geometry package's to say.
+ * - A cement has no colour of its own, because the only one there is is clear.
+ *   What is seen of it is how much darker it makes what it lies on, and its
+ *   shine.
  *
  * LEFT OUT ON PURPOSE (all can be added later without breaking stored patterns)
  * - Named landmarks as stations ("above the barb"), stations past the bend.
@@ -56,7 +68,7 @@
  */
 import { z } from "zod";
 
-export const SCHEMA_VERSION = "1.1.0";
+export const SCHEMA_VERSION = "1.2.0";
 
 /* ------------------------------------------------------------------ */
 /* Primitives                                                          */
@@ -218,6 +230,12 @@ export const Material = z.discriminatedUnion("kind", [
     barbsPerMm: z.number().positive(),
     colorRamp: ColorRamp,
   }).strict(),
+  z.object({
+    kind: z.literal("cement"),
+    label: LocalizedText,
+    darkens: Unit, // how much of its light the thread under it loses: 0 none, 1 all of it
+    roughness: Unit, // how sharp the light on it is: 0 like a mirror, 1 matte
+  }).strict(),
 ]);
 export type Material = z.infer<typeof Material>;
 
@@ -325,6 +343,13 @@ export const Step = z.discriminatedUnion("op", [
       station: Station,
       turns: z.number().int().positive().optional(),
       material: Id.optional(), // defaults to the thread already on the armature
+    }).strict(),
+  ),
+  step(
+    "head_cement",
+    z.object({
+      material: Id, // a cement
+      on: Id, // id of the earlier whip_finish step whose turns the drop is put on
     }).strict(),
   ),
 ]);
@@ -463,6 +488,7 @@ const OP_MATERIAL_KINDS: Partial<Record<Step["op"], readonly MaterialKind[]>> = 
   rib_helix: ["wire", "tinsel"],
   hackle_palmer: ["hackle"],
   hackle_collar: ["hackle"],
+  head_cement: ["cement"],
 };
 
 export function checkLibraries(armatures: ArmatureLibrary, materials: MaterialLibrary): Issue[] {
@@ -607,6 +633,12 @@ export function checkPattern(p: Pattern, armatures: ArmatureLibrary, materials: 
       const op = earlier.get(s.params.tieIn);
       if (op === undefined) err(`${at}.params.tieIn`, `no earlier step with id "${s.params.tieIn}"`);
       else if (op !== "tie_in") err(`${at}.params.tieIn`, `step "${s.params.tieIn}" is a ${op}; a wing case folds over a tie_in`);
+    }
+
+    if (s.op === "head_cement") {
+      const op = earlier.get(s.params.on);
+      if (op === undefined) err(`${at}.params.on`, `no earlier step with id "${s.params.on}"`);
+      else if (op !== "whip_finish") err(`${at}.params.on`, `step "${s.params.on}" is a ${op}; head cement goes on a whip_finish`);
     }
 
     earlier.set(s.id, s.op);

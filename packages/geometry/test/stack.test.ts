@@ -1,13 +1,13 @@
 /**
  * The step runner: steps in the pattern's order, each bead, each thread, each
  * coil of wire, each tail, each bunch and each wire tied in, each body shell,
- * each rib, each wing case and each whip finish built on the surface the steps
- * before it left, a thread, a shell, a rib, a wing case and a whip finish seated
- * against the beads built before them and a coil taken into a bead's bore, a
- * wing case given the bunch it folds, a rib the wire it takes and a wire what is
- * really under the hook, the first thread started over its loose end, and steps
- * with no generator yet and steps their generator refuses leaving the surface as
- * it was.
+ * each rib, each wing case, each whip finish and each head cement built on the
+ * surface the steps before it left, a thread, a shell, a rib, a wing case and a
+ * whip finish seated against the beads built before them and a coil taken into a
+ * bead's bore, a wing case given the bunch it folds, a rib the wire it takes and
+ * a wire what is really under the hook, the first thread started over its loose
+ * end, and steps with no generator yet and steps their generator refuses leaving
+ * the surface as it was.
  *
  * What the runner builds is compared, buffer for buffer, with the generators
  * called by hand on the surface they should have been given. seating.test.ts
@@ -22,6 +22,7 @@ import {
   buildArmature,
   caughtUnder,
   fiberWrap,
+  FILM_MM,
   herlWrap,
   pressedByTurns,
   profileRadiusAt,
@@ -39,6 +40,7 @@ import {
   wireWrap,
   type ArmatureGeometry,
   type BeadResult,
+  type CementResult,
   type FiberBundle,
   type KeepOut,
   type RadiusProfile,
@@ -60,6 +62,7 @@ import {
   hexTube,
   library,
   LIBRARY_BEAD,
+  LIBRARY_CEMENT,
   LIBRARY_FIBERS,
   LIBRARY_HERL,
   LIBRARY_LEAD,
@@ -71,6 +74,7 @@ import {
   patterns,
   type BeadStep,
   type FiberWrapStep,
+  type HeadCementStep,
   type HerlWrapStep,
   type RibHelixStep,
   type TailTieInStep,
@@ -93,6 +97,7 @@ const tieIn: Step = { id: "rib_tiein", op: "tie_in", params: { material: "tinsel
 /** A step whose operation has no generator yet. */
 const hackle: Step = { id: "hackle", op: "hackle_collar", params: { material: "hackle_cock_ginger", station: 0.07, turns: 3 } };
 const whipAt = (id: string, station: number, more: Partial<WhipFinishStep["params"]> = {}): WhipFinishStep => ({ id, op: "whip_finish", params: { station, ...more } });
+const cementOn = (id: string, on: string, material = LIBRARY_CEMENT): HeadCementStep => ({ id, op: "head_cement", params: { material, on } });
 
 /** Every buffer and count of a thread, and the surface it leaves, as plain arrays, so two can be compared with toEqual. */
 const plain = (result: ThreadWrapResult) => ({
@@ -223,6 +228,15 @@ const plainCase = (result: WingCaseResult) => ({
 /** Everything a whip_finish step made, as plain values, so two can be compared with toEqual. */
 const plainWhip = (result: WhipFinishResult) => ({ ...plain(result), span: result.span, band_mm: result.band_mm, level_mm: result.level_mm, width_mm: result.width_mm, turns: result.turns });
 
+/** Everything a head_cement step made, as plain values, so two can be compared with toEqual. */
+const plainCement = ({ coat, over, indices, motion, ...rest }: CementResult) => ({
+  ...rest,
+  coat: { vertexCount: coat.vertexCount, positions: Array.from(coat.positions), normals: Array.from(coat.normals), wet: Array.from(coat.wet) },
+  indices: Array.from(indices),
+  over: surface(over),
+  motion: Object.fromEntries(Object.entries(motion).map(([name, value]) => [name, typeof value === "number" ? value : Array.from(value)])),
+});
+
 /** The thread a built thread_wrap step laid; fails the test for any other outcome. */
 function built(outcome: StepOutcome | undefined): ThreadWrapResult {
   if (outcome?.status !== "built" || outcome.kind !== "thread") throw new Error(`expected a built thread, got ${outcome?.status ?? "nothing"}`);
@@ -325,24 +339,24 @@ describe("the library's patterns", () => {
     return { pattern, geometry: buildArmature(library[pattern.armature.model]!, pattern.armature.size) };
   };
   /** The operations with a generator. A tail_tie_in's builds tails of fiber bundles on a round surface: the nymph's, and neither of the Red Frances's. A tie_in's does the same, and builds the wire of the nymph's rib too. */
-  const BUILT: readonly Step["op"][] = ["bead", "thread_wrap", "wire_wrap", "tail_tie_in", "tie_in", "fiber_wrap", "herl_wrap", "rib_helix", "wing_case", "whip_finish"];
+  const BUILT: readonly Step["op"][] = ["bead", "thread_wrap", "wire_wrap", "tail_tie_in", "tie_in", "fiber_wrap", "herl_wrap", "rib_helix", "wing_case", "whip_finish", "head_cement"];
   const statusesOf = (steps: readonly Step[]) => steps.map((step) => (BUILT.includes(step.op) ? "built" : "not_built"));
 
   it("are the two these tests are written for", () => {
     expect(patterns.map((pattern) => pattern.id)).toEqual(["pheasant-tail-nymph-bh", "red-frances-tube"]);
   });
 
-  it("Pheasant Tail Nymph: one outcome for each step, in the pattern's order: the bead, the lead wire, the thread, the tail, the rib's wire, the abdomen, the rib, the wing case's fibers, the thorax, the wing case and the whip finish built", () => {
+  it("Pheasant Tail Nymph: one outcome for each step, in the pattern's order: the bead, the lead wire, the thread, the tail, the rib's wire, the abdomen, the rib, the wing case's fibers, the thorax, the wing case, the whip finish and the head cement built", () => {
     const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
     const { steps } = stackSteps(pattern, geometry, materials);
     expect(steps).toHaveLength(pattern.steps.length);
-    expect(steps).toHaveLength(11);
+    expect(steps).toHaveLength(12);
     steps.forEach((outcome, i) => expect(outcome.step).toBe(pattern.steps[i]));
     expect(pattern.steps.slice(0, 3).map((step) => step.op)).toEqual(["bead", "wire_wrap", "thread_wrap"]);
     expect(steps.map((outcome) => outcome.status)).toEqual(statusesOf(pattern.steps));
     // The two shells are steps 6 and 9, with the rib and the wing case's fibers between them and the wing case after them.
-    expect(pattern.steps.slice(3).map((step) => step.op)).toEqual(["tail_tie_in", "tie_in", "fiber_wrap", "rib_helix", "tie_in", "herl_wrap", "wing_case", "whip_finish"]);
-    expect(kindsOf(steps)).toEqual(["bead", "wire", "thread", "tail", "wire_tie_in", "shell", "rib", "tie_in", "shell", "wing_case", "whip"]);
+    expect(pattern.steps.slice(3).map((step) => step.op)).toEqual(["tail_tie_in", "tie_in", "fiber_wrap", "rib_helix", "tie_in", "herl_wrap", "wing_case", "whip_finish", "head_cement"]);
+    expect(kindsOf(steps)).toEqual(["bead", "wire", "thread", "tail", "wire_tie_in", "shell", "rib", "tie_in", "shell", "wing_case", "whip", "cement"]);
   });
 
   it("Pheasant Tail Nymph: the bead is the generator's own on the bare armature, from station 0 to 0.1989, and its keep-out is the runner's", () => {
@@ -960,7 +974,7 @@ describe("steps with no generator yet", () => {
     expect(surface(between.surface)).toEqual(surface(without.surface));
   });
 
-  it("include every operation but bead, thread_wrap, wire_wrap, tail_tie_in, tie_in, fiber_wrap, herl_wrap, rib_helix, wing_case and whip_finish, and a tie_in, a rib and a wing case where what they are made of has none", () => {
+  it("include every operation but bead, thread_wrap, wire_wrap, tail_tie_in, tie_in, fiber_wrap, herl_wrap, rib_helix, wing_case, whip_finish and head_cement, and a tie_in, a rib and a wing case where what they are made of has none", () => {
     const others: Step[] = [
       tieIn,
       { id: "body", op: "dubbing_body", params: { material: "dubbing_wool_red", from: 1, to: 0.2, profile: { type: "constant", r_mm: 0.6 } } },
@@ -969,24 +983,24 @@ describe("steps with no generator yet", () => {
       { id: "collar", op: "hackle_collar", params: { material: "hackle_cock_ginger", station: 0.1, turns: 3 } },
       { id: "wingcase", op: "wing_case", params: { tieIn: "rib_tiein", from: 0.4, to: 0.1 } },
     ];
-    // Each is a step the schema accepts, and together they are every operation it has but the seven that are always built,
+    // Each is a step the schema accepts, and together they are every operation it has but the eight that are always built,
     // so a new operation makes this list, and the runner, need a look. The tie_in and the rib are of tinsel, and the wing case waits for the one.
     for (const step of others) expect(Step.parse(step)).toEqual(step);
     const schemaOps = Step.options.map((option) => option.shape.op.value);
-    expect(others.map((step) => step.op).sort()).toEqual(schemaOps.filter((op) => !["bead", "thread_wrap", "wire_wrap", "tail_tie_in", "fiber_wrap", "herl_wrap", "whip_finish"].includes(op)).sort());
+    expect(others.map((step) => step.op).sort()).toEqual(schemaOps.filter((op) => !["bead", "thread_wrap", "wire_wrap", "tail_tie_in", "fiber_wrap", "herl_wrap", "whip_finish", "head_cement"].includes(op)).sort());
     expect(others).toHaveLength(6);
-    expect(schemaOps).toHaveLength(13);
+    expect(schemaOps).toHaveLength(14);
     const { steps, surface: after, keepOuts } = run(others);
     expect(steps.map((outcome) => outcome.status)).toEqual(others.map(() => "not_built"));
     expect(surface(after)).toEqual(surface(bareRadiusProfile(g)));
     expect(keepOuts).toEqual([]);
-    // The ten that have one are built: the two bodies as shells, and each of the others as its own kind.
-    const withGenerator: Step[] = [beadAt(0), lead("weight", 0.3, 0.6), thread("base", { from: 0.3 }), tailAt("tail", 1), fibers("abdomen", 1, 0.4), herl("thorax", 0.4, 0.1), whipAt("whip", 0.08)];
+    // The eleven that have one are built: the two bodies as shells, and each of the others as its own kind.
+    const withGenerator: Step[] = [beadAt(0), lead("weight", 0.3, 0.6), thread("base", { from: 0.3 }), tailAt("tail", 1), fibers("abdomen", 1, 0.4), herl("thorax", 0.4, 0.1), whipAt("whip", 0.08), cementOn("cement", "whip")];
     for (const step of withGenerator) expect(Step.parse(step)).toEqual(step);
     expect([...withGenerator, ...others].map((step) => step.op).sort()).toEqual([...schemaOps].sort());
-    expect(kindsOf(run(withGenerator).steps)).toEqual(["bead", "wire", "thread", "tail", "shell", "shell", "whip"]);
-    const folds = run([...withGenerator.slice(0, 5), ribOf("rib", 1, 0.4), bunchAt("bunch", 0.4), withGenerator[5]!, caseOf("case", "bunch", 0.4, 0.1), withGenerator[6]!]);
-    expect(kindsOf(folds.steps)).toEqual(["bead", "wire", "thread", "tail", "shell", "rib", "tie_in", "shell", "wing_case", "whip"]);
+    expect(kindsOf(run(withGenerator).steps)).toEqual(["bead", "wire", "thread", "tail", "shell", "shell", "whip", "cement"]);
+    const folds = run([...withGenerator.slice(0, 5), ribOf("rib", 1, 0.4), bunchAt("bunch", 0.4), withGenerator[5]!, caseOf("case", "bunch", 0.4, 0.1), ...withGenerator.slice(6)]);
+    expect(kindsOf(folds.steps)).toEqual(["bead", "wire", "thread", "tail", "shell", "rib", "tie_in", "shell", "wing_case", "whip", "cement"]);
   });
 
   it("include a tail of hair, and a tail on a surface that is not round: by the kind of the material and the surface, and by nothing else", () => {
@@ -1265,7 +1279,10 @@ describe("a wire that is tied in, and the rib it becomes", () => {
     expect(liesAt(0.77, tailAt("tail", 0.8), wire)).toBeCloseTo(0.27 + 0.15 + 0.075, 5);
     expect(liesAt(0.77, bunchAt("bunch", 0.8), thread("more", { from: 0.6, to: 0.9, pitch_mm: 0.12 }))).toBeCloseTo(0.3 + 0.075, 2);
     // The turns of a whip finish are thread, as high below as on top.
-    expect(liesAt(0.77, { id: "turns", op: "whip_finish", params: { station: 0.8, turns: 6 } })).toBeCloseTo(0.27 + 0.075, 5);
+    const turns: Step = { id: "turns", op: "whip_finish", params: { station: 0.8, turns: 6 } };
+    expect(liesAt(0.77, turns)).toBeCloseTo(0.27 + 0.075, 5);
+    // And head cement on them goes all round too, and is as thick below as on top.
+    expect(liesAt(0.77, turns, cementOn("cement", "turns"))).toBeCloseTo(0.27 + FILM_MM + 0.075, 5);
   });
 
   /** A body of 0.2 mm, which has no room for a tie-in of its own: what it says its front comes down to is what was there, on all of the zone. */
@@ -1336,21 +1353,22 @@ describe("a wire that is tied in, and the rib it becomes", () => {
     }
   });
 
-  it("whatever goes all the way round over a tail raises what a later body's front comes down to as far as the surface itself: a bead, a coil, a rib, a wing case and a whip finish", () => {
+  it("whatever goes all the way round over a tail raises what a later body's front comes down to as far as the surface itself: a bead, a coil, a rib, a wing case, a whip finish and the head cement on one", () => {
     const [start, tail] = [thread("start", { from: 0.6, to: 1, pitch_mm: 0.12 }), tailAt("tail", 0.8)];
     for (const [station, ...round] of [
       [0.3, beadAt(0.3)],
       [0.77, lead("weight", 0.65, 0.9, { material: LIBRARY_WIRE })],
       [0.77, ribOf("coils", 0.9, 0.65, { turns: 6 })],
       [0.72, bunchAt("bunch", 0.8), caseOf("case", "bunch", 0.8, 0.65)],
-      [0.78, { id: "turns", op: "whip_finish", params: { station: 0.8, turns: 6 } }],
+      [0.78, whipAt("turns", 0.8, { turns: 6 })],
+      [0.78, whipAt("under", 0.8, { turns: 6 }), cementOn("cement", "under")],
     ] as readonly [number, ...Step[]][]) {
       const { steps, surface: after } = run([start, tail, ...round]);
       const name = round.at(-1)!.id;
       expect(steps.map(({ status }) => status), name).toEqual(steps.map(() => "built"));
       const { surface: before } = run([start, tail, ...round.slice(0, -1)]);
       const highest_mm = profileRadiusAt(after, station);
-      expect(highest_mm, name).toBeGreaterThan(profileRadiusAt(before, station) + 0.02);
+      expect(highest_mm, name).toBeGreaterThan(profileRadiusAt(before, station) + (name === "cement" ? 0.0119 : 0.02));
       expect(profileRadiusAt(plainCore([start, tail, ...round]), station), name).toBeCloseTo(highest_mm, 9);
     }
   });
@@ -1693,16 +1711,18 @@ describe("the same pattern gives the same steps", () => {
             return { shell: plainShell(o.shell), seated: o.seated };
           case "wing_case":
             return { wingCase: plainCase(o.wingCase), folds: o.folds, presses: o.presses.map((pressed) => ({ step: pressed.step, fibers: plainFibers(pressed.fibers) })), seated: o.seated };
+          case "cement":
+            return { cement: plainCement(o.cement), on: o.on };
           case "whip":
             return { whip: plainWhip(o.whip), holds: o.holds, presses: o.presses.map((pressed) => ({ step: pressed.step, fibers: plainFibers(pressed.fibers) })), seated: o.seated };
         }
       };
       const result = (o: StepOutcome) =>
-        o.status !== "built" ? undefined : o.kind === "bead" ? o.bead : o.kind === "shell" ? o.shell : o.kind === "tail" ? o.tail : o.kind === "tie_in" || o.kind === "wire_tie_in" ? o.tieIn : o.kind === "rib" ? o.rib : o.kind === "wing_case" ? o.wingCase : o.kind === "whip" ? o.whip : o.wrap;
+        o.status !== "built" ? undefined : o.kind === "bead" ? o.bead : o.kind === "shell" ? o.shell : o.kind === "tail" ? o.tail : o.kind === "tie_in" || o.kind === "wire_tie_in" ? o.tieIn : o.kind === "rib" ? o.rib : o.kind === "wing_case" ? o.wingCase : o.kind === "whip" ? o.whip : o.kind === "cement" ? o.cement : o.wrap;
       expect(once.steps.map(made)).toEqual(twice.steps.map(made));
       expect(once.steps.some((o) => o.status === "built")).toBe(true);
-      // Every kind the pattern builds is compared: the nymph's bead, coil, thread, tail, wire, two shells, rib, bunch, wing case and whip finish, and the Red Frances's thread and whip finish.
-      expect(once.steps.flatMap((o) => (o.status === "built" ? [o.kind] : []))).toEqual(pattern.id === "pheasant-tail-nymph-bh" ? ["bead", "wire", "thread", "tail", "wire_tie_in", "shell", "rib", "tie_in", "shell", "wing_case", "whip"] : ["thread", "whip"]);
+      // Every kind the pattern builds is compared: the nymph's bead, coil, thread, tail, wire, two shells, rib, bunch, wing case, whip finish and head cement, and the Red Frances's thread and whip finish.
+      expect(once.steps.flatMap((o) => (o.status === "built" ? [o.kind] : []))).toEqual(pattern.id === "pheasant-tail-nymph-bh" ? ["bead", "wire", "thread", "tail", "wire_tie_in", "shell", "rib", "tie_in", "shell", "wing_case", "whip", "cement"] : ["thread", "whip"]);
       // Each call builds its own: no result is shared between the two.
       once.steps.forEach((o, i) => {
         if (o.status === "built") expect(result(o)).not.toBe(result(twice.steps[i]!));

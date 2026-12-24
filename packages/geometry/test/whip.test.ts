@@ -39,7 +39,7 @@ import {
   type WhipFinishParams,
   type WhipFinishResult,
 } from "../src/index";
-import { accepted, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, materials, norm, nymph, NYMPH_THREAD, patterns, plasticTube, sub, vec, withBeads } from "./fixtures";
+import { accepted, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, materials, norm, nymph, NYMPH_THREAD, NYMPH_TO_WHIP, patterns, plasticTube, sub, vec, withBeads } from "./fixtures";
 
 /** Float32 numbers a dozen millimetres from 0 are good to about a millionth. */
 const EPS = 2e-6;
@@ -55,9 +55,8 @@ const bare = bareRadiusProfile(hook);
 const tube = buildArmature(hexTube, "10mm");
 const finish = (params: WhipFinishParams, on: ArmatureGeometry = hook, under: RadiusProfile = bareRadiusProfile(on), legs_mm = 0): WhipFinishResult => whipFinish(params, on, under, 0, materials, THREAD, undefined, legs_mm);
 
-const patternOf = (id: string) => patterns.find((pattern) => pattern.id === id)!;
-const NYMPH = patternOf("pheasant-tail-nymph-bh");
-const FRANCES = patternOf("red-frances-tube");
+const NYMPH = NYMPH_TO_WHIP;
+const FRANCES = patterns.find(({ id }) => id === "red-frances-tube")!;
 
 /** Beads and threads the library does not have. */
 const made: MaterialLibrary = {

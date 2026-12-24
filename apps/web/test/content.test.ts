@@ -87,7 +87,7 @@ describe("scenePatternOf", () => {
       expect(scene.mesh.indices.length).toBeGreaterThan(0);
     });
 
-    it(`builds the steps of ${entry.file}: its beads, wire wraps, thread wraps, fiber wraps, herl wraps and whip finishes are built, and its tails, tie-ins and wing cases of fibers and its tie-ins and ribs of wire on a round armature, each as its own kind, and nothing else yet`, () => {
+    it(`builds the steps of ${entry.file}: its beads, wire wraps, thread wraps, fiber wraps, herl wraps, whip finishes and head cements are built, and its tails, tie-ins and wing cases of fibers and its tie-ins and ribs of wire on a round armature, each as its own kind, and nothing else yet`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { steps } = scenePatternOf(entry, content.materials);
       expect(steps.map((outcome) => outcome.step)).toEqual(entry.pattern.steps);
@@ -95,7 +95,7 @@ describe("scenePatternOf", () => {
       // where its fibers are hair, or the armature is not round, and so does a bunch that is tied in, which waits as well where it
       // is tinsel. Of wire it is built, and so is a rib. A wing case is folded from a bunch that is built.
       const became = (outcome: StepOutcome) => (outcome.status === "built" ? `built ${outcome.kind}` : outcome.status);
-      const kinds: Partial<Record<Step["op"], string>> = { bead: "built bead", wire_wrap: "built wire", thread_wrap: "built thread", fiber_wrap: "built shell", herl_wrap: "built shell", whip_finish: "built whip" };
+      const kinds: Partial<Record<Step["op"], string>> = { bead: "built bead", wire_wrap: "built wire", thread_wrap: "built thread", fiber_wrap: "built shell", herl_wrap: "built shell", whip_finish: "built whip", head_cement: "built cement" };
       const round = entry.armature.kind === "hook" || entry.armature.crossSection === "round";
       const ofFibers = (step: Step | undefined) => (step?.op === "tail_tie_in" || step?.op === "tie_in") && round && content.materials[step.params.material]?.kind === "fiber_bundle";
       const expected = (step: Step) => {
@@ -526,7 +526,7 @@ describe("scenePatternOf", () => {
     const entry = only(without.patterns, "old-nymph.json");
     if (!entry.ok) throw new Error("expected the pattern to load");
     const { steps, layers } = scenePatternOf(entry, without.materials);
-    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "tail", "tied_wire", "body", "rib", "tail", "body", "wing_case", "thread"]);
+    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "tail", "tied_wire", "body", "rib", "tail", "body", "wing_case", "thread", "cement"]);
     const bead = steps[0]!;
     const base = steps[1]!;
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the bead is built, as a bead");

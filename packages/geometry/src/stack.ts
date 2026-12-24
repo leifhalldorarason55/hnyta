@@ -4,12 +4,12 @@
  *
  * Each step that an operation generator exists for is built on the surface
  * the steps before it left, and the surface it leaves is what the next step
- * is built on. Ten operations have a generator so far: bead, thread_wrap,
- * wire_wrap, tail_tie_in, tie_in, fiber_wrap, herl_wrap, rib_helix, wing_case
- * and whip_finish. Every other step is reported as not built yet and leaves the
- * surface as it was, so a step after it lies where it would without it. A step
- * its generator refuses is reported with the generator's reason and also
- * leaves the surface as it was.
+ * is built on. Eleven operations have a generator so far: bead, thread_wrap,
+ * wire_wrap, tail_tie_in, tie_in, fiber_wrap, herl_wrap, rib_helix, wing_case,
+ * whip_finish and head_cement. Every other step is reported as not built yet
+ * and leaves the surface as it was, so a step after it lies where it would
+ * without it. A step its generator refuses is reported with the generator's
+ * reason and also leaves the surface as it was.
  *
  * A bead is rigid, and nothing is wound on it. So the runner keeps what each
  * built bead reports as its keep-out, and seats every later thread_wrap,
@@ -145,6 +145,12 @@
  *   step before had left them (fibersNow), so what a rib, a wing case or the
  *   body's own tie-off pressed stays pressed.
  *
+ * A head_cement puts a film of cement on the turns of the whip_finish it names,
+ * which is a step before it. It is given that step's own result, for the film
+ * lies on its very turns, and is refused where anything has raised the surface
+ * there since. It is on no wing case's fibers and no body's, so it presses nothing,
+ * and the thread in hand stays what it was.
+ *
  * The first thread of a pattern is started over its own loose end. That is made
  * beside the wrap, as `start` on its outcome, and nothing is built on it
  * (threadend.ts).
@@ -207,8 +213,9 @@
  *   before it made and left. Its generator is given nothing else, and reads no
  *   clock and nothing random. So the same step after the same steps, with the
  *   same seed, armature and materials, makes the same again. All of a step but
- *   its text is compared: its id, which its seed is made from and a wing case
- *   names, its operation, its params, and any field a later schema adds.
+ *   its text is compared: its id, which its seed is made from and a wing case or
+ *   a head cement names, its operation, its params, and any field a later schema
+ *   adds.
  * - One thing more goes into a body: which bunches of its material the wing
  *   cases of the pattern name, since it may not take those. So a wing case that
  *   is added, taken away or given another `tieIn` has everything built again
@@ -243,6 +250,7 @@ import type { MaterialLibrary, Pattern, Step } from "@hnyta/schema";
 import { bareRadiusProfile, profileRadiusAt } from "./armature";
 import { bead, type BeadResult } from "./bead";
 import { materialOf } from "./bind";
+import { headCement, type CementResult } from "./cement";
 import type { FiberBundle } from "./fibers";
 import { roundedEnd } from "./front";
 import { holdAt, takesBunch, type Found, type Hold } from "./hold";
@@ -385,6 +393,8 @@ export type StepOutcome =
       readonly presses: readonly PressedFibers[];
       readonly seated?: readonly Seated[];
     }
+  /** Built, a head_cement step: the film it leaves, and the drop that comes from. `on` is the number of the whip_finish it is put on, among the pattern's steps. */
+  | { readonly status: "built"; readonly kind: "cement"; readonly step: Step; readonly cement: CementResult; readonly on: number }
   /**
    * No generator exists for the step yet: none for its operation, or, for a
    * tail_tie_in, a tie_in or a rib_helix, none for the kind of its material or
@@ -879,6 +889,30 @@ function finishWithWhip(step: StepOf<"whip_finish">, tied: Tied, seed: number, g
   };
 }
 
+/** The turns a head cement is put on, from the step it names, or the reason there are none. */
+function turnsOf(id: string, named: StepOutcome | undefined): WhipFinishResult {
+  if (named === undefined) throw new Error(`head cement goes on an earlier whip_finish, and no step before it has the id ${shown(id)}`);
+  if (named.step.op !== "whip_finish") throw new Error(`head cement goes on an earlier whip_finish, and the step ${shown(id)} is a ${named.step.op}`);
+  if (named.status !== "built" || named.kind !== "whip") throw new Error(`the step ${shown(id)}, on whose turns it goes, was refused, so there are none`);
+  return named.whip;
+}
+
+function putCement(step: StepOf<"head_cement">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
+  const { surface, below, steps } = tied;
+  const on = steps.findIndex((earlier) => earlier.step.id === step.params.on);
+  let cement: CementResult;
+  try {
+    cement = headCement(step.params, geometry, surface, seed, materials, turnsOf(step.params.on, steps[on]));
+  } catch (error) {
+    return refusal(step, reasonOf(error));
+  }
+  return {
+    outcome: { status: "built", kind: "cement", step, cement, on },
+    ...goneRound(tied, cement.over),
+    below: undersideAfter(below, surface, cement.over),
+  };
+}
+
 /** What one step makes of the fly as far as it is tied. */
 function make(step: Step, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
   switch (step.op) {
@@ -901,6 +935,8 @@ function make(step: Step, tied: Tied, seed: number, geometry: ArmatureGeometry, 
       return foldWingCase(step, tied, seed, geometry, materials);
     case "whip_finish":
       return finishWithWhip(step, tied, seed, geometry, materials);
+    case "head_cement":
+      return putCement(step, tied, seed, geometry, materials);
     default:
       return notBuilt(step);
   }

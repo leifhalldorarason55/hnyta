@@ -1,4 +1,4 @@
-import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, profileRadiusAt, ribAt, stackSteps, wingCaseAt, wingLineAt, type FiberBundle, type Frame, type WingCaseResult, type WingPose } from "@hnyta/geometry";
+import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, cementAt, profileRadiusAt, ribAt, stackSteps, wingCaseAt, wingLineAt, type FiberBundle, type Frame, type WingCaseResult, type WingPose } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern } from "@hnyta/schema";
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
@@ -128,6 +128,8 @@ function flyOf(json: unknown, through = Infinity) {
   const held: V3[] = [];
   const passing: V3[] = [];
   const free: V3[] = [];
+  /** Every point of a drop of head cement, held out from the thread, on its way to it, and sinking. */
+  const drops: V3[] = [];
   const pointsOf = ({ barbs, barbules }: FiberBundle): V3[] => [barbs, barbules].flatMap(({ positions, pointCount }) => Array.from({ length: pointCount }, (_, p): V3 => [positions[3 * p]!, positions[3 * p + 1]!, positions[3 * p + 2]!]));
   for (const outcome of stack.steps) {
     if (outcome.status !== "built") continue;
@@ -201,6 +203,16 @@ function flyOf(json: unknown, through = Infinity) {
         for (let i = 0; i < at.length; i += 3) points.push([at[i]!, at[i + 1]!, at[i + 2]!]);
         break;
       }
+      // The film of a head cement is on the fly. The drop it comes from is looked at on its own.
+      case "cement": {
+        const { cement } = outcome;
+        for (let i = 0; i < 3 * cement.filmVertexCount; i += 3) points.push([cement.coat.positions[i]!, cement.coat.positions[i + 1]!, cement.coat.positions[i + 2]!]);
+        for (const pose of [...[0, 0.25, 0.5, 0.75, 1].map((touch) => ({ touch, spread: 0 })), ...[0.1, 0.2, 0.3, 0.4].map((spread) => ({ touch: 1, spread }))]) {
+          const { positions: posed } = cementAt(cement, pose);
+          for (let i = 3 * cement.filmVertexCount; i < posed.length; i += 3) drops.push([posed[i]!, posed[i + 1]!, posed[i + 2]!]);
+        }
+        break;
+      }
       default:
         // A new kind of built step does not compile until these tests place it.
         outcome satisfies never;
@@ -218,7 +230,7 @@ function flyOf(json: unknown, through = Infinity) {
   const scene = scenePatternOf({ ok: true, file: pattern.id, pattern: { ...pattern, steps: pattern.steps.slice(0, through) }, armature: library[pattern.armature.model]!, warnings: [] }, materials);
   const framed = sceneBox(scene.armature, scene.layers, surfaceReach(scene.surface), FOV);
   const viewAt = (aspect: number): Box => viewBox(framed, FOV, aspect);
-  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, framed, viewAt, drawn, beads, coils, wings, pointsOf, fibers, held, passing, free, layers: scene.layers };
+  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, framed, viewAt, drawn, beads, coils, wings, pointsOf, fibers, held, passing, free, drops, layers: scene.layers };
 }
 
 const NYMPH = flyOf(nymphJson);
@@ -418,17 +430,17 @@ describe("whether a step is in the picture", () => {
     return (place: V3): V3 => new Vector3(...place).project(camera).toArray();
   };
   const steps = Pattern.parse(nymphJson).steps;
-  const DRAWN = [0, 1, 2, 3, 5, 7, 8, 9];
+  const DRAWN = [0, 1, 2, 3, 5, 7, 8, 9, 11];
   /** The nymph's drawn steps that are in the picture with a station focused, on a phone held upright. */
   const inFocus = (station: number) => {
     const distance = focusDistance(NYMPH.viewAt(UPRIGHT_ASPECT), NYMPH.L, finishedReach(NYMPH.surface, station, NYMPH.L), FOV, UPRIGHT_ASPECT);
-    return DRAWN.filter((i) => isInPicture(stationsOf(steps[i]!), NYMPH.L, seenFrom(stationPoint(station, NYMPH.L), distance, UPRIGHT_ASPECT)));
+    return DRAWN.filter((i) => isInPicture(stationsOf(steps[i]!, steps), NYMPH.L, seenFrom(stationPoint(station, NYMPH.L), distance, UPRIGHT_ASPECT)));
   };
 
   it("with a station focused, is so for the steps tied near it and for no other", () => {
     // Focused near the front, the thread, the tail and the body behind it are out of sight.
-    expect(inFocus(0.1)).toEqual([0, 1, 8, 9]);
-    expect(inFocus(0.25)).toEqual([1, 8, 9]);
+    expect(inFocus(0.1)).toEqual([0, 1, 8, 9, 11]);
+    expect(inFocus(0.25)).toEqual([1, 8, 9, 11]);
     // In the middle, the bead in front and the tail at the bend.
     expect(inFocus(0.5)).toEqual([1, 2, 5, 7, 8, 9]);
     expect(inFocus(1)).toEqual([2, 3, 5]);
@@ -438,7 +450,7 @@ describe("whether a step is in the picture", () => {
     for (const aspect of ASPECTS) {
       const box = NYMPH.viewAt(aspect);
       const project = seenFrom(centerOf(box), fitDistance(box, SIDE_VIEW, FOV, aspect), aspect);
-      for (const step of steps) expect(isInPicture(stationsOf(step), NYMPH.L, project), `aspect ${aspect}, ${step.id}`).toBe(true);
+      for (const step of steps) expect(isInPicture(stationsOf(step, steps), NYMPH.L, project), `aspect ${aspect}, ${step.id}`).toBe(true);
     }
   });
 
@@ -849,6 +861,19 @@ describe("the box the view holds", () => {
     }
   });
 
+  it("is not made for the drop of head cement either: the fly is drawn as large as without it, and the drop is well inside every view, held out from the thread, on its way to it and sinking", () => {
+    const without = flyOf(nymphJson, 11);
+    // The film is a hundredth of a millimetre on turns that are lower than the bead.
+    expect(NYMPH.framed).toEqual(without.framed);
+    expect(NYMPH.drops).toHaveLength(9 * 266);
+    for (const aspect of VIEWS) {
+      const seen = seenIn(NYMPH, aspect);
+      const furthest = Math.max(...NYMPH.drops.flatMap((point) => seen(point).map(Math.abs)));
+      // 1 is the edge. It is 0.482 to 0.503.
+      expect(furthest, `aspect ${aspect}`).toBeLessThan(0.51);
+    }
+  });
+
   it("is not made for the loose end a thread is started over: on a phone held upright all of it is in the view of either fly, as it stands and as it falls, and the nymph's is in every one", () => {
     for (const [fly, shapes] of [[NYMPH, VIEWS], [FRANCES, VIEWS.filter((aspect) => aspect <= 393 / 244)]] as const) {
       const [thread] = fly.layers.filter((layer) => layer.kind === "thread");
@@ -1207,11 +1232,11 @@ describe("focus on the nymph's bead", () => {
     for (const aspect of PHONE) {
       const at = (station: number, way: 1 | -1) => firstInside(NYMPH, station, aspect, way);
       // At the bead's front rim, turned to the rear, and just behind the bead, turned to the front. The ring round the rim
-      // holds the camera at 1.73 mm at the first, and the whip finish's ring at 2.53 mm at the other, and not at the bead's 1.68.
+      // holds the camera at 1.73 mm at the first, and the ring round the cement on the whip finish at 2.545 mm at the other, and not at the bead's 1.68.
       expect(focusedAt(0, aspect).minDistance).toBeCloseTo(1.733, 3);
       expect(at(0, -1)).toEqual({ deg: 38, of: "bead" });
-      expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.53, 2);
-      expect(at(0.22, 1)).toEqual({ deg: 73, of: "bead" });
+      expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.545, 3);
+      expect(at(0.22, 1)).toEqual({ deg: 74, of: "bead" });
       // In the middle of the thorax the bead is still what the camera meets first. At its rear end it is the wing case, for the
       // ring there goes round the thorax beside it, and holds the camera far enough out to pass the bead.
       expect(at(0.36, 1)).toEqual({ deg: 61, of: "bead" });

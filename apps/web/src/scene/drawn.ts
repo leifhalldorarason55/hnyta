@@ -11,7 +11,7 @@ export interface XrayParts {
   readonly xrayOnly: readonly Mesh[];
 }
 
-/** For a layer that goes round nothing, or stays solid all the same: a wire, a rib. */
+/** For a layer that goes round nothing or stays solid all the same, as a wire and a rib do, or is a clear film without it, as a head cement is. */
 export const NO_XRAY: XrayParts = { glass: [], plainOnly: [], xrayOnly: [] };
 
 /**
@@ -20,7 +20,8 @@ export const NO_XRAY: XrayParts = { glass: [], plainOnly: [], xrayOnly: [] };
  * layer has its own way of going on: a bead moves, a coil of wire is wound and
  * then pushed, a thread is wound, a tail or a wire is laid on and then pinned,
  * a body is tied in, grows out of its free end and is tied off, a rib's wire is
- * taken up and wound, a wing case is folded over, tied down and its legs set.
+ * taken up and wound, a wing case is folded over, tied down and its legs set, a
+ * drop of head cement is brought and spreads.
  */
 export interface Drawn {
   /** What the scene draws: one mesh, with whatever goes with it under it, or a group of what comes and goes at different times, as a body's is. */

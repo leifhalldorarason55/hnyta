@@ -63,10 +63,17 @@ vi.mock("../src/whip", async (original) => {
   const actual = await original<typeof import("../src/whip")>();
   return { ...actual, whipFinish: noted(actual.whipFinish) };
 });
+vi.mock("../src/cement", async (original) => {
+  const actual = await original<typeof import("../src/cement")>();
+  return { ...actual, headCement: noted(actual.headCement) };
+});
 
 const { buildArmature, HOOK_SHAPE_PLACEHOLDERS, profileRadiusAt, restack, stackSteps } = await import("../src/index");
 const { written } = await import("../src/written");
-const { library, LIBRARY_WIRE, materials, nymph, NYMPH_BEAD, patterns, plasticTube, withBeads, withFibers } = await import("./fixtures");
+const { library, LIBRARY_CEMENT, LIBRARY_WIRE, materials: libraryMaterials, nymph, NYMPH_BEAD, patterns, plasticTube, withBeads, withFibers } = await import("./fixtures");
+
+/** The library's materials, and a second cement: another one is all of its own that a head_cement step can be given. */
+const materials: MaterialLibrary = { ...libraryMaterials, other_cement: { ...libraryMaterials[LIBRARY_CEMENT]!, label: { en: "Test cement" } } };
 
 /** What a build is made from. */
 interface Tying {
@@ -115,6 +122,7 @@ const plain = (outcome: StepOutcome) => ({
   ...("takes" in outcome && { takes: outcome.takes }),
   ...("folds" in outcome && { folds: outcome.folds }),
   ...("holds" in outcome && { holds: outcome.holds }),
+  ...("on" in outcome && { on: outcome.on }),
   ...("presses" in outcome && { presses: outcome.presses.map(({ step }) => step) }),
 });
 /** All of a build, in a form whose differences are short: the plain fields, and a hash of each outcome, of what every step was built from and left, and of the surface. */
@@ -148,6 +156,9 @@ const TYINGS: readonly (Tying & { readonly name: string })[] = [
         { ...step("wingcase"), id: "again" },
         step("whip"),
         { ...step("whip"), id: "whip_2" },
+        // The second whip finish lies over the first.
+        step("cement"),
+        { id: "cement_2", op: "head_cement", params: { material: LIBRARY_CEMENT, on: "whip_2" } },
       ],
     },
     geometry: buildArmature(nymph, "14"),
@@ -184,8 +195,9 @@ const alikeInItsZone = (geometry: ArmatureGeometry): ArmatureGeometry =>
     ? { ...geometry, crossSection: geometry.crossSection === "hex" ? "round" : "hex" }
     : buildArmature(nymph, "14", { ...HOOK_SHAPE_PLACEHOLDERS, bends: { ...HOOK_SHAPE_PLACEHOLDERS.bends, round: { firstArc_deg: 90, radiusRatio: 1.2 } } });
 
-/** The step with one of its stations, or the only one, moved a little. */
+/** The step with one of its stations, or the only one, moved a little. A head cement, which has none, is given another cement. */
 function nudged(of: Step): Step {
+  if (of.op === "head_cement") return withParams(of, { material: "other_cement" });
   const params = of.params as { readonly from?: number; readonly to?: number; readonly station?: number };
   const field = params.station !== undefined ? "station" : "to";
   const at = params[field]!;
@@ -348,7 +360,7 @@ describe("what a change reaches on the nymph", () => {
     const under = change("weight", { to: 0.19 });
     const refused = rebuild(built, under);
     expect(plain(refused.steps[1]!)).toEqual({ step: "weight", status: "refused", reason: expect.stringMatching(/^from 0\.08 to 0\.19 lies under the bead "bead"/) });
-    expect(refused.steps.filter(({ status }) => status === "built")).toHaveLength(10);
+    expect(refused.steps.filter(({ status }) => status === "built")).toHaveLength(11);
     expect(outline(refused)).toEqual(outline(build(under)));
     // Back again: the bead has been the same object all along.
     const back = rebuild(refused, NYMPH);
@@ -374,6 +386,19 @@ describe("what a change reaches on the nymph", () => {
     expect(wing(change("wingcase_tiein", { count: 8 }))).toMatchObject({ status: "refused", reason: expect.stringContaining("8") });
     expect(wing(change("wingcase_tiein", { material: "tinsel_oval_gold_small" }))).toMatchObject({ status: "not_built" });
     expect(wing(change("wingcase_tiein", { material: LIBRARY_WIRE, count: undefined }))).toMatchObject({ status: "refused", reason: expect.stringContaining("ties in a wire") });
+  });
+
+  it("a head cement is built again where its whip finish is wound with other turns, and refused where it names another step, though nothing else is", () => {
+    const wetted = (of: SteppedPattern) => builtOf(of, "cement", "cement");
+    const more = rebuild(before, change("whip", { turns: 6 }));
+    expect(wetted(more).step).toBe(wetted(before).step);
+    expect(wetted(more).cement.span.from).toBe(wetted(before).cement.span.from);
+    expect(wetted(more).cement.span.to).toBeGreaterThan(wetted(before).cement.span.to + 0.02);
+    const now = change("cement", { on: "wingcase" });
+    let after = before;
+    expect(callsOf(() => (after = rebuild(before, now)))).toEqual([]);
+    expect(plain(after.steps[11]!)).toEqual({ step: "cement", status: "refused", reason: expect.stringContaining('the step "wingcase" is a wing_case') });
+    expect(outline(after)).toEqual(outline(build(now)));
   });
 
   it("twenty edits, each on the build before: the last is what a build from nothing is, and holds no more than one", () => {

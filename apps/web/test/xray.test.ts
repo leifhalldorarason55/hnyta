@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { loadContent } from "../src/content";
 import { revealAt } from "../src/play";
 import type { SceneBody } from "../src/scene/BodyMesh";
+import { CEMENT_ORDER } from "../src/scene/CementMesh";
 import { ALL_TURNS } from "../src/scene/covers";
 import type { Drawn, DrawnMesh } from "../src/scene/drawn";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
@@ -79,6 +80,8 @@ function ruleFor(layer: SceneLayer): "glass" | "solid" | "both" {
       return "glass";
     case "wire":
     case "rib":
+    // A clear film as it is, which X-ray leaves alone.
+    case "cement":
       return "solid";
     case "thread":
       return threadAs(layer);
@@ -131,8 +134,9 @@ describe("what X-ray sees through", () => {
 
   it("is all of the nymph's whip finish, which is over the legs, and none of the Red Frances', which is on the bare tube", () => {
     // The second mesh is the faces that close its two ends, which are gone when it is all on.
-    expect([0.98, 1].map((progress) => pictureOf(open(nymph), progress).at(-1))).toEqual(["thread: glass glass", "thread: glass hidden"]);
-    expect([0.9, 1].map((progress) => pictureOf(open(frances), progress).at(-1))).toEqual(["thread: solid solid", "thread: solid hidden"]);
+    const whipIn = (json: PatternJson, progress: number) => pictureOf(open(json), progress).filter((line) => line.startsWith("thread")).at(-1);
+    expect([0.93, 1].map((progress) => whipIn(nymph, progress))).toEqual(["thread: glass glass", "thread: glass hidden"]);
+    expect([0.9, 1].map((progress) => whipIn(frances, progress))).toEqual(["thread: solid solid", "thread: solid hidden"]);
   });
 
   it("is the first thread's turns over its own loose end alone, and with them the piece they hold is seen", () => {
@@ -277,8 +281,8 @@ describe("the films", () => {
     }
   });
 
-  it.each(FLIES)("$file: are drawn in one fixed order, after all that is solid and before the ring", ({ json }) => {
-    const { drawn } = open(json);
+  it.each(FLIES)("$file: are drawn in one fixed order, after all that is solid and before the ring, and the head cement between them and the ring", ({ json }) => {
+    const { layers, drawn } = open(json);
     setXray(drawn, true);
     const orders = drawn.flatMap(({ xray }) => xray.glass.map(({ mesh }) => mesh.renderOrder));
     expect(new Set(orders).size).toBe(orders.length);
@@ -286,7 +290,11 @@ describe("the films", () => {
     expect(Math.min(...orders)).toBeGreaterThan(0);
     expect(Math.max(...orders)).toBeLessThan(makeRing(0.2).mesh.renderOrder);
     const films = new Set(drawn.flatMap(({ xray }) => xray.glass.map(({ mesh }) => mesh)));
-    for (const { mesh } of drawn) for (const each of meshesOf(mesh)) if (!films.has(each)) expect(each.renderOrder).toBe(0);
+    drawn.forEach(({ mesh }, i) => {
+      for (const each of meshesOf(mesh)) if (!films.has(each)) expect(each.renderOrder, layers[i]!.kind).toBe(layers[i]!.kind === "cement" ? CEMENT_ORDER : 0);
+    });
+    expect(CEMENT_ORDER).toBeGreaterThan(Math.max(...orders));
+    expect(CEMENT_ORDER).toBeLessThan(makeRing(0.2).mesh.renderOrder);
   });
 
   it("are freed with their layer", () => {

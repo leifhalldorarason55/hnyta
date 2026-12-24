@@ -76,7 +76,8 @@
  *   to its hole, nothing stands up right beside the band, and its front wall
  *   stands free. The library's bead is countersunk.
  * - The knot itself, the thread's end drawn in under its own turns, is out of
- *   sight, and is not made. Nor is the thread cut, or cement put on.
+ *   sight, and is not made. Nor is the thread cut. The cement is a step of its
+ *   own (cement.ts).
  * - A band over the middle of a wing case, behind the turns that tie it down,
  *   holds nothing of it: the case and its legs pass outside of the thread. One
  *   that ends just in front of the groove the legs come up in leaves the legs

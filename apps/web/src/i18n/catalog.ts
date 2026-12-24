@@ -51,6 +51,8 @@ const en = {
   "play.at.bind": "Step {step} of {steps}, {operation}: tied in, turn {turn} of {turns}",
   "play.at.lead": "Step {step} of {steps}, {operation}: thread taken ahead, turn {turn} of {turns}",
   "play.at.trim": "Step {step} of {steps}, {operation}: excess trimmed, {share}",
+  "play.at.touch": "Step {step} of {steps}, {operation}: drop brought to the thread, {share}",
+  "play.at.spread": "Step {step} of {steps}, {operation}: drop spreading round the thread, {share}",
   "fps.value": "Frames per second while the fly is played: {fps}",
   "fps.waiting": "Frames per second while the fly is played: not counted yet",
   "step.now": "Where the tying is",
@@ -84,6 +86,7 @@ const en = {
   "op.hackle_collar": "Hackle collar",
   "op.wing_case": "Wing case",
   "op.whip_finish": "Whip finish",
+  "op.head_cement": "Head cement",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -134,6 +137,8 @@ const is: Catalog = {
   "play.at.bind": "Skref {step} af {steps}, {operation}: hnýtt inn, vafningur {turn} af {turns}",
   "play.at.lead": "Skref {step} af {steps}, {operation}: tvinninn færður fram, vafningur {turn} af {turns}",
   "play.at.trim": "Skref {step} af {steps}, {operation}: afgangur klipptur, {share}",
+  "play.at.touch": "Skref {step} af {steps}, {operation}: dropi borinn að tvinnanum, {share}",
+  "play.at.spread": "Skref {step} af {steps}, {operation}: dropinn dreifist um tvinnann, {share}",
   "fps.value": "Rammar á sekúndu meðan flugan spilast: {fps}",
   "fps.waiting": "Rammar á sekúndu meðan flugan spilast: ekki talið enn",
   "step.now": "Staða hnýtingar",
@@ -166,6 +171,7 @@ const is: Catalog = {
   "op.hackle_collar": "Fjaðrakragi",
   "op.wing_case": "Vængslíður",
   "op.whip_finish": "Lokahnútur",
+  "op.head_cement": "Hauslakk",
 };
 
 export const CATALOGS = { en, is } as const satisfies Record<string, Catalog>;

@@ -1,14 +1,15 @@
 /**
  * From how far a step is to the geometry package's own word for it, for the
- * steps that pose a wire or fibers: a wing case's WingPose, a rib's RibPose,
- * and how much of a whip finish is wound. The layers that follow them use it:
- * the wing case and the rib themselves, the wing case that a whip finish holds
- * down, and the bodies whose fibers all three press. So do the ties of a body,
+ * steps that pose a wire, fibers or a drop: a wing case's WingPose, a rib's
+ * RibPose, a head cement's CementPose, and how much of a whip finish is wound.
+ * The layers that follow them use it: the wing case, the rib and the cement
+ * themselves, the wing case that a whip finish holds down, and the bodies whose
+ * fibers a wing case, a rib and a whip finish press. So do the ties of a body,
  * which are moves of the body's own step: the turns that tie it off press its
  * fibers, and its free end is posed by the last four of them, from being taken
  * up to being trimmed.
  */
-import type { FiberBundle, RibPose, StrandPose, WingPose } from "@hnyta/geometry";
+import type { CementPose, FiberBundle, RibPose, StrandPose, WingPose } from "@hnyta/geometry";
 import type { Reveal } from "../play";
 
 /** The pose of a wing case this far on. A move that `reveal` leaves out is done. */
@@ -19,6 +20,9 @@ export const ribPoseOf = (reveal: Reveal): RibPose => ({ take: reveal.take ?? 1,
 
 /** How much of the turns of a whip finish is wound this far on, in the same way. */
 export const whipPoseOf = (reveal: Reveal): number => reveal.wind ?? 1;
+
+/** The pose of a head cement this far on, in the same way. */
+export const cementPoseOf = (reveal: Reveal): CementPose => ({ touch: reveal.touch ?? 1, spread: reveal.spread ?? 1 });
 
 /** How much of the turns that tie a body off is wound this far on, in the same way. */
 export const tiePoseOf = (reveal: Reveal): number => reveal.tie ?? 1;

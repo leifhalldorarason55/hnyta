@@ -276,8 +276,8 @@ describe("the fibers' shader lines", () => {
     const keyed = [...makeFibers(tail.fibers).meshes, solid, faint, mesh, shell, makeThread(tail.thread).mesh];
     expect(keyed).toHaveLength(7);
     expect(new Set(keyed.map(({ material }) => material.customProgramCacheKey())).size).toBe(7);
-    const whip = layers.at(-1)!;
-    if (whip.kind !== "thread") throw new Error("the nymph ends with its whip finish");
+    const whip = layers.at(-2)!;
+    if (whip.kind !== "thread") throw new Error("the nymph's last step but one is its whip finish");
     expect(body.tiedOff!.material.customProgramCacheKey()).toBe(makeThread(whip).mesh.material.customProgramCacheKey());
     // What ties a body in lies flat, as any thread that binds something does. And fibers that are held or hang free are no body's front.
     const keys = (meshes: readonly Drawable[]) => meshes.map(({ material }) => material.customProgramCacheKey());

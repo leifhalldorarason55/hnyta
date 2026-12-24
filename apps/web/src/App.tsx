@@ -164,7 +164,7 @@ export function App() {
   /** Goes back to the whole fly when the step a button has led to is out of the picture, as when the tier has zoomed in elsewhere: the view would stand still for as long as that step repeats. */
   const showStep = () => {
     const { step: at } = hereNow.current;
-    if (at !== null && patternSteps && player.current.inPicture?.(stationsOf(patternSteps[at]!)) === false) showWhole();
+    if (at !== null && patternSteps && player.current.inPicture?.(stationsOf(patternSteps[at]!, patternSteps)) === false) showWhole();
   };
 
   /** Applies Back, Next, a step chosen in the list or "Replay step", and has what it leads to read out, once: a step that repeats by itself is not said again. */
