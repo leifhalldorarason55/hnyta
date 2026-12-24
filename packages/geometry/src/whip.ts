@@ -9,8 +9,8 @@
  * the bead. They cover the open groove beside it, the turns that tie the wing
  * case down and the roots of the legs, and the legs leave from their rear edge
  * (wingcase.ts, W8). On the Red Frances five turns are the fly's small head.
- * The turns that tie a wound body off are made here too, at a place of their
- * own (tieoff.ts).
+ * The turns that tie a wound body or a rib off are made here too, at a place of
+ * their own (tieoff.ts).
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
@@ -36,7 +36,9 @@
  *   down are (wingcase.ts, W3). It lies on the highest of what is under it, and
  *   on the legs it holds where there are any: they are as thick as two of a
  *   fiber's radii. On a hexagon it follows the flats. It is not drawn tight
- *   between the legs, for there they would show through it. The first turn lies
+ *   between the legs, for there they would show through it. Over the end of a rib
+ *   under the hook, with nothing round that yet, the runner winds it on what is
+ *   there on top, and draws it out over the wire (ridge.ts). The first turn lies
  *   FIRST_LOWER of the thread's thickness lower than the last, and those between
  *   go evenly from the one to the other, so that no two that overlap lie at one
  *   height.
@@ -273,7 +275,9 @@ export function whipPlace(params: WhipFinishParams, geometry: ArmatureGeometry, 
  * turns go (whipPlace; without it, where they go with no bead in the way) and
  * how thick the legs are that they hold, 0 for none. `under` is the surface
  * before the step. The seed is accepted because every operation takes one, and
- * nothing here is left to chance.
+ * nothing here is left to chance. With `finer` a turn is cut into about so many
+ * times as many pieces, for turns that are then drawn tight over something no
+ * wider than one of them (tieoff.ts, O7).
  */
 export function whipFinish(
   params: WhipFinishParams,
@@ -284,6 +288,7 @@ export function whipFinish(
   thread: string | undefined,
   { from, to }: Pick<SeatedTurns, "from" | "to"> = whipPlace(params, geometry, materials, thread, under.radii_mm.length),
   legs_mm = 0,
+  finer = 1,
 ): WhipFinishResult {
   void seed;
   checkProfile(under, geometry);
@@ -293,7 +298,7 @@ export function whipFinish(
   const [front_mm, rear_mm] = [from * zone_mm, to * zone_mm];
   const rest = restingOn(under, from, to);
   const lies = { sharp: rest.sharp, round: rest.round + legs_mm };
-  const places = onceRound(lies, thickness_mm);
+  const places = onceRound(lies, thickness_mm / (finer * finer));
   const segmentCount = turns * places.length;
   if (segmentCount > MAX_WRAP_SEGMENTS) throw new Error(`${turns} turns of this thread would have ${segmentCount} segments, more than the ${MAX_WRAP_SEGMENTS} one step may have; use fewer turns, or a thicker thread`);
 

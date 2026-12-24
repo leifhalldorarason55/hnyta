@@ -58,7 +58,7 @@ const round = (radiusAt: (mm: number) => number): RadiusProfile => {
   return { radii_mm, cornerRadii_mm: Float64Array.from(radii_mm) };
 };
 /** A place with nothing tied in on one side alone. */
-const plain = (surface: RadiusProfile, coils: readonly WireWrapResult[] = []): Found => ({ surface, top: surface, below: surface, flank: surface, coils });
+const plain = (surface: RadiusProfile, coils: readonly WireWrapResult[] = []): Found => ({ surface, top: surface, below: surface, ridge_mm: 0, flank: surface, coils });
 
 /** A body far thicker than what is tied in under it, everywhere. */
 const thick = (): number => 5;
@@ -192,7 +192,7 @@ describe("G2: the held fibers", () => {
 
   it("lie on the armature as it is at that side: a wire under the hook and a bunch on top do not lift them, and what goes all round does", () => {
     const high = round(() => 0.6);
-    const beside: Found = { surface: high, top: high, below: high, flank: bare, coils: [] };
+    const beside: Found = { surface: high, top: high, below: high, ridge_mm: 0, flank: bare, coils: [] };
     const offAt = (hold: Hold): number => Math.min(...fibersOf(hold).map((points) => points.at(-1)!.off_mm));
     expect(offAt(holdOn(8, 4, beside)!)).toBeCloseTo(BARE + FIBER / 2, 6);
     expect(offAt(holdOn(8, 4, plain(high))!)).toBeCloseTo(0.6 + FIBER / 2, 6);

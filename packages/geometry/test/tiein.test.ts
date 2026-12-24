@@ -29,8 +29,10 @@ import {
   type TieInResult,
   type Vec3,
 } from "../src/index";
+import { overWire } from "../src/bind";
+import { whereOver } from "../src/surface";
 import { tieInWaits } from "../src/tiein";
-import { hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, materials, norm, nymph, patterns, plasticTube, sub, vec, withFibers } from "./fixtures";
+import { hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, materials, norm, nymph, patterns, plasticTube, reachOut, sub, vec, withFibers } from "./fixtures";
 
 const DEG = 180 / Math.PI;
 /** Float32 numbers a dozen millimetres from 0 are good to about a millionth. */
@@ -208,6 +210,94 @@ describe("B1 to B3: the station, the bind and the edge", () => {
       expect(furthest).toBeLessThan(1e-5);
       expect(Math.max(...rear.over.radii_mm.map((r, i) => Math.abs(r - front.over.radii_mm[255 - i]!)))).toBeLessThan(1e-9);
       expect(front.over.radii_mm.some((r, i) => r > turned(high).radii_mm[i]!)).toBe(true);
+    }
+  });
+});
+
+describe("B2: the turns over the end of a wire that is bound under the hook", () => {
+  /** A wire as thick as 0.15 mm that is bound under the hook from 6.3 to 6.6 mm along the zone: that high there, and on top as the thread is. */
+  const [from_mm, to_mm] = [6.3, 6.6];
+  const wired = (on = level, high_mm = 0.42): RadiusProfile => {
+    const radii_mm = on.radii_mm.map((r, i) => ((i / 255) * ZONE >= from_mm && (i / 255) * ZONE <= to_mm ? high_mm : r));
+    return { radii_mm, cornerRadii_mm: Float64Array.from(radii_mm) };
+  };
+  const over = (lowest: RadiusProfile, changes: Partial<TieInParams> = {}, under = level) => tieIn(asks(changes), hook, under, 4127, materials, THREAD, { heights: whereOver(lowest, under), radius_mm: 0 });
+
+  it("the thread's place over such a wire: as far out as the wire right under it, straight from there to the surface on the line that touches both, and on the surface from there", () => {
+    const [beside, lowest] = [0.27, 0.42];
+    const at = (degrees: number) => overWire(beside, lowest, 0, Math.cos(degrees / DEG));
+    expect(at(0)).toBe(lowest);
+    expect([at(180), at(90), overWire(beside, beside, 0, 1), overWire(beside, 0.2, 0, 1)]).toEqual([beside, beside, beside, beside]);
+    // The wire is a circle 0.075 mm thick from its middle, 0.345 mm out. The line that touches it and the surface faces this far round from it.
+    const faces = Math.acos((beside - 0.075) / 0.345) * DEG;
+    expect(faces).toBeCloseTo(55.6, 1);
+    expect(at(faces + 0.01)).toBe(beside);
+    expect(at(faces - 0.01)).toBeCloseTo(beside, 6);
+    let straight = 0;
+    for (let degrees = 0; degrees < faces; degrees += 1) {
+      const [out, c, s] = [at(degrees), Math.cos(degrees / DEG), Math.sin(degrees / DEG)];
+      // Over the wire itself and over the surface, and on that line where it is not held in by the wire.
+      const aside = 0.345 * s;
+      expect(out).toBeGreaterThan(Math.max(beside, aside < 0.075 ? 0.345 * c + Math.sqrt(0.075 * 0.075 - aside * aside) : 0) - 1e-12);
+      if (out === lowest) continue;
+      straight++;
+      expect(out * Math.cos((degrees - faces) / DEG)).toBeCloseTo(beside, 9);
+    }
+    expect(straight).toBeGreaterThan(30);
+    // Asked at 72 and 79.5 hundredths, as on the nymph.
+    expect(overWire(0.72, 0.795, 0, 1)).toBe(0.795);
+    expect(overWire(0.72, 0.795, 0, 0.5)).toBe(0.72);
+  });
+
+  it("they go over it with a thread's thickness, wherever it is under them, and lie elsewhere where they lie without it, bit for bit", () => {
+    const [plain, made] = [tie(), over(wired())];
+    const [was, now] = [plain.wrap.geometry, made.wrap.geometry];
+    let lifted = 0;
+    for (let v = 0; v < now.vertexCount; v++) {
+      const [a, b] = [vec(was.positions, v), vec(now.positions, v)];
+      expect(b[0]).toBe(a[0]);
+      if (norm(sub(a, b)) === 0) continue;
+      lifted++;
+      expect(b[1]).toBeLessThan(0);
+      expect(offAxis(b)).toBeGreaterThan(offAxis(a));
+      // Half the thread's width past either end of the wire, and a sample of the surface.
+      expect(b[0]).toBeGreaterThan(from_mm - 0.06 - ZONE / 255);
+      expect(b[0]).toBeLessThan(to_mm + 0.06 + ZONE / 255);
+    }
+    expect(lifted).toBeGreaterThan(10);
+    for (let x = from_mm + ZONE / 255; x < to_mm - ZONE / 255; x += 0.02) {
+      const out = reachOut(now, x, 0);
+      // The turns are a width and a quarter apart, and between two of them there is none.
+      if (out > 0) expect(out).toBeGreaterThan(0.42 + 0.025);
+      expect(out).toBeLessThan(0.42 + 0.03 + EPS);
+      expect(reachOut(now, x, 90)).toBeCloseTo(reachOut(was, x, 90), 9);
+    }
+    // The fibers and the surface it says it leaves are the same.
+    expect(made.fibers.barbs.positions).toEqual(plain.fibers.barbs.positions);
+    expect([made.over, made.below]).toEqual([plain.over, plain.below]);
+  });
+
+  it("over a wire thicker than the hook too, round which the thread leaves it above the middle of that: every place of the turns is a number, and over the wire", () => {
+    const thick = over(wired(level, 0.27 + 0.8));
+    expect([...thick.wrap.geometry.positions, ...thick.wrap.geometry.normals].every(Number.isFinite)).toBe(true);
+    for (const x of [6.4, 6.45, 6.5]) for (const degrees of [0, 15, 30]) {
+      const [out, s] = [reachOut(thick.wrap.geometry, x, degrees), Math.sin(degrees / DEG)];
+      // The wire is 0.4 mm thick from its middle, and that is 0.67 mm out.
+      if (out > 0) expect(out).toBeGreaterThan(0.67 * Math.cos(degrees / DEG) + Math.sqrt(0.16 - 0.67 * 0.67 * s * s) + 0.01);
+    }
+  });
+
+  it("without a wire there, or with one as low as what is beside it, nothing is changed, also where the bunch points to the front", () => {
+    for (const changes of [{}, { pointing: "front" }] as const) {
+      const plain = tie(changes);
+      for (const lowest of [{ ...level }, wired(level, 0.27), wired(level, 0.2)]) expect(over(lowest, changes).wrap.geometry.positions).toEqual(plain.wrap.geometry.positions);
+    }
+    // And over a wire a bunch that points to the front goes over it as one that points to the rear does, turned round.
+    const [rear, front] = [over(wired(), { station: 0.6 }), over(turned(wired()), { station: 0.4, pointing: "front" })];
+    for (const x of [6.35, 6.45, 6.55]) for (const degrees of [0, 20, 40]) {
+      const [a, b] = [reachOut(rear.wrap.geometry, x, degrees), reachOut(front.wrap.geometry, ZONE - x, degrees)];
+      // Each cross-section is out as far as halfway to the next, and the two are not cut at the same places.
+      if (a > 0 && b > 0) expect(Math.abs(a - b)).toBeLessThan(0.012);
     }
   });
 });

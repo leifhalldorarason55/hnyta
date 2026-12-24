@@ -654,6 +654,35 @@ describe("determinism of a wire that is tied in and of the rib it becomes", () =
       same(ribHelix(type.params, g, body.over, 5, materials, tied).geometry.positions, reference.rib.geometry.positions);
     }
   });
+
+  it("the nymph's own rib, the turns that tie it off, what they leave and its wire on the way to be broken off are byte for byte the same from one build to the next, and nothing that was built before is written to", () => {
+    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
+    const ribOf = (size: string) => {
+      const { steps, kept } = stackSteps(pattern, buildArmature(library[pattern.armature.model]!, size), materials);
+      const outcome = steps[6]!;
+      if (outcome.status !== "built" || outcome.kind !== "rib" || !outcome.off) throw new Error("the nymph's rib is tied off");
+      const { rib, off, presses } = outcome;
+      const wires = [{ take: 1, wind: 0.95, break: 0 }, { take: 1, wind: 1, break: 0 }, { take: 1, wind: 1, break: 0.4 }, { take: 1, wind: 1, break: 0.9 }, { take: 1, wind: 1, break: 1 }].map((pose) => ribAt(rib, pose));
+      const { surface, below, top, core } = kept.steps[6]!.left;
+      return {
+        found: kept.steps[5]!.left.surface.radii_mm,
+        arrays: [
+          ...[rib.geometry, off.wrap.geometry, ...wires].flatMap(({ positions, normals, u, indices }) => [positions, normals, u, indices]),
+          ...[rib.low!, off.over, off.top, surface, below, top, core].flatMap(({ radii_mm, cornerRadii_mm }) => [radii_mm, cornerRadii_mm]),
+          ...presses.flatMap(({ fibers: { barbs, barbules } }) => [barbs.positions, barbules.positions, barbules.depth]),
+        ],
+      };
+    };
+    const first = ribOf("14");
+    const copy = structuredClone(first);
+    ribOf("16");
+    const second = ribOf("14");
+    expect(second.arrays).toHaveLength(first.arrays.length);
+    for (const now of [first, second]) {
+      expect(bytes(now.found).equals(bytes(copy.found))).toBe(true);
+      now.arrays.forEach((array, i) => expect(bytes(array).equals(bytes(copy.arrays[i]!)), `array ${i}`).toBe(true));
+    }
+  });
 });
 
 describe("determinism of the head cement", () => {
@@ -894,7 +923,7 @@ describe("speed", () => {
     expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(90_000);
   });
 
-  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 6,800 of them, its whip finish 1,200 and its head cement 2,160, and the end its thread starts with 236 more until that is trimmed, and the drop of cement 528 until it has sunk in", () => {
+  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 7,050 of them, the turns that tie its rib off 1,260, its whip finish 1,200 and its head cement 2,160, and the end its thread starts with 236 more until that is trimmed, and the drop of cement 528 until it has sunk in", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const triangles = ({ barbs, barbules }: FiberBundle) => 4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount);
@@ -907,7 +936,8 @@ describe("speed", () => {
       if (outcome.kind === "tail") all += triangles(outcome.tail.fibers) + outcome.tail.wrap.geometry.indices.length / 3;
       if (outcome.kind === "shell") all += triangles(outcome.shell.fibers!) + outcome.shell.geometry.indices.length / 3;
       if (outcome.kind === "wire_tie_in") [all, copper] = [all + outcome.tieIn.wrap.geometry.indices.length / 3, copper + outcome.tieIn.geometry.indices.length / 3];
-      if (outcome.kind === "rib") copper += outcome.rib.geometry.indices.length / 3;
+      if (outcome.kind === "rib") [all, copper] = [all + outcome.off!.wrap.geometry.indices.length / 3, copper + outcome.rib.geometry.indices.length / 3];
+      if (outcome.kind === "rib") expect(outcome.off!.wrap.geometry.indices.length / 3).toBe(1260);
       // The bunch itself is folded into the wing case, which has its fibers. Its turns of thread stay.
       if (outcome.kind === "tie_in") all += outcome.tieIn.wrap.geometry.indices.length / 3;
       if (outcome.kind === "wing_case") all += triangles(outcome.wingCase.fibers) + triangles(outcome.wingCase.spare) + outcome.wingCase.wrap.geometry.indices.length / 3;
@@ -918,7 +948,7 @@ describe("speed", () => {
       if (outcome.kind === "cement") expect([outcome.cement.filmIndexCount / 3, outcome.cement.indices.length / 3]).toEqual([2160, 2160 + 528]);
       if (outcome.kind === "thread") expect(outcome.start!.cord.indices.length / 3).toBe(236);
     }
-    expect(copper).toBe(2108 + 4676);
+    expect(copper).toBe(2108 + 4940);
     expect(all + copper).toBeLessThan(140_000);
   });
 

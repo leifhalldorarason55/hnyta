@@ -104,6 +104,9 @@ export function highestBetween(profile: Pick<RadiusProfile, "radii_mm">, from: n
   return highest;
 }
 
+/** A profile where it is higher than another, and 0 where it is not. */
+export const whereOver = ({ radii_mm }: RadiusProfile, other: RadiusProfile): Pick<RadiusProfile, "radii_mm"> => ({ radii_mm: radii_mm.map((radius_mm, i) => (radius_mm > other.radii_mm[i]! ? radius_mm : 0)) });
+
 /** What rises by more than this from one sample of a surface to the next is a wall to a thin fiber beside it, as a bead's edge is, and not something to lie on, in millimetres. */
 export const WALL_MM = 0.02;
 

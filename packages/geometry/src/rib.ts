@@ -8,10 +8,11 @@
  * turn and LEAD_PIECES pieces for its way out from under the body. The indices
  * hold the side first, in the order the wire goes on, and every vertex carries
  * the turns made before it over all the step's turns, as a coil's does. The
- * Pheasant Tail Nymph's rib, as the step runner builds it, has 195 sections:
- * 2364 vertices and 4676 triangles.
+ * Pheasant Tail Nymph's rib, as the step runner builds it, has 206 sections:
+ * 2496 vertices and 4940 triangles.
  * What it looks like on its way there is ribAt, a function of the share done,
- * and what it does to the fibers it is wound over is caughtUnder.
+ * and what it does to the fibers it is wound over is caughtUnder. The turns of
+ * thread that tie it off are tieoff.ts's.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
@@ -43,20 +44,38 @@
  *   inside the body, just under its surface, a diameter in from the edge. Where
  *   the body is thinner than the wire it cannot start inside, and lies on the
  *   armature.
- * - R5. Its end. Over the last TUCK_TURNS of a turn the wire goes down into the
- *   body, until it is wholly under what is in front of `to` and under the
- *   body's own surface, TUCKED_MM below the lower of the two. So nothing shows
- *   of the end the tier breaks off where the body stands higher than what is in
- *   front of it. As at the start, it stays out of the armature, and shows where
- *   there is no body to go into. This is the one place where it is sunk in
- *   deeper than `embed`. A known limit: where the body is the lower of the two,
- *   as on the nymph, the wire lies so little under it that close up some copper
- *   shows between the last fibers from below, and at the abdomen's front edge.
+ * - R5. Its end, tied off. Where turns of thread are to tie it off (tieoff.ts,
+ *   O6) the wire is on its helix up to END_TURNS of a turn before its end. From
+ *   there it bends off to lie straight along the armature, and is under its own
+ *   last turn's end when it comes to `to`. So it makes as many turns as the step
+ *   says. It goes straight on past `to`, over what is there and in under the
+ *   turns, and ends STUB_MM in front of them, cut square. It is sunk in by
+ *   `embed` as everywhere (R3). Over what stands up between the body and its own
+ *   turns, as those that tie the body off do, it is drawn tight and lies one
+ *   thickness of the thread deeper. Where what is in front is lower than the
+ *   body it goes down to it at about FALLS, and has no corner. On the
+ *   nymph its outside is 0.76 mm from the axis at the body's front end, 0.765
+ *   over the abdomen's turns, and 0.725 where it is cut. It bends no tighter
+ *   there than 1.5 times its own radius on size 14, and 1.4 times on size 16, so
+ *   no side of it folds back into itself.
+ *   Its end, not tied off. Over the last TUCK_TURNS of a turn the wire goes down
+ *   into the body, until it is wholly under what is in front of `to` and under
+ *   the body's own surface, TUCKED_MM below the lower of the two. So nothing
+ *   shows of its end where the body stands higher than what is in front of it.
+ *   As at the start, it stays out of the armature, and shows where there is no
+ *   body to go into. This is the one place where it is sunk in deeper than
+ *   `embed`. A known limit of such a rib: where the body is the lower of the
+ *   two, the wire lies so little under it that close up some copper shows
+ *   between the last fibers from below, and at the body's front edge.
  * - R6. What it leaves. `over` is round, and at every sample as high as the
  *   wire's outside is within half a diameter and one sample of it. So later
  *   steps rest on its crests, and not in the valleys between them, as on a
  *   coil (W5). At `to` the wire has gone down into the body, and in front of
- *   that the surface is as it was: on the nymph 0.65 mm.
+ *   that the surface is as it was: on the nymph 0.65 mm. It is the same for a
+ *   rib that is tied off: where its turns come out even, or nearly so, the end of
+ *   its wire is under the hook alone, and on top and to the sides nothing is
+ *   there (tieoff.ts, O8). `low` is `over` with that end on it, past `to`. What is
+ *   behind `to` is as `over` has it.
  * - R7. The poses. First the free end is taken from where it stands to the line
  *   on which the winding starts. It swings to the side the winding sets off to,
  *   and turns evenly on the way. If it stood on the other side it crosses
@@ -66,19 +85,32 @@
  *   the front of the winding, the way the wire goes there, and gets shorter
  *   until nothing is left at `to`. It keeps most of its length until the last
  *   turn, because a wire that runs to a tier's hand looks as long all the way,
- *   and is then gone, as when the tier breaks it off. Its way round the edge is
- *   taken from the free end's own length, and on the nymph that leaves 3.37 mm
- *   of 5. When the winding starts at least FREE_LEFT of it still stands free,
- *   for a tier has more wire in hand than is drawn. A rib without a tied-in
- *   wire has FREE_MM of it, as if it had been tied in.
+ *   and is then gone. Its way round the edge is taken from the free end's own
+ *   length, and on the nymph that leaves 3.37 mm of 5. When the winding starts
+ *   at least FREE_LEFT of it still stands free, for a tier has more wire in hand
+ *   than is drawn. A rib without a tied-in wire has FREE_MM of it, as if it had
+ *   been tied in.
+ *   The free end of a rib that is tied off gets no shorter than HELD_MM. As the
+ *   wire is laid straight under the hook that end swings forward and out, until
+ *   it stands HELD_LEANS on along the armature for each out from it, 45 degrees.
+ *   Where something in front stands higher, or the zone ends close by, it leans
+ *   less, down to straight out, so that its circles stay clear of that too. So it is held while the turns go
+ *   over the wire, which move nothing of it. Then it is broken off: it goes
+ *   round in BREAK_CIRCLES circles, 15 degrees to each side, which grow over the
+ *   first of them. After BREAKS_AT of the move it parts at the thread, goes
+ *   BROKEN_MM off the way it points, and gets thinner from THINS_AFTER of the
+ *   rest on, until it is gone. The rib itself does not move.
  * - R8. The fuzz. A barbule that would cross the wire is laid beside it, on the
- *   side it stands on, and one that stands under it is caught there. What is
- *   near the wire lies lower the nearer it is, so that the wire shows as a
- *   clean line. The barbs the wire is wound over are pressed down along its
+ *   side it stands on, and one that stands under it is caught there. So is one
+ *   that would cross the end of a rib that is tied off, where the wire goes along
+ *   the armature: a barbule is laid aside along that, and there is no such way.
+ *   What is near the wire lies lower the nearer it is, so that the wire shows as
+ *   a clean line. The barbs the wire is wound over are pressed down along its
  *   sides, and no further than to the body itself: what is left of them inside
  *   the wire does not show. Both are darker right beside the wire. All of that
  *   happens as the front of the winding comes by, LIES_AHEAD of a turn before
- *   it.
+ *   it. What the turns that tie the rib off press besides is theirs (whip.ts,
+ *   pressedByTurns).
  *
  * WHAT WAITS FOR A GENERATOR
  * Tinsel, and a surface that is not round. `ribWaits` tells them from what is
@@ -103,23 +135,27 @@ import { isWithin, materialOf } from "./bind";
 import { clearOf, laidClear, pointClear, roomPast } from "./clear";
 import type { FiberBundle, FiberSet } from "./fibers";
 import { figure, shown } from "./shown";
-import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
+import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore, WALL_MM } from "./surface";
+import { FALLS } from "./tieoff";
 import { sinCos, turnOf } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { addScaled, at3, combine, cross, distance, dot, length, normalize, orthonormalize, smooth, sub, type Vec3 } from "./vec3";
+import { add, addScaled, at3, combine, cross, distance, dot, length, normalize, orthonormalize, smooth, sub, type Vec3 } from "./vec3";
 import { MAX_WIRE_SEGMENTS, PITCH_TOLERANCE, tubeAlong, WIRE_SECTIONS_PER_TURN, WIRE_SIDES, type MiddlePoint, type WireGeometry } from "./wire";
+import type { WhipFinishResult } from "./whip";
 import { FREE_MM, wireAlong, type WireTieInResult } from "./wiretie";
 import { MAX_WRAP_TURNS } from "./wrap";
 
 /** The parameters of a rib_helix step, as the schema defines them. */
 export type RibHelixParams = Extract<Step, { op: "rib_helix" }>["params"];
 
-/** How far each of a rib's two moves has gone, from 0 to 1. They are made one after another (R7). */
+/** How far each of a rib's moves has gone, from 0 to 1. They are made one after another (R7). A rib that is not tied off makes the first two alone. */
 export interface RibPose {
   /** How far the free end is on its way from where it stood to where the winding starts. */
   readonly take: number;
   /** How much of the rib is wound. */
   readonly wind: number;
+  /** How far the rest of the wire is on its way to be broken off and gone, once the rib is wound and tied off. Done where it is left out. The turns that tie it off come before it, and are no part of this pose: they move nothing of the wire. */
+  readonly break?: number;
 }
 
 /** A finished rib. */
@@ -137,6 +173,8 @@ export interface RibResult {
   readonly totalTurns: number;
   /** The surface after this step, for the next step to stack on. */
   readonly over: RadiusProfile;
+  /** The same with the end of the wire on it that goes on past the rib, under the turns that tie it off (R6). Absent on a rib that is not tied off. */
+  readonly low?: RadiusProfile;
   /** What the poses are made from (ribAt, caughtUnder). */
   readonly motion: RibMotion;
 }
@@ -164,6 +202,20 @@ export interface RibMotion {
   /** The wire's radius, and how deep it is sunk in. */
   readonly wire_mm: number;
   readonly sunk_mm: number;
+  /** How its wire ends under the turns that tie it off. Absent on a rib that is not tied off. */
+  readonly ends?: RibEnds;
+}
+
+/** How the wire of a rib that is tied off ends, and how its free end is held and broken off (R5, R7). */
+export interface RibEnds {
+  /** The number of the section where the wire leaves the helix, to go under the turns. */
+  readonly first: number;
+  /** The share of the winding after which the front is there. It goes along the wire at one speed, and the way from there is a little longer than the rest of the turn. */
+  readonly begins: number;
+  /** Which way the free end points while the turns go over the wire. And the two ways square to that and to each other in which its circles go round. */
+  readonly held: Vec3;
+  readonly aside: Vec3;
+  readonly up: Vec3;
 }
 
 /** How deep a rib is sunk in whose step does not say, as a share of the wire's diameter (R3). */
@@ -213,6 +265,40 @@ const SWINGS_PAST = { toward: 7.7, down: 7, aside: 14 } as const;
 /** Over how much of its last turn the wire goes down into the body (R5). */
 export const TUCK_TURNS = 0.25;
 
+/** Over how much of its last turn a wire that is tied off leaves its helix, and in how many pieces that is drawn, and the straight way on from there (R5). */
+export const END_TURNS = 0.25;
+const BEND_PIECES = 10;
+const STRAIGHT_PIECES = 9;
+
+/** How the bend is drawn, as a cubic: over what share of that part of a turn it still sets off the way the helix goes, and from what share of the way back to there it comes in straight. */
+const BEND_SETS_OFF = 0.4;
+const BEND_COMES_IN = 0.9;
+
+/** How often the way up and down of that end is evened out. */
+const END_EASES = 3;
+
+/** How far in front of the turns the wire's cut end stands, in millimetres: flush to the eye, and not in one plane with their wall (R5). */
+const STUB_MM = 0.01;
+
+/** How long the free end is once the rib is wound, in millimetres, and over how much of that it bends to the way it is held (R7). */
+export const HELD_MM = 2.5;
+const HELD_BENDS_MM = 0.2;
+
+/** In how many pieces it is drawn. The first PARTS of them are PARTS_MM long each: the wire parts there, and nothing that can be seen changes as it does. */
+export const HELD_PIECES = 13;
+const PARTS = 3;
+const PARTS_MM = 1e-3;
+
+/** How far on along the armature it is held for each millimetre out from it (R7). */
+const HELD_LEANS = 1;
+
+/** How it is broken off: in so many circles, whose half angle has this tangent, over so much of the move. The piece then goes so far, and gets thinner from so much of the rest on (R7). */
+export const BREAK_CIRCLES = 3;
+export const CIRCLES_WIDE = 0.27;
+export const BREAKS_AT = 0.8;
+const BROKEN_MM = 1.5;
+const THINS_AFTER = 0.3;
+
 /** How far below what hides it the wire's end lies, in millimetres. */
 const TUCKED_MM = 0.01;
 
@@ -260,9 +346,11 @@ export const takesFrom = ({ material, from, to }: RibHelixParams, tied: WireTieI
  * This is the operation contract of docs/ARCHITECTURE.md, section 4, with the
  * materials library, where the step's wire is looked up by its id, and what
  * the tie_in made whose free end it takes, if there is one (takesFrom).
- * `under` is the surface before the step.
+ * `under` is the surface before the step. `band` are the turns that will tie the
+ * rib off, level, as tieoff.ts places them (ribBandAt). Without them the rib is
+ * not tied off (R5).
  */
-export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary, tied?: WireTieInResult): RibResult {
+export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary, tied?: WireTieInResult, band?: WhipFinishResult): RibResult {
   void seed;
   const id = params.material;
   const material = materialNamed(id, materials);
@@ -393,6 +481,7 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
     gone.push(roundAt(t));
     stands.push(turnedBack(t));
   });
+  const helix = middles.length;
   const onGrid = Math.ceil(turns * WIRE_SECTIONS_PER_TURN - 1e-3) - 1;
   for (let k = LEAD_TURNS * WIRE_SECTIONS_PER_TURN; k <= onGrid + 1; k++) {
     const at = k > onGrid ? turns : k / WIRE_SECTIONS_PER_TURN;
@@ -404,8 +493,62 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
     stands.push(Math.max(0, 1 - down_mm / Math.max(half, (1 - embed) * d)));
   }
 
+  // R6: on top and to the sides a rib leaves the same whether it is tied off or not.
+  const [front, rear] = [sampleAtOrBefore(lowest, last), sampleAtOrAfter(highest, last)];
+  const over = raisedOver(under, middles, half, zone_mm, front, rear);
+  // R5, tied off: the wire leaves the helix, and goes straight on under the hook as far as the turns do.
+  let low: RadiusProfile | undefined;
+  let ends: RibEnds | undefined;
+  if (band) {
+    const thread = materialOf(band.material, materials);
+    const thread_mm = thread?.kind === "thread" ? thread.thickness_mm : 0;
+    // The helix as far as it goes, and then a section right where it ends, which is `first`.
+    const leaves = turns - END_TURNS;
+    let first = helix;
+    while (gone[first]! < leaves - PITCH_TOLERANCE) first++;
+    for (const list of [middles, rides, gone, stands]) list.length = first;
+    const to_mm = to * zone_mm;
+    /** How high the surface is that the wire lies on, half its thickness to either side of a place. */
+    const highAt = (along_mm: number): number => highestBetween(under, Math.max(0, (along_mm - half) / zone_mm), Math.min(1, (along_mm + half) / zone_mm));
+    /** What it rests on past the body: what is there, or a thread's thickness less where that stands up over what its own turns lie on. And from the body it comes down at FALLS. */
+    const pastAt = (along_mm: number): number => Math.max(Math.min(highAt(along_mm), band.level_mm), highAt(along_mm) - thread_mm, restAt(to_mm) - thread_mm - FALLS * Math.abs(along_mm - to_mm));
+    const put = (along_mm: number, on: number): void => {
+      rides.push(middleOver(sign * (along_mm - to_mm) < 0 ? highAt(along_mm) : pastAt(along_mm)));
+      middles.push([along_mm, 0, 0]);
+      gone.push(on);
+      stands.push(1);
+    };
+    const setsOff = leaves + BEND_SETS_OFF * END_TURNS;
+    const comesIn_mm = to_mm + BEND_COMES_IN * (alongAt(setsOff) - to_mm);
+    for (let j = 0; j <= BEND_PIECES; j++) {
+      const t = j / BEND_PIECES;
+      put(bezier([alongAt(leaves), alongAt(setsOff), comesIn_mm, to_mm], t), bezier([leaves, setsOff, turns, turns], t));
+    }
+    const stops_mm = band.band_mm[sign < 0 ? 0 : 1] + sign * STUB_MM;
+    for (let j = 1; j <= STRAIGHT_PIECES; j++) put(to_mm + ((stops_mm - to_mm) * j) / STRAIGHT_PIECES, turns);
+    // It is a wire, and has no corner where it goes up or down.
+    for (let pass = 0; pass < END_EASES; pass++) {
+      let before = rides[first]!;
+      for (let k = first + 1; k < rides.length - 1; k++) {
+        const here = rides[k]!;
+        rides[k] = Math.max(bare_mm + half, (before + 2 * here + rides[k + 1]!) / 4);
+        before = here;
+      }
+    }
+    for (let k = first; k < rides.length; k++) middles[k] = placeAt(middles[k]![0], gone[k]!, rides[k]!);
+    // What it leaves under the hook past `to`. Behind that it is under what `over` has already.
+    const ended = raisedOver(over, middles.slice(first), half, zone_mm, sampleAtOrBefore(band.span.from, last), sampleAtOrAfter(band.span.to, last));
+    const isPast = (i: number): boolean => (sign < 0 ? i <= front : i >= rear);
+    const pick = (of: "radii_mm" | "cornerRadii_mm"): Float64Array => over[of].map((value, i) => (isPast(i) ? ended[of][i]! : value));
+    low = { radii_mm: pick("radii_mm"), cornerRadii_mm: pick("cornerRadii_mm") };
+    const longOf = (from: number, end: number): number => middles.slice(from + 1, end + 1).reduce((sum, at, k) => sum + distance(at, middles[from + k]!), 0);
+    const [wound_mm, on_mm] = [longOf(leads, first), longOf(first, middles.length - 1)];
+    ends = { first, begins: wound_mm / (wound_mm + on_mm), ...heldAt(under, zone_mm, middles.at(-1)!, sign, half, embed * d) };
+  }
+
   // The way it goes at each section, and where the section's first vertex lies: away from the armature.
   const sections = middles.map((position, k): MiddlePoint => {
+    if (ends && k === middles.length - 1) return { position, direction: [sign, 0, 0], out: normalize([0, position[1], position[2]]), u: 1 };
     const way = k === 0 ? ([-sign, 0, 0] as const) : normalize(sub(middles[Math.min(k + 1, middles.length - 1)]!, middles[k - 1]!));
     return { position, direction: way, out: orthonormalize([0, position[1], position[2]], way), u: gone[k]! / turns };
   });
@@ -428,15 +571,47 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
     sense,
     wire_mm: half,
     sunk_mm: embed * d,
+    ...(ends && { ends }),
   } as const;
   return {
     geometry: tubeAlong(sections, half, WIRE_SIDES),
     material: id,
     span: { from: lowest, to: highest },
     totalTurns: turns,
-    over: raisedOver(under, middles, half, zone_mm, sampleAtOrBefore(lowest, last), sampleAtOrAfter(highest, last)),
+    over,
+    ...(low && { low }),
     motion: { ...winds, stood: tied ? stoodOf(winds, tied, geometry, sign) : new Float64Array(0) },
   };
+}
+
+/**
+ * Which way the free end of a rib that is tied off is held, from the wire's end
+ * at a place: on along the armature and out from it. Where something in front
+ * stands more than WALL_MM higher than what the wire lies on, it leans on less,
+ * by enough for the wire to stay clear of that in its circles too: straight out
+ * in the end, and right beside a bead even so far back that they reach no
+ * further than that. The end of the zone is taken as such a wall, for there are
+ * the eye and the bend of a hook.
+ */
+function heldAt(under: RadiusProfile, zone_mm: number, [x, y, z]: Vec3, sign: 1 | -1, half: number, sunk_mm: number): Pick<RibEnds, "held" | "aside" | "up"> {
+  const out_mm = Math.sqrt(y * y + z * z);
+  const last = under.radii_mm.length - 1;
+  let leans = HELD_LEANS;
+  /** Leans on no further than to stay clear of what is so far on and stands so high there. */
+  const keepsOff = (on_mm: number, high_mm: number): void => {
+    // How far on the wire may be at that height, in the nearest place of its circles, as a tangent, and then less the angle those are wide. It goes on a little before it has bent, and is thicker along the armature than across itself.
+    const most = Math.max(0, on_mm - HELD_BENDS_MM / 2 - 1.5 * half) / high_mm;
+    leans = Math.min(leans, (most - CIRCLES_WIDE) / (1 + most * CIRCLES_WIDE));
+  };
+  for (let i = 0; i <= last; i++) {
+    const on_mm = sign * ((i / last) * zone_mm - x);
+    const over_mm = under.radii_mm[i]! - (out_mm - half + sunk_mm);
+    if (on_mm > 0 && over_mm > WALL_MM) keepsOff(on_mm, over_mm);
+  }
+  keepsOff(sign > 0 ? zone_mm - x : x, HELD_MM);
+  const held = normalize([sign * leans, y / out_mm, z / out_mm]);
+  const aside: Vec3 = [0, -z / out_mm, y / out_mm];
+  return { held, aside, up: cross(held, aside) };
 }
 
 /**
@@ -492,31 +667,70 @@ function raisedOver(under: RadiusProfile, middles: readonly Vec3[], half: number
   return { radii_mm, cornerRadii_mm };
 }
 
-/** Where a wire is that is wound so far: how many of its sections are on, and from where and which way what is left of it stands out. */
+/** Where a wire is that is wound so far: how many of its sections are on, where its front is and which way it goes there, and which way what is left of it points. That is the same way, but for the end of a rib that is tied off, which is laid under the hook. */
 interface Front {
   readonly on: number;
   readonly at: Vec3;
   readonly way: Vec3;
   readonly out: Vec3;
+  readonly points: Vec3;
   readonly left_mm: number;
 }
 
-/** The front of the winding once so many turns are on, which is no less than the way out from under the body. */
-function frontAt(m: Pick<RibMotion, "middles_mm" | "ways" | "outs" | "gone" | "leads" | "free_mm" | "turns">, gone: number): Front {
-  const k = Math.min(m.gone.length - 2, m.leads + Math.floor((gone - LEAD_TURNS) * WIRE_SECTIONS_PER_TURN));
-  const share = Math.min(1, Math.max(0, (gone - m.gone[k]!) / (m.gone[k + 1]! - m.gone[k]!)));
-  const between = (values: Float64Array): Vec3 => combine(at3(values, k), 1 - share, at3(values, k + 1), share);
-  const way = normalize(between(m.ways));
-  // It stays long for as long as it can, as a wire that runs to a tier's hand does, and is gone all at once at the end.
-  const wound = (gone - LEAD_TURNS) / (m.turns - LEAD_TURNS);
-  const twice = wound * wound;
-  return { on: k, at: between(m.middles_mm), way, out: orthonormalize(between(m.outs), way), left_mm: m.free_mm * (1 - twice * twice * twice) };
+/** What of a rib's motion says where its wire is once so much of it is wound. */
+type Winds = Pick<RibMotion, "middles_mm" | "ways" | "outs" | "gone" | "leads" | "free_mm" | "turns" | "ends">;
+
+/** How many turns are on once so much of a rib is wound, from 0 to 1. The way out from under the body is laid by then, and counts. The front goes along the wire at one speed, also where that leaves the helix to be tied off. */
+export function turnsWound({ gone, turns, ends }: Pick<RibMotion, "gone" | "turns" | "ends">, wind: number): number {
+  if (!ends) return LEAD_TURNS + (turns - LEAD_TURNS) * wind;
+  const leaves = gone[ends.first]!;
+  return wind < ends.begins ? LEAD_TURNS + (leaves - LEAD_TURNS) * (wind / ends.begins) : leaves + (turns - leaves) * ((wind - ends.begins) / (1 - ends.begins));
 }
 
-/** The middle of the whole wire, a point for each section: wound so far, and straight on from there. */
-function lineOf(m: Pick<RibMotion, "middles_mm" | "ways" | "outs" | "gone" | "leads" | "free_mm" | "turns">, { on, at, way, left_mm }: Front): Vec3[] {
-  const count = m.gone.length;
-  return Array.from({ length: count }, (_, k) => (k <= on ? at3(m.middles_mm, k) : addScaled(at, way, (left_mm * (k - on)) / (count - 1 - on))));
+/** The front of the winding once so many turns are on, which is no less than the way out from under the body. */
+function frontAt(m: Winds, gone: number): Front {
+  const last = m.gone.length - 1;
+  let k = Math.min(last - 1, m.leads + Math.floor((gone - LEAD_TURNS) * WIRE_SECTIONS_PER_TURN));
+  let share = Math.min(1, Math.max(0, (gone - m.gone[k]!) / (m.gone[k + 1]! - m.gone[k]!)));
+  // Past the helix the wire goes on along the armature and hardly round it. So there it goes by its pieces, which are about alike.
+  const { first, held } = m.ends ?? { first: last, held: undefined };
+  const ended = held ? Math.min(1, Math.max(0, (gone - m.gone[first]!) / (m.turns - m.gone[first]!))) : 0;
+  if (ended > 0) {
+    const on = first + ended * (last - first);
+    k = Math.min(last - 1, Math.floor(on));
+    share = on - k;
+  }
+  const between = (values: Float64Array): Vec3 => combine(at3(values, k), 1 - share, at3(values, k + 1), share);
+  const way = normalize(between(m.ways));
+  // It stays long for as long as it can, as a wire that runs to a tier's hand does. One that is not tied off is gone all at once at the end.
+  const wound = (gone - LEAD_TURNS) / (m.turns - LEAD_TURNS);
+  const twice = wound * wound;
+  const gets = twice * twice * twice;
+  return {
+    on: k,
+    at: between(m.middles_mm),
+    way,
+    out: orthonormalize(between(m.outs), way),
+    points: held && ended > 0 ? normalize(combine(way, 1 - smooth(ended), held, smooth(ended))) : way,
+    left_mm: held ? m.free_mm + (HELD_MM - m.free_mm) * gets : m.free_mm * (1 - gets),
+  };
+}
+
+/** The middle of the whole wire: a point for each section that is wound, and for the rest straight on from there. A rib that is tied off has HELD_PIECES points more than its finished wire, and its free end bends to the way it points. */
+function lineOf(m: Winds, { on, at, way, points, left_mm }: Front): Vec3[] {
+  const last = m.gone.length - 1 + (m.ends ? HELD_PIECES : 0);
+  let [before, before_mm] = [at, 0];
+  return Array.from({ length: last + 1 }, (_, k) => {
+    if (k <= on) return at3(m.middles_mm, k);
+    if (!m.ends) return addScaled(at, way, (left_mm * (k - on)) / (last - on));
+    // After the short ones its pieces grow toward the tip, for the bend is at the root.
+    const past = Math.max(0, (k - on - PARTS) / (last - on - PARTS));
+    const next_mm = PARTS_MM * Math.min(PARTS, k - on) + (left_mm - PARTS * PARTS_MM) * past * (0.2 + 0.8 * past);
+    const bent = smooth((before_mm + next_mm) / 2 / HELD_BENDS_MM);
+    before = addScaled(before, normalize(combine(way, 1 - bent, points, bent)), next_mm - before_mm);
+    before_mm = next_mm;
+    return before;
+  });
 }
 
 /**
@@ -621,35 +835,83 @@ function takenSoFar(m: RibMotion, line: readonly Vec3[], share: number): Vec3[] 
 }
 
 /**
- * The wire of a rib in one of its poses (R7), as one closed tube with as many
- * sections and the same triangles as the finished one: what is wound, and from
- * the front of that on what still stands free. `RIB_DONE` gives the finished
- * rib itself. A rib that had no wire to take stands where its winding starts
- * from the first.
+ * The wire of a rib in one of its poses (R7), as one closed tube: what is wound,
+ * and from the front of that on what still stands free. `RIB_DONE` gives the
+ * finished rib itself. A rib that had no wire to take stands where its winding
+ * starts from the first. A pose has as many sections as the finished rib and the
+ * same triangles. One of a rib that is tied off has HELD_PIECES sections more,
+ * until its free end is gone: so the finished one carries nothing that is not
+ * seen.
  */
-export function ribAt({ geometry, motion: m }: Pick<RibResult, "geometry" | "motion">, { take, wind }: RibPose): WireGeometry {
-  if (take >= 1 && wind >= 1) return geometry;
-  const front = frontAt(m, LEAD_TURNS + (m.turns - LEAD_TURNS) * (take >= 1 ? Math.max(0, wind) : 0));
+export function ribAt({ geometry, motion: m }: Pick<RibResult, "geometry" | "motion">, { take, wind, break: broken = 1 }: RibPose): WireGeometry {
+  const wound = take >= 1 && wind >= 1;
+  if (wound && (broken >= 1 || !m.ends)) return geometry;
+  if (wound && m.ends) return brokenAt(m, m.ends, Math.max(0, broken), geometry.sides);
+  const front = frontAt(m, turnsWound(m, take >= 1 ? Math.max(0, wind) : 0));
   const line = lineOf(m, front);
-  const made =
-    take < 1 && m.stood.length > 0
-      ? wireAlong(takenSoFar(m, line, Math.max(0, take)), at3(m.outs, 0), m.wire_mm)
-      : tubeAlong(
-          line.map((position, k): MiddlePoint => (k <= front.on ? { position, direction: at3(m.ways, k), out: at3(m.outs, k), u: 0 } : { position, direction: front.way, out: front.out, u: 0 })),
-          m.wire_mm,
-          geometry.sides,
-        );
-  return { ...made, u: geometry.u, indices: geometry.indices };
+  const made = take < 1 && m.stood.length > 0 ? wireAlong(takenSoFar(m, line, Math.max(0, take)), at3(m.outs, 0), m.wire_mm) : tubeOf(m, front, line, geometry.sides);
+  return m.ends ? made : { ...made, u: geometry.u, indices: geometry.indices };
 }
 
-/** Where the wire passes nearest to a place on the body: so many turns on, how far from the axis its middle is there, how much of it stands out, and how far from its middle line the place is on the body, less than 0 toward the front. Written over from place to place, because there are tens of thousands of them. */
+/** The tube round a wire whose front is there. What is wound has the finished rib's own sections, and the rest is cut across the way it goes. */
+function tubeOf(m: RibMotion, { on, way, out, points }: Front, line: readonly Vec3[], sides: number): WireGeometry {
+  let turned = out;
+  const sections = line.map((position, k): MiddlePoint => {
+    if (k <= on) return { position, direction: at3(m.ways, k), out: at3(m.outs, k), u: 0 };
+    if (points === way) return { position, direction: way, out, u: 0 };
+    // It bends here. So its sections face halfway between the pieces beside them, and none is turned about the wire.
+    const before = k > on + 1 ? normalize(sub(position, line[k - 1]!)) : way;
+    const after = line[k + 1];
+    const direction = after ? normalize(add(before, normalize(sub(after, position)))) : before;
+    turned = orthonormalize(turned, direction);
+    return { position, direction, out: turned, u: 0 };
+  });
+  return tubeAlong(sections, m.wire_mm, sides);
+}
+
+/**
+ * The wire of a rib that is tied off, once it is wound: held, and then broken
+ * off. What stands free goes round in circles, parts from the rib at the thread,
+ * goes off the way it points and gets thinner until it is gone. The two pieces
+ * are one tube still, for the sections between them have no thickness.
+ */
+function brokenAt(m: RibMotion, { held, aside, up }: RibEnds, broken: number, sides: number): WireGeometry {
+  const last = m.gone.length - 1;
+  const round = BREAK_CIRCLES * Math.min(1, broken / BREAKS_AT);
+  const [s, c] = sinCos(TWO_PI * (round - Math.floor(round)));
+  const wide = CIRCLES_WIDE * smooth(round);
+  const points = normalize(addScaled(addScaled(held, aside, wide * s), up, wide * c));
+  const front: Front = { ...frontAt(m, m.turns), on: last, points };
+  const line = lineOf(m, front);
+  const parted = (broken - BREAKS_AT) / (1 - BREAKS_AT);
+  if (!(parted > 0)) return tubeOf(m, front, line, sides);
+
+  const piece = line.map((at, k) => (k > last ? addScaled(at, points, BROKEN_MM * smooth(parted)) : at));
+  const made = tubeOf(m, front, piece, sides);
+  const { positions, sectionCount } = made;
+  const thick = 1 - smooth((parted - THINS_AFTER) / (1 - THINS_AFTER));
+  /** Draws the ring of vertices with this number in toward a place: that of section `k`, or of the cap at the tube's end. */
+  const drawIn = (ring: number, k: number, to: Vec3, share: number): void => {
+    for (let i = 3 * sides * ring; i < 3 * sides * (ring + 1); i++) positions[i] = to[i % 3]! + (positions[i]! - piece[k]![i % 3]!) * share;
+  };
+  // Past the rib's own end one section closes that, and the next one the piece's.
+  drawIn(last + 1, last + 1, piece[last]!, 0);
+  drawIn(last + 2, last + 2, piece[last + PARTS]!, 0);
+  for (let k = last + PARTS; k < sectionCount; k++) drawIn(k, k, piece[k]!, thick);
+  // The caps' own vertices come after every section's, the start's first.
+  drawIn(sectionCount + 1, sectionCount - 1, piece[sectionCount - 1]!, thick);
+  return made;
+}
+
+/** Where the wire passes nearest to a place on the body: so many turns on, how far from the axis its middle is there, how much of it stands out, how far from its middle line the place is on the body, less than 0 toward the front, and whether it goes along the armature there rather than round it. Written over from place to place, because there are tens of thousands of them. */
 interface Pass {
   gone: number;
   off_mm: number;
   stands: number;
   aside_mm: number;
+  goesOn: boolean;
 }
-const passed = (): Pass => ({ gone: 0, off_mm: 0, stands: 0, aside_mm: 0 });
+const passed = (): Pass => ({ gone: 0, off_mm: 0, stands: 0, aside_mm: 0, goesOn: false });
 
 /** A rib's wire as it lies down on a body: how it goes, where along the zone its winding starts, how far it goes in a turn, and how far on its front is, in turns. */
 interface Laying {
@@ -663,31 +925,35 @@ interface Laying {
 const roundOf = ({ sense }: RibMotion, y: number, z: number): number => turnOf(-y, -sense * z);
 
 /** Which turn of the wire passes nearest to a place, from where it is along the zone and how far round (roundOf). */
-function nearestTurn({ motion: { turns }, first_mm, pitch_mm }: Laying, along_mm: number, round: number): number {
+function nearestTurn({ motion: { turns, ends }, first_mm, pitch_mm }: Laying, along_mm: number, round: number): number {
   // Along the zone the wire goes evenly, but for its way out from under the body.
   const g = round + Math.round(LEAD_TURNS + (along_mm - first_mm) / pitch_mm - round);
-  return g < -BEHIND ? g + 1 : g > turns ? g - 1 : g;
+  return g < -BEHIND ? g + 1 : g > turns + (ends ? BEHIND : 0) ? g - 1 : g;
 }
 
 /** The same turn of the wire at another place, so far round from the first. */
 const sameTurn = (g: number, round: number, other: number): number => g + (other - round) - Math.round(other - round);
 
 /** Finds where a turn of the wire passes a place so far along the zone, and says whether the wire goes by there at all. */
-function passAt({ gone, middles_mm, rides_mm, ways, stands, leads, turns }: RibMotion, along_mm: number, g: number, pass: Pass): boolean {
-  if (g > turns || g < -BEHIND) return false;
+function passAt({ gone, middles_mm, rides_mm, ways, stands, leads, turns, ends }: RibMotion, along_mm: number, g: number, pass: Pass): boolean {
+  if (g > turns + (ends ? BEHIND : 0) || g < -BEHIND) return false;
+  /** Whether it is past the helix, where the wire leaves that to be tied off. */
+  const isPast = ends !== undefined && g > gone[ends.first]!;
   let on = 0;
   let share = 0;
-  if (g >= LEAD_TURNS) {
+  pass.goesOn = false;
+  if (g >= LEAD_TURNS && !isPast) {
     on = Math.min(gone.length - 2, leads + Math.floor((g - LEAD_TURNS) * WIRE_SECTIONS_PER_TURN));
     share = (g - gone[on]!) / (gone[on + 1]! - gone[on]!);
     const along = ways[3 * on]! + (ways[3 * on + 3]! - ways[3 * on]!) * share;
     const passes_mm = middles_mm[3 * on]! + (middles_mm[3 * on + 3]! - middles_mm[3 * on]!) * share;
     pass.aside_mm = (along_mm - passes_mm) * Math.sqrt(Math.max(0, 1 - along * along));
   } else {
-    // On its way out from under the body the wire turns, so the nearest of its pieces is looked for, on the body unrolled.
+    // On its way out from under the body the wire turns, and past the helix it bends off along the armature. So the nearest of its pieces there is looked for, on the body unrolled.
+    const [from, to] = isPast ? [ends.first, gone.length - 1] : [0, leads];
     let nearest_mm = Infinity;
     let side = 1;
-    for (let k = 0; k < leads; k++) {
+    for (let k = from; k < to; k++) {
       const round_mm = TWO_PI * rides_mm[k]!;
       const px = along_mm - middles_mm[3 * k]!;
       const pr = (g - gone[k]!) * round_mm;
@@ -702,6 +968,7 @@ function passAt({ gone, middles_mm, rides_mm, ways, stands, leads, turns }: RibM
       on = k;
       share = at;
       side = px * dr - pr * dx < 0 ? -1 : 1;
+      if (isPast) pass.goesOn = dx * dx > dr * dr;
     }
     pass.aside_mm = side * nearest_mm;
   }
@@ -723,12 +990,14 @@ const shadeOf = (wire_mm: number, { aside_mm, stands }: Pass): number => SHADED 
  * `bundle` holds them as they were before the rib, and is not written to.
  */
 export function caughtUnder({ motion }: Pick<RibResult, "motion">, bundle: FiberBundle, { take, wind }: RibPose): FiberBundle {
-  const { middles_mm, leads, turns } = motion;
-  const [first_mm, end_mm] = [middles_mm[3 * leads]!, middles_mm[middles_mm.length - 3]!];
+  const { middles_mm, leads } = motion;
+  // Where the helix ends: at the rib's end, or where its wire leaves it for the turns that tie it off.
+  const helix = motion.ends?.first ?? motion.gone.length - 1;
+  const [first_mm, end_mm] = [middles_mm[3 * leads]!, middles_mm[3 * helix]!];
   // Before the free end is taken the front is so far back that nothing has lain down yet.
   const waits = -(LIES_AHEAD + LIES_OVER + BEHIND);
-  const front = take < 1 ? waits + (LEAD_TURNS - waits) * Math.max(0, take) : LEAD_TURNS + (turns - LEAD_TURNS) * Math.max(0, wind);
-  const laying = { motion, first_mm, pitch_mm: (end_mm - first_mm) / (turns - LEAD_TURNS), front };
+  const front = take < 1 ? waits + (LEAD_TURNS - waits) * Math.max(0, take) : turnsWound(motion, Math.max(0, wind));
+  const laying = { motion, first_mm, pitch_mm: (end_mm - first_mm) / (motion.gone[helix]! - LEAD_TURNS), front };
   return { barbs: barbsUnder(laying, bundle.barbs), barbules: barbulesUnder(laying, bundle.barbules) };
 }
 
@@ -796,8 +1065,8 @@ function barbulesUnder(laying: Laying, set: FiberSet): FiberSet {
         share = Math.max(share, laid);
         depth[p] = Math.max(depth[p]!, laid * shadeOf(wire_mm, pass));
         const follows = p > root && passAt(m, beforeAlong_mm, sameTurn(g, round, beforeRound), stood);
-        if (follows && Math.abs(stood.aside_mm) >= least_mm) {
-          // It stands beside the wire, and is laid down on that side of it.
+        if (follows && Math.abs(stood.aside_mm) >= least_mm && !pass.goesOn) {
+          // It stands beside the wire, and is laid down on that side of it, along the armature. Beside a wire that goes along that itself there is no such way, and it is caught under it.
           const side = stood.aside_mm < 0 ? -1 : 1;
           for (let tries = 0; tries < 4 && side * pass.aside_mm < least_mm + BESIDE_MM; tries++) {
             along_mm += side * (least_mm + 2 * BESIDE_MM - side * pass.aside_mm) * pass.stands;

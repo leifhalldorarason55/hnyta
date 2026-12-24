@@ -74,7 +74,7 @@ function numbersOf({ outcomes }: ReturnType<typeof build>): Readonly<Record<stri
     // The turns that bind the wire are open and many, and no tier counts them.
     rib_tiein: [],
     abdomen: [back.strands, back.bind, back.ahead, back.turns, back.off],
-    rib: [rib.rib.totalTurns],
+    rib: [rib.rib.totalTurns, rib.off!.wrap.totalTurns],
     wingcase_tiein: [bunch.tieIn.fibers.barbs.fiberCount, bunch.tieIn.wrap.totalTurns],
     thorax: [front.strands, front.bind, front.ahead, front.strands, front.turns, front.off],
     wingcase: [wing.wingCase.fibers.barbs.fiberCount, wing.wingCase.wrap.totalTurns, near, far],
@@ -187,7 +187,7 @@ describe("the numbers in the nymph's texts", () => {
       tail: [8, 5],
       rib_tiein: [],
       abdomen: [15, 5, 5, 8, 3],
-      rib: [6],
+      rib: [6, 3],
       wingcase_tiein: [12, 5],
       thorax: [3, 5, 3, 3, 4, 3],
       wingcase: [12, 2, 6, 6],
@@ -200,7 +200,7 @@ describe("the numbers in the nymph's texts", () => {
   it("are, for what ties a material in, off or down, the geometry package's own counts", () => {
     const made = numbersOf(build());
     expect([made.tail![1], made.abdomen![1], made.wingcase_tiein![1], made.thorax![1]]).toEqual(Array(4).fill(BIND_TURNS));
-    expect([made.abdomen![4], made.thorax![5]]).toEqual([TIE_OFF_TURNS, TIE_OFF_TURNS]);
+    expect([made.abdomen![4], made.rib![1], made.thorax![5]]).toEqual(Array(3).fill(TIE_OFF_TURNS));
     expect(made.wingcase![1]).toBe(COLLAR_TURNS);
   });
 
@@ -216,7 +216,7 @@ describe("the numbers in the nymph's texts", () => {
     expect(disagrees((step) => (step("tail").params.count = 6))).toEqual([["tail"], [6, 5]]);
     expect(disagrees((step) => (step("abdomen").params.turns = 7))[0]).toContain("abdomen");
     expect(disagrees((step) => (step("abdomen").params.twistFibers = false))).toEqual([["abdomen"], [9, 5, 5, 8, 3]]);
-    expect(disagrees((step) => (step("rib").params.turns = 5))).toEqual([["rib"], [5]]);
+    expect(disagrees((step) => (step("rib").params.turns = 5))).toEqual([["rib"], [5, 3]]);
     // The wing case folds every fiber of its bunch, so its own text is held by the bunch too.
     expect(disagrees((step) => (step("wingcase_tiein").params.count = 14))).toEqual([["wingcase_tiein", "wingcase"], [14, 5]]);
     expect(disagrees((step) => (step("thorax").params.strands = 4))).toEqual([["thorax"], [4, 5, 3, 4, 4, 3]]);
@@ -245,6 +245,35 @@ describe("the numbers in the nymph's texts", () => {
     expect(Math.max(...free)).toBeLessThan(1.05);
     const bunch = Pattern.parse(nymphJson).steps[7]!.text!;
     expect([bunch.en, bunch.is]).toEqual([expect.stringContaining("about as long as the shank"), expect.stringContaining("um það bil jafnlangar leggnum")]);
+  });
+});
+
+describe("the end of the rib in the nymph's texts", () => {
+  /** What step 7 says of it, in its order: it ends under the hook, goes straight on over the abdomen's turns, is tied down in front of those, and is broken off at the thread. */
+  const SAYS = {
+    en: ["End under the hook, at the front of the abdomen.", "straight on under the shank, over the turns of thread that hold the abdomen", "right in front of those turns", "in small circles until it breaks off at the thread"],
+    is: ["Endaðu undir önglinum, fremst á afturbúknum.", "beint áfram neðan á leggnum, yfir tvinnavafningana sem halda afturbúknum", "rétt framan við þá vafninga", "í litla hringi þar til hann brotnar af við tvinnann"],
+  } as const;
+
+  it("is where the build has it: under the hook, straight on over the turns that tie the abdomen off, under three more right in front of them, and cut off flush with those", () => {
+    const { pattern, outcomes, zone_mm } = build();
+    const text = pattern.steps.find(({ id }) => id === "rib")!.text!;
+    for (const locale of LOCALES) {
+      const places = SAYS[locale].map((words) => text[locale]!.indexOf(words));
+      expect(places.every((place, i) => place > (places[i - 1] ?? -1)), locale).toBe(true);
+    }
+    const { rib, off } = built(outcomes, "rib", "rib");
+    const abdomen = built(outcomes, "abdomen", "shell");
+    const [holds, ties] = [abdomen.ties!.off!.wrap.band_mm, off!.wrap.band_mm];
+    const line = Array.from(rib.motion.gone, (_, k) => [0, 1, 2].map((axis) => rib.motion.middles_mm[3 * k + axis]!) as [number, number, number]);
+    const past = line.filter(([x]) => x <= abdomen.shell.span.from * zone_mm + 1e-6);
+    // All of it past the abdomen lies straight under the shank, and it goes past the abdomen's turns and its own.
+    for (const [, y, z] of past) expect([y < 0, Math.abs(z) < 1e-6]).toEqual([true, true]);
+    expect(past[0]![0]).toBeGreaterThan(holds[1]);
+    expect(holds[0] - ties[1]).toBeGreaterThan(0);
+    expect(holds[0] - ties[1]).toBeLessThan(0.1);
+    expect(ties[0] - line.at(-1)![0]).toBeGreaterThan(0);
+    expect(ties[0] - line.at(-1)![0]).toBeLessThan(0.02);
   });
 });
 

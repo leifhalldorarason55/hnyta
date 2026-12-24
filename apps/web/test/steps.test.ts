@@ -12,11 +12,17 @@ import { actionsOf, arrivalWords, drawnCount, finishedWords, listWords, madeWith
 const armatures = ArmatureLibraryFile.parse(armaturesJson).armatures;
 const materials = MaterialLibraryFile.parse(materialsJson).materials;
 
+/** What each list of steps was built to, for the tests below ask for the same flies over and over, and a fly takes a twentieth of a second. Nothing here writes to an outcome. */
+const builtBefore = new WeakMap<readonly Step[], readonly StepOutcome[]>();
 /** A pattern's outcomes, as the step runner gives them to the app. */
 function outcomesOf(pattern: Pattern, steps: readonly Step[] = pattern.steps): readonly StepOutcome[] {
+  const before = steps === pattern.steps ? builtBefore.get(steps) : undefined;
+  if (before) return before;
   const armature = armatures[pattern.armature.model];
   if (!armature) throw new Error(`no armature ${pattern.armature.model}`);
-  return stackSteps({ seed: pattern.seed, steps: [...steps] }, buildArmature(armature, pattern.armature.size), materials).steps;
+  const outcomes = stackSteps({ seed: pattern.seed, steps: [...steps] }, buildArmature(armature, pattern.armature.size), materials).steps;
+  if (steps === pattern.steps) builtBefore.set(steps, outcomes);
+  return outcomes;
 }
 
 const nymph = Pattern.parse(nymphJson);
@@ -347,7 +353,7 @@ describe("the step being tied", () => {
       { step: 11, place: "Step 12 of 12: Head cement", material: "Material: Head cement, clear" },
     ]);
     // One action for each line of the text, in its order.
-    expect(lines.map(({ actions }) => actions.length)).toEqual([4, 4, 5, 5, 5, 8, 4, 5, 7, 5, 5, 4]);
+    expect(lines.map(({ actions }) => actions.length)).toEqual([4, 4, 5, 5, 5, 8, 5, 5, 7, 5, 5, 4]);
     expect(lines.map(({ actions }) => actions.join("\n"))).toEqual(nymph.steps.map((step) => step.text!.en));
     expect(lines[0]!.actions[1]).toBe("Slide the 2.8 mm matte copper tungsten bead over the point of the hook, small hole first.");
     expect(lines[6]!.actions[1]).toBe("Wind it forward over the abdomen in 6 evenly spaced turns, the other way round: up the far side and toward you over the top. Wound against the fibers, the wire crosses every one of them and guards it.");
@@ -560,7 +566,7 @@ describe("what the progress slider says", () => {
   const says = (time_s: number, locale: (typeof LOCALES)[number], of: Timeline = timeline) => progressWords(whereAt(of, time_s / of.total_s)!, NAMES[locale], wordsOf(locale));
   const [, lead, thread, tail, wire, abdomen, rib, bunch, thorax, wing, whip, cement] = timeline.parts;
 
-  it("names the step, and says how far it is: a share for what slides, is pushed, laid on, brought or taken up, folded over, set in place, trimmed, brought to the thread or spread round it, a turn for what is wound, built up, tied in, taken ahead or tied down", () => {
+  it("names the step, and says how far it is: a share for what slides, is pushed, laid on, brought or taken up, folded over, set in place, trimmed, broken off, brought to the thread or spread round it, a turn for what is wound, built up, tied in, taken ahead or tied down", () => {
     expect(says(0, "en")).toBe("Step 1 of 12, Bead: 0% of the way on");
     expect(says(1, "en")).toBe("Step 1 of 12, Bead: 50% of the way on");
     expect(says(2.3, "en")).toBe("Step 1 of 12, Bead: 100% of the way on");
@@ -574,7 +580,10 @@ describe("what the progress slider says", () => {
     expect(says(wire!.start_s + 1.2 + 0.5, "en")).toBe("Step 5 of 12, Tie-in (Copper wire, small): turn 3 of 19");
     expect(says(rib!.start_s + 0.3, "en")).toBe("Step 7 of 12, Rib: free end taken up, 50%");
     expect(says(rib!.start_s + 0.6 + 1.2, "en")).toBe("Step 7 of 12, Rib: turn 3 of 6");
-    expect(says(rib!.end_s, "en")).toBe("Step 7 of 12, Rib: turn 6 of 6");
+    expect(says(rib!.start_s + 0.6 + 3, "en")).toBe("Step 7 of 12, Rib: turn 6 of 6");
+    expect(says(rib!.start_s + 3.6 + 0.4, "en")).toBe("Step 7 of 12, Rib: tied down, turn 2 of 3");
+    expect(says(rib!.start_s + 4.5 + 0.9, "en")).toBe("Step 7 of 12, Rib: wire broken off, 50%");
+    expect(says(rib!.end_s, "en")).toBe("Step 7 of 12, Rib: wire broken off, 100%");
     const inAbdomen = (time_s: number) => says(abdomen!.start_s + time_s, "en");
     expect(inAbdomen(0)).toBe("Step 6 of 12, Fiber wrap: fibers laid in place, 0%");
     expect(inAbdomen(1.2 + 0.3)).toBe("Step 6 of 12, Fiber wrap: tied in, turn 2 of 5");
@@ -637,6 +646,8 @@ describe("what the progress slider says", () => {
     expect(says(wire!.start_s + 0.6, "is")).toMatch(/^Skref 5 af 12, Festing \(Koparvír, fínn\): vír lagður á sinn stað, 50\s?%$/);
     expect(says(rib!.start_s + 0.3, "is")).toMatch(/^Skref 7 af 12, Vöf: lausi endinn tekinn upp, 50\s?%$/);
     expect(says(rib!.start_s + 0.6 + 1.2, "is")).toBe("Skref 7 af 12, Vöf: vafningur 3 af 6");
+    expect(says(rib!.start_s + 3.6 + 0.4, "is")).toBe("Skref 7 af 12, Vöf: hnýtt niður, vafningur 2 af 3");
+    expect(says(rib!.start_s + 4.5 + 0.9, "is")).toMatch(/^Skref 7 af 12, Vöf: vír brotinn af, 50\s?%$/);
     expect(says(abdomen!.start_s + 1.2 + 0.3, "is")).toBe("Skref 6 af 12, Trefjavafningur: hnýtt inn, vafningur 2 af 5");
     expect(says(abdomen!.start_s + 2.2 + 0.3, "is")).toBe("Skref 6 af 12, Trefjavafningur: tvinninn færður fram, vafningur 2 af 5");
     expect(says(abdomen!.start_s + 9.5 + 0.3, "is")).toMatch(/^Skref 6 af 12, Trefjavafningur: afgangur klipptur, 50\s?%$/);
@@ -652,9 +663,9 @@ describe("what the progress slider says", () => {
   });
 
   it("has a message of its own for each way a step goes on, in every language, and leaves none of its placeholders showing", () => {
-    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["bind", "bring", "fold", "grow", "lay", "lead", "push", "set", "slide", "spread", "take", "tie", "touch", "trim", "wind"]);
+    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["bind", "break", "bring", "fold", "grow", "lay", "lead", "push", "set", "slide", "spread", "take", "tie", "touch", "trim", "wind"]);
     for (const locale of LOCALES) {
-      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(15);
+      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(16);
       for (let i = 0; i <= 200; i++) expect(says((timeline.total_s * i) / 200, locale)).not.toMatch(/[{}]|NaN|undefined/);
     }
   });
