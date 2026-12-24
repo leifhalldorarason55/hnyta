@@ -3,7 +3,8 @@
  * (glass.ts), and everything else as it is without it. So the bead, the bodies
  * and the turns of thread that cover something are seen through, and the wire,
  * the rib, the fibers of the tail and the wing case, the armature and the turns
- * that lie on it bare stay solid. A body's own fibers are left out: hundreds of
+ * that lie on it bare stay solid. So the end of the rib's wire is seen under the
+ * turns that hold it. A body's own fibers are left out: hundreds of
  * films over each other would be a fog. What it is wound with is solid where the
  * thread holds it under the body, and so is its free end while it has one.
  *

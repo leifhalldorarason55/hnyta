@@ -6,7 +6,6 @@ import {
   caughtUnder,
   cementAt,
   ENDS,
-  LEAD_TURNS,
   pressedByTurns,
   pressedUnder,
   profileRadiusAt,
@@ -16,6 +15,7 @@ import {
   samplePath,
   stackSteps,
   strandAt,
+  turnsWound,
   WING_DONE,
   wingCaseAt,
   wingLineAt,
@@ -38,6 +38,7 @@ import type { SceneLayer } from "./layers";
 import { beadLook, lookOf, rampOf, shellLook, wireLook } from "./look";
 import { ribPoseOf, tiePoseOf, whipPoseOf, wingPoseOf, type Pressing } from "./poses";
 import type { SceneArmature } from "./Scene";
+import type { SceneThread } from "./ThreadMesh";
 import { shellClears, type BodyEnds } from "./windingFront";
 
 /** What the scene draws for a pattern, and what became of each of its steps. */
@@ -102,12 +103,21 @@ function changedBy(steps: readonly StepOutcome[], step: number): { readonly chan
 /** How a rib or a wing case lays down the fibers of a body from how the body's own step left them. `finished` is how it leaves them, which the runner has made already. */
 function pressingOf(outcome: Extract<StepOutcome, { kind: "rib" | "wing_case" }>, before: FiberBundle, finished: FiberBundle): Pressing {
   if (outcome.kind === "rib") {
-    const { rib } = outcome;
+    const { rib, off } = outcome;
+    // The turns that tie it off press them once its wire has caught them, where they come over any of them or beside. On the nymph the abdomen's own have pressed those already.
+    const caught = off && caughtUnder(rib, before, RIB_DONE);
+    const turns = off && caught && pressedByTurns(off.wrap, caught, off.wrap.turns) !== caught ? off.wrap : undefined;
     const poseOf = (later: Reveal) => {
       const { take, wind } = ribPoseOf(later);
-      return [take, wind];
+      return [take, wind, turns ? tiePoseOf(later) : 1];
     };
-    return { poseOf, at: (take, wind) => (take === RIB_DONE.take && wind === RIB_DONE.wind ? finished : caughtUnder(rib, before, { take, wind })) };
+    return {
+      poseOf,
+      at: (take, wind, tie) => {
+        if (take !== RIB_DONE.take || wind !== RIB_DONE.wind) return caughtUnder(rib, before, { take, wind });
+        return turns && caught && tie < 1 ? pressedByTurns(turns, caught, tie * turns.turns) : finished;
+      },
+    };
   }
   const { wingCase } = outcome;
   // Its legs do not press them.
@@ -230,16 +240,17 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
   let left = bareRadiusProfile(geometry);
   /** How far from the axis a surface is at a place along the armature. */
   const radiusOf = (surface: RadiusProfile) => (x_mm: number) => profileRadiusAt(surface, stationAtX(x_mm, geometry.tyingZone.length_mm));
+  /** The thread that a step binds something with, for the step's layer. Undefined where its material is no thread, which no generator makes one of. */
+  const threadOf = (key: string, step: number, wrap: Pick<ThreadWrapResult, "geometry" | "over" | "material">, covers: readonly Span[]): SceneThread | undefined => {
+    const pinned = materials[wrap.material];
+    return pinned?.kind === "thread" ? { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color, covers } : undefined;
+  };
   /** What holds a body at its two ends, for the body's layer. `drawnAs` is how its fibers are coloured, and `before` the surface the step was built on. */
   const tiesOf = (key: string, step: number, { hold, off, strand }: BodyTies, shell: ShellResult, drawnAs: Omit<SceneBody["fibers"], "bundle">, before: RadiusProfile): SceneTies => {
     const { length_mm } = geometry.tyingZone;
-    const threadOf = (wrap: Pick<ThreadWrapResult, "geometry" | "over" | "material">, covers: readonly Span[]) => {
-      const pinned = materials[wrap.material];
-      return pinned?.kind === "thread" ? ({ kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color, covers } as const) : undefined;
-    };
-    const bound = hold && threadOf(hold.wrap, threadCovers(geometry, before, hold.wrap, [hold.span.from * length_mm, hold.span.to * length_mm]));
+    const bound = hold && threadOf(key, step, hold.wrap, threadCovers(geometry, before, hold.wrap, [hold.span.from * length_mm, hold.span.to * length_mm]));
     // The turns that tie it off go over the end of the body, so X-ray sees through all of them.
-    const tiedOff = off && threadOf(off.wrap, ALL_TURNS);
+    const tiedOff = off && threadOf(key, step, off.wrap, ALL_TURNS);
     return {
       ...(hold && bound && { hold: { fibers: { ...drawnAs, bundle: { barbs: hold.fibers, barbules: roomFor(0, 0) } }, thread: bound, bindTurns: hold.bindTurns, turns: hold.wrap.totalTurns } }),
       ...(strand && { strand: { fibers: { ...drawnAs, bundle: strand.rest }, at: (pose) => strandAt(strand, pose) } }),
@@ -332,12 +343,13 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         break;
       }
       case "rib": {
-        const { rib } = outcome;
+        const { rib, off } = outcome;
         const material = materials[rib.material];
         if (material?.kind !== "wire") break;
         // The winding starts where the wire is on its helix.
-        const liesTo = (wound: number) => (LEAD_TURNS + (rib.totalTurns - LEAD_TURNS) * wound) / rib.totalTurns;
-        layers.push({ kind: "rib", key, step, wire: rib.geometry, at: (pose) => ribAt(rib, pose), liesTo, radiusAt: radiusOf(rib.over), look: wireLook(material.pbr) });
+        const liesTo = (wound: number) => turnsWound(rib.motion, wound) / rib.totalTurns;
+        const thread = off && threadOf(key, step, off.wrap, ALL_TURNS);
+        layers.push({ kind: "rib", key, step, wire: rib.geometry, at: (pose) => ribAt(rib, pose), liesTo, radiusAt: radiusOf(rib.over), look: wireLook(material.pbr), ...(thread && { thread }) });
         break;
       }
       case "wing_case": {

@@ -1,23 +1,23 @@
 /**
  * The copper wire as the app draws it: tied in under the hook by one step, and
- * taken up and wound over the abdomen by a later one. Its free end is drawn
- * once at every moment, by one of the two, and the abdomen's fibers lie down
- * beside the wire as it comes by. Where the wire and the fibers are in a pose
- * is the geometry package's, and tested there.
+ * taken up, wound over the abdomen, tied off with thread and broken away by a
+ * later one. Its free end is drawn once at every moment, by one of the two, and
+ * the abdomen's fibers lie down beside the wire as it comes by. Where the wire
+ * and the fibers are in a pose is the geometry package's, and tested there.
  */
-import { caughtUnder, LEAD_TURNS, ribAt, type FiberBundle, type RibPose } from "@hnyta/geometry";
-import { Raycaster, ShaderLib, Vector3 } from "three";
+import { caughtUnder, LEAD_TURNS, pressedByTurns, RIB_DONE, ribAt, type FiberBundle, type RibPose } from "@hnyta/geometry";
+import { Raycaster, ShaderLib, Vector3, type Mesh } from "three";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import { loadContent } from "../src/content";
-import { initialPlay, progressAt, revealAt } from "../src/play";
+import { initialPlay, progressAt, revealAt, type Reveal } from "../src/play";
 import { makeBody } from "../src/scene/BodyMesh";
 import type { Drawn } from "../src/scene/drawn";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
 import { ribPoseOf } from "../src/scene/poses";
-import { makeRib } from "../src/scene/RibMesh";
+import { makeRib, type SceneRib } from "../src/scene/RibMesh";
 import type { Shaders } from "../src/scene/reveal";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
@@ -115,36 +115,86 @@ describe("a wire that is tied in, made ready to draw", () => {
 });
 
 describe("a rib made ready to draw", () => {
-  it("has its pose from how far its two moves are, and one that had no end to take has it taken from the first", () => {
-    expect(ribPoseOf({ take: 0.4, wind: 0 })).toEqual({ take: 0.4, wind: 0 });
-    expect(ribPoseOf({ wind: 0.3 })).toEqual({ take: 1, wind: 0.3 });
-    expect(ribPoseOf({})).toEqual({ take: 1, wind: 1 });
+  /** The nymph's rib as it is with no thread in hand: nothing ties it off. */
+  const untied = () => {
+    const found = sceneOf(nymphJson.steps.filter(({ op }) => op === "bead" || op === "fiber_wrap" || op === "rib_helix")).layers.find((layer): layer is SceneRib => layer.kind === "rib");
+    if (!found) throw new Error("the rib is drawn");
+    return found;
+  };
+  const trianglesOf = ({ geometry }: Drawable) => geometry.getIndex()!.count / 3;
+
+  it("has its pose from how far its moves are, and one that had no end to take has it taken from the first. What a rib does not do is done", () => {
+    expect(ribPoseOf({ take: 0.4, wind: 0, tie: 0, break: 0 })).toEqual({ take: 0.4, wind: 0, break: 0 });
+    // The turns that tie it off move nothing of the wire.
+    expect(ribPoseOf({ take: 1, wind: 1, tie: 0.5, break: 0 })).toEqual({ take: 1, wind: 1, break: 0 });
+    expect(ribPoseOf({ wind: 0.3 })).toEqual({ take: 1, wind: 0.3, break: 1 });
+    expect(ribPoseOf({})).toEqual({ take: 1, wind: 1, break: 1 });
   });
 
   it("is where the geometry package says in every pose, there and back, and is not there before its step begins", () => {
     const drawn = makeRib(rib, sky);
-    for (const pose of [{ take: 0.3, wind: 0 }, { take: 1, wind: 0 }, { take: 1, wind: 0.6 }, { take: 1, wind: 1 }, { take: 1, wind: 0.2 }]) {
+    const before = rib.wire.positions.slice();
+    for (const pose of [{ take: 0.3, wind: 0, break: 0 }, { take: 1, wind: 0, break: 0 }, { take: 1, wind: 0.6, break: 0 }, { take: 1, wind: 1, break: 0 }, { take: 1, wind: 1, break: 0.5 }, { take: 1, wind: 1, break: 0.9 }, { take: 1, wind: 1, break: 1 }, { take: 1, wind: 0.2, break: 0 }]) {
       drawn.show(pose);
       const { positions, normals } = ribAt(built.rib, pose);
       expect(same(placesOf(drawn.mesh), positions) && same(drawn.mesh.geometry.getAttribute("normal").array as Float32Array, normals), JSON.stringify(pose)).toBe(true);
       expect(drawn.mesh.visible).toBe(true);
     }
-    drawn.show({ take: 0, wind: 0 });
+    drawn.show({ take: 0, wind: 0, tie: 0, break: 0 });
     expect(drawn.mesh.visible).toBe(false);
     // The finished rib's own buffers are the geometry package's, and are not written to.
-    expect(same(rib.wire.positions, ribAt(built.rib, { take: 1, wind: 1 }).positions)).toBe(true);
-    expect(placesOf(drawn.mesh)).not.toBe(rib.wire.positions);
+    expect(same(rib.wire.positions, before)).toBe(true);
+    drawn.dispose();
+  });
+
+  it("is drawn with the free end only while there is some of it: finished it is the geometry package's own buffers, not copied, with no triangle more", () => {
+    const drawn = makeRib(rib, sky);
+    const isOwn = () => placesOf(drawn.mesh) === rib.wire.positions;
+    expect([isOwn(), trianglesOf(drawn.mesh)]).toEqual([true, 4940]);
+    for (const [reveal, own] of [[{ take: 0.5, wind: 0, tie: 0, break: 0 }, false], [{ take: 1, wind: 1, tie: 0, break: 0 }, false], [{ take: 1, wind: 1, tie: 1, break: 0.999 }, false], [{ take: 1, wind: 1, tie: 1, break: 1 }, true], [{ take: 1, wind: 0.5, tie: 0, break: 0 }, false]] as const) {
+      drawn.show(reveal);
+      expect([isOwn(), trianglesOf(drawn.mesh)], JSON.stringify(reveal)).toEqual(own ? [true, 4940] : [false, 5252]);
+    }
+    // One that nothing ties off has as many triangles all the way, and is finished once it is wound.
+    const plain = makeRib(untied(), sky);
+    expect(plain.mesh.children).toHaveLength(0);
+    plain.show({ take: 1, wind: 0.5 });
+    expect(trianglesOf(plain.mesh)).toBe(4676);
+    plain.show({ take: 1, wind: 1 });
+    expect(placesOf(plain.mesh).length).toBe(3 * 2364);
+    for (const each of [drawn, plain]) each.dispose();
+  });
+
+  it("the turns that tie it off are wound once the wire is, and stay on while the rest of that is broken away", () => {
+    const drawn = makeRib(rib, sky);
+    const thread = drawn.mesh.children[0] as Drawable;
+    const whole = rib.thread!.wrap.indices.length;
+    const at = (tie: number, broken = 0, wind = 1) => {
+      drawn.show({ take: 1, wind, tie, break: broken });
+      return isDrawn(thread) ? thread.geometry.drawRange.count / whole : 0;
+    };
+    expect([at(0, 0, 0.5), at(0)]).toEqual([0, 0]);
+    expect(at(0.5)).toBeCloseTo(0.5, 1);
+    expect([at(1), at(1, 0.5), at(1, 1)]).toEqual([1, 1, 1]);
+    // They have no part in the picture before the step begins.
+    drawn.show({ take: 0, wind: 0, tie: 0, break: 0 });
+    expect(isDrawn(thread)).toBe(false);
     drawn.dispose();
   });
 
   it("asks for a pose once, however many frames of it are drawn, and for the finished one never: that is how it was made", () => {
     const asked: RibPose[] = [];
     const drawn = makeRib({ ...rib, at: (pose) => (asked.push(pose), rib.at(pose)) }, sky);
+    // One when it is made, for the room its poses take.
+    expect(asked.splice(0)).toEqual([{ take: 1, wind: 0, break: 0 }]);
     for (let i = 0; i < 3; i++) drawn.show({ take: 1, wind: 1 });
     for (let i = 0; i < 3; i++) drawn.show({ take: 0, wind: 0 });
     expect(asked).toEqual([]);
-    for (const wind of [0.5, 0.5, 0.6, 0.6]) drawn.show({ take: 1, wind });
-    expect(asked).toEqual([{ take: 1, wind: 0.5 }, { take: 1, wind: 0.6 }]);
+    for (const wind of [0.5, 0.5, 0.6, 0.6]) drawn.show({ take: 1, wind, tie: 0, break: 0 });
+    expect(asked.splice(0)).toEqual([{ take: 1, wind: 0.5, break: 0 }, { take: 1, wind: 0.6, break: 0 }]);
+    // Nor again for each of the turns that go over it while it is held.
+    for (const tie of [0, 0.3, 0.6, 1]) drawn.show({ take: 1, wind: 1, tie, break: 0 });
+    expect(asked).toEqual([{ take: 1, wind: 1, break: 0 }]);
     drawn.dispose();
   });
 
@@ -157,19 +207,43 @@ describe("a rib made ready to draw", () => {
       expect(rib.radiusAt(station * L)).toBeGreaterThan(abdomen.radiusAt(station * L) + 0.1);
     }
     expect([at(0.95, { take: 1, wind: 0.5 }), at(0.6, { take: 1, wind: 0.5 })]).toEqual([rib.radiusAt(0.95 * L), 0]);
+    // Where the turns lie that tie it off there is the wire first, and then those over it.
+    const [front, rear] = built.off!.wrap.band_mm;
+    const middle = (front + rear) / 2;
+    const tying = (wind: number, tie: number) => drawn.reachAt(middle, { take: 1, wind, tie, break: 0 });
+    expect(tying(0.9, 0)).toBe(0);
+    for (const tie of [0, 0.5, 1]) expect(tying(1, tie)).toBeCloseTo(0.785, 3);
     drawn.dispose();
   });
 
   it("the ring follows the winding from where that starts, which is a part of a turn on: the way out from under the body is laid by then", () => {
-    expect(rib.liesTo(0)).toBeCloseTo(LEAD_TURNS / 6, 12);
-    expect(rib.liesTo(0.5)).toBeCloseTo((LEAD_TURNS + (6 - LEAD_TURNS) / 2) / 6, 12);
-    expect(rib.liesTo(1)).toBe(1);
+    const plain = untied();
+    expect(plain.liesTo(0)).toBeCloseTo(LEAD_TURNS / 6, 12);
+    expect(plain.liesTo(0.5)).toBeCloseTo((LEAD_TURNS + (6 - LEAD_TURNS) / 2) / 6, 12);
+    expect(plain.liesTo(1)).toBe(1);
+    // One that is tied off is a little further round at each moment, for the way under the hook at its end takes its time too.
+    expect([rib.liesTo(0), rib.liesTo(1)]).toEqual([expect.closeTo(LEAD_TURNS / 6, 12), 1]);
+    expect(rib.liesTo(built.rib.motion.ends!.begins)).toBeCloseTo(5.75 / 6, 12);
+    expect(rib.liesTo(0.5)).toBeGreaterThan(plain.liesTo(0.5) + 0.01);
+    expect(rib.liesTo(0.5)).toBeLessThan(plain.liesTo(0.5) + 0.03);
+  });
+
+  it("carries the ring at the turns that tie it off as well, as high as they are, from when the end of the wire is there: that goes under all of them", () => {
+    const { band_mm: [front, rear], over } = built.off!.wrap;
+    const drawn = makeRib(rib, sky);
+    const ringAt = (reveal: Reveal) => [front + 0.03, (front + rear) / 2, rear - 0.03].map((x_mm) => drawn.reachAt(x_mm, { take: 1, ...reveal }));
+    const high = Math.max(...over.radii_mm.filter((_, i) => (i / 255) * L > front && (i / 255) * L < rear));
+    expect(high).toBeCloseTo(0.785, 3);
+    expect(ringAt({ wind: 0.9, tie: 0, break: 0 })).toEqual([0, 0, 0]);
+    for (const reveal of [{ wind: 1, tie: 0, break: 0 }, { wind: 1, tie: 0.5, break: 0 }, { wind: 1, tie: 1, break: 0.5 }, {}]) expect(ringAt(reveal)).toEqual(Array(3).fill(expect.closeTo(high, 9)));
+    drawn.dispose();
   });
 
   it("takes a tap on its free end once that is there, far from the finished rib too, and frees all it made", () => {
     const drawn = makeRib(rib, sky);
+    const own = drawn.mesh.geometry;
     drawn.mesh.updateMatrixWorld(true);
-    const pose = { take: 0.2, wind: 0 };
+    const pose = { take: 0.2, wind: 0, tie: 0, break: 0 };
     const { positions, sides, sectionCount } = ribAt(built.rib, pose);
     /** The middle of the wire, a few sections in from its tip. */
     const middle = new Vector3();
@@ -182,10 +256,23 @@ describe("a rib made ready to draw", () => {
     expect(tap()).toEqual([]);
     drawn.show(pose);
     expect(tap().length).toBeGreaterThan(0);
+    // Both its geometries, its material, and the thread's.
+    const thread = drawn.mesh.children[0] as Drawable;
+    expect(drawn.mesh.geometry).not.toBe(own);
     let freed = 0;
-    for (const part of [drawn.mesh.geometry, drawn.mesh.material]) part.addEventListener("dispose", () => freed++);
+    for (const part of [own, drawn.mesh.geometry, drawn.mesh.material, thread.geometry, thread.material]) part.addEventListener("dispose", () => freed++);
     drawn.dispose();
-    expect(freed).toBe(2);
+    expect(freed).toBe(5);
+  });
+
+  it("in X-ray its wire is solid, its end under the turns that tie it off too, and those are seen through with the faces that close them", () => {
+    const drawn = makeRib(rib, sky);
+    const [thread] = drawn.mesh.children as [Mesh];
+    expect(drawn.xray.glass.map(({ mesh }) => mesh)).toEqual([thread, thread.children[0]]);
+    expect([drawn.xray.plainOnly, drawn.xray.xrayOnly]).toEqual([[], []]);
+    const plain = makeRib(untied(), sky);
+    expect(plain.xray.glass).toEqual([]);
+    for (const each of [drawn, plain]) each.dispose();
   });
 });
 
@@ -202,7 +289,7 @@ describe("the abdomen under the rib", () => {
     const tiedOff = abdomen.presses![0]!.at(1);
     const before = stripsFor(tiedOff);
     const at = (later: RibPose) => {
-      drawn.show(own, own, { ...later });
+      drawn.show(own, own, { ...later, tie: 0 });
       return placesOf(solid(drawn));
     };
     expect(same(at({ take: 0, wind: 0 }), before)).toBe(true);
@@ -240,7 +327,28 @@ describe("the abdomen under the rib", () => {
     // Its own step, for its tie-off, and then the one rib.
     expect(body.changedBy).toEqual([5, at]);
     expect(body.presses).toHaveLength(2);
-    expect(body.presses![1]!.at(1, 1)).toBe(first.presses[0]!.fibers);
+    expect(body.presses![1]!.at(1, 1, 1)).toBe(first.presses[0]!.fibers);
+  });
+
+  it("goes down under the turns that tie the rib off too, where those lie on it: once the wire is wound, turn by turn", () => {
+    const scene = sceneOf(nymphJson.steps.slice(0, 7).map((step) => (step.id === "rib" ? { ...step, params: { ...step.params, to: 0.7 } } : step)) as typeof nymphJson.steps);
+    const short = scene.steps[6]!;
+    if (short.status !== "built" || short.kind !== "rib" || !short.off) throw new Error("the rib is tied off on the abdomen");
+    const body = scene.layers.find((layer) => layer.kind === "body")!;
+    if (body.kind !== "body") throw new Error("the abdomen has fibers");
+    const { poseOf, at } = body.presses![1]!;
+    expect(poseOf({ take: 1, wind: 1, tie: 0.5, break: 0 })).toEqual([1, 1, 0.5]);
+    expect(poseOf({ take: 1, wind: 0.5, tie: 0, break: 0 })).toEqual([1, 0.5, 0]);
+    const caught = caughtUnder(short.rib, body.presses![0]!.at(1), RIB_DONE);
+    const { wrap } = short.off;
+    const moved = [0, 0.3, 0.7, 1].map((tie) => {
+      const now = at(1, 1, tie);
+      expect(same(now.barbules.positions, pressedByTurns(wrap, caught, tie * wrap.turns).barbules.positions), `${tie}`).toBe(true);
+      return now.barbules.positions.reduce((count, value, i) => count + (value === caught.barbules.positions[i] ? 0 : 1), 0);
+    });
+    expect(moved[0]).toBe(0);
+    moved.slice(1).forEach((count, k) => expect(count).toBeGreaterThan(moved[k]!));
+    expect(at(1, 1, 1)).toBe(short.presses[0]!.fibers);
   });
 
   it("stays as the rib left it to the end, and is so when the finished fly is the first thing shown, as with reduced motion", () => {
@@ -282,14 +390,28 @@ describe("the wire's free end as the fly is played", () => {
       for (let j = 0; j < sides; j++) middle.add(new Vector3().fromArray(at, 3 * ((sectionCount - 1) * sides + j)).divideScalar(sides));
       return middle.add(mesh.position);
     };
+    // What still stands free is some sections more than the finished rib has.
+    const posed = ribAt(built.rib, { take: 1, wind: 0, break: 0 });
+    const tipAt = (time_s: number) => {
+      showAt(time_s);
+      return tipOf(wound.mesh as Drawable, posed);
+    };
     showAt(wind.start_s);
     const before = tipOf(wire, tied.wire);
-    showAt(wind.start_s + 1e-5);
-    expect(tipOf(wound.mesh as Drawable, rib.wire).distanceTo(before)).toBeLessThan(0.03);
-    // From the taking to the winding, a hundredth of a second apart: as far as the wire's tip goes in any other.
-    showAt(wind.start_s + 0.595);
-    const taken = tipOf(wound.mesh as Drawable, rib.wire);
-    showAt(wind.start_s + 0.605);
-    expect(tipOf(wound.mesh as Drawable, rib.wire).distanceTo(taken)).toBeLessThan(0.5);
+    expect(tipAt(wind.start_s + 1e-5).distanceTo(before)).toBeLessThan(0.03);
+    // From the taking to the winding, a hundredth of a second apart: as far as the wire's tip goes in any other. From the winding to the turns that tie it off,
+    // while which it is held still, and from there to its circles, which begin small.
+    for (const [after_s, most_mm] of [[0.6, 0.5], [3.6, 0.1], [4.5, 0.02]] as const) {
+      const at_s = wind.start_s + after_s;
+      expect(tipAt(at_s + 0.005).distanceTo(tipAt(at_s - 0.005)), `${after_s} s`).toBeLessThan(most_mm);
+    }
+    expect(tipAt(wind.start_s + 4.4).distanceTo(tipAt(wind.start_s + 3.65))).toBeLessThan(1e-6);
+    // Just before the end it has no thickness left, and then it is not drawn.
+    showAt(wind.end_s - 0.002);
+    const at = placesOf(wound.mesh as Drawable);
+    const ring = Array.from({ length: posed.sides }, (_, j) => new Vector3().fromArray(at, 3 * ((posed.sectionCount - 1) * posed.sides + j)));
+    expect(Math.max(...ring.map((corner) => corner.distanceTo(ring[0]!)))).toBeLessThan(1e-3);
+    showAt(wind.end_s);
+    expect(placesOf(wound.mesh as Drawable)).toBe(rib.wire.positions);
   });
 });

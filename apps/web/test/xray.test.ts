@@ -71,7 +71,7 @@ function drawnAs(mesh: Mesh): "glass" | "solid" | "both" | "hidden" {
 /** A thread is glass where it covers, all along or in part, and solid where nothing is under it. */
 const threadAs = (thread: SceneThread) => (thread.covers.length === 0 ? "solid" : thread.covers === ALL_TURNS || (thread.covers[0]![0] === 0 && thread.covers[0]![1] === 1) ? "glass" : "both");
 
-/** What the first mesh of each kind of layer has to be drawn as, by the rule, and of a body its shell. What else a layer has is solid, but for a front or a face that closes the first mesh. */
+/** What the first mesh of each kind of layer has to be drawn as, by the rule, and of a body its shell. What else a layer has is solid, but for a front or a face that closes the first mesh, and the turns that tie a rib off. */
 function ruleFor(layer: SceneLayer): "glass" | "solid" | "both" {
   switch (layer.kind) {
     case "bead":
@@ -124,8 +124,10 @@ describe("what X-ray sees through", () => {
           const closes = layer.kind === "thread" && !layer.start && k === 1;
           // The turns that tie a body in go over what they hold and what is under it, and those that tie it off over its end, with the faces that close them. What it is wound with is solid.
           const [bound, off] = [its !== undefined && each === its.bound, its !== undefined && (each === its.tiedOff || each.parent === its.tiedOff)];
-          const rule = bound ? threadAs((layer as SceneBody).ties!.hold!.thread) : ruleFor(layer);
-          expect(drawnAs(each), said).toBe((its ? each === its.shell || bound || off : k === 0 || closes) ? rule : "solid");
+          // A rib's wire is solid all along, its end under the turns that tie it off and its free end too. Those turns, which hang under it with their faces, are seen through.
+          const ties = layer.kind === "rib" && k > 0;
+          const rule = bound ? threadAs((layer as SceneBody).ties!.hold!.thread) : ties ? threadAs(layer.thread!) : ruleFor(layer);
+          expect(drawnAs(each), said).toBe((its ? each === its.shell || bound || off : k === 0 || closes || ties) ? rule : "solid");
         });
         expect(xray.xrayOnly, layer.kind).toHaveLength(layer.kind === "thread" && layer.start ? 1 : 0);
       });
@@ -246,11 +248,11 @@ describe("the films", () => {
   });
 
   it("are each in their own layer's colour, a body's in that of its fibers and not of the dark between them, and the turns' that tie it in and off in the thread's", () => {
-    /** The film a layer is seen through, by the library's colour for it, or one of the further ones it has. A wire and a rib have none. */
+    /** The film a layer is seen through, by the library's colour for it, or one of the further ones it has. A wire has none, and of a rib it is the thread's that ties it off. */
     const lookOf = (layer: SceneLayer, part: number): GlassLook | null => {
       // The body itself is the second of its four, over the thread that ties it in and under the turns that tie it off and their faces.
       if (layer.kind === "body" && part !== 1) return threadGlass((part === 0 ? layer.ties!.hold! : layer.ties!.off!).thread.color);
-      if ("thread" in layer) return threadGlass(layer.thread.color);
+      if ("thread" in layer && layer.thread) return threadGlass(layer.thread.color);
       if (layer.kind === "thread") return threadGlass(layer.color);
       if (layer.kind === "body") return bodyGlass(shellLook(layer.fibers.ramp).color);
       return layer.kind === "bead" ? beadGlass(layer.look.color) : null;

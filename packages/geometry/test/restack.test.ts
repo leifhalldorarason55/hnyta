@@ -349,6 +349,21 @@ describe("what a change reaches on the nymph", () => {
     expect(builtOf(after, "rib", "rib").takes).toBe(4);
   });
 
+  it("an abdomen that ends elsewhere takes the turns that tie the rib off with it, and another thread in hand goes on the rib too", () => {
+    const now = change("abdomen", { to: 0.5 });
+    const after = rebuild(before, now);
+    const [was, is] = [before, after].map((of) => ({ own: builtOf(of, "abdomen", "shell").ties!.off!.wrap.span, rib: builtOf(of, "rib", "rib").off!.wrap.span })) as [{ own: { from: number; to: number }; rib: { from: number; to: number } }, { own: { from: number; to: number }; rib: { from: number; to: number } }];
+    // As far in front of the abdomen's own as they were, by as much as those have moved, or a sample of the surface more or less.
+    expect(is.own.from).toBeLessThan(was.own.from - 0.015);
+    expect(Math.abs(is.rib.to - was.rib.to - (is.own.from - was.own.from))).toBeLessThan(1.01 / 255);
+    expect(builtOf(after, "rib", "rib").step).toBe(builtOf(before, "rib", "rib").step);
+    expect(outline(after)).toEqual(outline(build(now)));
+    const black = change("base", { material: "thread_8_0_black" });
+    const dark = rebuild(before, black);
+    expect(builtOf(dark, "rib", "rib").off!.wrap.material).toBe("thread_8_0_black");
+    expect(outline(dark)).toEqual(outline(build(black)));
+  });
+
   it("a change that builds, one that is refused, and back again", () => {
     // Fewer turns of lead: the coil is built again, and all after it.
     const looser = change("weight", { turns: 8 });

@@ -538,6 +538,27 @@ export function middlesOf({ positions, sides, sectionCount }: WireGeometry): Vec
     return [sum[0]! / sides, sum[1]! / sides, sum[2]! / sides];
   });
 }
+/** How far from the axis the outermost part of a mesh is where a ray goes out from the axis, `x_mm` along it and so many degrees round from straight down toward +z: 0 where it meets none. */
+export function reachOut({ positions, indices }: { readonly positions: ArrayLike<number>; readonly indices: ArrayLike<number> }, x_mm: number, degrees: number): number {
+  const [y, z] = [-Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  let most = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const corners = [vec(positions, indices[t]!), vec(positions, indices[t + 1]!), vec(positions, indices[t + 2]!)] as const;
+    const [a, b, c] = corners;
+    if (x_mm < Math.min(a[0], b[0], c[0]) || x_mm > Math.max(a[0], b[0], c[0])) continue;
+    // How far aside of the ray each corner is, and how far out along it.
+    const aside = corners.map((p) => p[1] * z - p[2] * y) as [number, number, number];
+    const det = (aside[1] - aside[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (aside[0] - aside[2]);
+    if (Math.abs(det) < 1e-14) continue;
+    const first = ((aside[1] - aside[2]) * (x_mm - c[0]) - (c[0] - b[0]) * aside[2]) / det;
+    const second = ((aside[2] - aside[0]) * (x_mm - c[0]) - (a[0] - c[0]) * aside[2]) / det;
+    const shares = [first, second, 1 - first - second];
+    if (shares.some((share) => share < -1e-9)) continue;
+    most = Math.max(most, shares.reduce((sum, share, i) => sum + share * (corners[i]![1] * y + corners[i]![2] * z), 0));
+  }
+  return most;
+}
+
 export const dist = (a: Vec3, b: Vec3): number => norm(sub(a, b));
 /** Angle between two unit vectors, safe against rounding just outside -1..1. */
 export const angle = (a: Vec3, b: Vec3): number => Math.atan2(norm(cross(a, b)), dot(a, b));

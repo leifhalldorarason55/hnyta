@@ -22,7 +22,10 @@
  *   as long as the bind and lie on the top of the armature, side by side in
  *   one layer, touching, on the highest of the surface under the bind. With a
  *   `tagTo` the bind and the butts reach to that station instead, and the
- *   turns are as many as that takes at the same distance.
+ *   turns are as many as that takes at the same distance. Where the end of a
+ *   wire is bound under the hook there, the turns go over that and over the
+ *   thread that is round it, and run straight from there to what is beside it
+ *   (bind.ts, overWire). On the nymph that is the end of the rib.
  * - B3. The edge. What is past the station may be higher than what is under
  *   the bind. On the nymph it is: the bind lies on the turns that tie the
  *   abdomen off, at 0.69 mm, and the abdomen and its rib reach 0.74. The
@@ -47,7 +50,9 @@
  *   turns, as a tail's is (tail.ts, T6), and from there to the station the
  *   height of the fibers on their way up. Past the station nothing changes:
  *   later steps are wound under the free fibers, and not over them. `below` is
- *   how high the turns really are under the hook, as a tail's is.
+ *   how high the turns really are under the hook, as a tail's is. Both leave out
+ *   a wire that is bound there: what it adds is the runner's to say (stack.ts,
+ *   boundOnTop).
  * - B8. The held pose. `held_mm` is how far the bunch is from its place before
  *   it is laid on, as a tail's is (tail.ts, T7): straight up, HELD_UP of its
  *   length. On the nymph that is 3.32 mm.
@@ -76,7 +81,7 @@
  * (seating.ts, heldClear).
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
-import { BIND_PITCH, bindLength, BIND_TURNS, checkCount, drawnTight, isStation, materialOf, pinningWidth, sideBySide, undersideOf } from "./bind";
+import { BIND_PITCH, bindLength, BIND_TURNS, checkCount, drawnTightOver, isStation, materialOf, nearerDown, overWire, pinningWidth, sideBySide, undersideOf, type UnderHook } from "./bind";
 import { barbuleClear, clearOf, laidClear, turnedRound, turnRound, type Clear, type Pointing } from "./clear";
 import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
@@ -276,9 +281,11 @@ export function tieInHold(params: TieInParams, geometry: ArmatureGeometry, under
  * This is the operation contract of docs/ARCHITECTURE.md, section 4, with the
  * materials library, where the step's fibers are looked up by their id, and
  * the id of the thread they are pinned with: the last one laid before the
- * step, or undefined if none was. `under` is the surface before the step.
+ * step, or undefined if none was. `under` is the surface before the step as it
+ * is on top, and `underHook` what stands out under the hook alone, where the end
+ * of a wire may be bound (B2).
  */
-export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary, thread: string | undefined): TieInResult {
+export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary, thread: string | undefined, underHook?: UnderHook): TieInResult {
   const material = fiberBundleNamed(params.material, materials, "tie_in ties in fiber bundles and wire so far");
   const width_mm = pinningWidth(thread, materials, "fibers are tied in");
   checkProfile(under, geometry);
@@ -378,7 +385,14 @@ export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: Ra
   };
   for (let i = sampleAtOrBefore(span.from, last); i <= sampleAtOrAfter(span.to, last); i++) raise(laid, i, rest_mm + 2 * radius_mm);
   const round = threadWrap({ material: thread!, from: span.from, to: span.to, turns: place.turns }, geometry, laid, seed, materials);
-  const wrap = { ...round, geometry: drawnTight(round.geometry, () => rest_mm, radius_mm, middle * apart) };
+  // Under the hook they go over a wire that is bound there. Each edge of a turn reads what is within half its width, so that both are lifted before the wire is under either.
+  const near = width_mm / 2 / zone_mm;
+  // The straight pieces a turn is cut into clear the wire too, and are all alike but for the last.
+  const half = sinCos((Math.PI * round.totalTurns) / (round.geometry.segmentCount - 1));
+  const besideAt = (along_mm: number, facing: number): number =>
+    underHook ? overWire(rest_mm, highestBetween(underHook.heights, Math.max(span.from, along_mm / zone_mm - near), Math.min(span.to, along_mm / zone_mm + near)), underHook.radius_mm, nearerDown(-facing, half)) : rest_mm;
+  const tight = drawnTightOver(round.geometry, (along_mm, off_mm, facing) => ({ rest_mm, beside_mm: besideAt(along_mm, facing), over_mm: off_mm - (rest_mm + 2 * radius_mm) }), radius_mm, middle * apart);
+  const wrap = { ...round, geometry: tight };
   // Between the bind and the station the fibers are on their way up to the edge.
   const over = { radii_mm: Float64Array.from(wrap.over.radii_mm), cornerRadii_mm: Float64Array.from(wrap.over.cornerRadii_mm) };
   for (let i = 0; climbs && i <= last; i++) {

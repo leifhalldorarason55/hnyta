@@ -4,11 +4,11 @@
  * bunches of fibers tied in, a wire tied in under the hook, the body shells
  * grown on them with their fibers or their herl, what ties a body in, its free
  * end while it is wound and the turns that tie it off, the wire wound over a
- * body as a rib, the wing case folded over with its legs, the whip finish that
- * ties the fly off, the drop of head cement on it, the loose end the thread
- * starts with, and a runner that builds a pattern's steps one on another, seats
- * the later ones against a bead, or into its bore, and builds again only from a
- * changed step on.
+ * body as a rib, tied off and broken away, the wing case folded over with its
+ * legs, the whip finish that ties the fly off, the drop of head cement on it,
+ * the loose end the thread starts with, and a runner that builds a pattern's
+ * steps one on another, seats the later ones against a bead, or into its bore,
+ * and builds again only from a changed step on.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -27,7 +27,7 @@ export {
   type BeadResult,
   type KeepOutEdges,
 } from "./bead";
-export { BIND_PITCH, BIND_TURNS } from "./bind";
+export { BIND_PITCH, BIND_TURNS, type UnderHook } from "./bind";
 export {
   CEMENT_DONE,
   cementAt,
@@ -71,6 +71,8 @@ export {
   ribAt,
   ribHelix,
   TUCK_TURNS,
+  turnsWound,
+  type RibEnds,
   type RibHelixParams,
   type RibMotion,
   type RibPose,
@@ -99,7 +101,7 @@ export {
   type TailTieInParams,
 } from "./tail";
 export { threadStart, type ThreadEnd } from "./threadend";
-export { TIE_OFF_TURNS, tieOffAt, type TieOff } from "./tieoff";
+export { TIE_OFF_TURNS, tieOffAt, type RibTie, type TieOff } from "./tieoff";
 export { DEFAULT_TIE_IN_COUNT, TIE_IN_VARIES, tieIn, type TieInParams, type TieInResult } from "./tiein";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";

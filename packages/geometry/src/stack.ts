@@ -42,6 +42,7 @@
  *   the step goes on (strand.ts).
  * A body that is wound before any thread was laid has none of them, and any of
  * them is missing where there is no room for it. No body is refused for that.
+ * A rib is tied off too, further down here.
  *
  * A body whose fibers an earlier step has tied in already has no tie-in of its
  * own, and no free end. That step is the last tie_in of the same material before
@@ -79,11 +80,21 @@
  * over the butts of a tail lies on the hook below them. The thread itself is
  * drawn round, though, as high below as on top (wrap.ts). So where a wire is
  * tied in after a thread that was wound over a bunch, it is sunk into that
- * thread by about the thickness of the bunch. The only other thing that is
- * given this profile is a body's tie-in, whose thread goes over such a wire
- * (hold.ts), and no step's outcome holds it. The tie-in is given its
- * counterpart too, the surface as it is on top, where a wire that is tied in
- * under the hook does not reach.
+ * thread by about the thickness of the bunch. A wire makes the underside the
+ * higher of the two: one that is tied in there, and the end of a rib that is
+ * tied off. So the runner keeps the counterpart of the profile too, the surface
+ * as it is on top, where such a wire does not reach. A tie_in of fibers is laid
+ * on that, and so is a body's tie-in, and both are given the underside besides,
+ * for their thread goes over the wire (tiein.ts, B2; hold.ts, G5). A thread_wrap
+ * and a whip_finish that come over the end of a rib, with nothing round it yet,
+ * are wound on what is on top too, and are drawn out over that wire (ridge.ts).
+ * Wound level over it they stood 0.3 mm off a slim fly all round, as a hollow
+ * barrel. For all of that the runner keeps how thick the end of a rib is with the
+ * thread round it, `ridge_mm`. A body is round, and is built on the higher of the
+ * two all the same: one that is wound right in front of a rib is as thick all
+ * round as the end of its wire is out, and is refused where it is so short and so
+ * slim that nothing of it would show over that. No step's outcome holds any of
+ * these.
  *
  * THE CORE. A body is built on a surface that is round and as high all the way
  * round as the highest thing on it. Where a wire is tied in under the hook, or
@@ -114,6 +125,13 @@
  * wing case's are, and are made from the fibers as the body's own step left
  * them, tied off. A rib of tinsel, and one on a surface that is not round, have
  * no generator yet (rib.ts, ribWaits).
+ * A rib that is wound with a thread in hand is tied off with that, as a body is,
+ * and that is part of the step too. Three turns lie past its end, and past those
+ * that tie off what was wound before it there, and are `off` on its outcome
+ * (tieoff.ts, O6). Its wire goes straight on under the hook, under them, and is
+ * broken off in front of them. They press the fibers that are under them
+ * besides. A rib that is wound before any thread was laid has none, nor has one
+ * with no room past its end, as beside a bead. No rib is refused for that.
  *
  * A wing_case folds the fibers of an earlier tie_in, which its `tieIn` names.
  * Like a rib, it is given what another step made: the tie_in's own result.
@@ -191,13 +209,14 @@
  * step does not reshuffle the fibers of another.
  *
  * WHAT IS CARRIED FROM STEP TO STEP
- * One value, `Tied`: the surface, the underside, the keep-outs, the beads as a
- * coil meets them, the thread in hand and the outcomes so far. Each kind of
- * step that is built has one function, so a tie_in has two, one for fibers and
- * one for a wire, and the two bodies share one. It is given that value and its
- * step, and says what became of the step and what the step leaves changed. The
- * runner makes the next `Tied` of the two. Nothing is written over on the way:
- * a step that raises the surface leaves another one.
+ * One value, `Tied`: the surface, and the same as it is under the hook, on top and
+ * at the core, how thick the end of a rib is, the keep-outs, the beads as a coil
+ * meets them, the thread in hand and the outcomes so far. Each kind of step that
+ * is built has one function, so a tie_in has two, one for fibers and one for a
+ * wire, and the two bodies share one. It is given that value and its step, and
+ * says what became of the step and what the step leaves changed. The runner makes
+ * the next `Tied` of the two. Nothing is written over on the way: a step that
+ * raises the surface leaves another one.
  *
  * BUILDING ONLY FROM A CHANGE ON: restack
  * A build keeps, for each step, what the step was built from and what it left
@@ -249,22 +268,23 @@
 import type { MaterialLibrary, Pattern, Step } from "@hnyta/schema";
 import { bareRadiusProfile, profileRadiusAt } from "./armature";
 import { bead, type BeadResult } from "./bead";
-import { materialOf } from "./bind";
+import { materialOf, type UnderHook } from "./bind";
 import { headCement, type CementResult } from "./cement";
 import type { FiberBundle } from "./fibers";
 import { roundedEnd } from "./front";
 import { holdAt, takesBunch, type Found, type Hold } from "./hold";
-import { caughtUnder, RIB_DONE, ribHelix, ribWaits, takesFrom, type RibHelixParams, type RibResult } from "./rib";
+import { caughtUnder, DEFAULT_EMBED, RIB_DONE, ribHelix, ribWaits, takesFrom, type RibHelixParams, type RibResult } from "./rib";
+import { drawnOver, thickens } from "./ridge";
 import { stepSeed } from "./seed";
 import { heldClear, pushOf, seatedShown, seatSlidSpan, seatSpan, type BeadRoom, type KeepOut, type Seated, type SeatedSpan } from "./seating";
 import { fiberWrap, herlWrap, type FiberWrapParams, type FloorOf, type HerlWrapParams, type ShellResult } from "./shell";
 import { shown } from "./shown";
 import { strandOf, type Strand } from "./strand";
-import { sampleAtOrAfter, sampleAtOrBefore } from "./surface";
+import { sampleAtOrAfter, sampleAtOrBefore, whereOver } from "./surface";
 import { tailBind, tailTieIn, tailWaits, type TailResult } from "./tail";
 import { threadStart, type ThreadEnd } from "./threadend";
 import { tieIn, tieInHold, tieInWaits, type TieInResult } from "./tiein";
-import { tieOffAt, type TieOff } from "./tieoff";
+import { ribBandAt, tiedOver, tieOffAt, type RibTie, type TieOff } from "./tieoff";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { pressedByTurns, whipFinish, whipPlace, type WhipFinishResult } from "./whip";
 import { isHeldBy, legsUnder_mm, pressedUnder, WING_DONE, wingCase, type WingCaseResult } from "./wingcase";
@@ -343,14 +363,17 @@ export type StepOutcome =
    * it took none: from here on that end is this step's, and a player draws it
    * once. `presses` holds the fibers of each step before it that it is wound
    * over, laid down beside the wire or caught under it, with the number of that
-   * step. Their own outcome keeps them as their own step left them. `seated` lists what
-   * was moved to rest the step against a bead, and is absent when nothing was.
+   * step. Their own outcome keeps them as their own step left them. `off` are the
+   * turns that tie it off, and is absent where nothing does. The rib's `over` is as
+   * the finished step leaves it, with those on. `seated` lists what was moved to
+   * rest the step against a bead, and is absent when nothing was.
    */
   | {
       readonly status: "built";
       readonly kind: "rib";
       readonly step: Step;
       readonly rib: RibResult;
+      readonly off?: RibTie;
       readonly takes?: number;
       readonly presses: readonly PressedFibers[];
       readonly seated?: readonly Seated[];
@@ -457,6 +480,8 @@ interface Left {
   readonly below: RadiusProfile;
   /** And as it really is on top, where a wire that is tied in under the hook does not reach. */
   readonly top: RadiusProfile;
+  /** How thick the end of a rib is under the hook, with all the thread round it, as a radius: the thickest there was, or 0 while no rib is tied off. */
+  readonly ridge_mm: number;
   /** The same surface without what is tied in on one side of the armature alone, on top or under the hook, and with the thread that binds it: the surface itself while there is none. */
   readonly core: RadiusProfile;
   /** The keep-out of every built bead, in the order the beads were built. */
@@ -569,19 +594,78 @@ const goneRound = ({ surface, top, core }: Tied, after: RadiusProfile, span?: { 
   core: roundAfter(core, surface, after, span),
 });
 
-/** What a bunch that is tied in on top leaves of it, a tail or a tie_in. Its turns lie on the fibers there, and below them on the armature. */
-function boundOnTop({ surface, below, top, core }: Tied, bunch: Pick<TailResult, "over" | "below">): Pick<Left, "surface" | "below" | "top" | "core"> {
+/** What stands out under the hook alone: a wire that is tied in there, or the end of a rib. */
+const underHook = ({ below, top, ridge_mm }: Tied): UnderHook => ({ heights: whereOver(below, top), radius_mm: ridge_mm });
+
+/** How far out that reaches at the most. */
+const highestIn = ({ heights }: UnderHook): number => heights.radii_mm.reduce((most, height_mm) => Math.max(most, height_mm), 0);
+
+/** How a turn of thread lies at one of its cross-sections (ridge.ts, drawnOver). */
+type Lies = Parameters<typeof drawnOver>[4];
+
+/**
+ * Turns of thread that go all the way round, from one station to another, over
+ * whatever is there, and what they leave. `wind` winds them level on a surface.
+ * Where the end of a rib is under the hook they are wound on the surface as it is
+ * on top, and drawn out over that (ridge.ts). `lies` says how they lie, `feet`
+ * whether their cross-sections have walls, and `thick_mm` how thick all of them
+ * are.
+ */
+function woundRound<Wrap extends ThreadWrapResult>(tied: Tied, a: number, b: number, geometry: ArmatureGeometry, wind: (on: RadiusProfile) => Wrap, feet: 0 | 1, thick_mm: number, lies: (wrap: Wrap) => Lies): { readonly wrap: Wrap; readonly left: Partial<Left> } {
+  const { surface, below, top, core, ridge_mm } = tied;
+  const level = wind(surface);
+  const left = { ...goneRound(tied, level.over), below: undersideAfter(below, surface, level.over) };
+  const under = underHook(tied);
+  const last = surface.radii_mm.length - 1;
+  const [first, end] = [sampleAtOrBefore(Math.min(a, b), last), sampleAtOrAfter(Math.max(a, b), last)];
+  if (!(ridge_mm > 0 && under.heights.radii_mm.some((height_mm, i) => height_mm > 0 && i >= first && i <= end))) return { wrap: level, left };
+  const onTop = wind(top);
+  const wrap = { ...onTop, geometry: drawnOver(onTop.geometry, feet, geometry.tyingZone.length_mm, under, lies(onTop)), over: level.over };
+  return { wrap, left: { ...left, top: onTop.over, core: roundAfter(core, top, onTop.over), ridge_mm: ridge_mm + thickens(wrap, thick_mm, highestIn(under)) } };
+}
+
+/** How thick and how wide the thread in hand is, or 0 without one. */
+const threadOf = ({ thread }: Tied, materials: MaterialLibrary): readonly [thick_mm: number, wide_mm: number] => {
+  const material = thread === undefined ? undefined : materialOf(thread, materials);
+  return material?.kind === "thread" ? [material.thickness_mm, material.flatWidth_mm] : [0, 0];
+};
+
+/**
+ * What a bunch that is tied in on top leaves of it, a tail or a tie_in. `on` is
+ * the surface it was laid on. Its turns lie on the fibers there, and below them
+ * on the armature, or on the end of a wire that is bound there.
+ */
+function boundOnTop(tied: Tied, on: RadiusProfile, bunch: Pick<TailResult, "over" | "below" | "wrap">, geometry: ArmatureGeometry, materials: MaterialLibrary): Partial<Left> {
+  const { below, top, core, ridge_mm } = tied;
+  const isRaised = (i: number): boolean => bunch.over.radii_mm[i]! > on.radii_mm[i]!;
   const raised = (without: RadiusProfile, to: RadiusProfile): RadiusProfile => {
-    const pick = (of: "radii_mm" | "cornerRadii_mm"): Float64Array => without[of].map((value, i) => (bunch.over.radii_mm[i]! > surface.radii_mm[i]! ? to[of][i]! : value));
+    const pick = (of: "radii_mm" | "cornerRadii_mm"): Float64Array => without[of].map((value, i) => (isRaised(i) ? to[of][i]! : value));
     return { radii_mm: pick("radii_mm"), cornerRadii_mm: pick("cornerRadii_mm") };
   };
-  return { surface: bunch.over, below: undersideAfter(below, surface, bunch.below), top: raised(top, bunch.over), core: raised(core, bunch.below) };
+  const left = { surface: bunch.over, below: undersideAfter(below, on, bunch.below), top: raised(top, bunch.over), core: raised(core, bunch.below) };
+  const isWire = below.radii_mm.map((radius_mm, i) => (radius_mm > on.radii_mm[i]! ? 1 : 0));
+  if (!isWire.includes(1)) return left;
+  // The turns go over it there, one thickness of the thread higher, and are lifted as far to either side of it as half a turn is wide.
+  const [thick_mm, wide_mm] = threadOf(tied, materials);
+  const last = isWire.length - 1;
+  const beside = Math.ceil((wide_mm / 2 / geometry.tyingZone.length_mm) * last);
+  const withWire = (surface: RadiusProfile): RadiusProfile => {
+    const pick = (of: "radii_mm" | "cornerRadii_mm"): Float64Array =>
+      surface[of].map((value, i) => {
+        const [reach, more_mm] = isRaised(i) ? [beside, thick_mm] : [0, 0];
+        let most = value;
+        for (let j = Math.max(0, i - reach); j <= Math.min(last, i + reach); j++) if (isWire[j]) most = Math.max(most, below[of][j]! + more_mm);
+        return most;
+      });
+    return { radii_mm: pick("radii_mm"), cornerRadii_mm: pick("cornerRadii_mm") };
+  };
+  return { ...left, surface: withWire(left.surface), below: withWire(left.below), ridge_mm: ridge_mm > 0 ? ridge_mm + thickens(bunch.wrap, thick_mm, highestIn(underHook(tied))) : 0 };
 }
 
 /** What a wire that is tied in under the hook leaves of it. Its turns go round, and where the wire is not they are one thickness of the thread. */
-function boundBelow({ surface, top, core, thread }: Tied, { over }: WireTieInResult, materials: MaterialLibrary): Pick<Left, "surface" | "below" | "top" | "core"> {
-  const material = thread === undefined ? undefined : materialOf(thread, materials);
-  const thick_mm = material?.kind === "thread" ? material.thickness_mm : 0;
+function boundBelow(tied: Tied, { over }: WireTieInResult, materials: MaterialLibrary): Pick<Left, "surface" | "below" | "top" | "core"> {
+  const { surface, top, core } = tied;
+  const [thick_mm] = threadOf(tied, materials);
   const raised = (without: RadiusProfile): RadiusProfile => {
     const pick = (of: "radii_mm" | "cornerRadii_mm"): Float64Array => without[of].map((value, i) => (over.radii_mm[i]! > surface.radii_mm[i]! ? Math.min(over[of][i]!, value + thick_mm) : value));
     return { radii_mm: pick("radii_mm"), cornerRadii_mm: pick("cornerRadii_mm") };
@@ -628,10 +712,11 @@ function bunchFor(params: FiberWrapParams | HerlWrapParams, { steps, folded }: T
 }
 
 /** What a body is tied in on: the surface, how high it is on each side, and the coils that are wound there. */
-const foundBy = ({ surface, top, below, core, steps }: Tied): Found => ({
+const foundBy = ({ surface, top, below, ridge_mm, core, steps }: Tied): Found => ({
   surface,
   top,
   below,
+  ridge_mm,
   flank: core,
   coils: steps.flatMap((step) => (step.status === "built" && step.kind === "wire" ? [step.wrap] : [])),
 });
@@ -671,20 +756,28 @@ function placeBead(step: StepOf<"bead">, tied: Tied, seed: number, geometry: Arm
 }
 
 function wrapThread(step: StepOf<"thread_wrap">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
-  const { surface, below, keepOuts, thread } = tied;
+  const { surface, keepOuts, thread } = tied;
   const { params, seated, refused } = seatSpan(step.params, keepOuts);
   if (refused !== undefined) return refusal(step, refused, seated);
-  let wrap: ThreadWrapResult;
+  const material = materialOf(params.material, materials);
+  const [thick_mm, layers] = [material?.kind === "thread" ? material.thickness_mm : 0, params.layers ?? 1];
+  /** Each pass lies on the ones before it, and so does the turn that leads to it. */
+  const lies = ({ geometry: { positions, u }, totalTurns }: ThreadWrapResult): Lies => (k) => {
+    const [y, z] = [positions[6 * k + 1]!, positions[6 * k + 2]!];
+    const pass = Math.min(layers - 1, Math.floor((u[2 * k]! * totalTurns + 1) / ((totalTurns + 1) / layers)));
+    return { inner_mm: Math.sqrt(y * y + z * z) - thick_mm, thread_mm: pass * thick_mm };
+  };
+  let wound: ReturnType<typeof woundRound<ThreadWrapResult>>;
   try {
-    wrap = threadWrap(params, geometry, surface, seed, materials);
+    wound = woundRound(tied, params.from, params.to, geometry, (on) => threadWrap(params, geometry, on, seed, materials), 0, layers * thick_mm, lies);
   } catch (error) {
     return refusal(step, reasonOf(error), seated);
   }
+  const { wrap, left } = wound;
   const start = thread === undefined ? threadStart(params, geometry, surface, materials, wrap) : undefined;
   return {
     outcome: { status: "built", kind: "thread", step, wrap, ...(start && { start }), ...movesOf(seated).moved },
-    ...goneRound(tied, wrap.over),
-    below: undersideAfter(below, surface, wrap.over),
+    ...left,
     thread: wrap.material,
   };
 }
@@ -700,7 +793,7 @@ function tieInTail(step: StepOf<"tail_tie_in">, tied: Tied, seed: number, geomet
   } catch (error) {
     return refusal(step, reasonOf(error));
   }
-  return { outcome: { status: "built", kind: "tail", step, tail }, ...boundOnTop(tied, tail) };
+  return { outcome: { status: "built", kind: "tail", step, tail }, ...boundOnTop(tied, surface, tail, geometry, materials) };
 }
 
 function tieInWire(step: StepOf<"tie_in">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
@@ -718,17 +811,17 @@ function tieInWire(step: StepOf<"tie_in">, tied: Tied, seed: number, geometry: A
 }
 
 function tieInFibers(step: StepOf<"tie_in">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
-  const { surface, keepOuts, thread } = tied;
-  if (tieInWaits(step.params, geometry, surface, materials, thread)) return notBuilt(step);
+  const { top, keepOuts, thread } = tied;
+  if (tieInWaits(step.params, geometry, top, materials, thread)) return notBuilt(step);
   let bunch: TieInResult;
   try {
-    const underBead = heldClear(tieInHold(step.params, geometry, surface, materials, thread), keepOuts, step.params.pointing === "front" ? "from" : "to");
+    const underBead = heldClear(tieInHold(step.params, geometry, top, materials, thread), keepOuts, step.params.pointing === "front" ? "from" : "to");
     if (underBead !== undefined) throw new Error(underBead);
-    bunch = tieIn(step.params, geometry, surface, seed, materials, thread);
+    bunch = tieIn(step.params, geometry, top, seed, materials, thread, underHook(tied));
   } catch (error) {
     return refusal(step, reasonOf(error));
   }
-  return { outcome: { status: "built", kind: "tie_in", step, tieIn: bunch }, ...boundOnTop(tied, bunch) };
+  return { outcome: { status: "built", kind: "tie_in", step, tieIn: bunch }, ...boundOnTop(tied, top, bunch, geometry, materials) };
 }
 
 function foldWingCase(step: StepOf<"wing_case">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
@@ -757,28 +850,48 @@ function foldWingCase(step: StepOf<"wing_case">, tied: Tied, seed: number, geome
   };
 }
 
+/** Where the turns lie that tie off what was wound so far: a body's, past its end or in a notch on its last turns, and a rib's. */
+const tiedOffAt = (steps: readonly StepOutcome[]): readonly WhipFinishResult["span"][] =>
+  steps.flatMap((step) => {
+    if (step.status !== "built") return [];
+    const off = step.kind === "rib" ? step.off : step.kind === "shell" ? step.ties?.off : undefined;
+    return off ? [off.wrap.span] : [];
+  });
+
 function windRib(step: StepOf<"rib_helix">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
-  const { surface, below, keepOuts, steps } = tied;
+  const { surface, below, ridge_mm, keepOuts, steps, thread } = tied;
   if (ribWaits(step.params, surface, materials)) return notBuilt(step);
   const { params, seated, refused } = seatSpan(step.params, keepOuts);
   if (refused !== undefined) return refusal(step, refused, seated);
   const takes = freeWireFor(params, steps);
   let rib: RibResult;
+  let off: RibTie | undefined;
   try {
     const wire = steps[takes];
-    rib = ribHelix(params, geometry, surface, seed, materials, wire?.status === "built" && wire.kind === "wire_tie_in" ? wire.tieIn : undefined);
+    const material = materialOf(params.material, materials);
+    const stands_mm = material?.kind === "wire" ? (1 - (params.embed ?? DEFAULT_EMBED)) * material.diameter_mm : 0;
+    // Nothing here refuses a rib: what has no room for a tie-off has none.
+    const band = ribBandAt(params, geometry, surface, stands_mm, materials, thread, keepOuts, tiedOffAt(steps));
+    rib = ribHelix(params, geometry, surface, seed, materials, wire?.status === "built" && wire.kind === "wire_tie_in" ? wire.tieIn : undefined, band);
+    off = band && tiedOver(band, rib, materials);
+    if (off) rib = { ...rib, over: off.over };
   } catch (error) {
     return refusal(step, reasonOf(error), seated);
   }
+  const [front, rear] = [Math.min(rib.span.from, off?.wrap.span.from ?? 1), Math.max(rib.span.to, off?.wrap.span.to ?? 0)];
   const presses = steps.flatMap((earlier, index) => {
     if (earlier.status !== "built" || earlier.kind !== "shell" || !earlier.shell.fibers) return [];
     const { span, fibers } = earlier.shell;
-    return span.from < rib.span.to && span.to > rib.span.from ? [{ step: index, fibers: caughtUnder(rib, fibers, RIB_DONE) }] : [];
+    if (!(span.from < rear && span.to > front)) return [];
+    const caught = caughtUnder(rib, fibers, RIB_DONE);
+    return [{ step: index, fibers: off ? pressedByTurns(off.wrap, caught, off.wrap.turns) : caught }];
   });
   return {
-    outcome: { status: "built", kind: "rib", step, rib, ...(takes >= 0 && { takes }), presses, ...movesOf(seated).moved },
-    ...goneRound(tied, rib.over),
+    outcome: { status: "built", kind: "rib", step, rib, ...(off && { off }), ...(takes >= 0 && { takes }), presses, ...movesOf(seated).moved },
+    ...goneRound(tied, off?.top ?? rib.over),
+    surface: rib.over,
     below: undersideAfter(below, surface, rib.over, true),
+    ...(off && { ridge_mm: Math.max(ridge_mm, rib.motion.wire_mm + threadOf(tied, materials)[0]) }),
   };
 }
 
@@ -858,8 +971,8 @@ function windWire(step: StepOf<"wire_wrap">, tied: Tied, seed: number, geometry:
 }
 
 function finishWithWhip(step: StepOf<"whip_finish">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
-  const { surface, below, keepOuts, thread, steps } = tied;
-  let whip: WhipFinishResult;
+  const { surface, keepOuts, thread, steps } = tied;
+  let wound: ReturnType<typeof woundRound<WhipFinishResult>>;
   let seated: readonly Seated[];
   let holds = -1;
   try {
@@ -872,10 +985,13 @@ function finishWithWhip(step: StepOf<"whip_finish">, tied: Tied, seed: number, g
       if (under && !steps.some((other) => other.status === "built" && other.kind === "whip" && other.holds === index)) holds = index;
     });
     const held = steps[holds];
-    whip = whipFinish(step.params, geometry, surface, seed, materials, thread, place, held?.status === "built" && held.kind === "wing_case" ? legsUnder_mm(held.wingCase) : 0);
+    const legs_mm = held?.status === "built" && held.kind === "wing_case" ? legsUnder_mm(held.wingCase) : 0;
+    const material = materialOf(step.params.material ?? thread ?? "", materials);
+    wound = woundRound(tied, place.from, place.to, geometry, (on) => whipFinish(step.params, geometry, on, seed, materials, thread, place, legs_mm), 1, material?.kind === "thread" ? material.thickness_mm : 0, ({ level_mm }) => () => ({ inner_mm: level_mm + legs_mm, thread_mm: 0 }));
   } catch (error) {
     return refusal(step, reasonOf(error));
   }
+  const { wrap: whip, left } = wound;
   const presses = steps.flatMap((_, index) => {
     const fibers = fibersNow(steps, index);
     const pressed = fibers && pressedByTurns(whip, fibers, whip.turns);
@@ -883,8 +999,7 @@ function finishWithWhip(step: StepOf<"whip_finish">, tied: Tied, seed: number, g
   });
   return {
     outcome: { status: "built", kind: "whip", step, whip, ...(holds >= 0 && { holds }), presses, ...movesOf(seated).moved },
-    ...goneRound(tied, whip.over),
-    below: undersideAfter(below, surface, whip.over),
+    ...left,
     thread: whip.material,
   };
 }
@@ -954,7 +1069,7 @@ const foldedIn = (steps: readonly Step[]): ReadonlySet<string> => new Set(steps.
 /** What the first step finds: the bare armature, and no thread in hand. */
 function bare(geometry: ArmatureGeometry): Left {
   const surface = bareRadiusProfile(geometry);
-  return { surface, below: surface, top: surface, core: surface, keepOuts: [], beads: [], thread: undefined };
+  return { surface, below: surface, top: surface, ridge_mm: 0, core: surface, keepOuts: [], beads: [], thread: undefined };
 }
 
 /**

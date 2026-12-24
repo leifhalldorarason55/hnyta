@@ -484,17 +484,22 @@ describe("scenePatternOf", () => {
     for (const { look } of [wire, rib]) expect(look).toEqual({ color: copper.pbr.color, metalness: copper.pbr.metalness, roughness: copper.pbr.roughness });
     // The rib takes the wire's free end, so that step's layer goes by it, and so does the abdomen's, once it is tied off.
     expect([wire.changedBy, abdomen.changedBy]).toEqual([[6], [5, 6]]);
-    expect(timeline.parts[layers.indexOf(rib)]!.stretches.map(({ move }) => move)).toEqual(["take", "wind"]);
+    expect(timeline.parts[layers.indexOf(rib)]!.stretches.map(({ move }) => move)).toEqual(["take", "wind", "tie", "break"]);
+    // Its turns of thread are the runner's own, in the thread's colour, and X-ray sees through all of them.
+    const thread = content.materials[built.off!.wrap.material]!;
+    expect(rib.thread).toMatchObject({ kind: "thread", key: rib.key, step: 6, color: thread.kind === "thread" ? thread.color : "", covers: [[0, 1]] });
+    expect(rib.thread!.wrap).toBe(built.off!.wrap.geometry);
     const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
-    for (const pose of [{ take: 0.4, wind: 0 }, { take: 1, wind: 0.3 }]) {
+    for (const pose of [{ take: 0.4, wind: 0, break: 0 }, { take: 1, wind: 0.3, break: 0 }]) {
       expect(same(rib.at(pose).positions, ribAt(built.rib, pose).positions), JSON.stringify(pose)).toBe(true);
-      expect(abdomen.presses![1]!.poseOf(pose)).toEqual([pose.take, pose.wind]);
-      const [laid, made] = [abdomen.presses![1]!.at(pose.take, pose.wind), caughtUnder(built.rib, wound.shell.fibers, pose)];
+      // The turns that tie the rib off press nothing here, so the abdomen is not asked again for each of them.
+      expect(abdomen.presses![1]!.poseOf({ ...pose, tie: 0 })).toEqual([pose.take, pose.wind, 1]);
+      const [laid, made] = [abdomen.presses![1]!.at(pose.take, pose.wind, 1), caughtUnder(built.rib, wound.shell.fibers, pose)];
       expect(same(laid.barbules.positions, made.barbules.positions) && same(laid.barbs.positions, made.barbs.positions), JSON.stringify(pose)).toBe(true);
     }
     // Finished, both are what the runner has made already.
     expect(rib.at({ take: 1, wind: 1 })).toBe(built.rib.geometry);
-    expect(abdomen.presses![1]!.at(1, 1)).toBe(built.presses[0]!.fibers);
+    expect(abdomen.presses![1]!.at(1, 1, 1)).toBe(built.presses[0]!.fibers);
   });
 
   it("starts the nymph's thread behind its lead, on the bare shank, where the pattern asks for it", () => {

@@ -295,6 +295,7 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   bind: "play.at.bind",
   lead: "play.at.lead",
   trim: "play.at.trim",
+  break: "play.at.break",
   touch: "play.at.touch",
   spread: "play.at.spread",
 };

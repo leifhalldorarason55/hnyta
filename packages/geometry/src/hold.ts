@@ -41,9 +41,9 @@
  *   is always room for a turn that climbs more than the thread is wide.
  * - G5. The thread is pulled tight. Each place of it is as far from the axis as
  *   what is under it there: the fibers, one by one, a wire that is tied in under
- *   the hook, a bunch on top, the turns of a coil, and else the armature with
- *   what goes all round it. From one of those to the next it runs straight
- *   (pulledTight). A coil that nothing lies on yet is taken as its wire really
+ *   the hook, or the end of a rib there with the thread round it, a bunch on top,
+ *   the turns of a coil, and else the armature with what goes all round it. From
+ *   one of those to the next it runs straight (pulledTight). A coil that nothing lies on yet is taken as its wire really
  *   lies (wire.ts, coilReach), and not as high as its crests all the way to its
  *   end: with that, an open turn that crossed the end of the nymph's lead stood
  *   off below the hook in a loop.
@@ -67,11 +67,11 @@
  * as one step may have.
  */
 import type { MaterialLibrary } from "@hnyta/schema";
-import { BIND_PITCH, BIND_TURNS, isWithin, materialOf, sideBySide, UNDERSIDE_COS } from "./bind";
+import { BIND_PITCH, BIND_TURNS, isWithin, materialOf, roundUnder, sideBySide, UNDERSIDE_COS } from "./bind";
 import { FIBER_TIP, ownShade, roomFor, shadeAt, type FiberBand, type FiberSet } from "./fibers";
 import { TIERS_SIDE } from "./front";
 import { childSeed, randomFrom } from "./seed";
-import { highestBetween, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
+import { highestBetween, sampleAtOrAfter, sampleAtOrBefore, whereOver } from "./surface";
 import type { TieInResult } from "./tiein";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile, WrapGeometry } from "./types";
@@ -118,6 +118,8 @@ export interface Found {
   readonly top: RadiusProfile;
   /** How high it is under the hook. */
   readonly below: RadiusProfile;
+  /** How thick the end of a rib is there with the thread round it, as a radius, or 0 where no rib is tied off (bind.ts, UnderHook). */
+  readonly ridge_mm: number;
   /** How high it is to the sides: without what is tied in on top or under the hook. */
   readonly flank: RadiusProfile;
   /** Every coil of wire that has been wound on the armature, whether or not something has since gone over it. */
@@ -205,9 +207,6 @@ function circleReach(middle_mm: number, radius_mm: number, cos: number, sin: num
   return cos > 0 && Math.abs(aside_mm) < radius_mm ? middle_mm * cos + Math.sqrt(radius_mm * radius_mm - aside_mm * aside_mm) : 0;
 }
 
-/** A profile where it is higher than another, and 0 where it is not. */
-const whereOver = ({ radii_mm }: RadiusProfile, other: RadiusProfile): Heights => ({ radii_mm: radii_mm.map((radius_mm, i) => (radius_mm > other.radii_mm[i]! ? radius_mm : 0)) });
-
 /** A surface with every coil taken off that nothing has gone over since it was wound: there it is what the coil was wound on. */
 function withoutCoils({ radii_mm }: RadiusProfile, coils: readonly WireWrapResult[], materials: MaterialLibrary): Heights {
   const last = radii_mm.length - 1;
@@ -272,7 +271,7 @@ export function holdAt(
   const material = materialOf(thread, materials);
   if (material?.kind !== "thread") return undefined;
   const { flatWidth_mm: width_mm, thickness_mm } = material;
-  const { surface, top, below, flank, coils } = found;
+  const { surface, top, below, ridge_mm, flank, coils } = found;
   const zone_mm = geometry.tyingZone.length_mm;
   const last = surface.radii_mm.length - 1;
   const onward = to > from ? 1 : -1;
@@ -368,11 +367,12 @@ export function holdAt(
     let height_mm = highestBetween(bed, a, b);
     for (const reach of reaches) height_mm = Math.max(height_mm, reach(along_mm, (k % perTurn) / perTurn));
     if (c >= UNDERSIDE_COS) height_mm = Math.max(height_mm, highestBetween(onTop, a, b));
-    // The wire under the hook is round, and lies on what is to its sides.
+    // The wire under the hook is round, and lies on what is to its sides or is sunk into it.
     const lowest_mm = c < 0 ? highestBetween(underHook, a, b) : 0;
     if (lowest_mm > 0) {
       const beside_mm = highestBetween(flank, a, b);
-      height_mm = Math.max(height_mm, circleReach((lowest_mm + beside_mm) / 2, (lowest_mm - beside_mm) / 2, -c, s));
+      const radius_mm = roundUnder(beside_mm, lowest_mm, ridge_mm);
+      height_mm = Math.max(height_mm, circleReach(lowest_mm - radius_mm, radius_mm, -c, s));
     }
     // How far from the edge the fibers leave at the thread begins to lie on them, and how much of its way from its tip the thickest of a fiber under it is.
     const from_mm = onward * (along_mm - start * zone_mm) - width_mm / 2;

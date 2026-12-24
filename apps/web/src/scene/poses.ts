@@ -7,7 +7,7 @@
  * fibers a wing case, a rib and a whip finish press. So do the ties of a body,
  * which are moves of the body's own step: the turns that tie it off press its
  * fibers, and its free end is posed by the last four of them, from being taken
- * up to being trimmed.
+ * up to being trimmed. The turns that tie a rib off are a move of its step too.
  */
 import type { CementPose, FiberBundle, RibPose, StrandPose, WingPose } from "@hnyta/geometry";
 import type { Reveal } from "../play";
@@ -16,7 +16,7 @@ import type { Reveal } from "../play";
 export const wingPoseOf = (reveal: Reveal): WingPose => ({ fold: reveal.fold ?? 1, collar: reveal.tie ?? 1, sweep: reveal.set ?? 1 });
 
 /** The pose of a rib this far on, in the same way: one that had no free end to take has it taken from the first. */
-export const ribPoseOf = (reveal: Reveal): RibPose => ({ take: reveal.take ?? 1, wind: reveal.wind ?? 1 });
+export const ribPoseOf = (reveal: Reveal): RibPose => ({ take: reveal.take ?? 1, wind: reveal.wind ?? 1, break: reveal.break ?? 1 });
 
 /** How much of the turns of a whip finish is wound this far on, in the same way. */
 export const whipPoseOf = (reveal: Reveal): number => reveal.wind ?? 1;
@@ -24,7 +24,7 @@ export const whipPoseOf = (reveal: Reveal): number => reveal.wind ?? 1;
 /** The pose of a head cement this far on, in the same way. */
 export const cementPoseOf = (reveal: Reveal): CementPose => ({ touch: reveal.touch ?? 1, spread: reveal.spread ?? 1 });
 
-/** How much of the turns that tie a body off is wound this far on, in the same way. */
+/** How much of the turns that tie a body or a rib off is wound this far on, in the same way. */
 export const tiePoseOf = (reveal: Reveal): number => reveal.tie ?? 1;
 
 /** The pose of the free end of a body of so many turns this far on. Before it is laid in place it hangs as it does after. One of a body that no turns tie off is never tied: it stays as it was wound until it is trimmed. */

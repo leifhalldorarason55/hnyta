@@ -66,7 +66,7 @@ function tied(kind: "fibers" | "herls", from: number, to: number, { armature = n
   const found = on?.(geometry) ?? bareRadiusProfile(geometry);
   let hold: Hold | undefined;
   const floorOf: FloorOf = (_, band) => {
-    hold = holdAt({ from, to }, geometry, { surface: found, top: found, below: found, flank: found, coils: [] }, drawnAt, band, 7, materials, THREAD);
+    hold = holdAt({ from, to }, geometry, { surface: found, top: found, below: found, ridge_mm: 0, flank: found, coils: [] }, drawnAt, band, 7, materials, THREAD);
     return hold!.wrap.over;
   };
   const params = { ...(kind === "fibers" ? FIBERS : HERLS), from, to, ...more } as FiberWrapParams | HerlWrapParams;

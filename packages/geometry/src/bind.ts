@@ -150,6 +150,46 @@ export function drawnTightOver(wrap: WrapGeometry, liesOf: (along_mm: number, of
   return { ...wrap, positions, normals };
 }
 
+/** What stands out under the hook alone: the end of a rib's wire, or a wire that is tied in there. */
+export interface UnderHook {
+  /** How far out it reaches, at each sample of the surface, and 0 where nothing stands out so. */
+  readonly heights: Pick<RadiusProfile, "radii_mm">;
+  /** How thick the end of a rib is there with the thread round it, as a radius, or 0 where no rib is tied off. */
+  readonly radius_mm: number;
+}
+
+/**
+ * How thick what stands out under the hook is taken to be, as the radius of
+ * something round. `lowest_mm` is how far out it reaches, and `beside_mm` how
+ * high the surface is to its sides. It is no less than would lie on that
+ * surface. It is no less than what is known of it either, for a wire is sunk in,
+ * and wider with a thread round it than it stands out: but no thicker than the
+ * armature for that, so that a thread over it lies on the sides of the armature.
+ */
+export const roundUnder = (beside_mm: number, lowest_mm: number, radius_mm: number): number => Math.max((lowest_mm - beside_mm) / 2, Math.min(radius_mm, beside_mm));
+
+/**
+ * How far from the axis a thread lies that is pulled tight over a wire which is
+ * bound under the hook. `lowest_mm` is how far out the wire reaches, `beside_mm`
+ * how high the surface is to its sides, `radius_mm` how thick the wire is at the
+ * least (roundUnder), and `cos` the cosine of the place's angle from straight
+ * down. The thread runs straight from the wire to where it meets the surface,
+ * on the line that touches both, and lies on the surface from there.
+ */
+export function overWire(beside_mm: number, lowest_mm: number, radius_mm: number, cos: number): number {
+  if (!(lowest_mm > beside_mm)) return beside_mm;
+  const round_mm = roundUnder(beside_mm, lowest_mm, radius_mm);
+  // That line faces this far round from the wire, as a cosine: less than 0 where the wire is thicker than the armature.
+  const faces = (beside_mm - round_mm) / (lowest_mm - round_mm);
+  if (!(cos > faces)) return beside_mm;
+  const toward = cos * faces + Math.sqrt((1 - cos * cos) * (1 - faces * faces));
+  // Over the wire itself the thread is no further out than the wire is.
+  return toward * lowest_mm > beside_mm ? beside_mm / toward : lowest_mm;
+}
+
+/** The cosine of the angle from straight down of a place that is half a piece nearer to that, as `half` gives the piece: the sine and the cosine of half its angle. A straight piece of thread that ends at two places so high as this says clears what is under its middle. */
+export const nearerDown = (cos: number, [halfSin, halfCos]: readonly [number, number]): number => (cos >= halfCos ? 1 : cos * halfCos + Math.sqrt(1 - cos * cos) * halfSin);
+
 /** How far to either side of straight down the underside of the armature reaches, as a cosine: 60 degrees. A wire that is tied in under the hook, and the thread that runs from it to the armature, lie within that. */
 export const UNDERSIDE_COS = 0.5;
 

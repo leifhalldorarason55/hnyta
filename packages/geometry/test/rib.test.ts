@@ -8,7 +8,8 @@
  * What it should be is worked out here on its own, from the readings R1 to R8
  * in the header of rib.ts, not with the package's helpers. stack.test.ts has
  * what the step runner does with a rib, golden.test.ts its fingerprints, and
- * wire.test.ts the tube, which is a coil's.
+ * wire.test.ts the tube, which is a coil's. The turns of thread that tie it off
+ * are tieoff.test.ts's.
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
@@ -31,6 +32,7 @@ import {
   stackSteps,
   threadWrap,
   TUCK_TURNS,
+  turnsWound,
   WIRE_SECTIONS_PER_TURN,
   wingCaseAt,
   wireTieIn,
@@ -42,9 +44,11 @@ import {
   type RibPose,
   type RibResult,
   type Vec3,
+  type WireGeometry,
   type WireTieInResult,
 } from "../src/index";
-import { ribWaits, takesFrom } from "../src/rib";
+import { BREAK_CIRCLES, BREAKS_AT, CIRCLES_WIDE, END_TURNS, HELD_MM, HELD_PIECES, ribWaits, takesFrom } from "../src/rib";
+import { ribBandAt } from "../src/tieoff";
 import { MAX_WIRE_SEGMENTS } from "../src/wire";
 import { hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_WIRE, materials, middlesOf, norm, nymph, patterns, plasticTube, sub, toPiece, vec, withWires } from "./fixtures";
 
@@ -62,8 +66,9 @@ const roundOf = (radius: (station: number) => number): RadiusProfile => {
   return { radii_mm, cornerRadii_mm: Float64Array.from(radii_mm) };
 };
 const threaded = (g: ArmatureGeometry): RadiusProfile => threadWrap({ material: THREAD, from: 0, to: 1, pitch_mm: 0.12 }, g, bareRadiusProfile(g), 0, materials).over;
-/** A body as thick all the way, from station 0.3 to the rear end of the zone. */
+/** A body as thick all the way, from station 0.3 to the rear end of the zone. And one that ends where the ribs here do, at station 0.4. */
 const body = roundOf((s) => (s >= 0.3 ? 0.7 : 0.27));
+const ending = roundOf((s) => (s >= 0.4 ? 0.6 : 0.27));
 
 const asks = (changes: Partial<RibHelixParams> = {}): RibHelixParams => ({ material: LIBRARY_WIRE, from: 1, to: 0.4, turns: 6, direction: "counter", embed: 0.3, ...changes });
 interface On {
@@ -100,6 +105,41 @@ const nymphs = (direction: "standard" | "counter" = "counter", tailCount?: numbe
   return { tail: kind(3, "tail").tail, wire: kind(4, "wire_tie_in").tieIn, abdomen: kind(5, "shell").shell, rib: kind(6, "rib"), bunch: kind(7, "tie_in").tieIn, folded: kind(9, "wing_case") };
 };
 const whole = nymphs();
+/** A made-up rib that is tied off with a thread: the turns level where they go, and the rib that is led under them. */
+const windTied = (changes: Partial<RibHelixParams> = {}, on: On = {}) => {
+  const { g = hook, under = body, library: from = materials } = on;
+  const params = asks(changes);
+  const wire = from[params.material]!;
+  if (wire.kind !== "wire") throw new Error("a rib is wound with a wire");
+  const band = ribBandAt(params, g, under, (1 - params.embed!) * wire.diameter_mm, from, THREAD, [], []);
+  if (!band) throw new Error("this rib has room for its tie-off");
+  return { band, rib: ribHelix(params, g, under, 0, from, on.tied, band) };
+};
+/** How far on along the wire each side of it goes from one section to the next, at the least, from one of its sections on but for the last piece: less than 0 where the inside of a bend folds back into itself. */
+const goesOn = (wire: WireGeometry, from: number) => {
+  const line = middlesOf(wire);
+  let least = Infinity;
+  for (let k = from; k + 2 < line.length; k++) {
+    const way = sub(line[k + 1]!, line[k]!);
+    for (let side = 0; side < wire.sides; side++) {
+      const on = sub(vec(wire.positions, (k + 1) * wire.sides + side), vec(wire.positions, k * wire.sides + side));
+      least = Math.min(least, (on[0] * way[0] + on[1] * way[1] + on[2] * way[2]) / norm(way));
+    }
+  }
+  return least;
+};
+/** How tight a wire bends at its tightest from one of its sections on, as the radius of the bend over the wire's own. */
+const tightest = (line: readonly Vec3[], from: number, half = D / 2) => {
+  let least = Infinity;
+  for (let k = Math.max(2, from); k < line.length; k++) {
+    const [a, b] = [sub(line[k - 1]!, line[k - 2]!), sub(line[k]!, line[k - 1]!)];
+    const angle = Math.acos(Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (norm(a) * norm(b))));
+    if (angle > 0) least = Math.min(least, (norm(a) + norm(b)) / 2 / angle);
+  }
+  return least / half;
+};
+/** The nymph's rib as it is with no thread in hand: the same params on the same abdomen, with the same wire, and no turns to tie it off. */
+const untied = ribHelix(asks({ to: 0.52 }), hook, whole.abdomen.over, 0, materials, whole.wire);
 
 /** The least room between a wire and some fibers, less than 0 where one goes through it: at each fiber's points and between them. And which of them do by more than `most_mm`. */
 const roomOf = (wire: readonly Vec3[], set: FiberSet, most_mm = 0.002, half = D / 2) => {
@@ -127,6 +167,7 @@ describe("the constants the readings are written with", () => {
   it("are the generator's", () => {
     expect([DEFAULT_EMBED, RIB_WITHIN, LEAD_TURNS, TUCK_TURNS, LIES_AHEAD, FREE_MM]).toEqual([0.3, 0.01, 0.4375, 0.25, 0.2, 5]);
     expect(RIB_DONE).toEqual({ take: 1, wind: 1 });
+    expect([END_TURNS, HELD_MM, HELD_PIECES, BREAK_CIRCLES, BREAKS_AT, CIRCLES_WIDE]).toEqual([0.25, 2.5, 13, 3, 0.8, 0.27]);
   });
 });
 
@@ -239,9 +280,9 @@ describe("R3: how high it lies", () => {
 });
 
 describe("the wire's tube", () => {
-  it("is as thick as the wire all the way, closed, and has the counts the header states on the nymph: 195 sections, 2364 vertices and 4676 triangles", () => {
+  it("is as thick as the wire all the way, closed, and has the counts the header states on the nymph: 206 sections, 2496 vertices and 4940 triangles", () => {
     const { geometry } = whole.rib.rib;
-    expect([geometry.sectionCount, geometry.vertexCount, geometry.indices.length / 3]).toEqual([195, 2364, 4676]);
+    expect([geometry.sectionCount, geometry.vertexCount, geometry.indices.length / 3]).toEqual([206, 2496, 4940]);
     const middles = middlesOf(geometry);
     for (let k = 0; k < geometry.sectionCount; k++) for (let j = 0; j < geometry.sides; j++) expect(norm(sub(vec(geometry.positions, k * geometry.sides + j), middles[k]!))).toBeCloseTo(D / 2, 5);
     // Each edge is walked once each way, by the places at its ends, for a cut has its own vertices.
@@ -329,7 +370,7 @@ describe("R4: its start", () => {
   });
 });
 
-describe("R5: its end", () => {
+describe("R5: its end, where no turns tie it off", () => {
   it("goes down into the body over the last quarter turn, until it is wholly under what is in front of to", () => {
     for (const under of [body, roundOf((s) => (s >= 0.4 ? 0.7 : 0.5))]) {
       const made = wind({}, { under });
@@ -352,13 +393,104 @@ describe("R5: its end", () => {
   });
 
   it("on the nymph the cut end is under the abdomen, right behind the turns that tie the abdomen off", () => {
-    const last = middlesOf(whole.rib.rib.geometry).at(-1)!;
+    const last = middlesOf(untied.geometry).at(-1)!;
     expect(last[0] / ZONE).toBeCloseTo(0.52 + D / 2 / ZONE, 5);
     // They reach 0.69 mm: the lead at 0.62, a fiber's radius and the thread. The abdomen's own end, 0.65 mm thick, is a little lower, and the wire's is under that.
     expect(profileRadiusAt(whole.abdomen.over, 131 / 255)).toBeCloseTo(0.69, 6);
     expect(profileRadiusAt(whole.abdomen.over, 0.52)).toBeCloseTo(0.65, 6);
     expect(offAxis(last) + D / 2).toBeLessThan(0.65);
     expect(offAxis(last) + D / 2).toBeCloseTo(0.64, 5);
+  });
+});
+
+describe("R5: its end, tied off", () => {
+  const { rib: { rib }, abdomen } = whole;
+  const line = middlesOf(rib.geometry);
+  const bare = middlesOf(untied.geometry);
+  const { first } = rib.motion.ends!;
+
+  it("up to the last quarter turn the wire is where it is without a tie-off, to the last bit, and it makes as many turns", () => {
+    expect(rib.motion.gone[first]).toBe(6 - END_TURNS);
+    expect(first).toBe(rib.motion.leads + (5.75 - LEAD_TURNS) * WIRE_SECTIONS_PER_TURN);
+    // The section where it leaves the helix faces the way the bend goes on, and those before it are the very same.
+    const { sides } = rib.geometry;
+    expect(rib.geometry.positions.slice(0, 3 * sides * first)).toEqual(untied.geometry.positions.slice(0, 3 * sides * first));
+    expect(norm(sub(line[first]!, bare[first]!))).toBeLessThan(EPS);
+    expect([rib.totalTurns, rib.motion.gone.at(-1), rib.span]).toEqual([6, 6, untied.span]);
+  });
+
+  it("it bends off and is straight under the hook when it comes to its end, goes on there over the turns that tie the abdomen off, and is cut square 0.01 mm in front of its own", () => {
+    const [front, rear] = whole.rib.off!.wrap.band_mm;
+    const to = 0.52 * ZONE;
+    const past = line.filter(([x]) => x <= to + EPS);
+    expect(past.length).toBeGreaterThan(5);
+    for (const [, y, z] of past) {
+      expect(y).toBeLessThan(0);
+      expect(Math.abs(z)).toBeLessThan(EPS);
+    }
+    // Going forward all the way, and round only in the last quarter turn.
+    for (let k = first + 1; k < line.length; k++) expect(line[k]![0]).toBeLessThan(line[k - 1]![0]);
+    expect(line.at(-1)![0]).toBeCloseTo(front - 0.01, 5);
+    expect(rear).toBeLessThan(5.548);
+    const { positions, sides, sectionCount } = rib.geometry;
+    for (let j = 0; j < sides; j++) expect(positions[3 * (sides * (sectionCount - 1) + j)]).toBeCloseTo(front - 0.01, 5);
+  });
+
+  it("its outside is 0.762 mm from the axis at the abdomen's front end, 0.765 over the turns that tie that off, and 0.725 where it is cut, sunk in by embed on the lead", () => {
+    const outsideAt = (x: number) => {
+      const k = line.findIndex((at) => at[0] <= x + EPS);
+      const share = (line[k - 1]![0] - x) / (line[k - 1]![0] - line[k]![0]);
+      return offAxis(line[k - 1]!) + (offAxis(line[k]!) - offAxis(line[k - 1]!)) * share + D / 2;
+    };
+    expect(outsideAt(0.52 * ZONE)).toBeCloseTo(0.762, 3);
+    expect(outsideAt(5.75)).toBeCloseTo(0.765, 3);
+    // The lead is 0.62 mm high there.
+    expect(offAxis(line.at(-1)!) + D / 2).toBeCloseTo(0.62 + 0.105, 5);
+    // Over those turns it lies one thickness of the thread deeper than on them.
+    expect(profileRadiusAt(abdomen.over, 5.75 / ZONE) + 0.105 - outsideAt(5.75)).toBeCloseTo(0.03, 3);
+  });
+
+  it("has no corner where it leaves the helix, nor where it goes down in front of the body: it bends no tighter than one and a half times its own radius, or a third more than that on the smallest hook, and no side of it folds back", () => {
+    expect(tightest(line, first)).toBeGreaterThan(1.5);
+    expect(goesOn(whole.rib.rib.geometry, first)).toBeGreaterThan(0.005);
+    const small = buildArmature(nymph, "16");
+    const { steps } = stackSteps(patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!, small, materials);
+    const other = steps[6]!;
+    if (other.status !== "built" || other.kind !== "rib" || !other.rib.motion.ends) throw new Error("the small nymph's rib is tied off too");
+    expect(tightest(middlesOf(other.rib.geometry), other.rib.motion.ends.first)).toBeGreaterThan(1.33);
+    expect(goesOn(other.rib.geometry, other.rib.motion.ends.first)).toBeGreaterThan(0.005);
+    // Down from a body 0.7 mm thick to the bare thread, at about 2 mm for each along.
+    const { rib: steep } = windTied({}, { under: roundOf((s) => (s >= 0.4 ? 0.7 : 0.27)) });
+    const down = middlesOf(steep.geometry);
+    expect(tightest(down, steep.motion.ends!.first)).toBeGreaterThan(1.05);
+    for (let k = steep.motion.ends!.first + 1; k < down.length; k++) expect(offAxis(down[k - 1]!) - offAxis(down[k]!)).toBeLessThan(2.15 * (down[k - 1]![0] - down[k]![0]));
+    // There it lies on the shank itself: the thread is thinner than the wire would sink.
+    expect(offAxis(down.at(-1)!) + D / 2).toBeCloseTo(0.24 + D, 5);
+  });
+
+  it("a rib whose turns do not come out even ends under the hook, on top or beside, as its step has it, and goes straight on from there", () => {
+    for (const turns of [1, 2.5, 5.25, 5.75, 5.9, 9]) {
+      const { rib: made, band } = windTied({ turns }, { under: ending });
+      const to = 0.4 * ZONE;
+      const at = middlesOf(made.geometry);
+      const last = at.at(-1)!;
+      const s = TWO_PI * turns;
+      for (const [, y, z] of at.filter(([x]) => x <= to + EPS)) expect(norm(sub([0, y, z], [0, -Math.cos(s) * Math.hypot(y, z), Math.sin(s) * Math.hypot(y, z)])), `${turns} turns`).toBeLessThan(EPS);
+      expect(last[0]).toBeCloseTo(band.band_mm[0] - 0.01, 5);
+      expect(made.motion.gone[made.motion.ends!.first]).toBe(turns - END_TURNS);
+    }
+  });
+
+  it("wound to the rear, and wound the standard way, it is the mirror image", () => {
+    const even = roundOf((s) => (s >= 0.3 && s <= 0.7 ? 0.6 : 0.27));
+    const [forward, back] = [windTied({ from: 0.7, to: 0.3 }, { under: even }), windTied({ from: 0.3, to: 0.7, direction: "standard" }, { under: even })];
+    const [a, b] = [middlesOf(forward.rib.geometry), middlesOf(back.rib.geometry)];
+    a.forEach(([x, y, z], k) => expect(norm(sub(b[k]!, [ZONE - x, y, -z]))).toBeLessThan(1e-5));
+    expect(back.band.span.from).toBeGreaterThan(0.7);
+  });
+
+  it("never goes into the armature, though embed asks for it", () => {
+    for (const at of middlesOf(windTied({ embed: 1 }, { under: bareRadiusProfile(hook) }).rib.geometry)) expect(offAxis(at)).toBeGreaterThan(0.24 + D / 2 - EPS);
   });
 });
 
@@ -387,12 +519,30 @@ describe("R6: the surface it leaves", () => {
     }
   });
 
-  it("the nymph's: 0.67 mm at 0.52, where the end is under the body and the wire is only coming up behind it, and 0.105 over the abdomen and more behind that", () => {
-    const { over } = whole.rib.rib;
+  it("the nymph's own end leaves 0.67 mm at 0.52 without a tie-off, where it is under the body and the wire is only coming up behind it, and the rib 0.105 over the abdomen and more behind that", () => {
+    const { over } = untied;
     expect(profileRadiusAt(over, 0.52)).toBeCloseTo(0.665, 3);
     for (const s of [0.6, 0.7, 0.8]) expect(profileRadiusAt(over, s)).toBeGreaterThan(profileRadiusAt(whole.abdomen.over, s) + 0.105);
     // At the bend the wire goes to the hook's edge past the abdomen, over the 0.48 mm that is under it there.
     expect(profileRadiusAt(over, 1)).toBeCloseTo(0.591, 3);
+  });
+
+  it("is the same with a tie-off, on top and to the sides. Under the hook the end of the wire is on it too: past the rib's end alone, and round", () => {
+    const { band, rib: tied } = windTied({}, { under: ending });
+    const { over, low } = tied;
+    expect(over).toEqual(wind({}, { under: ending }).over);
+    const [front, to] = [band.band_mm[0], 0.4 * ZONE];
+    for (let i = 0; i < 256; i++) {
+      const x = (i / 255) * ZONE;
+      expect(low!.cornerRadii_mm[i]).toBe(low!.radii_mm[i]);
+      // Behind its end, and further in front than the wire reaches, it is the same.
+      if (x > to || x < front - 0.01 - D / 2 - ZONE / 255) expect(low!.radii_mm[i], `${x} mm`).toBe(over.radii_mm[i]);
+      else if (x > front && x < to - ZONE / 255) expect(low!.radii_mm[i], `${x} mm`).toBeGreaterThan(over.radii_mm[i]! + 0.1);
+    }
+    // It is over all of the wire there, as far as the turns go.
+    for (const at of middlesOf(tied.geometry)) if (at[0] <= to && at[0] >= front) expect(offAxis(at) + D / 2).toBeLessThan(profileRadiusAt(low!, at[0] / ZONE) + 1e-6);
+    expect(wind()).not.toHaveProperty("low");
+    expect(wind().motion).not.toHaveProperty("ends");
   });
 });
 
@@ -401,8 +551,9 @@ describe("R7: the poses", () => {
   const at = (pose: RibPose) => middlesOf(ribAt(rib.rib, pose));
   const longOf = (line: readonly Vec3[]) => line.slice(1).reduce((sum, p, k) => sum + norm(sub(p, line[k]!)), 0);
 
-  it("begins as the free end stands and ends as the finished rib, and each has the finished one's sections and triangles", () => {
+  it("begins as the free end stands and ends as the finished rib, and each has the finished one's sections and triangles where no turns tie it off, and 13 sections more where they do", () => {
     expect(ribAt(rib.rib, RIB_DONE)).toBe(rib.rib.geometry);
+    expect(ribAt(untied, RIB_DONE)).toBe(untied.geometry);
     const stood = at({ take: 0, wind: 0 });
     const free = Array.from({ length: wire.free_mm.length / 3 }, (_, k) => vec(wire.free_mm, k));
     // Every place on the one line is on the other, to within the sag of its pieces.
@@ -410,10 +561,12 @@ describe("R7: the poses", () => {
     expect(norm(sub(stood[0]!, free[0]!))).toBeLessThan(EPS);
     expect(norm(sub(stood.at(-1)!, free.at(-1)!))).toBeLessThan(0.02);
     for (const pose of [{ take: 0, wind: 0 }, { take: 0.5, wind: 0 }, { take: 1, wind: 0 }, { take: 1, wind: 0.5 }]) {
-      const made = ribAt(rib.rib, pose);
+      const made = ribAt(untied, pose);
       expect([made.sectionCount, made.vertexCount]).toEqual([195, 2364]);
-      expect(made.indices).toBe(rib.rib.geometry.indices);
-      expect(made.u).toBe(rib.rib.geometry.u);
+      expect(made.indices).toBe(untied.geometry.indices);
+      expect(made.u).toBe(untied.geometry.u);
+      const held = ribAt(rib.rib, pose);
+      expect([held.sectionCount, held.vertexCount, held.indices.length / 3]).toEqual([219, 2652, 5252]);
     }
   });
 
@@ -457,14 +610,14 @@ describe("R7: the poses", () => {
   });
 
   it("while it is wound, what is wound lies where it ends, and the rest stands straight out from there and gets shorter, most of it in the last turn", () => {
-    const done = middlesOf(rib.rib.geometry);
+    const done = middlesOf(untied.geometry);
     // 1.63 mm of the 5 went round the edge.
-    const { free_mm } = rib.rib.motion;
+    const { free_mm } = untied.motion;
     expect(free_mm).toBeCloseTo(3.37, 2);
     for (let k = 1; k < 24; k++) {
-      const line = at({ take: 1, wind: k / 24 });
+      const line = middlesOf(ribAt(untied, { take: 1, wind: k / 24 }));
       const gone = LEAD_TURNS + (6 - LEAD_TURNS) * (k / 24);
-      const wound = rib.rib.motion.gone.findIndex((g) => g > gone);
+      const wound = untied.motion.gone.findIndex((g) => g > gone);
       for (let i = 0; i < wound; i++) expect(norm(sub(line[i]!, done[i]!))).toBeLessThan(EPS);
       const rest = line.slice(wound);
       const [a, b] = [rest[0]!, rest.at(-1)!];
@@ -473,7 +626,7 @@ describe("R7: the poses", () => {
       const count = line.length;
       expect(norm(sub(b, a))).toBeCloseTo((free_mm * (1 - (k / 24) ** 6) * (count - 1 - wound)) / (count - wound), 3);
     }
-    expect(longOf(at({ take: 1, wind: 1 }))).toBeCloseTo(longOf(done), 9);
+    expect(longOf(middlesOf(ribAt(untied, { take: 1, wind: 1 })))).toBeCloseTo(longOf(done), 9);
   });
 
   /** The wire of a hook but for its shank, a place every tenth of a millimetre: the bend, and the straight piece after it that comes forward under the shank to the point. */
@@ -616,13 +769,13 @@ describe("R7: the poses", () => {
 
   it("keeps nine tenths of its free wire until two thirds of the way, and more than half of it until the last turn", () => {
     const freeAt = (turn: number) => {
-      const line = at({ take: 1, wind: (turn - LEAD_TURNS) / (6 - LEAD_TURNS) });
-      const wound = rib.rib.motion.gone.findIndex((g) => g > turn);
+      const line = middlesOf(ribAt(untied, { take: 1, wind: (turn - LEAD_TURNS) / (6 - LEAD_TURNS) }));
+      const wound = untied.motion.gone.findIndex((g) => g > turn);
       return norm(sub(line.at(-1)!, line[wound - 1]!));
     };
-    expect(freeAt(4) / rib.rib.motion.free_mm).toBeGreaterThan(0.9);
-    expect(freeAt(5) / rib.rib.motion.free_mm).toBeGreaterThan(0.6);
-    expect(freeAt(5.95) / rib.rib.motion.free_mm).toBeLessThan(0.1);
+    expect(freeAt(4) / untied.motion.free_mm).toBeGreaterThan(0.9);
+    expect(freeAt(5) / untied.motion.free_mm).toBeGreaterThan(0.6);
+    expect(freeAt(5.95) / untied.motion.free_mm).toBeLessThan(0.1);
   });
 
   it("on the edge of a tube's thick body it is laid down as long as it will be, so it goes no deeper into the body on the way than it lies at the end", () => {
@@ -652,12 +805,235 @@ describe("R7: the poses", () => {
   });
 });
 
+describe("R7: the wire of a rib that is tied off, held and then broken off", () => {
+  const { rib: { rib, off }, abdomen } = whole;
+  const at = (pose: RibPose, made = rib) => middlesOf(ribAt(made, pose));
+  const own = rib.geometry.sectionCount;
+  const unit = (a: Vec3): Vec3 => a.map((x) => x / norm(a)) as unknown as Vec3;
+  const pointsOf = (line: readonly Vec3[]) => unit(sub(line.at(-1)!, line.at(-2)!));
+  /** The furthest any place on the wire goes in one of so many equal parts of a move. Asked across the wire, for its places slide along where it is straight. */
+  const furthest = (poseOf: (share: number) => RibPose, parts: number) => {
+    let most = 0;
+    let before = at(poseOf(0));
+    for (let i = 1; i <= parts; i++) {
+      const now = at(poseOf(i / parts));
+      for (const p of now) {
+        let least = Infinity;
+        for (let k = 1; k < before.length; k++) least = Math.min(least, toPiece(p, before[k - 1]!, before[k]!));
+        most = Math.max(most, least);
+      }
+      before = now;
+    }
+    return most;
+  };
+
+  it("no move makes a jump: in half the time the wire goes about half as far, all the way through", () => {
+    for (const [name, poseOf, most_mm] of [
+      ["taken", (share: number) => ({ take: share, wind: 0, break: 0 }), 0.7],
+      ["laid under the hook", (share: number) => ({ take: 1, wind: 0.9 + 0.1 * share, break: 0 }), 0.6],
+      // It ends just before it is gone.
+      ["broken off", (share: number) => ({ take: 1, wind: 1, break: 0.999 * share }), 0.4],
+    ] as const) {
+      const [once, twice] = [furthest(poseOf, 40), furthest(poseOf, 80)];
+      expect(once, name).toBeLessThan(most_mm);
+      expect(twice, name).toBeLessThan(0.6 * once);
+    }
+    // And from one move to the next.
+    const line = at({ take: 1, wind: 1, break: 0 });
+    for (const p of at({ take: 1, wind: 1, break: 1e-6 })) expect(Math.min(...line.slice(1).map((b, k) => toPiece(p, line[k]!, b)))).toBeLessThan(1e-4);
+  });
+
+  it("the front goes along the wire at one speed to the very end, though the way under the hook is longer than the rest of its turn", () => {
+    const gone = (wind: number) => turnsWound(rib.motion, wind);
+    expect([gone(0), gone(1)]).toEqual([LEAD_TURNS, 6]);
+    expect(turnsWound(untied.motion, 0.5)).toBe(LEAD_TURNS + (6 - LEAD_TURNS) / 2);
+    const long = (from: number, to: number) => middlesOf(rib.geometry).slice(from, to + 1).reduce((sum, p, k, all) => sum + (k > 0 ? norm(sub(p, all[k - 1]!)) : 0), 0);
+    const { ends, leads } = rib.motion;
+    const [round, on] = [long(leads, ends!.first), long(ends!.first, own - 1)];
+    expect(gone(round / (round + on))).toBeCloseTo(6 - END_TURNS, 6);
+    // Halfway in time from there it is about halfway along.
+    const front = at({ take: 1, wind: 1 - (0.5 * on) / (round + on), break: 0 });
+    const done = middlesOf(rib.geometry);
+    const laid = done.findIndex((p, k) => norm(sub(p, front[k]!)) > 1e-5);
+    expect(long(ends!.first, laid) / on).toBeGreaterThan(0.4);
+    expect(long(ends!.first, laid) / on).toBeLessThan(0.65);
+  });
+
+  it("while the turns go over it the free end is 2.5 mm long and points forward and out at 45 degrees, from where the wire is cut", () => {
+    const held = at({ take: 1, wind: 1, break: 0 });
+    const way = pointsOf(held);
+    expect(norm(sub(way, [-Math.SQRT1_2, -Math.SQRT1_2, 0]))).toBeLessThan(1e-3);
+    const free = held.slice(own - 1);
+    expect(free.slice(1).reduce((sum, p, k) => sum + norm(sub(p, free[k]!)), 0)).toBeCloseTo(HELD_MM, 2);
+    expect(norm(sub(free[0]!, middlesOf(rib.geometry).at(-1)!))).toBeLessThan(0.002);
+    // It bends to that at its root, no tighter than its own radius.
+    expect(tightest(held, own)).toBeGreaterThan(1);
+  });
+
+  it("with something higher in front it is held further out, and its circles stay clear of that", () => {
+    const leans = [3, 1, 0.6, 0.3, 0.15].map((gap_mm) => {
+      const wall_mm = 0.4 * ZONE - 0.45 - gap_mm;
+      const under = roundOf((s) => (s * ZONE < wall_mm ? 1.4 : s >= 0.4 ? 0.6 : 0.27));
+      const { rib: made, band } = windTied({}, { under });
+      const [front] = band.band_mm;
+      // The surface falls from the wall to the thread over one of its samples.
+      let last = 0;
+      under.radii_mm.forEach((radius_mm, i) => (last = radius_mm > 1 ? (i / 255) * ZONE : last));
+      expect(front).toBeGreaterThan(last);
+      for (let k = 0; k <= 32; k++) {
+        for (const p of at({ take: 1, wind: 1, break: (0.8 * k) / 32 }, made).slice(made.geometry.sectionCount)) {
+          const clear = Math.max(p[0] - last, offAxis(p) - 1.4);
+          expect(clear, `${gap_mm} mm in front, ${k} of 32`).toBeGreaterThan(D / 2 - 0.01);
+        }
+      }
+      return -pointsOf(at({ take: 1, wind: 1, break: 0 }, made))[0];
+    });
+    // The eye is near enough here for it to lean a little less than 45 degrees even with the wall 3 mm off.
+    expect(leans[0]).toBeGreaterThan(0.65);
+    expect(leans[0]).toBeLessThan(Math.SQRT1_2);
+    leans.slice(1).forEach((lean, k) => expect(lean).toBeLessThan(leans[k]!));
+    // Right beside it even a little back: as far as its circles are wide.
+    expect(leans.at(-1)).toBeGreaterThan(-0.27);
+    expect(leans.at(-1)).toBeLessThan(0);
+  });
+
+  it("goes round in three circles, one way all through, that grow over the first of them, 15 degrees to each side", () => {
+    const { held, aside, up } = rib.motion.ends!;
+    const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    for (const [a, b] of [[held, aside], [held, up], [aside, up]] as const) expect(dot(a, b)).toBeCloseTo(0, 12);
+    let [turned, before] = [0, NaN];
+    const wide: number[] = [];
+    for (let k = 1; k <= 96; k++) {
+      const way = pointsOf(at({ take: 1, wind: 1, break: (BREAKS_AT * k) / 96 }));
+      const [across, along] = [Math.hypot(dot(way, aside), dot(way, up)), dot(way, held)];
+      const angle = Math.atan2(dot(way, aside), dot(way, up));
+      if (k > 1) {
+        const step = angle - before - TWO_PI * Math.round((angle - before) / TWO_PI);
+        expect(step).toBeGreaterThan(0);
+        turned += step;
+      }
+      before = angle;
+      wide.push((Math.atan2(across, along) * 180) / Math.PI);
+    }
+    expect(turned / TWO_PI).toBeCloseTo((BREAK_CIRCLES * 95) / 96, 3);
+    wide.slice(1, 32).forEach((angle, k) => expect(angle).toBeGreaterThanOrEqual(wide[k]!));
+    for (const angle of wide.slice(32)) expect(angle).toBeCloseTo(15.1, 1);
+  });
+
+  it("nothing of the rib itself moves while that goes on, and the free end parts from it at the cut, goes off and gets thinner until it is gone", () => {
+    const { positions, normals, sides } = rib.geometry;
+    const poseAt = (share: number) => ribAt(rib, { take: 1, wind: 1, break: share });
+    for (const share of [1e-6, 0.2, 0.5, 0.8, 0.85, 0.95, 0.999]) {
+      const now = poseAt(share);
+      expect(now.sectionCount).toBe(own + HELD_PIECES);
+      expect(now.positions.subarray(0, 3 * sides * own)).toEqual(positions.subarray(0, 3 * sides * own));
+      expect(now.normals.subarray(0, 3 * sides * own)).toEqual(normals.subarray(0, 3 * sides * own));
+      for (const x of now.positions) if (!Number.isFinite(x)) throw new Error("a pose has a place that is no number");
+    }
+    const wideAt = (now: ReturnType<typeof poseAt>, section: number) => {
+      const middle = middlesOf(now)[section]!;
+      return Math.max(...Array.from({ length: sides }, (_, j) => norm(sub(vec(now.positions, sides * section + j), middle))));
+    };
+    // Whole until it parts, and nothing jumps as it does.
+    const [whole, parts] = [poseAt(BREAKS_AT), poseAt(BREAKS_AT + 1e-7)];
+    for (let k = 0; k < whole.sectionCount; k++) expect(wideAt(whole, k), `section ${k}`).toBeCloseTo(D / 2, 5);
+    middlesOf(whole).forEach((p, k) => expect(norm(sub(p, middlesOf(parts)[k]!))).toBeLessThan(2.1e-3));
+    // From then on two sections have no thickness, one at the rib's cut and one at the piece's.
+    const cut = middlesOf(rib.geometry).at(-1)!;
+    const gaps = [0.85, 0.9, 0.95, 0.99].map((share) => {
+      const now = poseAt(share);
+      const line = middlesOf(now);
+      expect([wideAt(now, own), wideAt(now, own + 1)].map((x) => x < 1e-6)).toEqual([true, true]);
+      expect(norm(sub(line[own]!, cut))).toBeLessThan(EPS);
+      expect(norm(sub(line[own + 1]!, line[own + 2]!))).toBeLessThan(EPS);
+      return norm(sub(line[own + 1]!, cut));
+    });
+    gaps.slice(1).forEach((gap, k) => expect(gap).toBeGreaterThan(gaps[k]!));
+    expect(gaps.at(-1)).toBeCloseTo(1.5, 1);
+    const thick = [0.81, 0.86, 0.9, 0.95, 0.999].map((share) => wideAt(poseAt(share), own + 6) / (D / 2));
+    expect(thick[0]).toBeCloseTo(1, 3);
+    expect(thick[1]).toBeCloseTo(1, 3);
+    thick.slice(2).forEach((now, k) => expect(now).toBeLessThan(thick[k + 1]!));
+    expect(thick.at(-1)).toBeLessThan(1e-3);
+    // Its end is closed as thin as it is.
+    const late = poseAt(0.95);
+    const cap = Array.from({ length: sides }, (_, j) => vec(late.positions, sides * (late.sectionCount + 1) + j));
+    expect(Math.max(...cap.map((p) => norm(sub(p, middlesOf(late).at(-1)!)))) / (D / 2)).toBeCloseTo(wideAt(late, late.sectionCount - 1) / (D / 2), 4);
+    // The finished rib is the package's own again. A pose that does not say how far this is is a finished one.
+    expect(poseAt(1)).toBe(rib.geometry);
+    expect(ribAt(rib, { take: 1, wind: 1 })).toBe(rib.geometry);
+    expect(ribAt(untied, { take: 1, wind: 1, break: 0 })).toBe(untied.geometry);
+  });
+
+  it.each([
+    ["nymph_2xl_2xh", "14", 0.4],
+    ["nymph_2xl_2xh", "16", 0.4],
+    ["double_salmon", "8", 0.7],
+    ["double_salmon", "10", 0.7],
+    ["treble_salmon", "14", 0.4],
+  ] as const)("on %s %s it stays clear of the bends and the points as it is laid under the hook, held and moved round, whichever way it is wound, forward and to the rear, also where it is tied off right beside the eye or the bend", (model, size, to) => {
+    const g = buildArmature(library[model]!, size);
+    const zone_mm = g.tyingZone.length_mm;
+    const [start, ...rest] = [frameAtStation(g, 0).position];
+    expect(rest).toEqual([]);
+    const steel = g.paths.flatMap((path) => {
+      const { count, positions, radii_mm } = samplePath(path);
+      return Array.from({ length: count }, (_, i) => ({ at: vec(positions, i), r: radii_mm[i]! }));
+    }).filter(({ at: p }) => p[0] - start[0] > zone_mm + 0.05 || p[0] - start[0] < -0.05 || Math.hypot(p[1] - start[1], p[2] - start[2]) > g.bareRadius_mm + 0.8);
+    const top = g.bareRadius_mm + 0.35;
+    for (const [span, room_mm] of [[{ from: 1, to }, 0.2], [{ from: 0.2, to: 0.8 }, 0.2], [{ from: 1, to: 0.12 }, 0.1], [{ from: 0.1, to: 0.88 }, 0.1]] as const) {
+      const [least, most] = [Math.min(span.from, span.to), Math.max(span.from, span.to)];
+      for (const direction of ["counter", "standard"] as const) {
+        const under = roundOf((s) => (s >= least && s <= most ? top : g.bareRadius_mm + 0.03));
+        const { rib: made } = windTied({ ...span, direction }, { g, under });
+        const last = made.geometry.sectionCount - 1;
+        for (const pose of [...Array.from({ length: 5 }, (_, k) => ({ take: 1, wind: 0.86 + 0.035 * k, break: 0 })), ...Array.from({ length: 13 }, (_, k) => ({ take: 1, wind: 1, break: (BREAKS_AT * k) / 12 }))]) {
+          const line = at(pose, made);
+          const where = `${span.from} to ${span.to}, ${direction}, ${JSON.stringify(pose)}`;
+          let room = Infinity;
+          for (let k = made.motion.leads + 1; k < line.length; k++) for (const { at: p, r } of steel) room = Math.min(room, toPiece(p, line[k - 1]!, line[k]!) - r - D / 2);
+          expect(room, where).toBeGreaterThan(room_mm);
+          // In front of its turns it is no deeper in what is there than the rib is anywhere.
+          if (pose.wind === 1) for (const p of line.slice(last)) {
+            const s = (p[0] - start[0]) / zone_mm;
+            if (s < 0 || s > 1) continue;
+            expect(Math.hypot(p[1] - start[1], p[2] - start[2]) - D / 2, where).toBeGreaterThan(profileRadiusAt(under, s) - 0.3 * D - 1e-3);
+          }
+        }
+      }
+    }
+  });
+
+  it("on the nymph it is clear of the lead and of the bead in front of it all the while", () => {
+    expect(off!.wrap.band_mm[0]).toBeGreaterThan(5);
+    let past = 0;
+    for (let k = 0; k <= 24; k++) {
+      for (const p of at({ take: 1, wind: 1, break: (BREAKS_AT * k) / 24 }).slice(own)) {
+        const s = p[0] / ZONE;
+        expect(offAxis(p) - D / 2).toBeGreaterThan(profileRadiusAt(abdomen.over, s) - 0.3 * D - 1e-3);
+        if (s < 0.4) past++;
+      }
+    }
+    expect(past).toBeGreaterThan(50);
+  });
+});
+
 describe("R8: the fuzz", () => {
   const { rib, abdomen } = whole;
   const bundle = abdomen.fibers!;
   const wire = middlesOf(rib.rib.geometry);
   const caught = caughtUnder(rib.rib, bundle, RIB_DONE);
   const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+  /** How many points of a set lie over the wire, seen from outside: over its middle and further out. */
+  const liesOver = (line: readonly Vec3[], set: FiberSet) => {
+    let over = 0;
+    for (let p = 0; p < set.pointCount; p++) {
+      const at = vec(set.positions, p);
+      if (at[0] > line[0]![0] || at[0] < line.at(-1)![0]) continue;
+      if (line.some((w) => norm(sub(w, at)) < D && Math.abs(w[0] - at[0]) < D / 4 && offAxis(at) > offAxis(w) && at[1] * w[1] + at[2] * w[2] > offAxis(at) * offAxis(w) * Math.cos(D / 4 / offAxis(w)))) over++;
+    }
+    return over;
+  };
   const moved = (now: FiberSet, was: FiberSet) => {
     const all = new Set<number>();
     for (let f = 0; f < was.fiberCount; f++) for (let i = 3 * was.starts[f]!; i < 3 * was.starts[f + 1]!; i++) if (now.positions[i] !== was.positions[i]) all.add(f);
@@ -676,19 +1052,27 @@ describe("R8: the fuzz", () => {
     expect(before.through / bundle.barbules.fiberCount).toBeLessThan(0.2);
     // Some went through its very middle: the room is less than none by more than half the wire.
     expect(before.least).toBeLessThan(-D / 2);
-    // On the helix: the way out from under the body and the end that goes down into it are inside the fuzz.
-    const { gone, leads } = rib.rib.motion;
-    const helix = wire.filter((_, k) => k >= leads && gone[k]! < 6 - TUCK_TURNS);
+    // From the helix on, also where the wire leaves it and goes on under the hook: the way out from under the body is inside the fuzz.
+    const helix = wire.slice(rib.rib.motion.leads);
     expect(roomOf(helix, caught.barbules).least).toBeGreaterThan(-0.0125);
     expect(roomOf(helix, caught.barbules, 0.01).through).toBeLessThan(3);
-    // Seen from outside, no barbule lies over the wire: none has a point that is over its middle and further out.
-    let over = 0;
-    for (let p = 0; p < caught.barbules.pointCount; p++) {
-      const at = vec(caught.barbules.positions, p);
-      if (at[0] > helix[0]![0] || at[0] < helix.at(-1)![0]) continue;
-      if (helix.some((w) => norm(sub(w, at)) < D && Math.abs(w[0] - at[0]) < D / 4 && offAxis(at) > offAxis(w) && at[1] * w[1] + at[2] * w[2] > offAxis(at) * offAxis(w) * Math.cos(D / 4 / offAxis(w)))) over++;
+    expect(liesOver(helix, caught.barbules)).toBe(0);
+  });
+
+  it("is laid down as well where the wire is tied off on the body itself, and goes on along it: what is in its way is caught under it, and nothing is pushed along the body with it", () => {
+    for (const [to, turns] of [[0.6, 5], [0.7, 6], [0.72, 4], [0.8, 3]] as const) {
+      const { rib: short } = windTied({ to, turns }, { under: abdomen.over, tied: whole.wire });
+      const now = caughtUnder(short, bundle, RIB_DONE);
+      let along = 0;
+      for (let p = 0; p < now.barbules.pointCount; p++) along = Math.max(along, Math.abs(now.barbules.positions[3 * p]! - bundle.barbules.positions[3 * p]!));
+      expect(along, `to ${to}`).toBeLessThan(0.3);
+      const line = middlesOf(short.geometry).slice(short.motion.leads);
+      expect(roomOf(line, bundle.barbules).through, `to ${to}`).toBeGreaterThan(80);
+      const room = roomOf(line, now.barbules, 0.01);
+      expect(room.through, `to ${to}`).toBeLessThan(2);
+      expect(room.least, `to ${to}`).toBeGreaterThan(-0.025);
+      expect(liesOver(line, now.barbules), `to ${to}`).toBe(0);
     }
-    expect(over).toBe(0);
   });
 
   it("moves only what is near the wire, further from the axis nothing, and changes no fiber's count, thickness or place in the order", () => {
@@ -730,8 +1114,8 @@ describe("R8: the fuzz", () => {
       const count = moved(now.barbules, bundle.barbules).size;
       expect(count).toBeGreaterThan(before);
       before = count;
-      const front = LEAD_TURNS + (6 - LEAD_TURNS) * share;
-      const pitch = (0.44 * ZONE - D) / 6;
+      const front = turnsWound(rib.rib.motion, share);
+      const pitch = (0.48 * ZONE - D) / 6;
       for (let p = 0; p < bundle.barbules.pointCount; p++) {
         const x = bundle.barbules.positions[3 * p]!;
         const gone = (ZONE - D / 2 - x) / pitch;
@@ -759,7 +1143,9 @@ describe("R8: the fuzz", () => {
 describe("the fly around it", () => {
   it.each(["counter", "standard"] as const)("nothing that is tied on later goes through the nymph's rib, wound the %s way", (direction) => {
     const { rib: { rib }, bunch, folded } = direction === "counter" ? whole : nymphs(direction);
-    const wire = middlesOf(rib.geometry);
+    // As far as it is seen: in front of 5.94 mm the turns that bind the wing case's fibers go over it, and the thorax lies on those.
+    const wire = middlesOf(rib.geometry).filter(([x]) => x > 5.94);
+    expect(wire.length).toBeGreaterThan(180);
     const rooms = [bunch.fibers, folded.presses[0]!.fibers, folded.wingCase.fibers].flatMap(({ barbs, barbules }) => [roomOf(wire, barbs).least, roomOf(wire, barbules).least]);
     for (const room of rooms) expect(room).toBeGreaterThan(0.03);
   });
