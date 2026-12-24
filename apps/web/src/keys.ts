@@ -51,8 +51,8 @@ function meaningOf(key: string): PlayerKey | null {
 /** The same keys for a screen reader to tell, on each button, as aria-keyshortcuts writes them. */
 export const SHORTCUTS = { back: "PageUp ArrowLeft", pauseOrPlay: "Space", next: "PageDown ArrowRight" } as const;
 
-/** What has the focus, by the keys it uses. "none" is the page itself, or anything that uses none of them. */
-export type Focused = "slider" | "select" | "view" | "button" | "list" | "text" | "none";
+/** What has the focus, by the keys it uses. "instruction" is the text of the step being tied where it scrolls, "text" is text being typed, and "none" is the page itself, or anything that uses none of them. */
+export type Focused = "slider" | "select" | "view" | "button" | "list" | "instruction" | "text" | "none";
 
 /** The element that has the focus, told in plain data. */
 export interface Control {
@@ -60,7 +60,7 @@ export interface Control {
   readonly tag: string;
   /** An input's type, as "range". */
   readonly type?: string;
-  /** Its own data-keys. The 3D view and the open step list, whose elements do not tell which keys they use, say so in it. */
+  /** Its own data-keys. The 3D view, the open step list and an instruction that scrolls, whose elements do not tell which keys they use, say so in it. */
   readonly keys?: string;
   /** The data-keys of the nearest element around it that has any. */
   readonly within?: string;
@@ -72,6 +72,7 @@ export interface Control {
 export function focusedOf({ tag, type, keys, within, editable }: Control): Focused {
   if (keys === "list" || within === "list") return "list";
   if (keys === "view") return "view";
+  if (keys === "instruction") return "instruction";
   switch (tag) {
     case "select":
       return "select";
@@ -92,6 +93,9 @@ export function focusedOf({ tag, type, keys, within, editable }: Control): Focus
  * with the arrows and the page keys, a picker changes with those and opens with
  * the space bar, the 3D view moves with the arrows, a button is pressed with the
  * space bar, and so is a step in the open list, which the page keys scroll.
+ * An instruction that scrolls does so with the page keys and the space bar, as
+ * the list does, so that the two boxes that scroll behave alike. The arrows up
+ * and down scroll it too, and those are never the player's.
  */
 const OWN_KEYS: { readonly [F in Focused]: readonly string[] } = {
   slider: ["PageDown", "PageUp", "ArrowRight", "ArrowLeft"],
@@ -99,6 +103,7 @@ const OWN_KEYS: { readonly [F in Focused]: readonly string[] } = {
   view: ["ArrowRight", "ArrowLeft"],
   button: [" "],
   list: ["PageDown", "PageUp", " "],
+  instruction: ["PageDown", "PageUp", " "],
   text: ["PageDown", "PageUp", "ArrowRight", "ArrowLeft", " "],
   none: [],
 };

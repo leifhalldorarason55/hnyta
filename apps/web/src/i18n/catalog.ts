@@ -58,6 +58,12 @@ const en = {
   "step.now": "Where the tying is",
   "step.place": "Step {step} of {steps}: {operation}",
   "step.material": "({material})",
+  // Under a step's heading: the library's own label of what the step is made with.
+  "step.with": "Material: {material}",
+  // An action of a step that has several, as a screen reader is told it. On the page the list numbers them.
+  "step.action": "{number}. {action}",
+  // The name of a step's text where it is too long for its place and scrolls.
+  "step.text": "Instruction",
   "step.gap.one": "Step {step} is not drawn yet.",
   "step.gap.many": "Steps {first} to {last} are not drawn yet.",
   "step.bare.hook": "The bare hook, with nothing on it yet.",
@@ -144,6 +150,9 @@ const is: Catalog = {
   "step.now": "Staða hnýtingar",
   "step.place": "Skref {step} af {steps}: {operation}",
   "step.material": "({material})",
+  "step.with": "Efni: {material}",
+  "step.action": "{number}. {action}",
+  "step.text": "Leiðbeining",
   "step.gap.one": "Skref {step} er ekki teiknað enn.",
   "step.gap.many": "Skref {first} til {last} eru ekki teiknuð enn.",
   "step.bare.hook": "Ber öngull, ekkert komið á hann enn.",
@@ -170,7 +179,7 @@ const is: Catalog = {
   "op.hackle_palmer": "Fjöður vafin eftir búk",
   "op.hackle_collar": "Fjaðrakragi",
   "op.wing_case": "Vængslíður",
-  "op.whip_finish": "Lokahnútur",
+  "op.whip_finish": "Endahnútur",
   "op.head_cement": "Hauslakk",
 };
 

@@ -20,10 +20,14 @@ import {
   type Timeline,
   type Way,
 } from "./play";
-import { Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
+import { fitRoom, LEAST_LINES, moreBelow, shortOf, viewFloor, wholeLines, type Laid } from "./room";
+import { surfaceReach } from "./scene/framing";
+import { FOV_DEG, Scene, type FocusRequest, type PlayerLink } from "./scene/Scene";
 import { scenePatternOf, type ScenePattern } from "./scene/sceneArmature";
+import { sceneBox } from "./scene/sceneBox";
 import { SceneBoundary, webglAvailable } from "./scene/SceneBoundary";
 import { listAfter, scrollOnOpen, type ListEvent } from "./stepList";
+import { StepNow } from "./StepText";
 import { arrivalWords, drawnCount, finishedWords, listWords, materialOf, noteLines, OP_NAME, sliderWords, speedWords, stateLine, stationsOf, stepLines, stepNames, stillSaid, wordsOf, type Said } from "./steps";
 import { usePlayerKeys } from "./usePlayerKeys";
 import { INSIDE, nextView, type View } from "./view";
@@ -133,7 +137,7 @@ export function App() {
   const timeline = built?.ok ? built.scene.timeline : NOTHING_DRAWN;
   const patternSteps = entry?.ok ? entry.pattern.steps : null;
   const names = useMemo(() => stepNames(patternSteps ?? [], CONTENT.materials, words), [patternSteps, words]);
-  const lines = useMemo(() => (entry?.ok ? stepLines(entry.pattern, timeline, names, words) : []), [entry, names, timeline, words]);
+  const lines = useMemo(() => (entry?.ok && built?.ok ? stepLines(entry.pattern, built.scene.steps, CONTENT.materials, timeline, names, words) : []), [built, entry, names, timeline, words]);
   const finished = useMemo(() => finishedWords(built?.ok ? built.scene.steps : [], words), [built, words]);
   const [here, setHere] = useState<Here>(() => hereAt(timeline, player.current.state, reducedMotion));
   /** The same, as it is at this moment: React's own follows when it next draws the page. */
@@ -142,6 +146,77 @@ export function App() {
   const [lastSaid, setLastSaid] = useState<Said | null>(null);
   const said = stillSaid(lastSaid, words);
   const saidIds = useRef(0);
+
+  /** The cell of the step being tied. The text in it has a room of its own, and a longer one scrolls inside that (room.ts). */
+  const nowCell = useRef<HTMLDivElement>(null);
+  /** The steps whose text is taller than its room, by their index, as "5,8". */
+  const [tooTall, setTooTall] = useState("");
+  /** The box the whole-fly view holds, which says how low the view may get before the fly is drawn smaller. */
+  const held = useMemo(() => (built?.ok ? sceneBox(built.scene.armature, built.scene.layers, surfaceReach(built.scene.surface), FOV_DEG).held : null), [built]);
+
+  /** Shows the mark under the text of the step being tied while it goes on below what shows of it. */
+  const markMore = useCallback(() => {
+    const cell = nowCell.current;
+    const text = cell?.querySelector<HTMLElement>(":scope > div:not(.off) .text");
+    cell?.toggleAttribute("data-more", !!text && moreBelow({ top: text.scrollTop, height: text.clientHeight, content: text.scrollHeight }));
+  }, []);
+
+  /**
+   * Gives the text its room (room.ts): all that the longest needs where that costs nothing, and else the most that costs
+   * no more than three lines do, in whole lines, over a strip for the mark. A text that was scrolled keeps its place.
+   */
+  const fitText = useCallback(() => {
+    const cell = nowCell.current;
+    const main = cell?.closest(".main");
+    const [view, panel, play] = [main?.querySelector(".view"), cell?.closest<HTMLElement>(".panel"), main?.querySelector(".play")];
+    const rows = [...(main?.querySelectorAll(".station, .reset") ?? [])];
+    const texts = [...(cell?.querySelectorAll<HTMLElement>(".text") ?? [])];
+    if (!cell || !view || !panel || !play || texts.length === 0) return;
+    const tops = texts.map((text) => text.scrollTop);
+    cell.style.removeProperty("--room");
+    cell.removeAttribute("data-scrolls");
+    const needed = Math.max(...texts.map((text) => text.scrollHeight));
+    const line = parseFloat(getComputedStyle(texts[0]!).lineHeight) || 0;
+    const least = LEAST_LINES * line;
+    /** The panel's own padding at its foot: a control whose foot is in it is at the very edge of what is seen. */
+    const foot = parseFloat(getComputedStyle(panel).paddingBottom) || 0;
+    /** The page as it is laid out now. Where the panel scrolls by itself, it is measured as if it were at its top. */
+    const laid = (): Laid => {
+      const [viewBox, panelBox] = [view.getBoundingClientRect(), panel.getBoundingClientRect()];
+      const seen = Math.min(panelBox.bottom, window.innerHeight) - foot - panel.scrollTop;
+      return {
+        view: viewBox.height,
+        floor: viewFloor(held, FOV_DEG, viewBox.width),
+        pageOver: document.documentElement.scrollHeight - window.innerHeight,
+        playOver: play.getBoundingClientRect().bottom - seen,
+        stationOver: Math.max(...rows.map((row) => row.getBoundingClientRect().bottom)) - seen,
+      };
+    };
+    if (needed > Math.ceil(least) && shortOf(laid()) > 0) {
+      // Some text is too long: the strip for the mark lies under every one, so it is part of what the room costs.
+      cell.setAttribute("data-scrolls", "");
+      const room = fitRoom(needed, least, line, (room) => {
+        cell.style.setProperty("--room", `${room}px`);
+        return laid();
+      });
+      if (room < Math.ceil(needed)) cell.style.setProperty("--room", `${wholeLines(room, line)}px`);
+      else cell.style.removeProperty("--room");
+    }
+    texts.forEach((text, i) => (text.scrollTop = tops[i]!));
+    setTooTall(texts.filter((text) => text.scrollHeight > text.clientHeight + 1).map((text) => text.dataset.step).join(","));
+    markMore();
+  }, [held, markMore]);
+  // Before the page is painted, and again when the window changes: a new language or pattern has other texts, and another window other room.
+  useLayoutEffect(() => {
+    fitText();
+    window.addEventListener("resize", fitText);
+    return () => window.removeEventListener("resize", fitText);
+  }, [fitText, lines]);
+  // A step's text starts at its top: the last one may have been scrolled. So does every text in a new language or of another pattern.
+  useLayoutEffect(() => {
+    for (const text of nowCell.current?.querySelectorAll(".text") ?? []) text.scrollTop = 0;
+    markMore();
+  }, [here.step, lines, markMore]);
 
   /** Applies a play event: the state changes, the slider shows it, and the scene draws it. */
   const send = useCallback((event: PlayEvent) => {
@@ -330,6 +405,14 @@ export function App() {
     const button = list.querySelector("summary");
     if (after.focusButton && button) moveFocus(button);
   }, [moveFocus]);
+
+  // An instruction that had the focus hands it to the next step's, where that scrolls too: its own is hidden with the step, and the focus would fall to the page.
+  useLayoutEffect(() => {
+    const [cell, had] = [nowCell.current, document.activeElement];
+    if (!cell || !(had instanceof HTMLElement) || !had.classList.contains("text") || !cell.contains(had)) return;
+    const text = cell.querySelector<HTMLElement>(":scope > div:not(.off) .text[tabindex]");
+    if (text && text !== had) moveFocus(text);
+  }, [here.step, moveFocus]);
   /** Has the list show the step being tied as it opens (stepList.ts). Only the list scrolls: the page stays where it is. */
   const showCurrentStep = () => {
     const list = stepList.current?.open ? stepList.current.querySelector("ol") : null;
@@ -438,17 +521,12 @@ export function App() {
               {lines.length > 0 && (
                 <>
                   {/* Every step's lines take the same cell, all but the current one's kept invisible, so the cell is as tall as the
-                      longest and nothing moves when the step changes. It is not a live region: while the fly plays, nothing reads it out. */}
-                  <div className="now" role="group" aria-label={t("step.now")}>
-                    {lines.map(({ step: index, place, material, gap, text }) => (
-                      <div key={index} className={index === here.step ? undefined : "off"}>
-                        <p className="place">
-                          {place}
-                          {material !== undefined && <span className="material"> {material}</span>}
-                        </p>
-                        {gap !== undefined && <p className="gap">{gap}</p>}
-                        {text !== null && <p className="text">{text}</p>}
-                      </div>
+                      longest and nothing moves when the step changes. It is not a live region: while the fly plays, nothing reads it out.
+                      A text of several actions is a numbered list. One that is taller than its room scrolls, and then takes the focus,
+                      so a keyboard can scroll it too (StepText.tsx, room.ts). */}
+                  <div ref={nowCell} className="now" role="group" aria-label={t("step.now")}>
+                    {lines.map((line) => (
+                      <StepNow key={line.step} line={line} current={line.step === here.step} scrolls={tooTall.split(",").includes(String(line.step))} label={t("step.text")} onScroll={markMore} />
                     ))}
                     <div className={here.step === null ? undefined : "off"}>
                       <p className="place">{finished}</p>

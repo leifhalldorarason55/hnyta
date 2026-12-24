@@ -127,15 +127,27 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .slider span:last-child { grid-area: front; }
 .reset { flex: none; }
 
-/* The step being tied. Every step's lines share one cell, all but the current one's kept invisible, so it is as tall as the longest and never moves. */
+/*
+ * The step being tied. Every step's lines share one cell, all but the current one's kept invisible, so it is as tall as the
+ * longest and never moves. Under the heading stands what the step is made with, and then its text: one action, or a numbered
+ * list of them. The text has a room, which App.tsx measures (room.ts): a longer one scrolls inside it, under the heading.
+ * Where some step's text is too long for the room, a strip lies under every text, and in it a mark shows while the text
+ * of the step being tied goes on below. The mark is under the text and never over it, so the last line that shows can be read.
+ */
 .now { flex: 1 0 100%; display: grid; overflow-wrap: anywhere; }
 .now > div { grid-area: 1 / 1; }
 .now > .off { visibility: hidden; }
-.now p { margin: 0; }
+.now p, .now ol { margin: 0; }
 .now .place { font-weight: 600; }
-.now .place .material { color: var(--soft); font-size: 15px; font-weight: 400; }
+.now .with { color: var(--soft); font-size: 14px; }
 .now .gap { color: var(--soft); font-size: 14px; }
-.now .text { font-size: 15px; line-height: 1.35; }
+.now .text { font-size: 15px; line-height: 1.35; max-height: var(--room, none); overflow-y: auto; overscroll-behavior: contain; }
+.now .text ol { padding-inline-start: 1.6em; }
+.now .text:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.now .more { display: none; height: 12px; font-size: 13px; line-height: 12px; text-align: center; color: var(--accent); }
+.now .more::before { content: "▾"; }
+.now[data-scrolls] .more { display: block; visibility: hidden; }
+.now[data-more] > div:not(.off) .more { visibility: visible; }
 
 /*
  * The progress of the tying with "Replay step" beside it, and under them Back, Pause or Play, and Next, a third of the line

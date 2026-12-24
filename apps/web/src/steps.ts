@@ -6,8 +6,9 @@
  *   drawn while some are not, whether what is drawn is only a plain shape for
  *   now, and whether it was moved to rest against something or pushed into it.
  *   Over it stands how many steps are drawn, while some are not (listWords).
- * - The step being tied: its place in the pattern, its name (stepNames), and
- *   the pattern's own text for it (stepLines).
+ * - The step being tied: its place in the pattern, its name (stepNames), the
+ *   material it is made with (madeWith), and the pattern's own text for it as
+ *   the actions it tells, one for each of its lines (actionsOf, stepLines).
  * - The fly at rest after its last step (finishedWords).
  * - What a screen reader is told when a button or a key moves the tying, or
  *   starts the step again (arrivalWords).
@@ -78,6 +79,53 @@ export function materialOf(step: Step, materials: MaterialLibrary): string | und
   return id !== undefined && Object.prototype.hasOwnProperty.call(materials, id) ? id : undefined;
 }
 
+/**
+ * The id of the material a built step is made with: the one it names, or the
+ * one it takes from an earlier step, as a wing case its bunch and a whip finish
+ * the thread in hand. None for a step that is not built, or whose material the
+ * library does not have. A new kind of built step fails to compile until it
+ * says which.
+ */
+export function madeWith(outcome: StepOutcome, materials: MaterialLibrary): string | undefined {
+  if (outcome.status !== "built") return undefined;
+  const id = ((): string => {
+    switch (outcome.kind) {
+      case "bead":
+        return outcome.bead.material;
+      case "thread":
+      case "wire":
+        return outcome.wrap.material;
+      case "shell":
+        return outcome.shell.material;
+      case "tail":
+        return outcome.tail.material;
+      case "tie_in":
+      case "wire_tie_in":
+        return outcome.tieIn.material;
+      case "rib":
+        return outcome.rib.material;
+      case "wing_case":
+        return outcome.wingCase.material;
+      case "whip":
+        return outcome.whip.material;
+      case "cement":
+        return outcome.cement.material;
+    }
+  })();
+  return Object.prototype.hasOwnProperty.call(materials, id) ? id : undefined;
+}
+
+/**
+ * A step's text as the actions it tells, in the order they are done: one for
+ * each of its lines that has words in it. A text of one line is one action.
+ * The schema's header gives the rule.
+ */
+export const actionsOf = (text: string): readonly string[] =>
+  text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
 /** The stations a step is tied at, as the pattern gives them: the first and the last of its span, or one station twice. What is tied in with a tag end is bound as far as that goes, and a head cement goes where the whip finish is that it names among `steps`, the pattern's. */
 export function stationsOf({ params }: Step, steps: readonly Step[]): readonly [number, number] {
   if ("on" in params) {
@@ -135,7 +183,7 @@ export function wordsOf(locale: Locale): Words {
 /** What a step is called while it is the one being tied. */
 export interface StepName {
   readonly operation: string;
-  /** Its material, in brackets, where another step has the same operation with another material: two tie-ins of a fly are not the same step. */
+  /** Its material, in brackets, where another step has the same operation with another material: two tie-ins of a fly are not the same step. The progress slider says it. The page has every step's material on a line of its own (StepLines). */
   readonly material?: string;
 }
 
@@ -158,24 +206,33 @@ export interface StepLines {
   readonly step: number;
   /** Its place in the pattern and its operation, as "Step 2 of 11: Wire wrap". The place counts every step of the pattern, drawn or not. */
   readonly place: string;
-  /** Its material, where that is part of its name (StepName). */
+  /** What it is made with, as "Material: Lead wire, 0.38 mm": the library's own label, for every step that is made with a material, also one that takes it from an earlier step (madeWith). */
   readonly material?: string;
   /** That the steps right before it are not drawn yet, as "Steps 2 to 8 are not drawn yet.", where some are not: Next goes past them. */
   readonly gap?: string;
-  /** The pattern's own instruction, or null for a step that has none, which then shows its place alone. */
-  readonly text: string | null;
+  /** The pattern's own instruction as the actions it tells (actionsOf): several are shown as a numbered list, one as it is. None for a step that has no text, which then shows its place alone. */
+  readonly actions: readonly string[];
 }
 
-/** The lines of every step that can be the one being tied, in the timeline's order: a step that is not drawn never is. `names` is stepNames' for the pattern's steps. */
-export function stepLines(pattern: Pick<Pattern, "defaultLocale" | "steps">, timeline: Timeline, names: readonly StepName[], { locale, t, whole }: Words): readonly StepLines[] {
+/** The lines of every step that can be the one being tied, in the timeline's order: a step that is not drawn never is. `outcomes` are the step runner's for the pattern's steps, and `names` is stepNames' for them. */
+export function stepLines(
+  pattern: Pick<Pattern, "defaultLocale" | "steps">,
+  outcomes: readonly StepOutcome[],
+  materials: MaterialLibrary,
+  timeline: Timeline,
+  names: readonly StepName[],
+  { locale, t, whole }: Words,
+): readonly StepLines[] {
   return timeline.parts.map(({ step }, part) => {
     const { text } = pattern.steps[step]!;
-    const { operation, material } = names[step]!;
+    const { operation } = names[step]!;
+    const made = outcomes[step] && madeWith(outcomes[step], materials);
+    const material = made === undefined ? undefined : t("step.with", { material: resolveText(materials[made]!.label, locale, DEFAULT_LOCALE) });
     const place = t("step.place", { step: whole.format(step + 1), steps: whole.format(names.length), operation });
     // The steps between the drawn one before it and this one, counted from 1.
     const [first, last] = [(timeline.parts[part - 1]?.step ?? -1) + 2, step];
     const gap = first === last ? t("step.gap.one", { step: whole.format(first) }) : t("step.gap.many", { first: whole.format(first), last: whole.format(last) });
-    return { step, place, ...(material === undefined ? {} : { material }), ...(first <= last ? { gap } : {}), text: text === undefined ? null : resolveText(text, locale, pattern.defaultLocale) };
+    return { step, place, ...(material === undefined ? {} : { material }), ...(first <= last ? { gap } : {}), actions: text === undefined ? [] : actionsOf(resolveText(text, locale, pattern.defaultLocale)) };
   });
 }
 
@@ -188,21 +245,23 @@ export function finishedWords(outcomes: readonly StepOutcome[], { t, whole }: Wo
 /**
  * What a screen reader is told once Back, Next, a key that does the same, a step
  * chosen in the list or "Replay step" has moved the tying to `state`: the step's
- * place and name, the steps before it that are not drawn, and its text, or, for
+ * place and name, its material, the steps before it that are not drawn, and its
+ * text, each action with its number where there are several, or, for
  * the fly at rest after its last step, `finished`, which is finishedWords'. When it has
  * come to rest with nothing on, it is that the armature is bare. The first step
  * is the current one there too, so its own words would say again what they said
  * when it was finished. Null with nothing to play. `lines` is stepLines' for
  * the same timeline.
  */
-export function arrivalWords(state: PlayState, timeline: Timeline, lines: readonly StepLines[], finished: string, kind: Armature["kind"], { t }: Words): string | null {
+export function arrivalWords(state: PlayState, timeline: Timeline, lines: readonly StepLines[], finished: string, kind: Armature["kind"], { t, whole }: Words): string | null {
   const where = whereAt(timeline, state.progress);
   if (!where) return null;
   if (state.finished) return finished;
   if (isBare(state)) return t(kind === "tube" ? "step.bare.tube" : "step.bare.hook");
-  const { place: at, material, gap, text } = lines[where.part]!;
-  const place = withMaterial(at, material);
-  const more = [gap, text].filter((line) => line !== undefined && line !== null);
+  const { place: at, material, gap, actions } = lines[where.part]!;
+  const place = material === undefined ? at : `${at}. ${material}`;
+  const told = actions.length === 1 ? actions : actions.map((action, i) => t("step.action", { number: whole.format(i + 1), action }));
+  const more = [...(gap === undefined ? [] : [gap]), ...told];
   return more.length === 0 ? place : `${place}. ${more.join(" ")}`;
 }
 
