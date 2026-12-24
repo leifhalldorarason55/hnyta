@@ -47,7 +47,8 @@ export function wingWay({ lineAt }: Pick<SceneWingCase, "lineAt">): Float64Array
  * out from the turns that hold it: on a phone held upright it is inside the
  * view, and in a wide, low window its tip leaves the picture over a bare tube.
  * Nor, by the same rule, is the free end of a body, which goes round with it
- * and stands out as far at most.
+ * and stands out as far at most. Nor is the thread in hand, which hangs down out
+ * of the picture on purpose: the fly is as large with it as without it.
  * The legs of a wing case are looked at as they are swept back. Under a whip
  * finish they lie closer in.
  */

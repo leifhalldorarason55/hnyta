@@ -27,7 +27,7 @@ const content = loadContent(armaturesJson, materialsJson, { "nymph.json": nymphJ
 const [entry] = content.patterns;
 if (!entry?.ok) throw new Error("the nymph loads");
 const { layers, timeline } = scenePatternOf(entry, content.materials);
-const layer = layers.at(-1) as SceneCement;
+const layer = layers.find(({ kind }) => kind === "cement") as SceneCement;
 const { cement } = layer;
 const FILM = cement.filmIndexCount;
 const ALL = cement.indices.length;
@@ -98,7 +98,7 @@ describe("the head cement of the nymph", () => {
     expect(material.color.getHex()).toBe(0);
     expect(material.polygonOffset).toBe(true);
     // The thread it lies on is pulled forward too, by less.
-    const whip = playLayers(layers, timeline, null).at(-2)!.mesh as ReturnType<typeof makeCement>["mesh"];
+    const whip = playLayers(layers, timeline, null)[layers.indexOf(layer) - 1]!.mesh as ReturnType<typeof makeCement>["mesh"];
     expect(material.polygonOffsetUnits).toBeLessThan(whip.material.polygonOffsetUnits);
     expect(renderOrder).toBe(CEMENT_ORDER);
     expect(CEMENT_ORDER).toBeLessThan(makeRing(0.2).mesh.renderOrder);
@@ -157,7 +157,7 @@ describe("the head cement of the nymph", () => {
   });
 
   it("goes on by its own two moves on the timeline, over a fly that is finished", () => {
-    const drawn = playLayers(layers, timeline, null).at(-1)!;
+    const drawn = playLayers(layers, timeline, null)[layers.indexOf(layer)]!;
     const part = timeline.parts[11]!;
     expect(drawn.part).toBe(11);
     expect(drawn.laterParts).toEqual([]);

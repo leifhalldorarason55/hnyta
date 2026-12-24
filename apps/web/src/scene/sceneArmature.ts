@@ -15,6 +15,7 @@ import {
   samplePath,
   stackSteps,
   strandAt,
+  threadsInHand,
   turnsWound,
   WING_DONE,
   wingCaseAt,
@@ -44,9 +45,9 @@ import { shellClears, type BodyEnds } from "./windingFront";
 /** What the scene draws for a pattern, and what became of each of its steps. */
 export interface ScenePattern {
   readonly armature: SceneArmature;
-  /** Every built step as it is drawn, in the order of the steps. */
+  /** Every built step as it is drawn, in the order of the steps, and after them the threads in hand. */
   readonly layers: readonly SceneLayer[];
-  /** When each of them goes on: one part for each layer, in the same order. */
+  /** When each step goes on: one part for each that is built, in the same order. */
   readonly timeline: Timeline;
   /** The surface after the last step: what the view is framed by. */
   readonly surface: RadiusProfile;
@@ -382,6 +383,18 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         outcome satisfies never;
     }
   });
+  // The threads in hand, over all that is tied on: each belongs to the step that starts it, and is told of every later one that winds it, and of the one that starts the next.
+  const hands = threadsInHand(steps, geometry, materials);
+  hands.forEach((hand, n) => {
+    const material = materials[hand.material];
+    if (material?.kind !== "thread") return;
+    const [first, ...others] = [...new Set([...hand.pieces.map(({ step }) => step), ...(hand.until === undefined ? [] : [hand.until])])];
+    const ways = others.flatMap((step) => {
+      const outcome = steps[step]!;
+      return outcome.status === "built" && "ahead" in outcome && outcome.ahead ? [{ step, wrap: outcome.ahead.geometry, radiusAt: radiusOf(outcome.ahead.over) }] : [];
+    });
+    layers.push({ kind: "hand", key: `${entry.file}|hand ${n + 1}`, step: first!, changedBy: others, hand, ways, color: material.color });
+  });
   return {
     armature: {
       key: `${entry.file}|${model}|${size}`,
@@ -391,7 +404,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
       bareRadius_mm: geometry.bareRadius_mm,
     },
     layers,
-    timeline: timelineOf(steps),
+    timeline: timelineOf(steps, hands),
     surface,
     steps,
   };

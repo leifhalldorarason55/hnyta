@@ -6,7 +6,8 @@
  * end while it is wound and the turns that tie it off, the wire wound over a
  * body as a rib, tied off and broken away, the wing case folded over with its
  * legs, the whip finish that ties the fly off, the drop of head cement on it,
- * the loose end the thread starts with, and a runner that builds a pattern's
+ * the loose end the thread starts with, the thread in hand from its first turn
+ * to its cut, the open turns of its long ways, and a runner that builds a pattern's
  * steps one on another, seats the later ones against a bead, or into its bore,
  * and builds again only from a changed step on.
  *
@@ -57,7 +58,8 @@ export {
 export { DEFAULT_STRANDS, FLUE_FREE, FLUE_PER_MM, FLUE_RADIUS_MM, MAX_QUILL_SEGMENTS, MAX_STRANDS, type HerlMaterial } from "./flue";
 export { BAND_END, ENDS, TIERS_SIDE } from "./front";
 export { FREE_END_MM, STRAND_POINTS, strandAt, strandOf, type Strand, type StrandPose, type StrandWay } from "./strand";
-export { holdAt, OPEN_PITCH, pulledTight, takesBunch, type Found, type Hold } from "./hold";
+export { holdAt, takesBunch, type Hold } from "./hold";
+export { AT_HAND_MM, FAR_SIDE, freeThreadAt, HANGS_MM, threadsInHand, type FreeThread, type HandPiece, type HandPieceKind, type HandPose, type HandRun, type LaidThread, type ThreadInHand } from "./inhand";
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, frameBeyond, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";
@@ -101,6 +103,7 @@ export {
   type TailTieInParams,
 } from "./tail";
 export { threadStart, type ThreadEnd } from "./threadend";
+export { layTight, OPEN_PITCH, pulledTight, type Found, type TightThread, type TightWay } from "./tight";
 export { TIE_OFF_TURNS, tieOffAt, type RibTie, type TieOff } from "./tieoff";
 export { DEFAULT_TIE_IN_COUNT, TIE_IN_VARIES, tieIn, type TieInParams, type TieInResult } from "./tiein";
 export { sinCos } from "./trig";

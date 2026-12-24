@@ -256,10 +256,10 @@ describe("the layers of a pattern as they are played", () => {
   const [tiedIn, folded] = [7, 9].map((step) => drawn[layers.findIndex((layer) => layer.step === step)]!) as [(typeof drawn)[number], (typeof drawn)[number]];
   const startOf = (step: number) => timeline.parts.find((part) => part.step === step)!.start_s;
 
-  it("each go by their own part, the two bodies by it again for the turns that tie them off, the bunch and the herl by the wing case's too, the wire and the abdomen by the rib's, and the herl and the wing case by the whip finish's, in that order", () => {
-    expect(drawn.map(({ part }) => part)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(drawn.map(({ laterParts }) => laterParts)).toEqual([[], [], [], [], [6], [5, 6], [], [9], [8, 9, 10], [10], [], []]);
-    expect(playLayers(frances.layers, frances.timeline, null).map(({ part, laterParts }) => [part, laterParts])).toEqual([[0, []], [1, []]]);
+  it("each go by their own part, the two bodies by it again for the turns that tie them off, the bunch and the herl by the wing case's too, the wire and the abdomen by the rib's, and the herl and the wing case by the whip finish's, in that order, and the thread in hand by those of all it winds", () => {
+    expect(drawn.map(({ part }) => part)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 2]);
+    expect(drawn.map(({ laterParts }) => laterParts)).toEqual([[], [], [], [], [6], [5, 6], [], [9], [8, 9, 10], [10], [], [], [3, 4, 5, 6, 7, 8, 9, 10]]);
+    expect(playLayers(frances.layers, frances.timeline, null).map(({ part, laterParts }) => [part, laterParts])).toEqual([[0, []], [1, []], [0, [1]]]);
   });
 
   it("draw the wing case's fibers once at every moment, as the bunch until the fold begins and as the case from then on", () => {
@@ -286,10 +286,10 @@ describe("the layers of a pattern as they are played", () => {
       return drawn.flatMap(meshesOf).map((each) => (isDrawn(each) ? [each.geometry.drawRange.start, each.geometry.drawRange.count, each.position.toArray(), createHash("sha256").update(placesOf(each)).digest("hex")].join() : "hidden"));
     };
     const stops = [...timeline.parts.slice(1).map(({ start_s }) => progressAt(timeline, start_s)), 1];
-    // And in the middle of the moves that a layer's own buffers follow: each of the seven of the two bodies, the rib's two, the wing case's, the whip finish's first turn and its third, and the drop on its way and as it spreads.
+    // And in the middle of the moves that a layer's own buffers follow: each of the ten of the two bodies, the rib's two, the wing case's, the whip finish's first turn and its third, and the drop on its way and as it spreads.
     const inBodies = [5, 8].flatMap((step) => {
       const { stretches } = timeline.parts.find((part) => part.step === step)!;
-      expect(stretches).toHaveLength(7);
+      expect(stretches).toHaveLength(10);
       return stretches.map(({ duration_s }, i) => startOf(step) + stretches.slice(0, i).reduce((sum, before) => sum + before.duration_s, 0) + 0.4 * duration_s);
     });
     stops.push(...[...inBodies, startOf(6) + 0.3, startOf(6) + 2.1, startOf(9) + 0.8, startOf(9) + 1.7, startOf(10) + 0.3, startOf(10) + 1.8, startOf(11) + 0.3, startOf(11) + 1.4].map((time_s) => progressAt(timeline, time_s)));
@@ -297,11 +297,11 @@ describe("the layers of a pattern as they are played", () => {
     for (const progress of [...stops].reverse()) expect(pictureAt(progress)).toEqual(first.get(progress));
   });
 
-  it("end with all 12 steps drawn, the whip finish and the head cement the last of them", () => {
-    expect(layers).toHaveLength(12);
+  it("end with all 12 steps drawn, the whip finish and the head cement the last of them, and the thread in hand", () => {
+    expect(layers).toHaveLength(13);
     expect(nymph.steps.filter((outcome) => outcome.status !== "built")).toEqual([]);
-    expect(layers.at(-2)).toMatchObject({ kind: "thread", step: 10 });
-    expect(layers.at(-1)).toMatchObject({ kind: "cement", step: 11 });
+    expect(layers.at(-3)).toMatchObject({ kind: "thread", step: 10 });
+    expect(layers.at(-2)).toMatchObject({ kind: "cement", step: 11 });
   });
 
   it("stay inside the budget at every moment: at most 90,000 triangles of fibers, with every piece of them drawn, and 130,000 in all", () => {

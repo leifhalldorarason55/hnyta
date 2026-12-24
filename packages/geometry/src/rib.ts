@@ -139,7 +139,7 @@ import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materia
 import { FALLS } from "./tieoff";
 import { sinCos, turnOf } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { add, addScaled, at3, combine, cross, distance, dot, length, normalize, orthonormalize, smooth, sub, type Vec3 } from "./vec3";
+import { add, addScaled, at3, combine, cross, distance, dot, length, normalize, orthonormalize, put3, smooth, sub, type Vec3 } from "./vec3";
 import { MAX_WIRE_SEGMENTS, PITCH_TOLERANCE, tubeAlong, WIRE_SECTIONS_PER_TURN, WIRE_SIDES, type MiddlePoint, type WireGeometry } from "./wire";
 import type { WhipFinishResult } from "./whip";
 import { FREE_MM, wireAlong, type WireTieInResult } from "./wiretie";
@@ -716,11 +716,12 @@ function frontAt(m: Winds, gone: number): Front {
   };
 }
 
-/** The middle of the whole wire: a point for each section that is wound, and for the rest straight on from there. A rib that is tied off has HELD_PIECES points more than its finished wire, and its free end bends to the way it points. */
-function lineOf(m: Winds, { on, at, way, points, left_mm }: Front): Vec3[] {
+/** The middle of the whole wire, or of what of it is from a section on, up to the last one that is wound: a point for each section that is wound, and for the rest straight on from there. A rib that is tied off has HELD_PIECES points more than its finished wire, and its free end bends to the way it points. */
+function lineOf(m: Winds, { on, at, way, points, left_mm }: Front, from = 0): Vec3[] {
   const last = m.gone.length - 1 + (m.ends ? HELD_PIECES : 0);
   let [before, before_mm] = [at, 0];
-  return Array.from({ length: last + 1 }, (_, k) => {
+  return Array.from({ length: last + 1 - from }, (_, n) => {
+    const k = from + n;
     if (k <= on) return at3(m.middles_mm, k);
     if (!m.ends) return addScaled(at, way, (left_mm * (k - on)) / (last - on));
     // After the short ones its pieces grow toward the tip, for the bend is at the root.
@@ -731,6 +732,17 @@ function lineOf(m: Winds, { on, at, way, points, left_mm }: Front): Vec3[] {
     before_mm = next_mm;
     return before;
   });
+}
+
+/**
+ * The middle of what is still free of the wire once so much of a rib is wound,
+ * from the last section that is wound on, or nothing where all of it is further
+ * than `near_mm` along the zone from `x_mm`: for whoever has to keep clear of it
+ * there while it goes round (inhand.ts, H8).
+ */
+export function freeWireAt(m: RibMotion, wind: number, x_mm: number, near_mm: number): readonly Vec3[] {
+  const front = frontAt(m, turnsWound(m, wind));
+  return Math.abs(front.at[0] - x_mm) > front.left_mm + near_mm ? [] : lineOf(m, front, front.on);
 }
 
 /**
@@ -773,7 +785,7 @@ function stoodOf(m: Omit<RibMotion, "stood">, tied: WireTieInResult, geometry: A
     const room_mm = Math.min(m.wire_mm + STANDS_OFF_MM, roomPast(clear, from) - A_HAIR_MM);
     const to = laidClear(from, normalize(sub(next, own)), long_mm, room_mm, clear, 0);
     const way = normalize(sub(to, from));
-    ways.set([-sign * way[0], way[1], way[2]], 3 * k - 3);
+    put3(ways, k - 1, [-sign * way[0], way[1], way[2]]);
     own = next;
     from = to;
   }
@@ -1103,9 +1115,11 @@ function barbulesUnder(laying: Laying, set: FiberSet): FiberSet {
 
 /** Whether a straight piece between two places beside a wire is clear of it: no part of it is nearer to the wire's middle than `least_mm`, but for rounding. */
 function passesClear(ax: number, ay: number, bx: number, by: number, least_mm: number): boolean {
-  const [dx, dy] = [bx - ax, by - ay];
+  const dx = bx - ax;
+  const dy = by - ay;
   const long2 = dx * dx + dy * dy;
   const share = long2 > 0 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / long2)) : 0;
-  const [x, y] = [ax + share * dx, ay + share * dy];
+  const x = ax + share * dx;
+  const y = ay + share * dy;
   return x * x + y * y >= least_mm * least_mm * (1 - 1e-9);
 }

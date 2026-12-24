@@ -121,9 +121,11 @@ export function drawnTightOver(wrap: WrapGeometry, liesOf: (along_mm: number, of
   const normals = Float32Array.from(wrap.normals);
   const [outerSin, outerCos] = sinCos(spread);
   for (let v = 0; v < wrap.vertexCount; v++) {
-    const [y, z] = [positions[3 * v + 1]!, positions[3 * v + 2]!];
+    const y = positions[3 * v + 1]!;
+    const z = positions[3 * v + 2]!;
     const off = Math.sqrt(y * y + z * z);
-    const [c, s] = [y / off, Math.abs(z) / off];
+    const c = y / off;
+    const s = Math.abs(z) / off;
     if (c >= outerCos) continue;
     const { rest_mm, beside_mm, over_mm } = liesOf(positions[3 * v]!, off, c);
     // The line that touches both circles, the armature's and the outermost fiber's, faces this far round from that fiber, as a cosine and a sine.

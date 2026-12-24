@@ -8,7 +8,7 @@
  */
 import { sinCos } from "./trig";
 import type { ArcSegment, Frame, LineSegment, Part, Path, PathSamples, Segment } from "./types";
-import { addScaled, combine, cross, dot, normalize, orthonormalize, scale, type Vec3 } from "./vec3";
+import { addScaled, combine, cross, dot, normalize, orthonormalize, put3, scale, type Vec3 } from "./vec3";
 
 /* ------------------------------------------------------------------ */
 /* Drawing segments                                                    */
@@ -171,7 +171,7 @@ export function makePath(
   const knots = radiusKnots.map(([, r_mm], i): readonly [number, number] => [starts_mm[joints[i]!]!, r_mm]);
 
   const startNormals = new Float64Array(3 * n);
-  const write = (i: number, normal: Vec3) => startNormals.set(normal, 3 * i);
+  const write = (i: number, normal: Vec3) => put3(startNormals, i, normal);
 
   let normal = orthonormalize(anchor.normal, evaluate(anchorSegment, 0).tangent);
   write(anchor.segment, normal);
@@ -339,10 +339,10 @@ export function samplePath(path: Path, options: SampleOptions = {}): PathSamples
       throw new Error(`segment ${index} (${path.segments[index]!.part}, ${path.segments[index]!.length_mm} mm) is too short to sample this finely: two samples would fall on ${s} mm`);
     }
     out.s_mm[at] = s;
-    out.positions.set(frame.position, 3 * at);
-    out.tangents.set(frame.tangent, 3 * at);
-    out.normals.set(frame.normal, 3 * at);
-    out.binormals.set(frame.binormal, 3 * at);
+    put3(out.positions, at, frame.position);
+    put3(out.tangents, at, frame.tangent);
+    put3(out.normals, at, frame.normal);
+    put3(out.binormals, at, frame.binormal);
     out.radii_mm[at] = radiusAlongPath(path, s);
     out.segments[at] = index;
     at += 1;

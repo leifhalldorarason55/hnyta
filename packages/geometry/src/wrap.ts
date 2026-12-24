@@ -103,6 +103,7 @@ import { checkEnds, checkProfile, materialNamed, positive } from "./surface";
 import { sinCos } from "./trig";
 import { HEX_FLATS_PER_CORNERS } from "./tube";
 import type { ArmatureGeometry, RadiusProfile, WrapGeometry } from "./types";
+import { putTriangle } from "./vec3";
 
 /** The parameters of a thread_wrap step, as the schema defines them. */
 export type ThreadWrapParams = Extract<Step, { op: "thread_wrap" }>["params"];
@@ -331,26 +332,60 @@ function hull(sections: readonly Section[]): Shape {
   return { sharp, round: radius - sharp };
 }
 
+/** How far a sample of a surface reaches at its flats. */
+const flatAt = ({ radii_mm, cornerRadii_mm }: RadiusProfile, i: number): number => (radii_mm[i]! - cornerRadii_mm[i]!) * H + cornerRadii_mm[i]!;
+
 /** The surface between two stations, which may come in either order: the hull of every section of `under` there. */
 export function restingOn(under: RadiusProfile, a: number, b: number): Shape {
-  return slidingRest(under)(a, b);
+  const radii = under.radii_mm;
+  const last = radii.length - 1;
+  const lo = Math.max(0, Math.min(a, b));
+  const hi = Math.min(1, Math.max(a, b));
+  const end = Math.floor(hi * last);
+  let widest = -1;
+  let farthest = 0;
+  for (let i = Math.ceil(lo * last); i <= end; i++) {
+    const flat = flatAt(under, i);
+    if (widest < 0 || radii[i]! > radii[widest]! || (radii[i] === radii[widest] && flat > flatAt(under, widest))) widest = i;
+    farthest = Math.max(farthest, flat);
+  }
+  return hullBetween(under, lo, hi, widest, farthest);
 }
 
 /**
- * The surface between two stations, which may come in either order, for a
- * window that never moves back: in each call, both stations are at least as
- * far toward station 1 as in the call before. It is the hull of every section
- * of `under` there, the sections at the two stations read between samples,
- * the same as hull() gives for them in that order. The samples come in at the
- * rear of the window and leave at its front, and two queues keep the ones
+ * The hull of the sections at two stations, read between samples, and of the
+ * samples between them, the same as hull() gives for all of those in that
+ * order. `widest` is the first of the samples that reaches farthest at its
+ * corners, and of those alike in that at its flats, or -1 without a sample, and
+ * `farthest` how far any of them reaches at its flats.
+ */
+function hullBetween(under: RadiusProfile, lo: number, hi: number, widest: number, farthest: number): Shape {
+  const front = sectionOf(profileRadiusAt(under, lo), cornerRadiusAt(under, lo));
+  const rear = sectionOf(profileRadiusAt(under, hi), cornerRadiusAt(under, hi));
+  let radius = Math.max(front.radius, rear.radius);
+  let flat = Math.max(front.flat, rear.flat);
+  if (widest >= 0) {
+    radius = Math.max(radius, under.radii_mm[widest]!);
+    flat = Math.max(flat, farthest);
+  }
+  if (front.radius === radius && front.flat === flat) return { sharp: front.radius - front.corner, round: front.corner };
+  if (rear.radius === radius && rear.flat === flat) return { sharp: rear.radius - rear.corner, round: rear.corner };
+  if (widest >= 0 && under.radii_mm[widest] === radius && flatAt(under, widest) === flat) return { sharp: radius - under.cornerRadii_mm[widest]!, round: under.cornerRadii_mm[widest]! };
+  const sharp = Math.min(radius, Math.max(0, (radius - flat) / (1 - H)));
+  return { sharp, round: radius - sharp };
+}
+
+/**
+ * What restingOn gives, for a window that never moves back: in each call, both
+ * stations are at least as far toward station 1 as in the call before. The samples
+ * come in at the rear of the window and leave at its front, and two queues keep the ones
  * that can still be the farthest, so sliding the window along the whole
  * profile takes time in proportion to its samples, not to their square.
  */
 function slidingRest(under: RadiusProfile): (a: number, b: number) => Shape {
   const radii = under.radii_mm;
-  const corners = under.cornerRadii_mm;
   const last = radii.length - 1;
-  const flatOf = (i: number): number => (radii[i]! - corners[i]!) * H + corners[i]!;
+  const flatOf = (i: number): number => flatAt(under, i);
   // Samples in the window that can still reach farthest, the front one farthest. `widest`: by radius, then by flat, the
   // earlier of two alike first, as hull() takes the first section that reaches farthest both ways. `farthest`: by flat.
   const widest: number[] = [];
@@ -377,20 +412,8 @@ function slidingRest(under: RadiusProfile): (a: number, b: number) => Shape {
     }
     while (widestFront < widest.length && widest[widestFront]! < first) widestFront++;
     while (farthestFront < farthest.length && farthest[farthestFront]! < first) farthestFront++;
-    const ends = [sectionOf(profileRadiusAt(under, lo), cornerRadiusAt(under, lo)), sectionOf(profileRadiusAt(under, hi), cornerRadiusAt(under, hi))];
-    let radius = Math.max(ends[0]!.radius, ends[1]!.radius);
-    let flat = Math.max(ends[0]!.flat, ends[1]!.flat);
-    const sample = widestFront < widest.length ? widest[widestFront]! : -1;
-    if (sample >= 0) {
-      radius = Math.max(radius, radii[sample]!);
-      flat = Math.max(flat, flatOf(farthest[farthestFront]!));
-    }
-    // As hull() does, with the sections in the same order: the two ends, then the samples from the front.
-    const widestEnd = ends.find((section) => section.radius === radius && section.flat === flat);
-    if (widestEnd) return { sharp: widestEnd.radius - widestEnd.corner, round: widestEnd.corner };
-    if (sample >= 0 && radii[sample] === radius && flatOf(sample) === flat) return { sharp: radii[sample]! - corners[sample]!, round: corners[sample]! };
-    const sharp = Math.min(radius, Math.max(0, (radius - flat) / (1 - H)));
-    return { sharp, round: radius - sharp };
+    const isEmpty = widestFront === widest.length;
+    return hullBetween(under, lo, hi, isEmpty ? -1 : widest[widestFront]!, isEmpty ? 0 : flatOf(farthest[farthestFront]!));
   };
 }
 
@@ -758,7 +781,8 @@ export function threadWrap(
   const sectionCount = cuts.length;
   const positions = new Float32Array(6 * sectionCount);
   const normals = new Float32Array(6 * sectionCount);
-  cuts.forEach(({ along_mm, at, normal }, k) => {
+  for (let k = 0; k < sectionCount; k++) {
+    const { along_mm, at, normal } = cuts[k]!;
     const { position: p, tangent: t, normal: nn, binormal: bb } = frameAtStation(geometry, along_mm / zone_mm);
     for (let i = 0; i < 3; i++) {
       const middle = p[i]! + at[0] * nn[i]! + at[1] * bb[i]!;
@@ -769,7 +793,7 @@ export function threadWrap(
       normals[6 * k + i] = out;
       normals[6 * k + 3 + i] = out;
     }
-  });
+  }
 
   // u counts turns: the turns made before a cross-section, over all the step's turns. A player that moves its
   // progress evenly then lays the same number of turns every second, on every pass, however long each turn is.
@@ -777,11 +801,12 @@ export function threadWrap(
   for (let r = 0; r < runs.length; r++) before[r + 1] = before[r]! + runs[r]!.count;
   const total = before[runs.length]!;
   const u = new Float32Array(2 * sectionCount);
-  cuts.forEach(({ mark }, i) => {
-    const value = i === sectionCount - 1 ? 1 : (before[mark.run]! + mark.gone) / total;
-    u[2 * i] = value;
-    u[2 * i + 1] = value;
-  });
+  for (let k = 0; k < sectionCount; k++) {
+    const { mark } = cuts[k]!;
+    const value = k === sectionCount - 1 ? 1 : (before[mark.run]! + mark.gone) / total;
+    u[2 * k] = value;
+    u[2 * k + 1] = value;
+  }
 
   const segmentCount = sectionCount - 1;
   // The most a segment moves along the axis: a sixth of the pitch, and the margin a pass's end may add on the innermost sheet.
@@ -791,7 +816,8 @@ export function threadWrap(
     // The front and rear edges of this section and the next, counter-clockwise seen from outside.
     const front = 2 * s;
     const rear = front + 1;
-    indices.set([front, front + 2, rear, rear, front + 2, rear + 2], 6 * s);
+    putTriangle(indices, 2 * s, front, front + 2, rear);
+    putTriangle(indices, 2 * s + 1, rear, front + 2, rear + 2);
   }
 
   return {

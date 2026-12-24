@@ -20,6 +20,10 @@ function only(entries: readonly PatternEntry[], file: string): PatternEntry {
 /** The layers of one kind, in their order. */
 const layersOf = <K extends SceneLayer["kind"]>(layers: readonly SceneLayer[], kind: K) => layers.filter((layer): layer is Extract<SceneLayer, { kind: K }> => layer.kind === kind);
 
+/** What the thread in hand does before some turns and after them, as the timeline has it. */
+const inHand = (move: string, duration_s: number) => ({ move, duration_s, eased: true, turns: 0, notches: 1 });
+const [REACH, OVER, REST, CUT] = [inHand("reach", 0.3), inHand("over", 0.3), inHand("rest", 0.5), inHand("cut", 0.9)];
+
 /** How far along the tying zone each vertex lies, in millimetres. */
 function xsOf(positions: Float32Array): number[] {
   return Array.from({ length: positions.length / 3 }, (_, i) => positions[3 * i]!);
@@ -127,28 +131,29 @@ describe("scenePatternOf", () => {
       expect(threads[0]!.wrap).toBe(built.wrap.geometry);
       expect(threads[0]!.step).toBe(entry.pattern.steps.indexOf(base));
       const part = timeline.parts[layers.indexOf(threads[0]!)]!;
-      expect(part.stretches).toEqual([{ move: "wind", duration_s: built.wrap.totalTurns / 5, eased: false, turns: built.wrap.totalTurns }]);
+      expect(part.stretches).toEqual([{ move: "wind", duration_s: built.wrap.totalTurns / 5, eased: false, turns: built.wrap.totalTurns }, REST]);
       // So is the whip finish, and it goes slower.
       const last = steps.find((outcome) => outcome.step === finish);
       if (last?.status !== "built" || last.kind !== "whip") throw new Error("the whip finish is built, as a whip");
       expect(threads[1]!.wrap).toBe(last.whip.geometry);
       expect(threads[1]!.step).toBe(entry.pattern.steps.indexOf(finish));
-      expect(timeline.parts[layers.indexOf(threads[1]!)]!.stretches).toEqual([{ move: "wind", duration_s: finish.params.turns! / 1.5, eased: false, turns: finish.params.turns }]);
+      expect(timeline.parts[layers.indexOf(threads[1]!)]!.stretches).toEqual([REACH, { move: "wind", duration_s: finish.params.turns! / 1.5, eased: false, turns: finish.params.turns }, CUT]);
       // The ring that marks a station lies on the turns where they are.
       const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
       const middle = (last.whip.span.from + last.whip.span.to) / 2;
       expect(threads[1]!.radiusAt(middle * L)).toBe(profileRadiusAt(last.whip.over, middle));
     });
 
-    it(`draws a layer for each built step of ${entry.file}, and no other, in the pattern's order, each with its own part of the timeline`, () => {
+    it(`draws a layer for each built step of ${entry.file}, in the pattern's order, each with its own part of the timeline, and after them the one thread in hand, of the step that starts it`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { layers, timeline, steps } = scenePatternOf(entry, content.materials);
       // A shell with fibers on it is drawn as a body of fibers, a bunch of fibers that is tied in as a tail is, and the turns of a whip finish as any other thread. A wire that is tied in is a layer of its own kind.
       const kindOf = (outcome: Extract<StepOutcome, { status: "built" }>) =>
         outcome.kind === "shell" && outcome.shell.fibers ? "body" : outcome.kind === "tie_in" ? "tail" : outcome.kind === "wire_tie_in" ? "tied_wire" : outcome.kind === "whip" ? "thread" : outcome.kind;
       const built = steps.flatMap((outcome, i) => (outcome.status === "built" ? [{ kind: kindOf(outcome), step: i, key: `${entry.file}|${outcome.step.id}` }] : []));
-      expect(layers.map(({ kind, step, key }) => ({ kind, step, key }))).toEqual(built);
-      expect(timeline.parts.map(({ step }) => step)).toEqual(layers.map(({ step }) => step));
+      const hand = { kind: "hand", step: steps.findIndex((outcome) => outcome.status === "built" && outcome.kind === "thread"), key: `${entry.file}|hand 1` };
+      expect(layers.map(({ kind, step, key }) => ({ kind, step, key }))).toEqual([...built, hand]);
+      expect(timeline.parts.map(({ step }) => step)).toEqual(built.map(({ step }) => step));
     });
 
     it(`frames ${entry.file} by the surface its last step left`, () => {
@@ -247,7 +252,9 @@ describe("scenePatternOf", () => {
     expect(tail.thread.color).toBe(base.color);
     expect(timeline.parts[layers.indexOf(tail)]!.stretches).toEqual([
       { move: "lay", duration_s: 1.2, eased: true, turns: 0 },
+      REACH,
       { move: "wind", duration_s: built.tail.wrap.totalTurns / 5, eased: false, turns: built.tail.wrap.totalTurns },
+      REST,
     ]);
     // The ring that marks a station lies on the turns where they are.
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
@@ -274,10 +281,13 @@ describe("scenePatternOf", () => {
       const part = timeline.parts[layers.indexOf(drawn)]!;
       expect(part.stretches).toEqual([
         { move: "lay", duration_s: 1.2, eased: true, turns: 0 },
+        REACH,
         { move: "bind", duration_s: 1, eased: false, turns: 5 },
         { move: "lead", duration_s: led / 5, eased: false, turns: led },
+        REST,
         { move: "take", duration_s: 0.6, eased: true, turns: 0 },
         { move: "grow", duration_s: turns * 0.6, eased: false, turns },
+        OVER,
         { move: "tie", duration_s: expect.closeTo(0.9, 12), eased: false, turns: 3 },
         { move: "trim", duration_s: 0.6, eased: true, turns: 0 },
       ]);
@@ -382,8 +392,8 @@ describe("scenePatternOf", () => {
       expect(scene.steps.map(({ status }) => status)).toEqual(Array(7).fill("built"));
       return { ties: Object.keys(layersOf(scene.layers, "body")[0]!.ties ?? {}), moves: scene.timeline.parts.at(-1)!.stretches.map(({ move }) => move) };
     };
-    expect(bodyAfter(abdomen.params.from)).toEqual({ ties: ["off"], moves: ["grow", "tie"] });
-    expect(bodyAfter(0.8)).toEqual({ ties: ["hold", "strand", "off"], moves: ["lay", "bind", "lead", "take", "grow", "tie", "trim"] });
+    expect(bodyAfter(abdomen.params.from)).toEqual({ ties: ["off"], moves: ["ahead", "grow", "over", "tie", "hang"] });
+    expect(bodyAfter(0.8)).toEqual({ ties: ["hold", "strand", "off"], moves: ["ahead", "lay", "reach", "bind", "lead", "rest", "take", "grow", "over", "tie", "trim"] });
   });
 
   it("presses the fibers of a body down with the turns that tie it off, as the runner does, before a later step has them, and draws a body with no thread in hand as it was drawn before", () => {
@@ -426,7 +436,7 @@ describe("scenePatternOf", () => {
     expect(bunch!.held_mm).toEqual(built.tieIn.held_mm);
     expect(bunch!.thread.wrap).toBe(built.tieIn.wrap.geometry);
     expect(bunch!.thread.color).toBe(tail!.thread.color);
-    expect(timeline.parts[layers.indexOf(bunch!)]!.stretches.map(({ move }) => move)).toEqual(["lay", "wind"]);
+    expect(timeline.parts[layers.indexOf(bunch!)]!.stretches.map(({ move }) => move)).toEqual(["lay", "reach", "wind", "rest"]);
     // The wing case folds the bunch. Each body's own step presses its fibers first, where it is tied off. Then the rib lays down those of the abdomen, and the wing case and the whip finish press the herl. The tail stays as it is.
     expect(steps[9]).toMatchObject({ status: "built", kind: "wing_case", folds: 7 });
     expect([bunch, ...layersOf(layers, "body")].map((layer) => layer!.changedBy)).toEqual([[9], [5, 6], [8, 9, 10]]);
@@ -449,6 +459,7 @@ describe("scenePatternOf", () => {
     expect(wing.span_mm).toEqual([built.wingCase.span.from * L, built.wingCase.span.to * L]);
     expect(timeline.parts[layers.indexOf(wing)]!.stretches).toEqual([
       { move: "fold", duration_s: 1.5, eased: true, turns: 0 },
+      OVER,
       { move: "tie", duration_s: built.wingCase.wrap.totalTurns * 0.3, eased: false, turns: built.wingCase.wrap.totalTurns },
       { move: "set", duration_s: 1, eased: true, turns: 0 },
     ]);
@@ -484,7 +495,7 @@ describe("scenePatternOf", () => {
     for (const { look } of [wire, rib]) expect(look).toEqual({ color: copper.pbr.color, metalness: copper.pbr.metalness, roughness: copper.pbr.roughness });
     // The rib takes the wire's free end, so that step's layer goes by it, and so does the abdomen's, once it is tied off.
     expect([wire.changedBy, abdomen.changedBy]).toEqual([[6], [5, 6]]);
-    expect(timeline.parts[layers.indexOf(rib)]!.stretches.map(({ move }) => move)).toEqual(["take", "wind", "tie", "break"]);
+    expect(timeline.parts[layers.indexOf(rib)]!.stretches.map(({ move }) => move)).toEqual(["take", "wind", "over", "tie", "break"]);
     // Its turns of thread are the runner's own, in the thread's colour, and X-ray sees through all of them.
     const thread = content.materials[built.off!.wrap.material]!;
     expect(rib.thread).toMatchObject({ kind: "thread", key: rib.key, step: 6, color: thread.kind === "thread" ? thread.color : "", covers: [[0, 1]] });
@@ -531,7 +542,7 @@ describe("scenePatternOf", () => {
     const entry = only(without.patterns, "old-nymph.json");
     if (!entry.ok) throw new Error("expected the pattern to load");
     const { steps, layers } = scenePatternOf(entry, without.materials);
-    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "tail", "tied_wire", "body", "rib", "tail", "body", "wing_case", "thread", "cement"]);
+    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "tail", "tied_wire", "body", "rib", "tail", "body", "wing_case", "thread", "cement", "hand"]);
     const bead = steps[0]!;
     const base = steps[1]!;
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the bead is built, as a bead");
@@ -551,7 +562,7 @@ describe("scenePatternOf", () => {
 
   it("draws no bead and no wire on the Red Frances, and moves none of its steps", () => {
     const { layers, steps } = scenePatternOf(loaded("red-frances-tube.json"), content.materials);
-    expect(layers.map(({ kind }) => kind)).toEqual(["thread", "thread"]);
+    expect(layers.map(({ kind }) => kind)).toEqual(["thread", "thread", "hand"]);
     for (const outcome of steps) expect("seated" in outcome, outcome.step.id).toBe(false);
   });
 });

@@ -54,7 +54,9 @@ function fromItsCap({ indices, sides, segmentCount }: WireGeometry): { readonly 
  * where it stops the rib's own first cap closes it.
  *
  * The tail's fibers come into sight by getting wider, and the wire does as
- * they do, by getting thicker from its middle line out.
+ * they do, by getting thicker from its middle line out. Its two flat ends keep
+ * their width all the while, so before it is brought, while its step's thread is
+ * still taken ahead, it is not drawn at all.
  */
 export function makeTiedWire(layer: SceneTiedWire, sky: Texture | null): DrawnTiedWire {
   const { wire, leavesAt, held_mm } = layer;
@@ -75,7 +77,7 @@ export function makeTiedWire(layer: SceneTiedWire, sky: Texture | null): DrawnTi
     show: (reveal, later = {}) => {
       const laid = reveal.bring ?? 1;
       thread.show(reveal);
-      mesh.visible = thread.mesh.visible;
+      mesh.visible = thread.mesh.visible && laid > 0;
       mesh.position.set(...heldAt(held_mm, laid));
       thinner.value = radius_mm * (1 - wideAt(laid));
       geometry.setDrawRange(0, isOn(later) ? upTo(leavesAt) : indices.length);

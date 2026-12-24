@@ -62,7 +62,7 @@ function open(pattern: PatternJson, materials: unknown = LIBRARY) {
   camera.position.set(x, y, z - fitDistance(box, SIDE_VIEW, FOV_DEG, WIDTH / HEIGHT));
   camera.lookAt(x, y, z);
   camera.updateMatrixWorld();
-  const renderer = { getDrawingBufferSize: (size: Vector2) => size.set(WIDTH, HEIGHT) } as unknown as WebGLRenderer;
+  const renderer = { getDrawingBufferSize: (size: Vector2) => size.set(WIDTH, HEIGHT), getPixelRatio: () => 2 } as unknown as WebGLRenderer;
   /** Every mesh of a layer. */
   const meshes = drawn.map(({ mesh }) => {
     const all: Mesh[] = [];
@@ -137,7 +137,10 @@ describe.each(FLIES)("$file", ({ json }) => {
     expect(steps.flatMap((outcome) => (outcome.status === "refused" ? [`${outcome.step.id}: ${outcome.reason}`] : []))).toEqual([]);
     const built = steps.flatMap(({ status }, step) => (status === "built" ? [step] : []));
     expect(built.length).toBeGreaterThan(0);
-    expect(layers.map(({ step }) => step)).toEqual(built);
+    // And the thread in hand, after them all.
+    const own = layers.filter(({ kind }) => kind !== "hand");
+    expect(own.map(({ step }) => step)).toEqual(built);
+    expect(layers.slice(own.length).map(({ kind }) => kind)).toEqual(["hand"]);
     expect(timeline.parts).toHaveLength(built.length);
   });
 
@@ -149,7 +152,8 @@ describe.each(FLIES)("$file", ({ json }) => {
     const jumps = moments.map((_, i) => (29 * i) % moments.length);
     expect(new Set(jumps).size).toBe(moments.length);
     for (const i of jumps) expect(others(inTurn[i]!, second.at(moments[i]!, view)), `at ${moments[i]}`).toEqual([]);
-  });
+    // Every buffer of the fly at 72 moments, three times over: it takes near the usual limit of 5 seconds by itself.
+  }, 30_000);
 
   it("is the plain fly again when X-ray is switched off, at every moment: the same is handed to the scene, and each mesh wears the same material, in the same place of the order, and is seen or not as before", () => {
     const { at, wearing, timeline } = open(json);
@@ -165,7 +169,7 @@ describe.each(FLIES)("$file", ({ json }) => {
         expect([renderOrder, visible]).toEqual([wore[i]!.renderOrder, wore[i]!.visible]);
       });
     }
-  });
+  }, 30_000);
 
   it("has its bare armature drawn before all else, so that where two surfaces lie at one depth the same one is seen each time", () => {
     const { armature, drawn } = open(json);
@@ -177,17 +181,18 @@ describe.each(FLIES)("$file", ({ json }) => {
     for (const { mesh } of drawn) mesh.traverse((each) => expect(each.renderOrder).toBeGreaterThan(order));
   });
 
-  it("with another seed, is the same but for its fibers", () => {
+  it("with another seed, is the same but for its fibers, and the thread between the steps where that lies on them", () => {
     const [first, second] = [open(json), open({ ...json, seed: json.seed + 1 })];
     const [a, b] = [first.at(1), second.at(1)];
     const step = (name: string) => first.layers[Number(name.split(" ")[0])]!.kind;
     // How far the tail and the legs reach is part of the view, and so of what stands still.
     const changed = others(a, b).filter((name) => name !== "still");
     for (const name of changed) {
-      expect(["tail", "body", "wing_case"], name).toContain(step(name));
-      expect(name, name).not.toMatch(/^\d+ 0 /);
+      expect(["tail", "body", "wing_case", "hand"], name).toContain(step(name));
+      if (step(name) !== "hand") expect(name, name).not.toMatch(/^\d+ 0 /);
     }
-    expect(new Set(changed.map(step))).toEqual(new Set(first.layers.map(({ kind }) => kind).filter((kind) => ["tail", "body", "wing_case"].includes(kind))));
+    const fibers = first.layers.map(({ kind }) => kind).filter((kind) => ["tail", "body", "wing_case"].includes(kind));
+    expect(new Set(changed.map(step))).toEqual(new Set(fibers.length > 0 ? [...fibers, "hand"] : []));
   });
 
   it("is the same with other ids for its materials, in another order, and with another id and name of its own", () => {
@@ -198,7 +203,7 @@ describe.each(FLIES)("$file", ({ json }) => {
     const materials = { ...LIBRARY, materials: Object.fromEntries(ids.map((id) => [renamed.get(id)!, LIBRARY.materials[id]])) };
     const [first, second] = [open(json), open({ ...json, ...{ id: "another", name: { en: "Another", is: "Annað" } }, steps }, materials)];
     for (const progress of momentsOf(first.timeline)) expect(others(first.at(progress), second.at(progress))).toEqual([]);
-  });
+  }, 30_000);
 
   it("is the same with its materials' colours written as #rgb and as #rrggbb, both of which the schema takes", () => {
     /** The library with every colour cut down to three digits, each of them written so many times. */
@@ -208,12 +213,13 @@ describe.each(FLIES)("$file", ({ json }) => {
     for (const progress of [0.5, 1]) expect(others(short.at(progress), long.at(progress))).toEqual([]);
   });
 
-  it("is the same with other ids for its steps, but for the fibers, whose seeds follow them", () => {
+  it("is the same with other ids for its steps, but for the fibers, whose seeds follow them, and the thread between the steps where that lies on those", () => {
     // A wing case names the step whose fibers it folds, and a head cement the one whose turns it goes on.
     const again = (named: unknown) => `step_${json.steps.findIndex(({ id }) => id === named)}`;
     const steps = json.steps.map((step, i) => ({ ...step, id: `step_${i}`, params: { ...step.params, ...("tieIn" in step.params && { tieIn: again(step.params.tieIn) }), ...("on" in step.params && { on: again(step.params.on) }) } }));
     const [first, second] = [open(json), open({ ...json, steps })];
-    const changed = others(first.at(1), second.at(1)).filter((name) => name !== "still");
+    const hand = `${first.layers.findIndex(({ kind }) => kind === "hand")} `;
+    const changed = others(first.at(1), second.at(1)).filter((name) => name !== "still" && !name.startsWith(hand));
     for (const name of changed) expect(name).not.toMatch(/^\d+ 0 /);
     expect(second.steps.map(({ status }) => status)).toEqual(first.steps.map(({ status }) => status));
   });

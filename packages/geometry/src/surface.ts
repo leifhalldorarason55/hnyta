@@ -98,9 +98,11 @@ export const isRoundAt = (surface: RadiusProfile, sample: number): boolean => !(
  */
 export function highestBetween(profile: Pick<RadiusProfile, "radii_mm">, from: number, to: number): number {
   if (from === to) return profileRadiusAt(profile, from);
-  const last = profile.radii_mm.length - 1;
+  const { radii_mm } = profile;
+  const last = radii_mm.length - 1;
+  const end = Math.min(last, Math.floor(to * last));
   let highest = Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
-  for (let i = Math.max(0, Math.ceil(from * last)); i <= Math.min(last, Math.floor(to * last)); i++) highest = Math.max(highest, profile.radii_mm[i]!);
+  for (let i = Math.max(0, Math.ceil(from * last)); i <= end; i++) highest = Math.max(highest, radii_mm[i]!);
   return highest;
 }
 

@@ -60,6 +60,10 @@ export function randomFrom(seed: number): () => number {
   let counter = seed | 0;
   return () => {
     counter = (counter + GOLDEN) | 0;
-    return mix(counter) / 0x100000000;
+    // mix, written out: a fly asks for 150,000 numbers, and this is the quicker way to give them.
+    let h = counter;
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    return ((h ^ (h >>> 16)) >>> 0) / 0x100000000;
   };
 }

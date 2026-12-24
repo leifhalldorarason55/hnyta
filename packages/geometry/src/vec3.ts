@@ -10,6 +10,20 @@ export type Vec3 = readonly [x: number, y: number, z: number];
 /** The `k`th of the points or the ways that a buffer holds, three numbers each. */
 export const at3 = (values: ArrayLike<number>, k: number): Vec3 => [values[3 * k]!, values[3 * k + 1]!, values[3 * k + 2]!];
 
+/** Writes a point or a way into a buffer as its `k`th, where at3 reads it. A buffer's own `set` is made for long lists, and takes much longer over three numbers. */
+export function put3(values: Float32Array | Float64Array, k: number, at: Vec3): void {
+  values[3 * k] = at[0];
+  values[3 * k + 1] = at[1];
+  values[3 * k + 2] = at[2];
+}
+
+/** Writes the corners of a triangle into a mesh's indices as its `k`th, in the same way. */
+export function putTriangle(indices: Uint32Array, k: number, a: number, b: number, c: number): void {
+  indices[3 * k] = a;
+  indices[3 * k + 1] = b;
+  indices[3 * k + 2] = c;
+}
+
 /** From 0 to 1, gently at both ends. */
 export const smooth = (t: number): number => {
   const s = Math.min(1, Math.max(0, t));
@@ -44,7 +58,15 @@ export function normalize(a: Vec3): Vec3 {
   return [a[0] / l, a[1] / l, a[2] / l];
 }
 
+const UP: Vec3 = [0, 1, 0];
+const ASIDE: Vec3 = [0, 0, 1];
+
+/** A unit vector square to the unit vector `t`: as near to straight up as can be, or to straight aside where `t` itself goes nearly up or down. */
+export const squareTo = (t: Vec3): Vec3 => orthonormalize(Math.abs(t[1]) < 0.9 ? UP : ASIDE, t);
+
 /** Removes from `v` its component along the unit vector `t`, then normalizes. */
 export function orthonormalize(v: Vec3, t: Vec3): Vec3 {
-  return normalize(addScaled(v, t, -dot(v, t)));
+  // Worked out here and not with the helpers above: it is asked for every barbule of a fly.
+  const along = -(v[0] * t[0] + v[1] * t[1] + v[2] * t[2]);
+  return normalize([v[0] + t[0] * along, v[1] + t[1] * along, v[2] + t[2] * along]);
 }

@@ -60,7 +60,7 @@
  *   far out as the highest of the two there, over the turn's own width and
  *   within half a piece of it to either side (ridge.ts, asked), also where the
  *   wire is thinner than that, on a thick body. From one place it touches to the
- *   next the thread runs straight (hold.ts, pulledTight). So the turns are
+ *   next the thread runs straight (tight.ts, pulledTight). So the turns are
  *   level on top and stand out in a low ridge over the wire: on the nymph they
  *   reach 0.65 mm from the axis all round, and up to 0.785 under the hook. They
  *   are cut into about FINER times as many pieces as a body's, for the wire is
@@ -91,12 +91,12 @@
 import type { MaterialLibrary } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
 import { materialOf, UNDERSIDE_COS } from "./bind";
-import { pulledTight } from "./hold";
 import type { RibResult } from "./rib";
 import { asked, drawnOut, waysOf } from "./ridge";
 import { heldClear, type KeepOut } from "./seating";
 import type { ShellResult } from "./shell";
 import { highestBetween, isRoundAt, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
+import { pulledTight } from "./tight";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { at3, combine, type Vec3 } from "./vec3";
 import { WHIP_SECTION, whipFinish, type WhipFinishResult } from "./whip";
@@ -250,7 +250,10 @@ export function ribBandAt(
 }
 
 /** How far from the axis a ball reaches in one direction across the armature, a cosine and a sine from the top, over the stretch along it from `front` to `rear`: 0 where it is not there. */
-function ballReach([x, y, z]: Vec3, radius_mm: number, front: number, rear: number, c: number, s: number): number {
+function ballReach(ball: Vec3, radius_mm: number, front: number, rear: number, c: number, s: number): number {
+  const x = ball[0];
+  const y = ball[1];
+  const z = ball[2];
   const on_mm = y * c + z * s;
   if (!(on_mm > 0)) return 0;
   const aside_mm = z * c - y * s;
@@ -279,12 +282,17 @@ export function tiedOver(band: WhipFinishResult, { motion, over, low = over }: P
     const near = asked(ways, k);
     // How near to its own way something lies that is no further round than halfway to the next section, as a cosine: a wire there that is thinner than half a piece would slip through between the ways asked.
     const nearest = near.reduce((least, [y, z]) => Math.min(least, c * y + s * z), 1);
-    return balls.reduce((most, ball) => {
-      const [, y, z] = ball;
+    let height_mm = level_mm;
+    for (const ball of balls) {
+      // It is nowhere over this stretch.
+      if (Math.max(0, from - ball[0], ball[0] - to) >= wire_mm) continue;
+      for (const way of near) height_mm = Math.max(height_mm, ballReach(ball, wire_mm, from, to, way[0], way[1]));
+      const y = ball[1];
+      const z = ball[2];
       const off = Math.sqrt(y * y + z * z);
-      const toward = y * c + z * s >= nearest * off ? [...near, [y / off, z / off] as const] : near;
-      return toward.reduce((height_mm, [cos, sin]) => Math.max(height_mm, ballReach(ball, wire_mm, from, to, cos, sin)), most);
-    }, level_mm);
+      if (y * c + z * s >= nearest * off) height_mm = Math.max(height_mm, ballReach(ball, wire_mm, from, to, y / off, z / off));
+    }
+    return height_mm;
   });
   const tight_mm = pulledTight(heights_mm, level.segmentCount / turns);
   const drawn = drawnOut(level, ways, 1, () => level_mm, tight_mm);

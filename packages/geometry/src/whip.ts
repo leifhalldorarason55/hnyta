@@ -78,8 +78,8 @@
  *   to its hole, nothing stands up right beside the band, and its front wall
  *   stands free. The library's bead is countersunk.
  * - The knot itself, the thread's end drawn in under its own turns, is out of
- *   sight, and is not made. Nor is the thread cut. The cement is a step of its
- *   own (cement.ts).
+ *   sight, and is not made. The thread in hand is cut after it (inhand.ts, H11).
+ *   The cement is a step of its own (cement.ts).
  * - A band over the middle of a wing case, behind the turns that tie it down,
  *   holds nothing of it: the case and its legs pass outside of the thread. One
  *   that ends just in front of the groove the legs come up in leaves the legs
@@ -106,7 +106,7 @@ import { figure, shown } from "./shown";
 import { checkProfile, positive, sampleAtOrAfter, sampleAtOrBefore, WALL_MM } from "./surface";
 import { turnOf } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { smooth } from "./vec3";
+import { putTriangle, smooth } from "./vec3";
 import { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, onceRound, restingOn, ringed, type Shape, type ThreadWrapResult } from "./wrap";
 
 /** The parameters of a whip_finish step, as the schema defines them. */
@@ -351,7 +351,10 @@ export function whipFinish(
     const top_mm = topAt(wound);
     const onFront = front === front_mm ? inFront : undefined;
     const onRear = rear === rear_mm ? behind : undefined;
-    ACROSS.forEach(([across, lower, leans], v) => put(v + 1, front + (rear - front) * across, lies.sharp, top_mm - lower * thickness_mm, leans * ((leans < 0 ? onFront : onRear)?.steep ?? 1)));
+    for (let v = 0; v < ACROSS.length; v++) {
+      const [across, lower, leans] = ACROSS[v]!;
+      put(v + 1, front + (rear - front) * across, lies.sharp, top_mm - lower * thickness_mm, leans * ((leans < 0 ? onFront : onRear)?.steep ?? 1));
+    }
     /** The wall at an edge, straight in to the surface before the step. An edge that goes on past the band is written again, where it ends. */
     const wall = (foot: number, edge: number, x: number, faces: 1 | -1, on: Beyond | undefined): void => {
       const corner_mm = cornerRadiusAt(under, x / zone_mm);
@@ -365,10 +368,11 @@ export function whipFinish(
   const indices = new Uint32Array(6 * (WHIP_SECTION - 1) * segmentCount);
   for (let k = 0, i = 0; k < segmentCount; k++) {
     // From the front foot to the rear one, counter-clockwise seen from outside, as a ribbon of thread is (wrap.ts).
-    for (let v = 0; v + 1 < WHIP_SECTION; v++, i += 6) {
+    for (let v = 0; v + 1 < WHIP_SECTION; v++, i += 2) {
       const a = WHIP_SECTION * k + v;
       const b = a + WHIP_SECTION;
-      indices.set([a, b, a + 1, a + 1, b, b + 1], i);
+      putTriangle(indices, i, a, b, a + 1);
+      putTriangle(indices, i + 1, a + 1, b, b + 1);
     }
   }
   let over = ringed(under, sampleAtOrBefore(from, last), sampleAtOrAfter(to, last), { sharp: lies.sharp, round: lies.round + thickness_mm });
@@ -414,25 +418,29 @@ export function pressedByTurns(by: Band, bundle: FiberBundle, wound: number): Fi
   const press = (set: FiberSet, flue: boolean): FiberSet => {
     const { starts, positions: before, radii_mm } = set;
     let positions = before;
+    // With all of the turns on, the thread has come over everything, and its rear edge is the band's all the way round.
+    const allOn = !(wound < by.turns);
+    const lastRear = rearEdgeAt(by, 0, wound, LEAD);
     const offAt = (p: number): number => Math.sqrt(before[3 * p + 1]! * before[3 * p + 1]! + before[3 * p + 2]! * before[3 * p + 2]!);
+    /** Whether a point is caught at the front edge if it is in front of that: the tip of a barbule that stands behind the edge is. */
+    const isCaught = (first: number): boolean => flue && before[3 * first]! >= front;
+    /** Whether any of the points from `first` up to `end` is near the turns. Most fibers are nowhere near. */
+    const isNear = (first: number, end: number): boolean => {
+      for (let p = first; p < end; p++) if (before[3 * p]! < rearmost + REACH_MM && (isCaught(first) || before[3 * p]! > front - REACH_MM)) return true;
+      return false;
+    };
     /** Presses the points from `first` up to `end`, all of them together. */
     const lower = (first: number, end: number): void => {
-      // The tip of a barbule that stands behind the front edge is caught at that edge.
-      const caught = flue && before[3 * first]! >= front;
-      // Most fibers are nowhere near.
-      let near = false;
-      for (let p = first; p < end && !near; p++) near = before[3 * p]! < rearmost + REACH_MM && (caught || before[3 * p]! > front - REACH_MM);
-      if (!near) return;
+      const caught = isCaught(first);
       const alongAt = (p: number): number => (caught ? Math.max(front + radii_mm[p]!, before[3 * p]!) : before[3 * p]!);
-      // With all of the turns on, the thread has come over everything, and its rear edge is the band's all the way round.
-      let passes = wound < by.turns ? 1 : 0;
+      let passes = allOn ? 0 : 1;
       for (let p = first; p < end && passes > 0; p++) {
         const x = alongAt(p);
         if (x > front - REACH_MM && x < rearmost + REACH_MM) passes = Math.min(passes, passesAt(before[3 * p + 1]!, before[3 * p + 2]!));
       }
       const share = comesDown(passes, wound, LEAD);
       if (!(share > 0)) return;
-      const rear = rearEdgeAt(by, passes, wound, LEAD);
+      const rear = allOn ? lastRear : rearEdgeAt(by, passes, wound, LEAD);
       const besideOf = (x: number): number => Math.max(0, front - x, x - rear);
       for (let p = first; p < end; p++) {
         let x = alongAt(p);
@@ -452,8 +460,10 @@ export function pressedByTurns(by: Band, bundle: FiberBundle, wound: number): Fi
       }
     };
     for (let f = 0; f < set.fiberCount; f++) {
-      if (flue) lower(starts[f]!, starts[f + 1]!);
-      else for (let p = starts[f]!; p < starts[f + 1]!; p++) lower(p, p + 1);
+      const first = starts[f]!;
+      const end = starts[f + 1]!;
+      if (flue && isNear(first, end)) lower(first, end);
+      for (let p = first; p < end && !flue; p++) if (isNear(p, p + 1)) lower(p, p + 1);
     }
     return positions === before ? set : { ...set, positions };
   };
