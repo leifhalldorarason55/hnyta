@@ -242,10 +242,10 @@ Outline only. Turn each line into tasks when you reach it.
   - the Red Frances's two drawn steps show their thread under the heading as well, so its view is 20 points lower than it was. Its texts are as they were, one line each;
   - the list behind the Steps button still shows no material for the wing case and the whip finish. Only the step being tied does.
 
-  What the texts say and the animation does not show yet. Each is a tier's own move, and no hand or tool is drawn in any step (`docs/DECISIONS.md`, open item 1):
+  What the texts say and the animation does not show yet. Each is a tier's own move, and no hand or tool is drawn in any step yet. The owner has said since that they are to be animated tools (`docs/DECISIONS.md`, open item 1):
   - step 1: the hook held in the fingers while the bead goes on, and clamped after;
   - step 2: the lead wire broken off at both ends of the coil. The coil has clean ends from its first turn;
-  - step 3 and every step after it: the thread that hangs from the hook to the bobbin. No thread in hand is drawn, and no text names the bobbin, though it is what lets the thread hang. Whether the text is to say "let the bobbin hang" goes with open item 1;
+  - step 3 and every step after it: the thread that hangs from the hook to the bobbin. No thread in hand is drawn, and no text names the bobbin, though it is what lets the thread hang. The text can say "let the bobbin hang" once one is drawn;
   - step 3: the hand that holds the loose end. The cut is shown, the scissors are not;
   - step 4: the fibers cut from the feather and pinched on top, and the butts cut off. They come as short as the turns that bind them. The thread hangs where the base ends, and the 5 turns are wound toward that place from 0.75 mm in front of it. How the thread gets there is not shown, and the text gives the turns no order;
   - step 5: the wire cut from its spool, and the thread wound forward from the bend to the lead before it binds the wire. It is the one long way the thread makes out of sight;
@@ -254,7 +254,7 @@ Outline only. Turn each line into tasks when you reach it.
   - step 8: the butts cut off, as in step 4;
   - step 9: the brittle tips of the herls cut away before they are tied in;
   - step 10: the fingers that pull the fibers tight, part the tips and stroke them back;
-  - step 11: the knot itself, which is the thread's end drawn under its own turns, and the thread cut. Only the 4 turns are shown, from the bead back. One line cannot teach a beginner this knot, and how hands and tools are taught is open item 1;
+  - step 11: the knot itself, which is the thread's end drawn under its own turns, and the thread cut. Only the 4 turns are shown, from the bead back. One line cannot teach a beginner this knot. It is to be shown with an animated tool (open item 1);
   - step 12: the needle that brings the drop, and the drying.
 
   For the tier who reviews the Icelandic. All of it is a draft. One word stands for one thing in the texts and in the app's names, and these are the choices:
@@ -284,6 +284,7 @@ Outline only. Turn each line into tasks when you reach it.
   - The thread's way from one step to the next. It is shown inside a body's step alone, and there the turns that tie the body off do not start where the thread led ahead has ended, on top, but under the hook as a whip finish does.
   - The thread led ahead beside the end of a coil in two cases: where a thread base covers the coil it stands up to 0.5 mm clear just past its end, and where a wire is bound right up against the coil it goes through the wire's turns. All of it is under the finished body. No pattern in `content/` has either.
   - The name of the move on the screen. A body's step has seven, and which one is going on is only in what the slider tells a screen reader. Whether to show it beside the slider is the owner's to say.
+- **Teaching the technique.** The owner asked on 2026-12-24 for the technique of tying to be shown in detail, "like where start the thread and where to stop", with its tips and tricks, and answered open item 1 with "Animated tools" (`docs/DECISIONS.md`). In this order, each a change of its own: the end of the rib tied off and broken away; the thread in hand, which hangs from the hook where the tier left it and goes along as it winds; the nymph's steps brought in line with how the reference video ties them; the other ends that are cut or broken off; the tools; and a tip and a usual mistake beside a step.
 - **Player.** The statechart, step playback with looping, next, back, repeat, pause, speed and scrub, the step text panel, X-ray, and keyboard or page-turner control. Tasks 5, 7 and 12 brought part of this to the app without a statechart: the steps in order, next, back, pause, scrub, and the step's text (`docs/ARCHITECTURE.md`, section 8). Since then a step also loops until the tier moves on. Part 1 of the rest is built too: four playback speeds, a button that replays the step from its beginning, and a page-turner's keys. They were checked in Chromium only, with a keyboard's keys: no real page-turner or pedal, no Safari and no Firefox was tried. X-ray is built as well, as part 2: a button over the 3D view draws the bead, the bodies and the turns of thread that cover something as thin films, at every step, and leaves the playing as it is. In Chromium with software drawing, on both flies, the plain pictures are the same as before it, pixel by pixel but for a few at the end of a whip finish (`docs/DECISIONS.md`), also after switching it on and off. No phone was tried, so how fast it is there, how long the first fly takes to show (in software drawing 0.8 seconds longer than before, because it is drawn once in X-ray first), and whether the films read in daylight are open. For a tier to judge: the piece of the loose end that the first turns hold is thicker than the thread, so it stands through the glass turns and can look as if it lay on them, and the dark thread that binds the tail and the wire is hardly seen over the dark thread base. On a wide screen and on the smallest phone the tips of the wing case pass under the button for half of that step. The cutaway that stood here was dropped: the owner said on 2026-12-23 that it is not necessary. Still to do here: the statechart, whose library is a provisional item to ask about first. Done when all twelve steps play and advance, and X-ray toggles without disturbing playback.
 - **Red Frances on a tube.** `dubbing_body` and `hackle_palmer`, and the trailing hook drawn behind the tube.
 - **Voice.** On-device keyword spotting wired to the same events as the buttons, with a listening toggle and a confirmation sound. The report's target: at least 90 percent of 50 spoken commands recognized at about one metre in kitchen noise, and fewer than two false triggers in ten minutes of background talk.
@@ -292,4 +293,4 @@ Outline only. Turn each line into tasks when you reach it.
 
 ## Not scheduled
 
-Technique teaching, generated step text, Icelandic voice commands, payments, gear lists, and more patterns.
+Generated step text, Icelandic voice commands, payments, gear lists, and more patterns.
