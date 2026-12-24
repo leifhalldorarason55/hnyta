@@ -39,16 +39,8 @@
  *   ends with its edge where the body ends. There the body is tied off
  *   (tieoff.ts). G1 and G3 leave it a quarter of the body at the least, so there
  *   is always room for a turn that climbs more than the thread is wide.
- * - G5. The thread is pulled tight. Each place of it is as far from the axis as
- *   what is under it there: the fibers, one by one, a wire that is tied in under
- *   the hook, or the end of a rib there with the thread round it, a bunch on top,
- *   the turns of a coil, and else the armature with what goes all round it. From
- *   one of those to the next it runs straight (pulledTight). A coil that nothing lies on yet is taken as its wire really
- *   lies (wire.ts, coilReach), and not as high as its crests all the way to its
- *   end: with that, an open turn that crossed the end of the nymph's lead stood
- *   off below the hook in a loop.
- *   What the thread lies on is read over its own width, and never past its own
- *   two ends, where there may be a bead.
+ * - G5. The thread is pulled tight, over the held fibers, one by one, and over
+ *   what was there: tight.ts has how.
  *
  * WHAT IT LEAVES
  * The thread's `over` is round, and what the body is wound on: the surface one
@@ -67,25 +59,20 @@
  * as one step may have.
  */
 import type { MaterialLibrary } from "@hnyta/schema";
-import { BIND_PITCH, BIND_TURNS, isWithin, materialOf, roundUnder, sideBySide, UNDERSIDE_COS } from "./bind";
+import { BIND_PITCH, BIND_TURNS, isWithin, materialOf, sideBySide } from "./bind";
 import { FIBER_TIP, ownShade, roomFor, shadeAt, type FiberBand, type FiberSet } from "./fibers";
 import { TIERS_SIDE } from "./front";
 import { childSeed, randomFrom } from "./seed";
-import { highestBetween, sampleAtOrAfter, sampleAtOrBefore, whereOver } from "./surface";
+import { highestBetween, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import type { TieInResult } from "./tiein";
+import { circleReach, layTight, OPEN_PITCH, underSection, type Found, type TightWay } from "./tight";
 import { DEG_TO_RAD, sinCos } from "./trig";
-import type { ArmatureGeometry, RadiusProfile, WrapGeometry } from "./types";
-import { coilReach, type WireWrapResult } from "./wire";
-import { MAX_WRAP_SEGMENTS, type ThreadWrapResult } from "./wrap";
-
-/** How far apart the turns of the thread that is led ahead are, in widths of it (G4). */
-export const OPEN_PITCH = 8;
+import type { ArmatureGeometry, RadiusProfile } from "./types";
+import { put3 } from "./vec3";
+import type { ThreadWrapResult } from "./wrap";
 
 /** How far to either side of the middle of the tier's side the held fibers lie, in degrees (G2). */
 const WITHIN_DEG = 45;
-
-/** A height at each sample of a profile. */
-type Heights = Pick<RadiusProfile, "radii_mm">;
 
 /** How thick a fiber is under the thread, as a share of what it is (G2), and how many pieces it is drawn in. */
 const PRESSED = 0.5;
@@ -104,27 +91,7 @@ const TIPS_ALONG = 0.05;
 /** The depth of the fibers in the outer layer, and in those under it. */
 const DEPTHS: readonly [outer: number, under: number] = [0.2, 0.6];
 
-/** The fewest cross-sections one turn of the thread has, and how many places it is pulled tight at for each of them. */
-const LEAST_SECTIONS = 32;
-const PLACES = 3;
-
 const TWO_PI = 2 * Math.PI;
-
-/** What is there where a body is tied in, as the step runner keeps it (stack.ts). */
-export interface Found {
-  /** The surface, as high all the way round as its highest. */
-  readonly surface: RadiusProfile;
-  /** How high it is on top of the armature: without what is tied in under the hook. */
-  readonly top: RadiusProfile;
-  /** How high it is under the hook. */
-  readonly below: RadiusProfile;
-  /** How thick the end of a rib is there with the thread round it, as a radius, or 0 where no rib is tied off (bind.ts, UnderHook). */
-  readonly ridge_mm: number;
-  /** How high it is to the sides: without what is tied in on top or under the hook. */
-  readonly flank: RadiusProfile;
-  /** Every coil of wire that has been wound on the armature, whether or not something has since gone over it. */
-  readonly coils: readonly WireWrapResult[];
-}
 
 /** The tie-in of a body. */
 export interface Hold {
@@ -167,91 +134,6 @@ interface Place {
 }
 
 /**
- * How far from the axis a thread lies that is pulled tight over what is under
- * it: each of these heights, or more where it runs straight from one place it
- * touches to the next. The heights are at places evenly spaced round the
- * armature, `perTurn` to a turn, as many turns as there are, and the thread
- * goes over them in order. It is asked across the armature, where the straight
- * piece of a turn is straight whatever the turn's pitch. It never runs straight
- * for half a turn or more, for then it would go through the axis.
- */
-export function pulledTight(heights_mm: Float64Array, perTurn: number): Float64Array {
-  const half = Math.ceil(perTurn / 2);
-  const sines = Float64Array.from({ length: half + 1 }, (_, m) => sinCos((TWO_PI * m) / perTurn)[0]);
-  /** Where the straight line between two places crosses the way out of the axis at one between them. */
-  const lineAt = (a: number, at: number, b: number): number => {
-    const [from_mm, to_mm] = [heights_mm[a]!, heights_mm[b]!];
-    return (from_mm * to_mm * sines[b - a]!) / (from_mm * sines[at - a]! + to_mm * sines[b - at]!);
-  };
-  // The places it touches, so far: the last of them is let go while the line past it to the next place goes over it.
-  const touched: number[] = [];
-  for (let k = 0; k < heights_mm.length; k++) {
-    while (touched.length > 1) {
-      const [before, last] = [touched[touched.length - 2]!, touched[touched.length - 1]!];
-      if (k - before >= half || !(lineAt(before, last, k) > heights_mm[last]!)) break;
-      touched.pop();
-    }
-    touched.push(k);
-  }
-  const tight_mm = Float64Array.from(heights_mm);
-  for (let n = 1; n < touched.length; n++) {
-    const [a, b] = [touched[n - 1]!, touched[n]!];
-    for (let k = a + 1; k < b; k++) tight_mm[k] = lineAt(a, k, b);
-  }
-  return tight_mm;
-}
-
-/** How far from the axis a circle across the armature reaches in one direction: its middle is `middle_mm` from the axis, and the direction is so far round from it, as a cosine and a sine. 0 where it is not that way. */
-function circleReach(middle_mm: number, radius_mm: number, cos: number, sin: number): number {
-  const aside_mm = middle_mm * sin;
-  return cos > 0 && Math.abs(aside_mm) < radius_mm ? middle_mm * cos + Math.sqrt(radius_mm * radius_mm - aside_mm * aside_mm) : 0;
-}
-
-/** A surface with every coil taken off that nothing has gone over since it was wound: there it is what the coil was wound on. */
-function withoutCoils({ radii_mm }: RadiusProfile, coils: readonly WireWrapResult[], materials: MaterialLibrary): Heights {
-  const last = radii_mm.length - 1;
-  const bed = { radii_mm: Float64Array.from(radii_mm) };
-  for (const { material, span, over } of coils) {
-    const wire = materialOf(material, materials);
-    if (wire?.kind !== "wire") continue;
-    // The coil raised its samples to a whole diameter over what is under it (wire.ts, W5). The first sample past either of its ends may have been higher
-    // than that already, and then it is read too low here. The thread does not go in there: it is read over its width, and what is so high goes on past one sample.
-    for (let i = sampleAtOrBefore(span.from, last); i <= sampleAtOrAfter(span.to, last); i++) if (radii_mm[i] === over.radii_mm[i]) bed.radii_mm[i] = over.radii_mm[i]! - wire.diameter_mm;
-  }
-  return bed;
-}
-
-/** The ribbon of a thread so wide whose middle goes along `alongs_mm`, `outs_mm` from the axis. `places` are where round the armature the sections of one turn are, the first on top. */
-function ribbonOf(alongs_mm: Float64Array, outs_mm: Float64Array, width_mm: number, places: readonly (readonly [sin: number, cos: number])[]): WrapGeometry {
-  const sectionCount = alongs_mm.length;
-  const vertexCount = 2 * sectionCount;
-  const segmentCount = sectionCount - 1;
-  const positions = new Float32Array(3 * vertexCount);
-  const normals = new Float32Array(3 * vertexCount);
-  const u = new Float32Array(vertexCount);
-  const across = (k: number): readonly [y: number, z: number] => {
-    const [s, c] = places[k % places.length]!;
-    return [outs_mm[k]! * c, outs_mm[k]! * s];
-  };
-  for (let k = 0; k < sectionCount; k++) {
-    const [y, z] = across(k);
-    const [before, after] = [across(Math.max(0, k - 1)), across(Math.min(segmentCount, k + 1))];
-    // Square to the way the thread goes there, and out of the armature.
-    const [alongY, alongZ] = [after[0] - before[0], after[1] - before[1]];
-    const long = Math.sqrt(alongY * alongY + alongZ * alongZ);
-    for (const [side, along_mm] of [alongs_mm[k]! - width_mm / 2, alongs_mm[k]! + width_mm / 2].entries()) {
-      const v = 2 * k + side;
-      positions.set([along_mm, y, z], 3 * v);
-      normals.set([0, alongZ / long, -alongY / long], 3 * v);
-      u[v] = k / segmentCount;
-    }
-  }
-  const indices = new Uint32Array(6 * segmentCount);
-  for (let k = 0; k < segmentCount; k++) indices.set([2 * k, 2 * k + 2, 2 * k + 1, 2 * k + 1, 2 * k + 2, 2 * k + 3], 6 * k);
-  return { vertexCount, positions, normals, u, indices, sectionCount, segmentCount };
-}
-
-/**
  * Ties in what a body is wound with, from `from` to `to`, its stations as
  * built, with the thread in hand. `drawnAt` says how far from the axis the
  * body is drawn at a station, rounded off at its start (front.ts), and `band`
@@ -271,7 +153,7 @@ export function holdAt(
   const material = materialOf(thread, materials);
   if (material?.kind !== "thread") return undefined;
   const { flatWidth_mm: width_mm, thickness_mm } = material;
-  const { surface, top, below, ridge_mm, flank, coils } = found;
+  const { surface, flank } = found;
   const zone_mm = geometry.tyingZone.length_mm;
   const last = surface.radii_mm.length - 1;
   const onward = to > from ? 1 : -1;
@@ -279,11 +161,9 @@ export function holdAt(
   const bindTurns = Math.min(BIND_TURNS, Math.floor(((Math.abs(to - from) * zone_mm) / 2 / width_mm - 1) / BIND_PITCH));
   if (!(bindTurns >= 1 && thickness_mm > 0)) return undefined;
   const bind_mm = (bindTurns * BIND_PITCH + 1) * width_mm;
-  /** The samples of the surface that something between two stations is read from: those between them, and the one beside either end. */
-  const samplesOf = (a: number, b: number): readonly number[] => {
-    const first = sampleAtOrBefore(Math.min(a, b), last);
-    return Array.from({ length: sampleAtOrAfter(Math.max(a, b), last) - first + 1 }, (_, n) => first + n);
-  };
+  /** The first and the last sample of the surface that something between two stations is read from: beside those between them, the one beside either end. */
+  const firstOf = (a: number, b: number): number => sampleAtOrBefore(Math.min(a, b), last);
+  const lastOf = (a: number, b: number): number => sampleAtOrAfter(Math.max(a, b), last);
 
   // G2.
   const pressed_mm = PRESSED * band.radius_mm;
@@ -297,7 +177,10 @@ export function holdAt(
     return { start, end, rest_mm, step, each, layers, top_mm: rest_mm + 2 * pressed_mm * layers + thickness_mm };
   };
   // G3.
-  const covered = ({ start, end, top_mm }: Place): boolean => samplesOf(start, end).every((i) => Math.max(top_mm, surface.radii_mm[i]! + thickness_mm) <= drawnAt(i / last) + SHOWS_MM);
+  const covered = ({ start, end, top_mm }: Place): boolean => {
+    for (let i = firstOf(start, end); i <= lastOf(start, end); i++) if (!(Math.max(top_mm, surface.radii_mm[i]! + thickness_mm) <= drawnAt(i / last) + SHOWS_MM)) return false;
+    return true;
+  };
   const tried = Array.from({ length: SHIFTS + 1 }, (_, k) => placeAt(((k / SHIFTS) * bind_mm) / 2));
   const place = tried.find(covered) ?? tried[0]!;
   const { start, end, rest_mm, step, each, layers, top_mm } = place;
@@ -308,10 +191,8 @@ export function holdAt(
     const beside = layer === layers - 1 ? band.count - layer * each : each;
     return { layer, angle: TIERS_SIDE * TWO_PI + ((j % each) - (beside - 1) / 2) * step };
   });
-  const sectionAt = (layer: number, share: number): readonly [middle_mm: number, radius_mm: number] => {
-    const radius_mm = band.radius_mm * (FIBER_TIP + (PRESSED - FIBER_TIP) * share);
-    return [rest_mm + (layer === 0 ? radius_mm : pressed_mm * (2 * layer + 1)), radius_mm];
-  };
+  const radiusAt = (share: number): number => band.radius_mm * (FIBER_TIP + (PRESSED - FIBER_TIP) * share);
+  const middleAt = (layer: number, radius_mm: number): number => rest_mm + (layer === 0 ? radius_mm : pressed_mm * (2 * layer + 1));
   const held = lies.map(({ layer, angle }, j) => {
     const random = randomFrom(childSeed(seed, j));
     // The first of a fiber's numbers is its shade, as in the body, which draws one more (winding.ts), and its free end the one after that (strand.ts).
@@ -327,9 +208,10 @@ export function holdAt(
     for (let k = 0; k <= PIECES; k++) {
       const p = j * (PIECES + 1) + k;
       const share = k / PIECES;
-      const [middle_mm, radius_mm] = sectionAt(layer, share);
+      const radius_mm = radiusAt(share);
+      const middle_mm = middleAt(layer, radius_mm);
       const along = band.along[0] + TIPS_ALONG * (1 - share);
-      fibers.positions.set([start * zone_mm + onward * long_mm * (1 - share), middle_mm * c, middle_mm * s], 3 * p);
+      put3(fibers.positions, p, [start * zone_mm + onward * long_mm * (1 - share), middle_mm * c, middle_mm * s]);
       fibers.radii_mm[p] = radius_mm;
       fibers.along[p] = along;
       fibers.shade[p] = band.shaded ? shadeAt(along, own) : 0;
@@ -346,51 +228,33 @@ export function holdAt(
   const alongAt = (gone: number): number => (gone <= bindTurns ? starts_mm + (binds_mm * gone) / bindTurns : starts_mm + binds_mm + (leads_mm * (gone - bindTurns)) / leadTurns);
   const [front, rear] = [Math.min(start, to), Math.max(start, to)];
 
-  // How it is cut: the straight edge between two sections dips under the round by no more than a quarter of the thread, as thread_wrap has it.
-  const widest_mm = Math.max(top_mm, highestBetween(surface, front, rear) + thickness_mm);
-  const sections = Math.max(LEAST_SECTIONS, Math.ceil(TWO_PI / Math.sqrt((2 * thickness_mm) / widest_mm)));
-  if (!(sections * totalTurns <= MAX_WRAP_SEGMENTS)) return undefined;
-  const perTurn = PLACES * sections;
-  const round = Array.from({ length: perTurn }, (_, m) => sinCos((TWO_PI * m) / perTurn));
-
-  // G5: what is under each place of it.
-  const bed = withoutCoils(flank, coils, materials);
-  const onTop = whereOver(top, flank);
-  const underHook = whereOver(below, flank);
-  const reaches = coils.map((coil) => coilReach(coil, width_mm / 2));
-  const within = (along_mm: number): number => Math.min(rear, Math.max(front, along_mm / zone_mm));
-  const under_mm = new Float64Array(perTurn * totalTurns + 1);
-  for (let k = 0; k < under_mm.length; k++) {
-    const along_mm = alongAt(k / perTurn);
-    const [s, c] = round[k % perTurn]!;
-    const [a, b] = [within(along_mm - width_mm / 2), within(along_mm + width_mm / 2)];
-    let height_mm = highestBetween(bed, a, b);
-    for (const reach of reaches) height_mm = Math.max(height_mm, reach(along_mm, (k % perTurn) / perTurn));
-    if (c >= UNDERSIDE_COS) height_mm = Math.max(height_mm, highestBetween(onTop, a, b));
-    // The wire under the hook is round, and lies on what is to its sides or is sunk into it.
-    const lowest_mm = c < 0 ? highestBetween(underHook, a, b) : 0;
-    if (lowest_mm > 0) {
-      const beside_mm = highestBetween(flank, a, b);
-      const radius_mm = roundUnder(beside_mm, lowest_mm, ridge_mm);
-      height_mm = Math.max(height_mm, circleReach(lowest_mm - radius_mm, radius_mm, -c, s));
-    }
-    // How far from the edge the fibers leave at the thread begins to lie on them, and how much of its way from its tip the thickest of a fiber under it is.
-    const from_mm = onward * (along_mm - start * zone_mm) - width_mm / 2;
-    if (from_mm < bind_mm) {
+  // G5: over the fibers, which it goes over one by one.
+  const way: TightWay = {
+    turns: totalTurns,
+    quarters: 0,
+    alongAt,
+    front,
+    rear,
+    widest_mm: Math.max(top_mm, highestBetween(surface, front, rear) + thickness_mm),
+    over: (along_mm, c, s, height_mm) => {
+      // How far from the edge the fibers leave at the thread begins to lie on them, and how much of its way from its tip the thickest of a fiber under it is.
+      const from_mm = onward * (along_mm - start * zone_mm) - width_mm / 2;
+      if (!(from_mm < bind_mm)) return height_mm;
+      let most_mm = height_mm;
       for (const fiber of held) {
         const share = 1 - from_mm / fiber.long_mm;
-        if (!(share > 0)) continue;
-        const [middle_mm, radius_mm] = sectionAt(fiber.layer, Math.min(1, share));
-        height_mm = Math.max(height_mm, circleReach(middle_mm, radius_mm, c * fiber.c + s * fiber.s, s * fiber.c - c * fiber.s));
+        const facing = c * fiber.c + s * fiber.s;
+        // It is not there any more, or on the other side of the armature.
+        if (!(share > 0 && facing > 0)) continue;
+        const radius_mm = radiusAt(Math.min(1, share));
+        most_mm = Math.max(most_mm, circleReach(middleAt(fiber.layer, radius_mm), radius_mm, facing, s * fiber.c - c * fiber.s));
       }
-    }
-    under_mm[k] = height_mm;
-  }
-  const tight_mm = pulledTight(under_mm, perTurn);
-
-  const sectionCount = sections * totalTurns + 1;
-  const alongs_mm = Float64Array.from({ length: sectionCount }, (_, k) => alongAt(k / sections));
-  const outs_mm = Float64Array.from({ length: sectionCount }, (_, k) => tight_mm[PLACES * k]! + thickness_mm);
+      return most_mm;
+    },
+  };
+  const laid = layTight(way, found, { width_mm, thickness_mm }, zone_mm, materials);
+  if (laid === undefined) return undefined;
+  const { alongs_mm, outs_mm, sides } = laid;
 
   // What it leaves.
   const copyOf = ({ radii_mm, cornerRadii_mm }: RadiusProfile): RadiusProfile => ({ radii_mm: Float64Array.from(radii_mm), cornerRadii_mm: Float64Array.from(cornerRadii_mm) });
@@ -401,21 +265,22 @@ export function holdAt(
     profile.cornerRadii_mm[i] = radius_mm;
   };
   for (const profile of [over, core]) {
-    for (const i of samplesOf(front, rear)) raise(profile, i, profile.radii_mm[i]! + thickness_mm);
-    for (const i of samplesOf(start, end)) raise(profile, i, top_mm);
+    for (let i = firstOf(front, rear); i <= lastOf(front, rear); i++) raise(profile, i, profile.radii_mm[i]! + thickness_mm);
+    for (let i = firstOf(start, end); i <= lastOf(start, end); i++) raise(profile, i, top_mm);
   }
   alongs_mm.forEach((along_mm, k) => {
-    const [a, b] = [within(along_mm - width_mm / 2), within(along_mm + width_mm / 2)];
-    // Where it goes over what is tied in on top or under the hook it is as far out as that there alone, and the core has none of that.
-    const c = round[(PLACES * k) % perTurn]![1];
-    const oneSided = Math.abs(c) >= UNDERSIDE_COS && highestBetween(c > 0 ? onTop : underHook, a, b) > 0;
-    for (const i of samplesOf(a, b)) for (const profile of oneSided ? [over] : [over, core]) raise(profile, i, outs_mm[k]!);
+    const [a, b] = underSection(way, along_mm, width_mm, zone_mm);
+    for (let i = firstOf(a, b); i <= lastOf(a, b); i++) {
+      raise(over, i, outs_mm[k]!);
+      // Over what is tied in on one side it is as far out as that there alone, and the core has none of that.
+      if (sides[k] === 0) raise(core, i, outs_mm[k]!);
+    }
   });
 
   return {
     fibers,
     wrap: {
-      geometry: ribbonOf(alongs_mm, outs_mm, width_mm, Array.from({ length: sections }, (_, m) => round[PLACES * m]!)),
+      geometry: laid.geometry,
       material: thread,
       over,
       totalTurns,

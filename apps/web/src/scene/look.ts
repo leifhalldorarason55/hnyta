@@ -57,6 +57,14 @@ export const THREAD_FINISH = { metalness: 0, roughness: 0.8 } as const;
 export const ROUNDED_THREAD_FINISH = { metalness: 0, roughness: 0.6 } as const;
 
 /**
+ * How wide the free thread is drawn at the least, in points of the screen. It is
+ * as wide as it is where that is more, from about 22 points to a millimetre on. In
+ * the whole view on a phone the real thread is less than a point, and is hard to
+ * find. From 2.5 points on it looked like a wire. Chosen by eye.
+ */
+export const HAND_PT = 1.5;
+
+/**
  * How a body shell is drawn: a plain shape where a body has no fibers, and
  * what lies under them where it has. Nothing on it shines: fibers scatter the
  * light every way, and a highlight on so smooth a shape would make it look

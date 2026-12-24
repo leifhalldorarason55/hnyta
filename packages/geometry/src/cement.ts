@@ -72,7 +72,7 @@ import { figure, shown } from "./shown";
 import { checkProfile, materialNamed, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { sinCos, turnOf } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { addScaled, at3, smooth, type Vec3 } from "./vec3";
+import { addScaled, at3, put3, putTriangle, smooth, type Vec3 } from "./vec3";
 import { WHIP_SECTION, type WhipFinishResult } from "./whip";
 
 /** The parameters of a head_cement step, as the schema defines them. */
@@ -241,26 +241,34 @@ export function headCement(params: HeadCementParams, geometry: ArmatureGeometry,
       // As a buffer holds it, so that a row right at a turn's edge is at it.
       const x = i === rows ? rear_mm : Math.fround(front_mm + (long_mm * i) / rows);
       while (alongAt(through[reaches]!, edge) < x) reaches++;
-      let [y, z, leans, highest_mm] = [0, 0, 0, 0];
+      let y = 0;
+      let z = 0;
+      let leans = 0;
+      let highest_mm = 0;
       for (let t = reaches; t < through.length && alongAt(through[t]!, 1) <= x; t++) {
         for (let v = 1; v < edge; v++) {
-          const a = WHIP_SECTION * through[t]! + v;
-          const [ax, ay, az] = at3(positions, a);
-          const [bx, by, bz] = at3(positions, a + 1);
+          // This vertex, and the next one behind it.
+          const a = 3 * (WHIP_SECTION * through[t]! + v);
+          const b = a + 3;
+          const ax = positions[a]!;
+          const bx = positions[b]!;
           if (x < ax || x > bx) continue;
           const share = bx > ax ? (x - ax) / (bx - ax) : 0;
-          const [py, pz] = [ay + (by - ay) * share, az + (bz - az) * share];
+          const py = positions[a + 1]! + (positions[b + 1]! - positions[a + 1]!) * share;
+          const pz = positions[a + 2]! + (positions[b + 2]! - positions[a + 2]!) * share;
           const high_mm = py * oy + pz * oz;
           if (!(high_mm > highest_mm)) continue;
-          [y, z, highest_mm] = [py, pz, high_mm];
-          leans = normals[3 * a]! + (normals[3 * a + 3]! - normals[3 * a]!) * share;
+          y = py;
+          z = pz;
+          highest_mm = high_mm;
+          leans = normals[a]! + (normals[b]! - normals[a]!) * share;
         }
       }
       const g = j * (rows + 1) + i;
-      feet.set([x, y, z], 3 * g);
+      put3(feet, g, [x, y, z]);
       const lean = RELIEF * leans + ROUNDS * ((2 * i) / rows - 1);
       const out = Math.sqrt(1 - lean * lean);
-      faces.set([lean, out * oy, out * oz], 3 * g);
+      put3(faces, g, [lean, out * oy, out * oz]);
       thick_mm[g] = FILM_MM * smooth(Math.min(x - front_mm, rear_mm - x) / ENDS_MM);
       const turn = Math.abs(turnOf(y, z) - TOUCH_AT);
       const round_mm = TWO_PI * Math.min(turn, 1 - turn) * Math.sqrt(y * y + z * z);
@@ -319,15 +327,11 @@ function trianglesOf(columns: number, rows: number): Pick<CementResult, "indices
   const filmIndexCount = 6 * columns * rows;
   const indices = new Uint32Array(filmIndexCount + 6 * DROP_SIDES * (DROP_RINGS - 1));
   let n = 0;
-  const triangle = (a: number, b: number, c: number): void => {
-    indices.set([a, b, c], n);
-    n += 3;
-  };
   for (let j = 0; j < columns; j++) {
     for (let i = 0; i < rows; i++) {
       const [a, b] = [j * (rows + 1) + i, ((j + 1) % columns) * (rows + 1) + i];
-      triangle(a, b, a + 1);
-      triangle(a + 1, b, b + 1);
+      putTriangle(indices, n++, a, b, a + 1);
+      putTriangle(indices, n++, a + 1, b, b + 1);
     }
   }
   const film = columns * (rows + 1);
@@ -336,8 +340,8 @@ function trianglesOf(columns: number, rows: number): Pick<CementResult, "indices
       const [a, b] = [film + dropVertex(ring, side), film + dropVertex(ring, side + 1)];
       const [below, belowNext] = [film + dropVertex(ring + 1, side), film + dropVertex(ring + 1, side + 1)];
       // The faces at the top and at the foot have three corners.
-      if (ring > 0) triangle(a, b, below);
-      if (ring < DROP_RINGS - 1) triangle(below, b, belowNext);
+      if (ring > 0) putTriangle(indices, n++, a, b, below);
+      if (ring < DROP_RINGS - 1) putTriangle(indices, n++, below, b, belowNext);
     }
   }
   return { indices, filmIndexCount };
@@ -383,10 +387,10 @@ function posed({ feet, faces, thick_mm, away_mm, furthest_mm, at, out, radius_mm
       // As it sinks it bends down with the thread to both sides.
       const aside_mm = wide_mm * across;
       const high_mm = middle_mm + tall_mm * ringC - (sunk * aside_mm * aside_mm) / (2 * off_mm);
-      positions.set(addScaled(addScaled([at[0] + long_mm * along, at[1], at[2]], out, high_mm), aside, aside_mm), 3 * g);
+      put3(positions, g, addScaled(addScaled([at[0] + long_mm * along, at[1], at[2]], out, high_mm), aside, aside_mm));
       const [nx, na, no] = [along / long_mm, across / wide_mm, ringC / tall_mm];
       const l = Math.sqrt(nx * nx + na * na + no * no);
-      normals.set([nx / l, (out[1] * no + aside[1] * na) / l, (out[2] * no + aside[2] * na) / l], 3 * g);
+      put3(normals, g, [nx / l, (out[1] * no + aside[1] * na) / l, (out[2] * no + aside[2] * na) / l]);
       wet[g] = left;
     }
   }

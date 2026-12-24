@@ -90,6 +90,9 @@ function ruleFor(layer: SceneLayer): "glass" | "solid" | "both" {
     case "tied_wire":
     case "wing_case":
       return "glass";
+    // What it lays on the hook between the steps' own turns. The free thread, its second mesh, is solid.
+    case "hand":
+      return "glass";
     default:
       return layer satisfies never;
   }
@@ -176,11 +179,12 @@ describe("what X-ray sees through", () => {
         const from_s = part.start_s + part.stretches.slice(0, i).reduce((sum, before) => sum + before.duration_s, 0);
         return [0.5, 1].map((share) => ({ move, share, time_s: from_s + share * duration_s }));
       });
-      expect(moments).toHaveLength(14);
+      expect(moments).toHaveLength(20);
       for (const { move, share, time_s } of moments) {
         const said = `${move}, ${share}`;
         const at = part.stretches.findIndex((stretch) => stretch.move === move);
-        const [on, grown, tying, trimmed] = [at >= 1, at >= 4, at >= 5, move === "trim" && share === 1];
+        const since = (first: string): boolean => at >= part.stretches.findIndex((stretch) => stretch.move === first);
+        const [on, grown, tying, trimmed] = [since("bind"), since("grow"), since("tie"), move === "trim" && share === 1];
         const [closed, seen] = [move === "tie" && share === 0.5, (is: boolean) => (is ? "solid" : "hidden")];
         showLayers(drawn, revealAt(timeline, time_s / timeline.total_s));
         const plain = all.map(({ visible }) => visible);
@@ -253,7 +257,7 @@ describe("the films", () => {
       // The body itself is the second of its four, over the thread that ties it in and under the turns that tie it off and their faces.
       if (layer.kind === "body" && part !== 1) return threadGlass((part === 0 ? layer.ties!.hold! : layer.ties!.off!).thread.color);
       if ("thread" in layer && layer.thread) return threadGlass(layer.thread.color);
-      if (layer.kind === "thread") return threadGlass(layer.color);
+      if (layer.kind === "thread" || layer.kind === "hand") return threadGlass(layer.color);
       if (layer.kind === "body") return bodyGlass(shellLook(layer.fibers.ramp).color);
       return layer.kind === "bead" ? beadGlass(layer.look.color) : null;
     };

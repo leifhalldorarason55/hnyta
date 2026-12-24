@@ -169,6 +169,18 @@
  * there since. It is on no wing case's fibers and no body's, so it presses nothing,
  * and the thread in hand stays what it was.
  *
+ * THE THREAD IN HAND. Between two steps' turns the thread hangs from the hook,
+ * and the runner keeps where (`hangs`). Where a step's first turn begins more than
+ * one open turn from there, a tier takes the thread there first, in open turns.
+ * Those are laid here, on what the step before left on every side of the hook, and
+ * are on the step's outcome, as `ahead` (inhand.ts, wayAhead). On the Pheasant Tail
+ * Nymph that is one step, the tie-in of the rib's wire: six turns from the bend
+ * forward to the lead. The step itself is built as it is without them: its turns
+ * are pulled flat over them, as the first thread's are over its loose end. Over a
+ * step that is not built or refused nobody knows where the thread goes, so no way
+ * is laid from before it to after it. All else about the thread between the steps
+ * follows from their outcomes (inhand.ts, threadsInHand).
+ *
  * The first thread of a pattern is started over its own loose end. That is made
  * beside the wrap, as `start` on its outcome, and nothing is built on it
  * (threadend.ts).
@@ -211,7 +223,7 @@
  * WHAT IS CARRIED FROM STEP TO STEP
  * One value, `Tied`: the surface, and the same as it is under the hook, on top and
  * at the core, how thick the end of a rib is, the keep-outs, the beads as a coil
- * meets them, the thread in hand and the outcomes so far. Each kind of step that
+ * meets them, the thread in hand, where that hangs and the outcomes so far. Each kind of step that
  * is built has one function, so a tie_in has two, one for fibers and one for a
  * wire, and the two bodies share one. It is given that value and its step, and
  * says what became of the step and what the step leaves changed. The runner makes
@@ -272,7 +284,8 @@ import { materialOf, type UnderHook } from "./bind";
 import { headCement, type CementResult } from "./cement";
 import type { FiberBundle } from "./fibers";
 import { roundedEnd } from "./front";
-import { holdAt, takesBunch, type Found, type Hold } from "./hold";
+import { holdAt, takesBunch, type Hold } from "./hold";
+import { hangsAfter, wayAhead, type HangsAt } from "./inhand";
 import { caughtUnder, DEFAULT_EMBED, RIB_DONE, ribHelix, ribWaits, takesFrom, type RibHelixParams, type RibResult } from "./rib";
 import { drawnOver, thickens } from "./ridge";
 import { stepSeed } from "./seed";
@@ -284,6 +297,7 @@ import { sampleAtOrAfter, sampleAtOrBefore, whereOver } from "./surface";
 import { tailBind, tailTieIn, tailWaits, type TailResult } from "./tail";
 import { threadStart, type ThreadEnd } from "./threadend";
 import { tieIn, tieInHold, tieInWaits, type TieInResult } from "./tiein";
+import type { Found } from "./tight";
 import { ribBandAt, tiedOver, tieOffAt, type RibTie, type TieOff } from "./tieoff";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { pressedByTurns, whipFinish, whipPlace, type WhipFinishResult } from "./whip";
@@ -293,7 +307,11 @@ import { wireTieIn, wireTieInHold, wireTieInWaits, type WireTieInResult } from "
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 import { written } from "./written";
 
-/** What became of one step. */
+/**
+ * What became of one step. A built one that winds thread may have `ahead`: the
+ * open turns that took the thread there from where it hung before the step (the
+ * header, THE THREAD IN HAND). It is absent where the thread was near enough.
+ */
 export type StepOutcome =
   /**
    * Built, a thread_wrap step: the thread it laid. `start` is the loose end it
@@ -308,6 +326,7 @@ export type StepOutcome =
       readonly wrap: ThreadWrapResult;
       readonly start?: ThreadEnd;
       readonly seated?: readonly Seated[];
+      readonly ahead?: ThreadWrapResult;
     }
   /** Built, a bead step: the bead it placed. */
   | { readonly status: "built"; readonly kind: "bead"; readonly step: Step; readonly bead: BeadResult }
@@ -350,13 +369,14 @@ export type StepOutcome =
       readonly wound?: FiberBundle;
       readonly takes?: number;
       readonly seated?: readonly Seated[];
+      readonly ahead?: ThreadWrapResult;
     }
   /** Built, a tail_tie_in step: the fibers it tied in and the turns that pin them. */
-  | { readonly status: "built"; readonly kind: "tail"; readonly step: Step; readonly tail: TailResult }
+  | { readonly status: "built"; readonly kind: "tail"; readonly step: Step; readonly tail: TailResult; readonly ahead?: ThreadWrapResult }
   /** Built, a tie_in step of fibers: the bunch it tied in and the turns that pin them. */
-  | { readonly status: "built"; readonly kind: "tie_in"; readonly step: Step; readonly tieIn: TieInResult }
+  | { readonly status: "built"; readonly kind: "tie_in"; readonly step: Step; readonly tieIn: TieInResult; readonly ahead?: ThreadWrapResult }
   /** Built, a tie_in step of a wire: the wire, its tag bound under the hook and its free end, and the turns that bind it. */
-  | { readonly status: "built"; readonly kind: "wire_tie_in"; readonly step: Step; readonly tieIn: WireTieInResult }
+  | { readonly status: "built"; readonly kind: "wire_tie_in"; readonly step: Step; readonly tieIn: WireTieInResult; readonly ahead?: ThreadWrapResult }
   /**
    * Built, a rib_helix step: the rib it wound. `takes` is the number, among the
    * pattern's steps, of the tie_in whose free end it took, and is absent when
@@ -377,6 +397,7 @@ export type StepOutcome =
       readonly takes?: number;
       readonly presses: readonly PressedFibers[];
       readonly seated?: readonly Seated[];
+      readonly ahead?: ThreadWrapResult;
     }
   /**
    * Built, a wing_case step: the bunch folded over, the collar that ties it
@@ -396,6 +417,7 @@ export type StepOutcome =
       readonly folds: number;
       readonly presses: readonly PressedFibers[];
       readonly seated?: readonly Seated[];
+      readonly ahead?: ThreadWrapResult;
     }
   /**
    * Built, a whip_finish step: the last turns of the thread. `holds` is the
@@ -415,6 +437,7 @@ export type StepOutcome =
       readonly holds?: number;
       readonly presses: readonly PressedFibers[];
       readonly seated?: readonly Seated[];
+      readonly ahead?: ThreadWrapResult;
     }
   /** Built, a head_cement step: the film it leaves, and the drop that comes from. `on` is the number of the whip_finish it is put on, among the pattern's steps. */
   | { readonly status: "built"; readonly kind: "cement"; readonly step: Step; readonly cement: CementResult; readonly on: number }
@@ -490,6 +513,8 @@ interface Left {
   readonly beads: readonly BuiltBead[];
   /** The thread the tier has in hand: the material of the last thread_wrap or whip_finish built. */
   readonly thread: string | undefined;
+  /** Where that hangs. Undefined before the first thread, and where nobody knows: after a step that is not built. */
+  readonly hangs: HangsAt | undefined;
 }
 
 /** What is carried from one step to the next: the fly as far as it is tied. */
@@ -1057,10 +1082,15 @@ function make(step: Step, tied: Tied, seed: number, geometry: ArmatureGeometry, 
   }
 }
 
+/** The outcome of a step that the thread was taken to first. */
+const withWay = (outcome: StepOutcome, ahead: ThreadWrapResult): StepOutcome =>
+  outcome.status !== "built" || outcome.kind === "bead" || outcome.kind === "wire" || outcome.kind === "cement" ? outcome : { ...outcome, ahead };
+
 /** The fly with one more step tied. `patternSeed` is the pattern's own. */
 function nextStep(tied: Tied, step: Step, patternSeed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Tied {
   const { outcome, ...changed } = make(step, tied, stepSeed(patternSeed, step.id), geometry, materials);
-  return { ...tied, ...changed, steps: [...tied.steps, outcome] };
+  const ahead = tied.hangs && wayAhead(outcome, tied.hangs, foundBy(tied), geometry, materials, tied.keepOuts);
+  return { ...tied, ...changed, hangs: hangsAfter(outcome, tied.hangs), steps: [...tied.steps, ahead ? withWay(outcome, ahead) : outcome] };
 }
 
 /** The ids the wing cases of a pattern name. */
@@ -1069,7 +1099,7 @@ const foldedIn = (steps: readonly Step[]): ReadonlySet<string> => new Set(steps.
 /** What the first step finds: the bare armature, and no thread in hand. */
 function bare(geometry: ArmatureGeometry): Left {
   const surface = bareRadiusProfile(geometry);
-  return { surface, below: surface, top: surface, ridge_mm: 0, core: surface, keepOuts: [], beads: [], thread: undefined };
+  return { surface, below: surface, top: surface, ridge_mm: 0, core: surface, keepOuts: [], beads: [], thread: undefined, hangs: undefined };
 }
 
 /**

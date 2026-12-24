@@ -81,6 +81,17 @@ describe("a wire that is tied in, made ready to draw", () => {
     drawn.dispose();
   });
 
+  it("is not there at all until it is brought, while its step's thread is taken ahead: its two flat ends have their width from the start", () => {
+    const drawn = makeTiedWire(tied, sky);
+    for (const ahead of [0.01, 0.5, 1]) {
+      drawn.show({ ahead, bring: 0, reach: 0, wind: 0, rest: 0 }, { take: 0, wind: 0 });
+      expect([drawn.mesh.visible, drawn.wire.visible], `${ahead}`).toEqual([true, false]);
+    }
+    drawn.show({ ahead: 1, bring: 0.01, reach: 0, wind: 0, rest: 0 }, { take: 0, wind: 0 });
+    expect(drawn.wire.visible).toBe(true);
+    drawn.dispose();
+  });
+
   it("is the whole wire until the rib begins, each of its triangles once, and from then on its tag alone, closed at its own end", () => {
     const drawn = makeTiedWire(tied, sky);
     const { indices, sides, segmentCount } = tied.wire;
@@ -366,17 +377,20 @@ describe("the wire's free end as the fly is played", () => {
   const [tie, wind] = [4, 6].map((step) => timeline.parts.find((part) => part.step === step)!) as [(typeof timeline.parts)[number], (typeof timeline.parts)[number]];
   const showAt = (time_s: number) => showLayers(drawn, revealAt(timeline, progressAt(timeline, time_s)));
 
-  it("is drawn once at every moment: by the step that ties it in until the rib begins, and by the rib from then on", () => {
+  it("is drawn once at every moment from when it is brought: by the step that ties it in until the rib begins, and by the rib from then on, and not while the thread is still taken ahead for it", () => {
     const whole = tied.wire.indices.length;
+    const [first] = tie.stretches;
+    expect(first!.move).toBe("ahead");
+    const brought_s = tie.start_s + first!.duration_s;
     let [byTie, byRib] = [0, 0];
-    for (const time_s of [...Array.from({ length: 101 }, (_, i) => (timeline.total_s * i) / 100), tie.start_s, wind.start_s, wind.start_s + 1e-6, wind.start_s + 0.6, wind.end_s]) {
+    for (const time_s of [...Array.from({ length: 101 }, (_, i) => (timeline.total_s * i) / 100), tie.start_s, tie.start_s + 0.8, brought_s, brought_s + 0.01, wind.start_s, wind.start_s + 1e-6, wind.start_s + 0.6, wind.end_s]) {
       showAt(time_s);
-      const [first, second] = [isDrawn(wire) && wire.geometry.drawRange.count === whole, isDrawn(wound.mesh as Drawable)];
-      expect([first, second], `${time_s} s`).toEqual([time_s > tie.start_s + 1e-9 && time_s <= wind.start_s + 1e-9, time_s > wind.start_s + 1e-9]);
+      const [own, ribs] = [isDrawn(wire) && wire.geometry.drawRange.count === whole, isDrawn(wound.mesh as Drawable)];
+      expect([own, ribs], `${time_s} s`).toEqual([time_s > brought_s + 1e-9 && time_s <= wind.start_s + 1e-9, time_s > wind.start_s + 1e-9]);
       // The tag is there all the while.
-      expect(isDrawn(wire), `${time_s} s`).toBe(time_s > tie.start_s + 1e-9);
-      if (first) byTie++;
-      if (second) byRib++;
+      expect(isDrawn(wire), `${time_s} s`).toBe(time_s > brought_s + 1e-9);
+      if (own) byTie++;
+      if (ribs) byRib++;
     }
     expect(byTie).toBeGreaterThan(20);
     expect(byRib).toBeGreaterThan(30);

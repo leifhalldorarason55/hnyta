@@ -160,9 +160,6 @@ const SHADE_SPREAD = 0.16;
 /** The most a barbule is darker than its barb, on the same ramp (F4). */
 const BARBULE_DARKER = 0.32;
 
-/** A barbule that bends only by chance. */
-const STRAIGHT: Vec3 = [0, 0, 0];
-
 /** The same record or tuple, for the one who fills it. */
 export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -233,6 +230,13 @@ export function write(over: Mutable<Vec3>, vector: Vec3): void {
   over[2] = vector[2];
 }
 
+/** Writes a * ka + b * kb over another vector. */
+export function writeCombined(over: Mutable<Vec3>, a: Vec3, ka: number, b: Vec3, kb: number): void {
+  over[0] = a[0] * ka + b[0] * kb;
+  over[1] = a[1] * ka + b[1] * kb;
+  over[2] = a[2] * ka + b[2] * kb;
+}
+
 /** A value of a set a share of the way from point a to the next. */
 const between = (values: Float32Array, a: number, share: number): number => values[a]! + (values[a + 1]! - values[a]!) * share;
 
@@ -251,13 +255,22 @@ export function fiberBundleNamed(id: string, materials: MaterialLibrary, what: s
 }
 
 /** An empty set with room for so many fibers of so many points each, for its maker to fill. */
-export const roomFor = (fiberCount: number, pointsEach: number): FiberSet => roomForEach(new Array<number>(fiberCount).fill(pointsEach));
+export function roomFor(fiberCount: number, pointsEach: number): FiberSet {
+  const starts = new Uint32Array(fiberCount + 1);
+  for (let f = 1; f <= fiberCount; f++) starts[f] = f * pointsEach;
+  return roomFrom(starts);
+}
 
 /** An empty set with room for a fiber of each of these numbers of points. */
 export function roomForEach(points: readonly number[]): FiberSet {
-  const fiberCount = points.length;
-  const starts = new Uint32Array(fiberCount + 1);
-  for (let f = 0; f < fiberCount; f++) starts[f + 1] = starts[f]! + points[f]!;
+  const starts = new Uint32Array(points.length + 1);
+  for (let f = 0; f < points.length; f++) starts[f + 1] = starts[f]! + points[f]!;
+  return roomFrom(starts);
+}
+
+/** An empty set whose fibers start at these points, with one more entry for the end of the last. */
+export function roomFrom(starts: Uint32Array): FiberSet {
+  const fiberCount = starts.length - 1;
   const pointCount = starts[fiberCount]!;
   return {
     fiberCount,
@@ -352,7 +365,7 @@ export function barbulesOn<About>(
       place.u = u;
       place.depth = depth;
       place.side = j % 2 === 0 ? 1 : -1;
-      write(bend, STRAIGHT);
+      bend[0] = bend[1] = bend[2] = 0;
       pose.full = Math.abs(1 - 2 * (s + tuft - Math.floor(s + tuft)));
       pose.shade = between(barbs.shade, a, share);
       if (!poseOf(about, place, random, pose)) continue;

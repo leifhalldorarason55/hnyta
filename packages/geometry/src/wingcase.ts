@@ -120,14 +120,14 @@ import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
 import { drawnTight, halfRound, isStation, isWithin, pinningWidth } from "./bind";
 import { clearOf, clearOfSurface, laidClear, type Clear } from "./clear";
-import { BARBULE_POINTS, roomForEach, type FiberBundle, type FiberSet } from "./fibers";
+import { BARBULE_POINTS, roomForEach, roomFrom, type FiberBundle, type FiberSet } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
 import { checkProfile, checkRound, clearOfWalls, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import type { TieInResult } from "./tiein";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { add, addScaled, at3, combine, cross, dot, length, normalize, orthonormalize, scale, smooth, sub, type Vec3 } from "./vec3";
+import { add, addScaled, at3, combine, cross, dot, length, normalize, orthonormalize, put3, scale, smooth, sub, type Vec3 } from "./vec3";
 import { comesDown, comesOver, passesAt, rearEdgeAt, woundTo, type Band } from "./whip";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
@@ -503,11 +503,11 @@ export function wingCase(
       whole.along[q] = between(barbs.along);
       whole.shade[q] = between(barbs.shade);
       whole.depth[q] = between(barbs.depth);
-      positions_mm.set(share === 0 ? at3(barbs.positions, on) : combine(at3(barbs.positions, on), 1 - share, at3(barbs.positions, on + 1), share), 3 * q);
+      put3(positions_mm, q, share === 0 ? at3(barbs.positions, on) : combine(at3(barbs.positions, on), 1 - share, at3(barbs.positions, on + 1), share));
     });
     for (let q = first; q + 1 < starts[j + 1]!; q++) {
       const piece = sub(at3(positions_mm, q + 1), at3(positions_mm, q));
-      tiedWays.set(normalize(piece), 3 * q);
+      put3(tiedWays, q, normalize(piece));
       long_mm[q] = q < leavesAt[j]! ? length(piece) : gone_mm[q + 1]! - gone_mm[q]!;
     }
   });
@@ -551,14 +551,14 @@ export function wingCase(
     const hand = j < middle ? -1 : 1;
     // Which of its side's legs it is, from -1 for the outermost to 1 for the innermost.
     const rank = legs > 1 ? (2 * Math.min(j, count - 1 - j)) / (legs - 1) - 1 : 0;
-    for (let q = starts[j]!; q < leavesAt[j]!; q++) for (const ways of [folded, swept]) ways.set(at3(tiedWays, q), 3 * q);
+    for (let q = starts[j]!; q < leavesAt[j]!; q++) for (const ways of [folded, swept]) put3(ways, q, at3(tiedWays, q));
     for (let q = leavesAt[j]!, k = 1; q < heldAt[j]!; q++) {
       const half_mm = (gone_mm[q]! + gone_mm[q + 1]!) / 2;
       while (k + 1 < points.length && lineGone[k]! < half_mm) k++;
       const [along, out] = [points[k]![0] - points[k - 1]![0], points[k]![1] - points[k - 1]![1]];
       const way = normalize([along, out * c, out * s]);
-      folded.set(way, 3 * q);
-      swept.set(way, 3 * q);
+      put3(folded, q, way);
+      put3(swept, q, way);
     }
     const [grooveAlong, grooveOut] = points[points.length - 1]!;
     let at: Vec3 = [grooveAlong, grooveOut * c, grooveOut * s];
@@ -569,13 +569,13 @@ export function wingCase(
       const up = laidClear(stood, standing(past_mm, outward, aside, middle > 0 ? (j - middle) / middle : 0, own), long_mm[q]!, radii_mm[q]!, clearAll, ahead_mm);
       const stands = normalize(sub(up, stood));
       stood = up;
-      folded.set(stands, 3 * q);
+      put3(folded, q, stands);
       if (!isLeg(j)) {
-        swept.set(stands, 3 * q);
+        put3(swept, q, stands);
         continue;
       }
       const next = laidClear(at, sweptBack(past_mm, LEG_LENGTH * zone_mm, outward, aside, hand, rank, own), long_mm[q]!, radii_mm[q]!, clear, ahead_mm);
-      swept.set(normalize(sub(next, at)), 3 * q);
+      put3(swept, q, normalize(sub(next, at)));
       at = next;
     }
   }
@@ -608,9 +608,9 @@ export function wingCase(
     fiber_mm,
   };
   const { barbules } = tied.fibers;
-  const fuzzOnly = (some: readonly number[]): FiberSet => partsOf(barbules, some.map((f) => barbules.starts[f]!), some.map((f) => barbules.starts[f + 1]! - 1));
+  const fuzzOnly = (some: Uint32Array): FiberSet => partsOf(barbules, some.map((f) => barbules.starts[f]!), some.map((f) => barbules.starts[f + 1]! - 1));
   const made = {
-    fibers: { barbs: partsOf(whole, Array.from(starts.subarray(0, count)), Array.from(cutAt)), barbules: fuzzOnly(order.slice(0, kept)) },
+    fibers: { barbs: partsOf(whole, starts.subarray(0, count), cutAt), barbules: fuzzOnly(order.slice(0, kept)) },
     spare: { barbs: partsOf(whole, spares.map((j) => cutAt[j]!), spares.map((j) => starts[j + 1]! - 1)), barbules: fuzzOnly(order.slice(kept)) },
     material: tied.material,
     wrap,
@@ -686,8 +686,10 @@ function pacedOver({ starts, around, leavesAt, crossesAt, long_mm, tied, folded 
 }
 
 /** Some stretches of a set's points, each a fiber of its own, given by the numbers of their first and last points: everything but where they are, which a pose says. */
-function partsOf(set: FiberSet, first: readonly number[], last: readonly number[]): FiberSet {
-  const made = roomForEach(first.map((a, f) => last[f]! - a + 1));
+function partsOf(set: FiberSet, first: ArrayLike<number>, last: ArrayLike<number>): FiberSet {
+  const starts = new Uint32Array(first.length + 1);
+  for (let f = 0; f < first.length; f++) starts[f + 1] = starts[f]! + last[f]! - first[f]! + 1;
+  const made = roomFrom(starts);
   for (const name of ["radii_mm", "u", "along", "shade", "depth"] as const) {
     const from = set[name];
     const to = made[name];
@@ -703,7 +705,7 @@ function fuzzOf(
   barbGone: Float64Array,
   gone_mm: Float64Array,
   { starts, positions_mm, leavesAt, cutAt, tied: ways }: Pick<WingMotion, "starts" | "positions_mm" | "leavesAt" | "cutAt" | "tied">,
-): Pick<WingMotion, "goesWith" | "offsets_mm" | "fuzz_mm" | "fuzzDepth"> & { readonly order: readonly number[]; readonly kept: number } {
+): Pick<WingMotion, "goesWith" | "offsets_mm" | "fuzz_mm" | "fuzzDepth"> & { readonly order: Uint32Array; readonly kept: number } {
   const { barbs, barbules } = tied.fibers;
   const last = new Uint32Array(ways.length / 3);
   const frames = new Float64Array(3 * ways.length);
@@ -726,7 +728,7 @@ function fuzzOf(
     foot[f] = q;
     (q < cutAt[j]! ? kept : spare).push(f);
   }
-  const order = [...kept, ...spare];
+  const order = Uint32Array.from([...kept, ...spare]);
   const goesWith = new Uint32Array(barbules.pointCount);
   const offsets_mm = new Float64Array(3 * barbules.pointCount);
   const fuzz_mm = new Float32Array(barbules.pointCount);
@@ -755,9 +757,9 @@ function fuzzOf(
 /** Writes a piece's own directions: along it, out of its bend in the fiber's plane, and to the fiber's side. */
 function framed(frames: Float64Array, q: number, way: Vec3, s: number, c: number): void {
   const side = orthonormalize([0, -s, c], way);
-  frames.set(way, 9 * q);
-  frames.set(cross(side, way), 9 * q + 3);
-  frames.set(side, 9 * q + 6);
+  put3(frames, 3 * q, way);
+  put3(frames, 3 * q + 1, cross(side, way));
+  put3(frames, 3 * q + 2, side);
 }
 
 /** Turns a piece's own directions the shortest way round to where it goes along another way. */
@@ -765,7 +767,7 @@ function turnedTo(frames: Float64Array, q: number, way: Vec3): void {
   const from = at3(frames, 3 * q);
   const cosine = dot(from, way);
   const axis = cross(from, way);
-  frames.set(way, 9 * q);
+  put3(frames, 3 * q, way);
   if (1 + cosine < 1e-6) {
     // Right round: the side stays, and out of the bend is the other way.
     for (let a = 3; a < 6; a++) frames[9 * q + a]! *= -1;
@@ -774,7 +776,7 @@ function turnedTo(frames: Float64Array, q: number, way: Vec3): void {
   for (const k of [1, 2]) {
     const direction = at3(frames, 3 * q + k);
     const across = cross(axis, direction);
-    frames.set(add(add(direction, across), scale(cross(axis, across), 1 / (1 + cosine))), 9 * q + 3 * k);
+    put3(frames, 3 * q + k, add(add(direction, across), scale(cross(axis, across), 1 / (1 + cosine))));
   }
 }
 
@@ -833,7 +835,7 @@ function writeWays(ways: Float64Array, m: WingMotion, j: number, { fold, sweep }
     }
     if (clear && q >= crosses) way = normalize(sub(laidClear(at, way, m.long_mm[q]!, m.radii_mm[q]!, clear, 0), at));
     at = addScaled(at, way, m.long_mm[q]!);
-    ways.set(way, 3 * q);
+    put3(ways, q, way);
   }
 }
 
@@ -890,7 +892,7 @@ function heldDown(from: Vec3, m: WingMotion, j: number, held: Holding): HeldDown
         to = addScaled(at, normalize(sub([to[0], (to[1] * most_mm) / off, (to[2] * most_mm) / off], at)), long_mm);
       }
     }
-    ways.set(normalize(sub(to, at)), 3 * (q - first));
+    put3(ways, q - first, normalize(sub(to, at)));
     at = to;
   }
   return { ways, share: comesDown(passes, wound, HELD_LEAD) };
@@ -968,7 +970,8 @@ export function wingCaseAt({ fibers, spare, motion: m, wrap }: Pick<WingCaseResu
   const inCase = new Float32Array(total);
   for (let j = 0; j < count; j++) for (let q = m.leavesAt[j]!; q <= m.heldAt[j]!; q++) inCase[q] = m.packed[j]! * smooth(pose.fold);
   for (let q = 0; q < total; q++) depth[q] = Math.max(depth[q]!, inCase[q]!);
-  const fuzzDepth = m.fuzzDepth.map((deep, b) => Math.max(deep, inCase[m.goesWith[b]!]!));
+  const fuzzDepth = m.fuzzDepth.slice();
+  for (let b = 0; b < fuzzDepth.length; b++) fuzzDepth[b] = Math.max(fuzzDepth[b]!, inCase[m.goesWith[b]!]!);
   const spares = Array.from({ length: count }, (_, j) => j).filter((j) => m.cutAt[j]! + 1 < m.starts[j + 1]!);
   /** A set's points, each fiber's from the one of the whole fiber it starts at. */
   const barbsOf = (set: FiberSet, first: ArrayLike<number>): FiberSet => {

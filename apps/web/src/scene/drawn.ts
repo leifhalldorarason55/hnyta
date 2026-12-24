@@ -21,7 +21,8 @@ export const NO_XRAY: XrayParts = { glass: [], plainOnly: [], xrayOnly: [] };
  * then pushed, a thread is wound, a tail or a wire is laid on and then pinned,
  * a body is tied in, grows out of its free end and is tied off, a rib's wire is
  * taken up, wound, tied off and broken away, a wing case is folded over, tied
- * down and its legs set, a drop of head cement is brought and spreads.
+ * down and its legs set, a drop of head cement is brought and spreads. The thread
+ * in hand goes round with all that is wound with it, and hangs in between.
  */
 export interface Drawn {
   /** What the scene draws: one mesh, with whatever goes with it under it, or a group of what comes and goes at different times, as a body's is. */
@@ -33,8 +34,8 @@ export interface Drawn {
    * (layers.ts, showLayers). Most layers have none.
    */
   readonly show: (reveal: Reveal, ...later: readonly Reveal[]) => void;
-  /** How far the layer, this far on, reaches from the armature's axis at `x_mm` along it, or 0 where nothing of it is yet. The focus ring goes round it (reach.ts). */
-  readonly reachAt: (x_mm: number, reveal: Reveal) => number;
+  /** How far the layer, this far on, reaches from the armature's axis at `x_mm` along it, or 0 where nothing of it is yet. The focus ring goes round it (reach.ts). It is told of later steps as `show` is. */
+  readonly reachAt: (x_mm: number, reveal: Reveal, ...later: readonly Reveal[]) => number;
   /** What X-ray changes of it. `show` leaves alone what is set there. */
   readonly xray: XrayParts;
   readonly dispose: () => void;

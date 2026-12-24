@@ -56,12 +56,12 @@
  */
 import type { Material } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
-import { barbulesOn, roomFor, write, type BarbulePlace, type BarbulePose, type FiberBand, type FiberBundle } from "./fibers";
+import { barbulesOn, roomFor, write, writeCombined, type BarbulePlace, type BarbulePose, type FiberBand, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { clearOfWalls, WALL_MM } from "./surface";
 import { sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { combine, normalize, type Vec3 } from "./vec3";
+import { addScaled, normalize, type Vec3 } from "./vec3";
 
 /** A material whose herl this file can wind. */
 export type HerlMaterial = Extract<Material, { kind: "herl" }>;
@@ -222,13 +222,15 @@ function slopeAt({ over, zone_mm }: Flue, x_mm: number): number {
 function standsInTuft(flue: Flue, { fiber, at, tangent: t, side, gone_mm }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
   const tuft = tuftAt(flue, 2 * fiber + (side > 0 ? 1 : 0), gone_mm);
   const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
-  const out: Vec3 = [0, at[1] / off, at[2] / off];
+  const { out, way, bend } = pose;
+  out[0] = 0;
+  out[1] = at[1] / off;
+  out[2] = at[2] / off;
   const leans = side * (LEANS[0] + (LEANS[1] - LEANS[0]) * tuft.leans) + LEANS_BY * (random() - 0.5) - slopeAt(flue, at[0]);
   const sweeps = SWEEPS * (2 * tuft.sweeps - 1) + SWEEPS_BY * (random() - 0.5) - (gone_mm - tuft.middle_mm) / MEETS_MM;
   const curls = CURLS * (2 * tuft.curls - 1);
-  write(pose.out, out);
-  write(pose.way, normalize(combine([leans, out[1], out[2]], 1, t, sweeps)));
-  write(pose.bend, combine(t, curls, out, -DROOPS));
+  write(way, normalize(addScaled([leans, out[1], out[2]], t, sweeps)));
+  writeCombined(bend, t, curls, out, -DROOPS);
   pose.full = LEAST_FULL + (1 - LEAST_FULL) * tuft.long * tuft.long;
   pose.shade = GLINTS * tuft.glints * tuft.glints * tuft.glints * tuft.glints + GLINTS_BY * random();
   return true;

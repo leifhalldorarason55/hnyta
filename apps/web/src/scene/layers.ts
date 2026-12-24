@@ -4,6 +4,7 @@ import { makeBead, type SceneBead } from "./BeadMesh";
 import { makeBody, type SceneBody } from "./BodyMesh";
 import { makeCement, type SceneCement } from "./CementMesh";
 import type { Drawn } from "./drawn";
+import { makeHand, type SceneHand } from "./InHandMesh";
 import { makeRib, type SceneRib } from "./RibMesh";
 import { makeShell, type SceneShell } from "./ShellMesh";
 import { makeTail, type SceneTail } from "./TailMesh";
@@ -13,7 +14,7 @@ import { makeWingCase, type SceneWingCase } from "./WingCaseMesh";
 import { makeWire, type SceneWire } from "./WireMesh";
 
 /** One built step, as the scene draws it. */
-export type SceneLayer = SceneBead | SceneWire | SceneThread | SceneTail | SceneTiedWire | SceneShell | SceneBody | SceneRib | SceneWingCase | SceneCement;
+export type SceneLayer = SceneBead | SceneWire | SceneThread | SceneTail | SceneTiedWire | SceneShell | SceneBody | SceneRib | SceneWingCase | SceneCement | SceneHand;
 
 /** Makes a layer ready to draw. `sky` is what the metal ones reflect. */
 export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
@@ -38,6 +39,8 @@ export function makeLayer(layer: SceneLayer, sky: Texture | null): Drawn {
       return makeWingCase(layer);
     case "cement":
       return makeCement(layer);
+    case "hand":
+      return makeHand(layer);
     default:
       // A new kind of layer does not compile until it is drawn here.
       return layer satisfies never;
@@ -69,8 +72,14 @@ export function playLayers(layers: readonly SceneLayer[], timeline: Timeline, sk
  * body and the wing case go on drawing what is theirs. The turns that tie a
  * body off press its fibers too, and they are part of the body's own step, so a
  * body names that step first. So the herl of the nymph's thorax is pressed by
- * three: the thorax's own step, the wing case and then the whip finish.
+ * three: the thorax's own step, the wing case and then the whip finish. The
+ * thread in hand belongs to the step that starts it, and goes on in every later one
+ * that winds it.
  */
 export function showLayers(drawn: readonly PlayedLayer[], reveals: readonly Reveal[]): void {
   for (const { part, laterParts, show } of drawn) show(reveals[part] ?? {}, ...laterParts.map((later) => reveals[later] ?? {}));
 }
+
+/** How far the fly as it is shown so reaches from the armature's axis at a place along it, or 0 where nothing is on there yet: for the focus ring (reach.ts). */
+export const reachOf = (drawn: readonly PlayedLayer[], reveals: readonly Reveal[], x_mm: number): number =>
+  drawn.reduce((most, { part, laterParts, reachAt }) => Math.max(most, reachAt(x_mm, reveals[part] ?? {}, ...laterParts.map((later) => reveals[later] ?? {}))), 0);

@@ -8,9 +8,10 @@
  * which are moves of the body's own step: the turns that tie it off press its
  * fibers, and its free end is posed by the last four of them, from being taken
  * up to being trimmed. The turns that tie a rib off are a move of its step too.
+ * The thread in hand goes by the moves of every step that winds it.
  */
-import type { CementPose, FiberBundle, RibPose, StrandPose, WingPose } from "@hnyta/geometry";
-import type { Reveal } from "../play";
+import type { CementPose, FiberBundle, HandPiece, HandPose, RibPose, StrandPose, ThreadInHand, WingPose } from "@hnyta/geometry";
+import { AFTER_TIE, CUT_FROM, isOn, type Move, type Reveal } from "../play";
 
 /** The pose of a wing case this far on. A move that `reveal` leaves out is done. */
 export const wingPoseOf = (reveal: Reveal): WingPose => ({ fold: reveal.fold ?? 1, collar: reveal.tie ?? 1, sweep: reveal.set ?? 1 });
@@ -29,6 +30,44 @@ export const tiePoseOf = (reveal: Reveal): number => reveal.tie ?? 1;
 
 /** The pose of the free end of a body of so many turns this far on. Before it is laid in place it hangs as it does after. One of a body that no turns tie off is never tied: it stays as it was wound until it is trimmed. */
 export const strandPoseOf = (reveal: Reveal, turns: number, tiedOff: boolean): StrandPose => ({ take: reveal.take ?? 1, wound: (reveal.grow ?? 1) * turns, tie: tiedOff ? tiePoseOf(reveal) : 0, trim: reveal.trim ?? 1 });
+
+/** The part of a move from one share of it to another, from 0 to 1. */
+const partOf = (share: number, from: number, to: number): number => Math.min(1, Math.max(0, (share - from) / (to - from)));
+
+/** How far a piece of the thread in hand is when its step is so far on. It goes on in the moves that play.ts puts there for it (withHand), or in the step's own turns. */
+function shareOf({ kind, run }: HandPiece, reveal: Reveal): number {
+  /** A move the step does not make is done once the step is under way. */
+  const begun = isOn(reveal) ? 1 : 0;
+  const done = (move: Move): number => reveal[move] ?? begun;
+  switch (kind) {
+    case "turns":
+      return done(run);
+    case "waits":
+      return begun;
+    case "ahead":
+      return done("ahead");
+    case "reach":
+      return done(run === "tie" ? "over" : "reach");
+    case "rest": {
+      if (run !== "tie") return reveal.cut === undefined ? done("rest") : partOf(reveal.cut, 0, CUT_FROM);
+      const next = AFTER_TIE.find((move) => reveal[move] !== undefined);
+      return next === undefined ? done("hang") : partOf(done(next), 0, 0.5);
+    }
+    case "cut":
+      return partOf(done("cut"), CUT_FROM, 1);
+    default:
+      return kind satisfies never;
+  }
+}
+
+/** The pose of a thread in hand when each step is so far on: the last of its pieces that has begun. Undefined before its first turn. */
+export function handPoseOf({ pieces }: Pick<ThreadInHand, "pieces">, revealOf: (step: number) => Reveal): HandPose | undefined {
+  for (let piece = pieces.length - 1; piece >= 0; piece--) {
+    const share = shareOf(pieces[piece]!, revealOf(pieces[piece]!.step));
+    if (share > 0) return { piece, share };
+  }
+  return undefined;
+}
 
 /** How the fibers of a body that is wound already are laid down: by the turns that tie it off, or by a later step. */
 export interface Pressing {

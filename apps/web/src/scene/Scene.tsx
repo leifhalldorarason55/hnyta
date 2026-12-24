@@ -24,7 +24,7 @@ import {
   type Tap,
   type V3,
 } from "./framing";
-import { playLayers, showLayers, type SceneLayer } from "./layers";
+import { playLayers, reachOf, showLayers, type SceneLayer } from "./layers";
 import { HEMISPHERE, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
 import { finishedReach, mostBeside, ringSurface } from "./reach";
@@ -579,7 +579,7 @@ function Layers({
     setXray(drawn, view === "xray");
     // The ring goes round what is on at the station and right beside it now, so on a bead it goes round the bead, once the bead is there.
     if (focus) {
-      const reachNow = (x_mm: number) => drawn.reduce((most, { part, reachAt }) => Math.max(most, reachAt(x_mm, reveals[part] ?? {})), armature.bareRadius_mm);
+      const reachNow = (x_mm: number) => Math.max(armature.bareRadius_mm, reachOf(drawn, reveals, x_mm));
       ring.fit(ringSurface(mostBeside(reachNow, focus.station * armature.tyingLength_mm), finishedReach(surface, focus.station, armature.tyingLength_mm)));
     }
     player.show?.(state.progress);

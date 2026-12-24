@@ -64,10 +64,12 @@ function cosKernel(r: number): number {
   return 1 - 0.5 * z + z * z * p;
 }
 
+/** Why sinCos has no answer for an angle. */
+const refused = (x: number): Error => new Error(Number.isFinite(x) ? `sinCos takes angles up to ${MAX_ANGLE_RAD} radians either way, got ${x}` : `sinCos needs a finite angle, got ${x}`);
+
 /** Returns [sin(x), cos(x)] for x in radians. */
 export function sinCos(x: number): readonly [sin: number, cos: number] {
-  if (!Number.isFinite(x)) throw new Error(`sinCos needs a finite angle, got ${x}`);
-  if (x > MAX_ANGLE_RAD || x < -MAX_ANGLE_RAD) throw new Error(`sinCos takes angles up to ${MAX_ANGLE_RAD} radians either way, got ${x}`);
+  if (!(x >= -MAX_ANGLE_RAD && x <= MAX_ANGLE_RAD)) throw refused(x);
   const k = Math.round(x / (PIO2_HI + PIO2_LO));
   const r = x - k * PIO2_HI - k * PIO2_LO;
   const s = sinKernel(r);
@@ -103,7 +105,8 @@ function atanKernel(t: number): number {
  * series is short: the error stays under 1e-15 of a turn.
  */
 export function turnOf(y: number, z: number): number {
-  const [a, b] = [Math.abs(y), Math.abs(z)];
+  const a = Math.abs(y);
+  const b = Math.abs(z);
   const off = Math.sqrt(a * a + b * b);
   if (!(off > 0)) throw new Error("a place on the axis is not round it anywhere");
   // The tangent of half the angle from the nearer of the two axes, and then of half of that.

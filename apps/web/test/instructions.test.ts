@@ -4,7 +4,7 @@
  * material a text names is the library's, and a text of several lines is shown
  * as a list. A test that changes the pattern does so in a copy of its own.
  */
-import { BIND_TURNS, buildArmature, COLLAR_TURNS, stackSteps, TIE_OFF_TURNS, type StepOutcome } from "@hnyta/geometry";
+import { BIND_TURNS, buildArmature, COLLAR_TURNS, stackSteps, threadsInHand, TIE_OFF_TURNS, type StepOutcome } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern, resolveText, type Step } from "@hnyta/schema";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -27,7 +27,7 @@ function build(change?: (step: (id: string) => { params: Record<string, unknown>
   const pattern = Pattern.parse(raw);
   const geometry = buildArmature(armatures[pattern.armature.model]!, pattern.armature.size);
   const outcomes = stackSteps(pattern, geometry, materials).steps;
-  return { pattern, outcomes, zone_mm: geometry.tyingZone.length_mm };
+  return { pattern, outcomes, geometry, zone_mm: geometry.tyingZone.length_mm };
 }
 
 type Built = Extract<StepOutcome, { status: "built" }>;
@@ -59,7 +59,7 @@ function numbersOf({ outcomes }: ReturnType<typeof build>): Readonly<Record<stri
   const size = (id: string, field: "od_mm" | "diameter_mm"): number => (materials[id] as unknown as Record<string, number>)[field]!;
   const [bead, lead, base, tail] = [built(outcomes, "bead", "bead"), built(outcomes, "weight", "wire"), built(outcomes, "base", "thread"), built(outcomes, "tail", "tail")];
   const [abdomen, rib, bunch, thorax] = [built(outcomes, "abdomen", "shell"), built(outcomes, "rib", "rib"), built(outcomes, "wingcase_tiein", "tie_in"), built(outcomes, "thorax", "shell")];
-  const [wing, whip] = [built(outcomes, "wingcase", "wing_case"), built(outcomes, "whip", "whip")];
+  const [wing, whip, wire] = [built(outcomes, "wingcase", "wing_case"), built(outcomes, "whip", "whip"), built(outcomes, "rib_tiein", "wire_tie_in")];
   /** A body's fibers or herls, the turns that tie them in, the open turns that take the thread ahead, the body's own turns, and the turns that tie it off. */
   const body = ({ shell, ties }: typeof abdomen) => ({ strands: ties!.hold!.fibers.fiberCount, bind: ties!.hold!.bindTurns, ahead: ties!.hold!.wrap.totalTurns - ties!.hold!.bindTurns, turns: shell.totalTurns, off: ties!.off!.wrap.totalTurns });
   const [back, front] = [body(abdomen), body(thorax)];
@@ -71,8 +71,8 @@ function numbersOf({ outcomes }: ReturnType<typeof build>): Readonly<Record<stri
     // The thread's size is in its label, and the turns of the base are not counted: only those over its loose end.
     base: [...numbersIn(resolveText(materials[base.wrap.material]!.label, "en", "en")), base.start!.heldPieces],
     tail: [tail.tail.fibers.barbs.fiberCount, tail.tail.wrap.totalTurns],
-    // The turns that bind the wire are open and many, and no tier counts them.
-    rib_tiein: [],
+    // The open turns that take the thread to the lead. Those that bind the wire are many, and no tier counts them.
+    rib_tiein: [wire.ahead!.totalTurns],
     abdomen: [back.strands, back.bind, back.ahead, back.turns, back.off],
     rib: [rib.rib.totalTurns, rib.off!.wrap.totalTurns],
     wingcase_tiein: [bunch.tieIn.fibers.barbs.fiberCount, bunch.tieIn.wrap.totalTurns],
@@ -185,7 +185,7 @@ describe("the numbers in the nymph's texts", () => {
       weight: [0.38, 10],
       base: [8, 0, 6],
       tail: [8, 5],
-      rib_tiein: [],
+      rib_tiein: [6],
       abdomen: [15, 5, 5, 8, 3],
       rib: [6, 3],
       wingcase_tiein: [12, 5],
@@ -214,6 +214,8 @@ describe("the numbers in the nymph's texts", () => {
     expect(disagrees(() => {})).toEqual([[], undefined]);
     expect(disagrees((step) => (step("weight").params.to = 0.45))).toEqual([["weight"], [0.38, 9]]);
     expect(disagrees((step) => (step("tail").params.count = 6))).toEqual([["tail"], [6, 5]]);
+    // Tied in from further back the wire's thread has less far to go ahead.
+    expect(disagrees((step) => (step("rib_tiein").params.tagTo = 0.7))).toEqual([["rib_tiein"], [3]]);
     expect(disagrees((step) => (step("abdomen").params.turns = 7))[0]).toContain("abdomen");
     expect(disagrees((step) => (step("abdomen").params.twistFibers = false))).toEqual([["abdomen"], [9, 5, 5, 8, 3]]);
     expect(disagrees((step) => (step("rib").params.turns = 5))).toEqual([["rib"], [5, 3]]);
@@ -274,6 +276,45 @@ describe("the end of the rib in the nymph's texts", () => {
     expect(holds[0] - ties[1]).toBeLessThan(0.1);
     expect(ties[0] - line.at(-1)![0]).toBeGreaterThan(0);
     expect(ties[0] - line.at(-1)![0]).toBeLessThan(0.02);
+  });
+});
+
+describe("where the nymph's texts let the thread hang", () => {
+  const HANGS = { en: /[^.]*\b(?:thread|it) hang\b[^.]*\./gi, is: /[^.]*\b(?:tvinnann|hann) hanga\b[^.]*\./gi } as const;
+  /** For each step that says so, the places it says, in its order, as what the build has there: in millimetres from the front end of the shank. */
+  const placesOf = (made: ReturnType<typeof build>): Readonly<Record<string, readonly (readonly [least: number, most: number])[]>> => {
+    const lead_mm = built(made.outcomes, "weight", "wire").wrap.span.to * made.zone_mm;
+    const bead_mm = built(made.outcomes, "bead", "bead").bead.span.to * made.zone_mm;
+    const [abdomen_mm, thorax_mm] = ["abdomen", "thorax"].map((id) => built(made.outcomes, id, "shell").shell.span.to * made.zone_mm) as [number, number];
+    expect(abdomen_mm).toBeCloseTo(made.zone_mm, 6);
+    const bend = [made.zone_mm - 0.15, made.zone_mm] as const;
+    const behindBead = [bead_mm, bead_mm + 0.4] as const;
+    // The abdomen is tied off on the lead's rear end and right behind it.
+    const leadsEnd = [lead_mm - 0.2, lead_mm + 0.2] as const;
+    // The turns that tie the wire down lie right in front of the abdomen's own.
+    const [own_mm] = built(made.outcomes, "abdomen", "shell").ties!.off!.wrap.band_mm;
+    return { base: [bend], tail: [bend], rib_tiein: [[lead_mm, lead_mm + 0.2], bend], abdomen: [leadsEnd, leadsEnd], rib: [[own_mm - 0.36, own_mm]], wingcase_tiein: [[thorax_mm - 0.1, thorax_mm + 0.1]], thorax: [behindBead, behindBead], wingcase: [behindBead] };
+  };
+
+  it("it hangs in the build, in the same places and the same order, and no step says so in which it does not", () => {
+    const made = build();
+    const [hand] = threadsInHand(made.outcomes, made.geometry, materials);
+    const places = placesOf(made);
+    made.pattern.steps.forEach((step, index) => {
+      const hangs = hand!.pieces.filter((piece) => piece.step === index && ["ahead", "rest"].includes(piece.kind)).map(({ line }) => line[line.length - 3]!);
+      const said = places[step.id] ?? [];
+      // A step may let it hang more often than its text says.
+      said.forEach(([least, most], n) => {
+        expect(hangs[n], `${step.id}, the ${n + 1}. time`).toBeGreaterThan(least);
+        expect(hangs[n], `${step.id}, the ${n + 1}. time`).toBeLessThan(most);
+      });
+      // The rib's text begins with the thread where the step before left it, which the Icelandic says with the same words.
+      for (const locale of LOCALES) expect((step.text![locale]!.match(HANGS[locale]) ?? []).length, `${step.id}, ${locale}`).toBe(said.length + (step.id === "rib" && locale === "is" ? 1 : 0));
+    });
+    // Every step from the one that starts the thread to the one before its cut says where to leave it.
+    expect(Object.keys(places)).toEqual(made.pattern.steps.slice(2, 10).map(({ id }) => id));
+    const rib = made.pattern.steps.find(({ id }) => id === "rib")!.text!;
+    expect([rib.en, rib.is]).toEqual([expect.stringMatching(/^Leave the thread hanging where it is\./), expect.stringMatching(/^Láttu tvinnann hanga þar sem hann er\./)]);
   });
 });
 

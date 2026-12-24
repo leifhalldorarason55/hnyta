@@ -18,7 +18,7 @@ import { profileRadiusAt } from "./armature";
 import { samplePath } from "./path";
 import { highestBetween } from "./surface";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { addScaled, length, normalize, sub, type Vec3 } from "./vec3";
+import { addScaled, normalize, put3, sub, type Vec3 } from "./vec3";
 
 /** The end of the armature a bunch's tips point to. */
 export type Pointing = "front" | "rear";
@@ -76,7 +76,7 @@ export function laidClear(at: Vec3, way: Vec3, piece_mm: number, radius_mm: numb
     const toward = met === undefined ? out : addScaled(out, met.out, 1 / Math.max(met.share, 0.1));
     const moved = addScaled(at, normalize(sub(toward, at)), piece_mm);
     // Some pieces have no clear place, and are moved to where they are already. They would be every time from then on: where a piece is moved to depends on nothing but where its end is.
-    if (moved.every((value, axis) => Object.is(value, end[axis]))) break;
+    if (Object.is(moved[0], end[0]) && Object.is(moved[1], end[1]) && Object.is(moved[2], end[2])) break;
     end = moved;
   }
   return end;
@@ -133,10 +133,17 @@ export function pointClear(clear: Clear, at: Vec3, radius_mm: number, reach_mm: 
 export function roomPast({ wires }: Clear, [x, y, z]: Vec3): number {
   let room_mm = Infinity;
   for (let w = 0; w < wires.length; w += 7) {
-    const [dx, dy, dz] = [wires[w + 3]!, wires[w + 4]!, wires[w + 5]!];
-    const [ox, oy, oz] = [x - wires[w]!, y - wires[w + 1]!, z - wires[w + 2]!];
+    const dx = wires[w + 3]!;
+    const dy = wires[w + 4]!;
+    const dz = wires[w + 5]!;
+    let ox = x - wires[w]!;
+    let oy = y - wires[w + 1]!;
+    let oz = z - wires[w + 2]!;
     const share = Math.min(1, Math.max(0, (ox * dx + oy * dy + oz * dz) / (dx * dx + dy * dy + dz * dz)));
-    room_mm = Math.min(room_mm, length([ox - share * dx, oy - share * dy, oz - share * dz]) - wires[w + 6]!);
+    ox -= share * dx;
+    oy -= share * dy;
+    oz -= share * dz;
+    room_mm = Math.min(room_mm, Math.sqrt(ox * ox + oy * oy + oz * oz) - wires[w + 6]!);
   }
   return room_mm;
 }
@@ -149,7 +156,10 @@ export function barbuleClear(clear: Clear, points: Float64Array, radius_mm: numb
     const y = points[i + 1]!;
     const z = points[i + 2]!;
     if (!(x <= zone_mm)) {
-      points.set(outOfWires(clear, [x, y, z], radius_mm), i);
+      if (isBeyondWires(clear, x, y, radius_mm)) continue;
+      const at: Vec3 = [x, y, z];
+      const moved = outOfWires(clear, at, radius_mm);
+      if (moved !== at) put3(points, i / 3, moved);
       continue;
     }
     const least_mm = profileRadiusAt(under, Math.min(1, Math.max(station, x / zone_mm))) + radius_mm;
@@ -160,12 +170,16 @@ export function barbuleClear(clear: Clear, points: Float64Array, radius_mm: numb
   }
 }
 
+/** Whether a point past the zone is behind all the pieces of wire there or over them, as most of a tail is. */
+const isBeyondWires = ({ rearmost_mm, highest_mm }: Clear, x: number, y: number, radius_mm: number): boolean => x > rearmost_mm + radius_mm || y > highest_mm + radius_mm;
+
 /** Moves a point past the zone out of the piece of wire it is deepest in, and gives a point that is clear of them all back as it is. */
-function outOfWires({ wires, rearmost_mm, highest_mm }: Clear, at: Vec3, radius_mm: number): Vec3 {
+function outOfWires(clear: Clear, at: Vec3, radius_mm: number): Vec3 {
   const x = at[0];
   const y = at[1];
   const z = at[2];
-  if (x > rearmost_mm + radius_mm || y > highest_mm + radius_mm) return at;
+  if (isBeyondWires(clear, x, y, radius_mm)) return at;
+  const { wires } = clear;
   let moved = at;
   let deepest = TOUCHES_MM;
   for (let w = 0; w < wires.length; w += 7) {
@@ -232,8 +246,12 @@ function deepestInWires(met: Met | undefined, wires: Float64Array, from: Vec3, b
 /** Where the straight piece between two points is deepest in it. Nothing for a piece that is clear. */
 function pieceMeets(clear: Clear, from: Vec3, to: Vec3, radius_mm: number): Met | undefined {
   const { zone_mm, under, wires, rearmost_mm } = clear;
-  const [ax, ay, az] = from;
-  const [bx, by, bz] = [to[0] - ax, to[1] - ay, to[2] - az];
+  const ax = from[0];
+  const ay = from[1];
+  const az = from[2];
+  const bx = to[0] - ax;
+  const by = to[1] - ay;
+  const bz = to[2] - az;
   const front = Math.min(ax, ax + bx);
   const rear = Math.max(ax, ax + bx);
   let met: Met | undefined;

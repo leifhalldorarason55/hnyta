@@ -26,8 +26,9 @@
  * rib's poses and the fibers it catches, and what ties the nymph's off, with
  * its wire on the way to be broken off. Last come the turns that finish the
  * fly, with the legs under them and the herl beside them on the way and at the
- * end, the loose end the thread starts with, and the head cement on those last
- * turns, with two of its poses.
+ * end, the loose end the thread starts with, the head cement on those last
+ * turns, with two of its poses, and the thread in hand of both flies, with the
+ * open turns of its one long way.
  *
  * The nymph's own steps were recorded again when its numbers changed to match
  * a video of the fly, and so was every made-up case that is tied with the
@@ -51,6 +52,9 @@
  * and the thread that ties the thorax's herl in. Those two go over the end of
  * the rib's wire under the hook. On top nothing of the fly moved.
  *
+ * The thread in hand came after all of them and moved none: what it lays between
+ * the steps' own turns raises no surface that a step is built on.
+ *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
  */
@@ -66,6 +70,7 @@ import {
   cementAt,
   fibersNow,
   fiberWrap,
+  freeThreadAt,
   headCement,
   herlWrap,
   pressedUnder,
@@ -78,6 +83,7 @@ import {
   stackSteps,
   strandAt,
   tailTieIn,
+  threadsInHand,
   threadWrap,
   tieIn,
   whipFinish,
@@ -104,6 +110,7 @@ import {
   type TailResult,
   type TailTieInParams,
   type ThreadEnd,
+  type ThreadInHand,
   type ThreadWrapParams,
   type ThreadWrapResult,
   type TieInParams,
@@ -1222,5 +1229,57 @@ describe("recorded head cements", () => {
     others[2]!.motion.thick_mm[near]! += 1e-6;
     for (const other of others) expect(cementFingerprints(other)[0]).not.toBe(cementFingerprints(made)[0]);
     expect(cementFingerprints(others[2]!)[2]).not.toBe(cementFingerprints(made)[2]);
+  });
+});
+
+/** The prints of a thread in hand: its line, what it lays on the hook, and the free thread at three moments of every piece. */
+function handFingerprints({ pieces, laid, ...rest }: ThreadInHand): readonly string[] {
+  const print = (...parts: readonly (string | Float64Array | Float32Array | Uint32Array)[]): string => {
+    const hash = createHash("sha256");
+    for (const part of parts) hash.update(typeof part === "string" ? part : Buffer.from(part.buffer, part.byteOffset, part.byteLength));
+    return hash.digest("hex").slice(0, 16);
+  };
+  const poses = pieces.flatMap((_, piece) => [0, 0.4, 1].map((share) => freeThreadAt({ pieces, laid, ...rest }, { piece, share })));
+  return [
+    print(JSON.stringify(rest), ...pieces.flatMap(({ turns, line, ...piece }) => [JSON.stringify(piece), turns, line])),
+    print(String(laid.vertexCount), laid.positions, laid.normals, laid.u, laid.indices),
+    print(JSON.stringify(poses)),
+  ];
+}
+const HANDS: Record<string, readonly string[]> = {
+  "pheasant-tail-nymph-bh": ["6644500f6b0020d5", "a82bd00535cd35dd", "a33845b44d4f3ce4"],
+  "red-frances-tube": ["5fed7be466ff0b96", "a4a3ff0310173c85", "1b3ab4349776e70d"],
+};
+/** The nymph's one long way: the turns that take the thread to the lead before the wire is tied in there. */
+const WAY = "b60ea15c8de52c49";
+
+describe("recorded threads in hand", () => {
+  const handsOf = (pattern: (typeof patterns)[number]) => {
+    const geometry = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
+    const { steps } = stackSteps(pattern, geometry, materials);
+    return { steps, hands: threadsInHand(steps, geometry, materials) };
+  };
+
+  it.each(patterns)("$id: its one thread, from its first turn to its cut, is bit for bit what was recorded", (pattern) => {
+    const { hands } = handsOf(pattern);
+    expect(hands).toHaveLength(1);
+    expect(handFingerprints(hands[0]!)).toEqual(HANDS[pattern.id]);
+  });
+
+  it("the nymph's long way is bit for bit what was recorded, and is on the outcome of the one step it leads to", () => {
+    const ways = patterns.flatMap((pattern) => handsOf(pattern).steps.flatMap((outcome) => (outcome.status === "built" && "ahead" in outcome && outcome.ahead ? [[outcome.step.id, wrapFingerprint(outcome.ahead)]] : [])));
+    expect(ways).toEqual([["rib_tiein", WAY]]);
+  });
+
+  it("has recorded fingerprints for every pattern and none left over, no two the same, and notices one number that has changed", () => {
+    expect(Object.keys(HANDS).sort()).toEqual(patterns.map(({ id }) => id).sort());
+    expect(new Set([...Object.values(HANDS).flat(), WAY]).size).toBe(2 * 3 + 1);
+    const [hand] = handsOf(patterns[0]!).hands;
+    const prints = handFingerprints(hand!);
+    expect(handFingerprints(structuredClone(hand!))).toEqual(prints);
+    const [longer, moved] = [{ ...hand!, held_mm: hand!.held_mm + 1e-9 }, structuredClone(hand!)];
+    moved.laid.positions[7]! += 1e-3;
+    expect(handFingerprints(longer)[0]).not.toBe(prints[0]);
+    expect(handFingerprints(moved)).toEqual([prints[0], expect.not.stringMatching(prints[1]!), prints[2]]);
   });
 });

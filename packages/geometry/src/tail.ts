@@ -89,13 +89,13 @@
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { BIND_TURNS, bindLength, checkCount, drawnTight, isStation, materialOf, MAX_BUNCH_FIBERS, pinningWidth, sideBySide, undersideOf } from "./bind";
 import { barbuleClear, clearOf, laidClear, type Clear } from "./clear";
-import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
+import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, writeCombined, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
 import { checkProfile, checkRound, highestBetween, isRoundAt, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { combine, cross, orthonormalize, type Vec3 } from "./vec3";
+import { cross, put3, squareTo, type Vec3 } from "./vec3";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
 /** The parameters of a tail_tie_in step, as the schema defines them. */
@@ -273,7 +273,7 @@ export function tailTieIn(
     let p = barbs.starts[j]!;
     /** Writes the fiber's next point, so far behind the station: less than 0 in front of it. */
     const put = (at: Vec3, behind_mm: number): void => {
-      barbs.positions.set(at, 3 * p);
+      put3(barbs.positions, p, at);
       const along = Math.min(1, (butt_mm + behind_mm) / (butt_mm + free_mm));
       const share = Math.max(0, behind_mm / free_mm);
       barbs.radii_mm[p] = radius_mm * (1 - (1 - FIBER_TIP) * share * share);
@@ -334,13 +334,12 @@ interface Fuzz {
 }
 
 /** Stands a barbule on its fiber: to one side of it, in the fiber's own plane, and opening toward the tip. */
-function standsOut({ planes }: Fuzz, { fiber, tangent, side, along }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
-  const a = orthonormalize(Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1], tangent);
+function standsOut({ planes }: Fuzz, { fiber, tangent, side, along }: BarbulePlace, random: () => number, { out, way }: BarbulePose): boolean {
+  const a = squareTo(tangent);
   const [s, c] = sinCos(TWO_PI * (planes[fiber]! + (side > 0 ? 0 : 0.5)) + 0.9 * (random() - 0.5));
-  const out = combine(a, c, cross(tangent, a), s);
+  writeCombined(out, a, c, cross(tangent, a), s);
   const [ls, lc] = sinCos((OPENS_DEG[0] + (OPENS_DEG[1] - OPENS_DEG[0]) * along * along + OPENS_BY_DEG * random()) * DEG_TO_RAD);
-  write(pose.out, out);
-  write(pose.way, combine(tangent, lc, out, ls));
+  writeCombined(way, tangent, lc, out, ls);
   return true;
 }
 

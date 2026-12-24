@@ -663,9 +663,11 @@ describe("what the progress slider says", () => {
   });
 
   it("has a message of its own for each way a step goes on, in every language, and leaves none of its placeholders showing", () => {
-    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["bind", "break", "bring", "fold", "grow", "lay", "lead", "push", "set", "slide", "spread", "take", "tie", "touch", "trim", "wind"]);
+    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["ahead", "bind", "break", "bring", "cut", "fold", "grow", "hang", "lay", "lead", "over", "push", "reach", "rest", "set", "slide", "spread", "take", "tie", "touch", "trim", "wind"]);
+    // The two ways ahead are said alike, and so are the two times the thread is let hang.
+    expect([MOVE_TEXT.ahead, MOVE_TEXT.hang]).toEqual([MOVE_TEXT.lead, MOVE_TEXT.rest]);
     for (const locale of LOCALES) {
-      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(16);
+      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(20);
       for (let i = 0; i <= 200; i++) expect(says((timeline.total_s * i) / 200, locale)).not.toMatch(/[{}]|NaN|undefined/);
     }
   });

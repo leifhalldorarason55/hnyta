@@ -63,7 +63,7 @@ import type { Material } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
 import type { KeepOutEdges } from "./bead";
 import { clearOf, type Clear } from "./clear";
-import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, write, type BarbuleKind, type BarbulePlace, type BarbulePose, type FiberBundle, type FiberSet } from "./fibers";
+import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, write, writeCombined, type BarbuleKind, type BarbulePlace, type BarbulePose, type FiberBundle, type FiberSet } from "./fibers";
 import { FLUE_PER_MM, FLUE_RADIUS_MM, FLUE_TIP } from "./flue";
 import { slantAt, TIERS_SIDE } from "./front";
 import type { Hold } from "./hold";
@@ -323,11 +323,14 @@ function fuzzAt(strand: StrandWay, barbules: FiberSet, before: FiberSet, now: Fi
   const shade = new Float32Array(barbules.shade);
   for (let f = 0; f < barbules.fiberCount; f++) {
     const on = hosts[f]!;
-    const [x, y, z] = [between(now.positions, on, 3, 0), between(now.positions, on, 3, 1), between(now.positions, on, 3, 2)];
+    const x = between(now.positions, on, 3, 0);
+    const y = between(now.positions, on, 3, 1);
+    const z = between(now.positions, on, 3, 2);
     const lighter = strand.shaded ? between(now.shade, on) - between(before.shade, on) : 0;
     for (let p = barbules.starts[f]!; p < barbules.starts[f + 1]!; p++) {
-      const [a, b, c] = [offsets[3 * p]!, offsets[3 * p + 1]!, offsets[3 * p + 2]!];
-      positions[3 * p] = x + a;
+      const b = offsets[3 * p + 1]!;
+      const c = offsets[3 * p + 2]!;
+      positions[3 * p] = x + offsets[3 * p]!;
       positions[3 * p + 1] = y + b * way[1] + c * up[1];
       positions[3 * p + 2] = z + b * way[2] + c * up[2];
       shade[p] = unit(shade[p]! + lighter);
@@ -349,14 +352,13 @@ interface Fuzz {
 }
 
 /** Stands a barbule on the free part of its fiber, leaning back toward the tip. */
-function standsBack({ opens_deg: [least, most], hosts }: Fuzz, { on, tangent, side }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
+function standsBack({ opens_deg: [least, most], hosts }: Fuzz, { on, tangent, side }: BarbulePlace, random: () => number, { out, way }: BarbulePose): boolean {
   if (on % STRAND_POINTS < ON_BODY) return false;
   const first = orthonormalize([1, 0, 0], tangent);
   const [s, c] = sinCos(TWO_PI * random());
-  const out = combine(first, c * side, cross(tangent, first), s);
+  writeCombined(out, first, c * side, cross(tangent, first), s);
   const [opens, back] = sinCos((least + (most - least) * random()) * DEG_TO_RAD);
-  write(pose.out, out);
-  write(pose.way, normalize(combine(tangent, -back, out, opens)));
+  write(way, normalize(combine(tangent, -back, out, opens)));
   hosts.push(on);
   return true;
 }
@@ -370,7 +372,7 @@ const asItIs = (): void => undefined;
  * says yes to. It is told how far from there the nearest place of a piece of
  * wire is, and how far that piece reaches toward the tier's side.
  */
-function besideAt({ wires }: Clear, front_mm: number, rear_mm: number, z_mm: number, counts: (off_mm: number, side_mm: number) => boolean): number {
+export function besideAt({ wires }: Clear, front_mm: number, rear_mm: number, z_mm: number, counts: (off_mm: number, side_mm: number) => boolean): number {
   let least_mm = Infinity;
   for (let w = 0; w < wires.length; w += 7) {
     const [x, y, z, dx, dy, dz, wire_mm] = Array.from(wires.subarray(w, w + 7)) as [number, number, number, number, number, number, number];
@@ -502,13 +504,19 @@ export function strandOf(
   const hosts: number[] = [];
   const barbules = barbulesOn(combed, kind, 0, childSeed(seed, BARBULES), { opens_deg, hosts }, standsBack, asItIs, free);
   const offsets = new Float32Array(barbules.positions.length);
-  hosts.forEach((on, f) => {
-    const at = [0, 1, 2].map((i) => between(combed.positions, on, 3, i));
+  for (let f = 0; f < hosts.length; f++) {
+    const on = hosts[f]!;
+    const atX = between(combed.positions, on, 3, 0);
+    const atY = between(combed.positions, on, 3, 1);
+    const atZ = between(combed.positions, on, 3, 2);
     for (let p = barbules.starts[f]!; p < barbules.starts[f + 1]!; p++) {
-      const [x, y, z] = [0, 1, 2].map((i) => barbules.positions[3 * p + i]! - at[i]!) as [number, number, number];
-      offsets.set([x, y * way[1] + z * way[2], y * up[1] + z * up[2]], 3 * p);
+      const y = barbules.positions[3 * p + 1]! - atY;
+      const z = barbules.positions[3 * p + 2]! - atZ;
+      offsets[3 * p] = barbules.positions[3 * p]! - atX;
+      offsets[3 * p + 1] = y * way[1] + z * way[2];
+      offsets[3 * p + 2] = y * up[1] + z * up[2];
     }
-  });
+  }
   const whole: StrandWay = { ...none, hosts: Float64Array.from(hosts), offsets };
   const hangs: StrandPose = { take: 0, wound: 0, tie: 0, trim: 0 };
   const barbs = fibersAt(whole, blank, hangs);

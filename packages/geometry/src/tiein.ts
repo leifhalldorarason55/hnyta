@@ -83,13 +83,13 @@
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { BIND_PITCH, bindLength, BIND_TURNS, checkCount, drawnTightOver, isStation, materialOf, nearerDown, overWire, pinningWidth, sideBySide, undersideOf, type UnderHook } from "./bind";
 import { barbuleClear, clearOf, laidClear, turnedRound, turnRound, type Clear, type Pointing } from "./clear";
-import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
+import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, writeCombined, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
 import { checkProfile, checkRound, highestBetween, isRoundAt, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { combine, cross, normalize, orthonormalize, type Vec3 } from "./vec3";
+import { combine, cross, normalize, put3, squareTo, type Vec3 } from "./vec3";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
 /** The parameters of a tie_in step, as the schema defines them. */
@@ -339,7 +339,7 @@ export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: Ra
     let p = barbs.starts[j]!;
     /** Writes the fiber's next point, so far along it. */
     const put = (at: Vec3, gone_mm: number): void => {
-      barbs.positions.set(own(at), 3 * p);
+      put3(barbs.positions, p, own(at));
       const along = Math.min(1, gone_mm / full_mm);
       const free = (gone_mm - held_mm) / free_mm;
       const share = Math.max(0, free);
@@ -413,14 +413,13 @@ interface Fuzz {
 }
 
 /** Stands a barbule on its fiber. It is level beside it, to one side of it or the other, so that a flat bunch is a flat sheet. */
-function standsBeside({ stands }: Fuzz, { tangent, side, along, on }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
+function standsBeside({ stands }: Fuzz, { tangent, side, along, on }: BarbulePlace, random: () => number, { out, way }: BarbulePose): boolean {
   stands.push(on);
-  const up = orthonormalize(Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1], tangent);
+  const up = squareTo(tangent);
   const [s, c] = sinCos(LEVEL_DEG * (2 * random() - 1) * DEG_TO_RAD);
-  const out = combine(up, s, cross(tangent, up), side * c);
+  writeCombined(out, up, s, cross(tangent, up), side * c);
   const [ls, lc] = sinCos((OPENS_DEG[0] + (OPENS_DEG[1] - OPENS_DEG[0]) * along + OPENS_BY_DEG * random()) * DEG_TO_RAD);
-  write(pose.out, out);
-  write(pose.way, combine(tangent, lc, out, ls));
+  writeCombined(way, tangent, lc, out, ls);
   return true;
 }
 
