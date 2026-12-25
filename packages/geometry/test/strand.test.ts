@@ -97,12 +97,19 @@ const moved = (a: FiberBundle, b: FiberBundle): number => {
 };
 const far = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-type Of = readonly ["fibers" | "herls", number, number];
+type Of = readonly ["fibers" | "herls", number, number, { readonly more: { readonly direction: "counter" } }?];
+/** How far before the top the tier's side is, in turns the way the body goes. */
+const sideOf = (way: { readonly direction?: "counter" }): number => (way.direction === "counter" ? 0.75 : 0.25);
+/** Wound the other way round: up the far side and toward the tier over the top. */
+const COUNTER = { more: { direction: "counter" } } as const;
 const bodies: readonly { readonly name: string; readonly of: Of }[] = [
   { name: "fibers wound to the front", of: ["fibers", 0.9, 0.4] },
   { name: "herls wound to the front", of: ["herls", 0.9, 0.4] },
   { name: "fibers wound to the rear", of: ["fibers", 0.2, 0.7] },
   { name: "herls wound to the rear", of: ["herls", 0.2, 0.7] },
+  { name: "fibers wound to the front the other way round", of: ["fibers", 0.9, 0.4, COUNTER] },
+  { name: "herls wound to the front the other way round", of: ["herls", 0.9, 0.4, COUNTER] },
+  { name: "fibers wound to the rear the other way round", of: ["fibers", 0.2, 0.7, COUNTER] },
 ];
 
 describe("what it is", () => {
@@ -153,16 +160,33 @@ describe("L1: where it leaves the body", () => {
     const pitch_mm = ((to - from) * zone_mm) / turns;
     const lies_mm = of[0] === "fibers" ? 0.04 : 0.4 * 0.12;
     const count = shell.band.count;
+    // How far on the band has to go from the tier's side to the top, where its first fiber starts, and which way round that is.
+    const [toTop, sense] = of[3] ? [0.75, -1] : [0.25, 1];
     // From where the first turn is well past the tie-in on.
     for (let step = 15; step <= 24 * turns; step++) {
       const on = step / 24;
       barbsAt(strand, wound(on)).forEach((fiber, k) => {
-        const behind = (k / count + 0.25) % 1;
+        const behind = (k / count + toTop) % 1;
         const [x, y, z] = fiber[ON_BODY - 1]!;
         expect(x).toBeCloseTo(from * zone_mm + pitch_mm * Math.max(0, on - behind), 5);
         expect(Math.hypot(y, z)).toBeCloseTo(profileRadiusAt(core, x / zone_mm) + lies_mm, 5);
-        const angle = Math.atan2(z, y) / TWO_PI - 0.75 - on;
+        const angle = Math.atan2(z, y) / TWO_PI - 0.75 - sense * on;
         expect(angle - Math.round(angle)).toBeCloseTo(0, 5);
+      });
+    }
+  });
+
+  it.each(bodies)("$name: that is where the same fiber goes on in the finished body", ({ of }) => {
+    const { strand, shell, zone_mm, params: { from, to, turns } } = made(...of);
+    const inBody = pointsOf(shell.fibers!.barbs);
+    for (const on of [1, 2.4, 3.75, 4.5]) {
+      barbsAt(strand, wound(on)).forEach((fiber, k) => {
+        const [x, y, z] = fiber[ON_BODY - 1]!;
+        // Of all the places the wound fiber has on that side of the hook, the one nearest along it.
+        const onThatSide = inBody[k]!.filter(([, py, pz]) => (py * y + pz * z) / (Math.hypot(py, pz) * Math.hypot(y, z)) > Math.cos(TWO_PI / 32));
+        const nearest = Math.min(...onThatSide.map(([px]) => Math.abs(px - x)));
+        // A place on either side of it is a 32nd of a turn off at the most, and a strand of a rope a rope's width besides.
+        expect(nearest).toBeLessThan(((Math.abs(to - from) * zone_mm) / turns) * (1 / 32 + (of[0] === "fibers" ? 0.1 : 0)));
       });
     }
   });
@@ -182,6 +206,21 @@ describe("L1: where it leaves the body", () => {
     }
   });
 
+  it.each([["the thread's way", {}], ["the other way round", COUNTER.more]] as const)("goes on from where its own fiber on the body has come to, also of a band with a count, which starts closer: wound %s", (_, way) => {
+    const { strand, shell } = made("fibers", 0.9, 0.4, { more: { ...way, twistFibers: undefined, count: 8 } });
+    const wounds = pointsOf(shell.fibers!.barbs);
+    for (const turns of [0.7, 1, 1.4, 2, 3.7, 5]) {
+      barbsAt(strand, wound(turns)).forEach((fiber, k) => {
+        // The fibers begin evenly spaced round the armature, and leave it on the tier's side.
+        const gone = turns - (sideOf(way) + k / 8) % 1;
+        if (gone < 0) return;
+        const [on, at] = [wounds[k]!, (gone / 5) * (wounds[k]!.length - 1)];
+        const p = Math.min(on.length - 2, Math.floor(at));
+        expect(fiber[ON_BODY - 1]![0], `fiber ${k} at ${turns}`).toBeCloseTo(on[p]![0] + (on[p + 1]![0] - on[p]![0]) * (at - p), 2);
+      });
+    }
+  });
+
   it("begins under the slanted end of the band, which is further back the nearer the front a fiber is wound", () => {
     const { strand } = made("fibers", 0.9, 0.4);
     // The slant is 0.22 of a turn long, over a smooth step of the band's width (front.ts).
@@ -194,9 +233,9 @@ describe("L1: where it leaves the body", () => {
     });
   });
 
-  it("comes out from under the thread that holds it, where the held fiber ends, until the first turn has gone over it, and from the body from then on", () => {
-    for (const kind of ["fibers", "herls"] as const) {
-      const { strand, hold, zone_mm } = made(kind, 0.9, 0.4);
+  it("comes out from under the thread that holds it, where the held fiber ends, until the first turn has gone over it, and from the body from then on, whichever way round the body goes", () => {
+    for (const [kind, way] of [["fibers", {}], ["herls", {}], ["fibers", COUNTER], ["herls", COUNTER]] as const) {
+      const { strand, hold, zone_mm } = made(kind, 0.9, 0.4, way);
       const ends = pointsOf(hold.fibers).map((fiber) => fiber.at(-1)!);
       for (const pose of [HANGS, TAKEN]) {
         barbsAt(strand, pose).forEach((fiber, k) => {
@@ -225,8 +264,9 @@ describe("L1: where it leaves the body", () => {
 });
 
 describe("L2 and L3: which way it goes", () => {
-  it.each(bodies)("$name: at every whole turn all of the free part stands straight up on the tier's side, and between them it goes round", ({ of }) => {
+  it.each(bodies)("$name: at every whole turn all of the free part is on the tier's side, straight up, or straight down where it goes the other way round, and between them it goes round", ({ of }) => {
     const { strand } = made(...of);
+    const up = of[3] ? -1 : 1;
     /** The way the bundle goes: from the middle of the fibers where they have gathered to the middle of their last points. */
     const wayOf = (pose: StrandPose): Point => {
       const fibers = barbsAt(strand, pose);
@@ -237,14 +277,21 @@ describe("L2 and L3: which way it goes", () => {
     const degreesFrom = (way: Point, to: Point): number => (Math.acos(Math.min(1, way[0] * to[0] + way[1] * to[1] + way[2] * to[2])) * 180) / Math.PI;
     for (let turn = 0; turn <= 5; turn++) {
       const pose = wound(turn);
-      expect(degreesFrom(wayOf(pose), [0, 1, 0])).toBeLessThan(1);
+      expect(degreesFrom(wayOf(pose), [0, up, 0])).toBeLessThan(1);
       for (const fiber of barbsAt(strand, pose)) for (const [, , z] of fiber.slice(ON_BODY)) expect(z).toBeLessThan(0);
       if (turn < 5) expect(degreesFrom(wayOf(wound(turn + 0.25)), [0, 0, 1])).toBeLessThan(1);
-      if (turn < 5) expect(degreesFrom(wayOf(wound(turn + 0.5)), [0, -1, 0])).toBeLessThan(1);
+      if (turn < 5) expect(degreesFrom(wayOf(wound(turn + 0.5)), [0, -up, 0])).toBeLessThan(1);
     }
-    // It hangs straight down, and half way up it points at the tier.
+    // It hangs straight down whichever way it will go, and half way up it points at the tier. Where it sets off downward it is drawn out toward the tier by 0.12 of a turn, and let down again.
     expect(degreesFrom(wayOf(HANGS), [0, -1, 0])).toBeLessThan(1);
-    expect(degreesFrom(wayOf({ ...HANGS, take: 0.5 }), [0, 0, -1])).toBeLessThan(1);
+    const [half, quarter] = [0.5, 0.25].map((take) => wayOf({ ...HANGS, take })) as [Point, Point];
+    if (of[3]) {
+      const [out, less] = [0.12 * TWO_PI, 0.06 * TWO_PI];
+      expect(degreesFrom(half, [0, -Math.cos(out), -Math.sin(out)])).toBeLessThan(1);
+      expect(degreesFrom(quarter, [0, -Math.cos(less), -Math.sin(less)])).toBeLessThan(1);
+      expect(moved(strandAt(strand, { ...HANGS, take: 0.75 }), strandAt(strand, { ...HANGS, take: 0.25 }))).toBeLessThan(EPS);
+      expect(moved(strandAt(strand, TAKEN), strandAt(strand, HANGS))).toBeLessThan(EPS);
+    } else expect(degreesFrom(half, [0, 0, -1])).toBeLessThan(1);
   });
 
   it("gathers into a round bundle beside the body: 1.05 times as wide as the fibers packed, or 1.3 herls", () => {
@@ -378,8 +425,9 @@ const hooks = Object.entries(library).flatMap(([id, armature]) => (armature.kind
 
 describe("L4: how long it is", () => {
   it.each(hooks)("$id size $size: goes clear past every other part of the hook by 0.2 mm, wound either way, in every pose", ({ size, armature }) => {
-    for (const of of [["fibers", 1, 0.4], ["herls", 1, 0.4], ["herls", 0.4, 1]] as readonly Of[]) {
-      const body = made(...of, { armature, size, more: { turns: 3 } });
+    for (const of of [["fibers", 1, 0.4], ["herls", 1, 0.4], ["herls", 0.4, 1], ["fibers", 1, 0.4, COUNTER], ["herls", 0.4, 1, COUNTER]] as readonly Of[]) {
+      const [kind, from, to, way] = of;
+      const body = made(kind, from, to, { armature, size, more: { turns: 3, ...way?.more } });
       expect(clearance(body)).toBeGreaterThan(0.2);
       expect(body.strand.length_mm).toBeLessThanOrEqual(FREE_END_MM);
       expect(body.strand.length_mm).toBeGreaterThan(2);
@@ -494,15 +542,17 @@ describe("L6: the end", () => {
   });
 
   it("trimmed, all of it goes 2.2 mm off the way it points, with nothing drawn out between it and the body", () => {
-    const { strand } = made("fibers", 0.9, 0.4);
-    const [before, after] = [barbsAt(strand, tiedDown(5, 1)), barbsAt(strand, { ...tiedDown(5, 1), trim: 1 })];
-    after.forEach((fiber, f) => {
-      fiber.slice(ON_BODY).forEach((point, k) => expect(point[1] - before[f]![ON_BODY + k]![1]).toBeCloseTo(2.2, 5));
-      for (let k = 1; k < fiber.length; k++) expect(far(fiber[k]!, fiber[k - 1]!)).toBeLessThan(1);
-      expect(fiber[0]![1]).toBeGreaterThan(2.2);
-    });
-    // A little of the way in, what lay under the thread is out already.
-    for (const fiber of barbsAt(strand, { ...tiedDown(5, 1), trim: 0.125 })) for (const [, y] of fiber) expect(y).toBeGreaterThan(0.05);
+    for (const [way, up] of [[undefined, 1], [COUNTER, -1]] as const) {
+      const { strand } = made("fibers", 0.9, 0.4, way);
+      const [before, after] = [barbsAt(strand, tiedDown(5, 1)), barbsAt(strand, { ...tiedDown(5, 1), trim: 1 })];
+      after.forEach((fiber, f) => {
+        fiber.slice(ON_BODY).forEach((point, k) => expect(up * (point[1] - before[f]![ON_BODY + k]![1])).toBeCloseTo(2.2, 5));
+        for (let k = 1; k < fiber.length; k++) expect(far(fiber[k]!, fiber[k - 1]!)).toBeLessThan(1);
+        expect(up * fiber[0]![1]).toBeGreaterThan(2.2);
+      });
+      // A little of the way in, what lay under the thread is out already.
+      for (const fiber of barbsAt(strand, { ...tiedDown(5, 1), trim: 0.125 })) for (const [, y] of fiber) expect(up * y).toBeGreaterThan(0.05);
+    }
   });
 });
 

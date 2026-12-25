@@ -103,6 +103,14 @@ describe("H1 and H2: the herls and the way they go", () => {
     });
   });
 
+  it.each(BODIES)("$name: with \"counter\" they go the other way round, the mirror of themselves to the last of the flue, on the same shell", ({ g, params, ...rest }) => {
+    const [standard, counter] = (["standard", "counter"] as const).map((direction) => wind({ g, params: { ...params, direction }, ...rest })) as [Herled, Herled];
+    expect(standard).toEqual(wind({ g, params, ...rest }));
+    const flipped = (set: FiberSet): FiberSet => ({ ...set, positions: set.positions.map((value, i) => (i % 3 === 2 ? -value : value)) });
+    expect(counter).toEqual({ ...standard, sense: -1, fibers: { barbs: flipped(standard.fibers.barbs), barbules: flipped(standard.fibers.barbules) } });
+    expect(counter.fibers).not.toEqual(standard.fibers);
+  });
+
   it("three are wound at once in a step that does not say, and a step that says so many has as many as are drawn", () => {
     expect(DEFAULT_STRANDS).toBe(3);
     expect(thorax().fibers.barbs.fiberCount).toBe(3);

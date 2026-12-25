@@ -1,5 +1,5 @@
 /**
- * Fly pattern schema, v1.2.0 (revised draft)
+ * Fly pattern schema, v1.3.0 (revised draft)
  *
  * One pattern document drives both the step-by-step player and the designer.
  * This file holds the shapes (Zod), the cross-reference checks that Zod cannot
@@ -67,6 +67,28 @@
  *   What is seen of it is how much darker it makes what it lies on, and its
  *   shine.
  *
+ * CHANGES IN 1.3.0
+ * Five optional fields say what a tier decides at a step and a pattern could not
+ * say. This is an additive change: a pattern without them means what it meant,
+ * so every 1.0.0, 1.1.0 and 1.2.0 file is still valid as it stands.
+ * - `tail_tie_in.tagTo`: how far forward the butts of the tail reach, as a
+ *   `tie_in` says it of its tag. They are bound down along the armature, from
+ *   there back to the station, or from where the thread hangs if that is over
+ *   them. In front of that they are cut off. Without it a few turns right in
+ *   front of the station hold them.
+ * - `tie_in.threadTo`, for a wire with a `tagTo`: where the thread is left. It
+ *   goes out over the tag to `tagTo` and comes back to here, so that it hangs
+ *   where the next step needs it. Without it the thread goes over the tag once,
+ *   and is left at the station. It is refused on anything but a wire, without a
+ *   `tagTo`, on a wire that points to the front, and where it is not between the
+ *   two.
+ * - `fiber_wrap.count`: how many fibers are wound side by side, in a flat band.
+ *   Without it there are as many as fill the space between two turns. It is
+ *   refused together with `twistFibers`, whose band has as many as its ropes
+ *   take.
+ * - `fiber_wrap.direction` and `herl_wrap.direction`: the wrap sense of a body,
+ *   as `rib_helix` and `wire_wrap` have it, "standard" without one.
+ *
  * LEFT OUT ON PURPOSE (all can be added later without breaking stored patterns)
  * - Named landmarks as stations ("above the barb"), stations past the bend.
  * - Tube liners, junction tubing, hitch holes, bottle and cone-shaped tubes.
@@ -74,7 +96,7 @@
  */
 import { z } from "zod";
 
-export const SCHEMA_VERSION = "1.2.0";
+export const SCHEMA_VERSION = "1.3.0";
 
 /* ------------------------------------------------------------------ */
 /* Primitives                                                          */
@@ -294,6 +316,7 @@ export const Step = z.discriminatedUnion("op", [
       count: z.number().int().positive(),
       length: Length,
       splay_deg: z.number().min(0).max(90).optional(),
+      tagTo: Station.optional(), // how far forward the butts reach that are bound down along the armature
     }).strict(),
   ),
   step(
@@ -304,15 +327,33 @@ export const Step = z.discriminatedUnion("op", [
       count: z.number().int().positive().optional(),
       pointing: z.enum(["front", "rear"]).optional(),
       tagTo: Station.optional(), // how far the tag end is bound down along the armature
+      threadTo: Station.optional(), // for a wire with a tagTo: where the thread is left, once it has gone out over the tag to there and come back
     }).strict(),
   ),
   step(
     "fiber_wrap",
-    z.object({ material: Id, from: Station, to: Station, turns: Turns, profile: Profile, twistFibers: z.boolean().optional() }).strict(),
+    z.object({
+      material: Id,
+      from: Station,
+      to: Station,
+      turns: Turns,
+      profile: Profile,
+      twistFibers: z.boolean().optional(),
+      count: z.number().int().positive().optional(), // how many fibers lie side by side in a flat band; omit for as many as fill the pitch
+      direction: WrapSense.optional(),
+    }).strict(),
   ),
   step(
     "herl_wrap",
-    z.object({ material: Id, from: Station, to: Station, turns: Turns, strands: z.number().int().positive().optional(), profile: Profile }).strict(),
+    z.object({
+      material: Id,
+      from: Station,
+      to: Station,
+      turns: Turns,
+      strands: z.number().int().positive().optional(),
+      profile: Profile,
+      direction: WrapSense.optional(),
+    }).strict(),
   ),
   step("dubbing_body", z.object({ material: Id, from: Station, to: Station, profile: Profile, fuzz: Unit.optional() }).strict()),
   step(
@@ -610,6 +651,30 @@ export function checkPattern(p: Pattern, armatures: ArmatureLibrary, materials: 
             `touching turns make ${Math.max(0, span / d - 1).toFixed(2)} there, so give fewer turns, or none for touching turns`,
         );
       }
+    }
+
+    // The butts of a tail lie in front of the place its fibers leave the armature.
+    if (s.op === "tail_tie_in" && s.params.tagTo !== undefined && !(s.params.tagTo < s.params.station)) {
+      err(`${at}.params.tagTo`, `the butts of a tail are bound down in front of it: tagTo ${s.params.tagTo} has to be less than station ${s.params.station}`);
+    }
+
+    // The thread that binds a wire goes out over its tag to tagTo, and comes back to threadTo.
+    if (s.op === "tie_in" && s.params.threadTo !== undefined) {
+      const { station, tagTo, threadTo, pointing } = s.params;
+      const path = `${at}.params.threadTo`;
+      if (material !== undefined && material.kind !== "wire") {
+        err(path, `threadTo is for a wire that is tied in, and "${s.params.material}" is a ${material.kind}`);
+      } else if (tagTo === undefined) {
+        err(path, "threadTo is where the thread is left once it has gone out over the wire to tagTo and come back, so the step needs a tagTo");
+      } else if (pointing === "front") {
+        err(path, "threadTo is for a wire whose free end points to the rear");
+      } else if (!(threadTo > tagTo && threadTo <= station)) {
+        err(path, `the thread is left behind tagTo ${tagTo} and no further back than station ${station}, got threadTo ${threadTo}`);
+      }
+    }
+
+    if (s.op === "fiber_wrap" && s.params.count !== undefined && s.params.twistFibers === true) {
+      err(`${at}.params.count`, "count is of fibers that lie side by side in a flat band, and a band with twistFibers has as many as its ropes take; give one or the other");
     }
 
     if (s.op === "whip_finish" && s.params.material === undefined && !threadStarted) {

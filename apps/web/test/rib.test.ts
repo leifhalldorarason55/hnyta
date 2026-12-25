@@ -107,7 +107,9 @@ describe("a wire that is tied in, made ready to draw", () => {
     expect(trianglesIn(own, count).filter((triangle) => triangle.split(",").every((v) => Number(v) >= (segmentCount + 1) * sides))).toHaveLength(sides - 2);
     const xs = cornersOf(drawn.wire).map(({ x }) => x);
     expect(Math.min(...xs)).toBeCloseTo(0.51 * L, 5);
-    expect(Math.max(...xs)).toBeCloseTo(L, 3);
+    // Its last ring leans a little, for the wire sets off down the bend there.
+    expect(Math.max(...xs) - L).toBeGreaterThan(-5e-4);
+    expect(Math.max(...xs) - L).toBeLessThan(0.003);
     // And the whole wire again when the tying goes back.
     drawn.show({ bring: 1, wind: 1 }, { take: 0, wind: 0 });
     expect(drawn.wire.geometry.drawRange.count).toBe(indices.length);
@@ -117,7 +119,7 @@ describe("a wire that is tied in, made ready to draw", () => {
   it("carries the focus ring on its turns of thread, and frees all it made", () => {
     const drawn = makeTiedWire(tied, sky);
     expect(drawn.reachAt(0.8 * L, { bring: 1, wind: 0 })).toBe(0);
-    expect(drawn.reachAt(0.8 * L, { bring: 1, wind: 1 })).toBeCloseTo(0.42, 6);
+    expect(drawn.reachAt(0.8 * L, { bring: 1, wind: 1 })).toBeCloseTo(0.45, 6);
     let freed = 0;
     for (const { geometry, material } of [drawn.mesh, drawn.wire]) for (const part of [geometry, material]) part.addEventListener("dispose", () => freed++);
     drawn.dispose();
@@ -223,7 +225,7 @@ describe("a rib made ready to draw", () => {
     const middle = (front + rear) / 2;
     const tying = (wind: number, tie: number) => drawn.reachAt(middle, { take: 1, wind, tie, break: 0 });
     expect(tying(0.9, 0)).toBe(0);
-    for (const tie of [0, 0.5, 1]) expect(tying(1, tie)).toBeCloseTo(0.785, 3);
+    for (const tie of [0, 0.5, 1]) expect(tying(1, tie)).toBeCloseTo(0.755, 3);
     drawn.dispose();
   });
 
@@ -244,7 +246,7 @@ describe("a rib made ready to draw", () => {
     const drawn = makeRib(rib, sky);
     const ringAt = (reveal: Reveal) => [front + 0.03, (front + rear) / 2, rear - 0.03].map((x_mm) => drawn.reachAt(x_mm, { take: 1, ...reveal }));
     const high = Math.max(...over.radii_mm.filter((_, i) => (i / 255) * L > front && (i / 255) * L < rear));
-    expect(high).toBeCloseTo(0.785, 3);
+    expect(high).toBeCloseTo(0.755, 3);
     expect(ringAt({ wind: 0.9, tie: 0, break: 0 })).toEqual([0, 0, 0]);
     for (const reveal of [{ wind: 1, tie: 0, break: 0 }, { wind: 1, tie: 0.5, break: 0 }, { wind: 1, tie: 1, break: 0.5 }, {}]) expect(ringAt(reveal)).toEqual(Array(3).fill(expect.closeTo(high, 9)));
     drawn.dispose();
@@ -254,7 +256,7 @@ describe("a rib made ready to draw", () => {
     const drawn = makeRib(rib, sky);
     const own = drawn.mesh.geometry;
     drawn.mesh.updateMatrixWorld(true);
-    const pose = { take: 0.2, wind: 0, tie: 0, break: 0 };
+    const pose = { take: 0.1, wind: 0, tie: 0, break: 0 };
     const { positions, sides, sectionCount } = ribAt(built.rib, pose);
     /** The middle of the wire, a few sections in from its tip. */
     const middle = new Vector3();
@@ -377,11 +379,11 @@ describe("the wire's free end as the fly is played", () => {
   const [tie, wind] = [4, 6].map((step) => timeline.parts.find((part) => part.step === step)!) as [(typeof timeline.parts)[number], (typeof timeline.parts)[number]];
   const showAt = (time_s: number) => showLayers(drawn, revealAt(timeline, progressAt(timeline, time_s)));
 
-  it("is drawn once at every moment from when it is brought: by the step that ties it in until the rib begins, and by the rib from then on, and not while the thread is still taken ahead for it", () => {
+  it("is drawn once at every moment from when it is brought: by the step that ties it in until the rib begins, and by the rib from then on", () => {
     const whole = tied.wire.indices.length;
     const [first] = tie.stretches;
-    expect(first!.move).toBe("ahead");
-    const brought_s = tie.start_s + first!.duration_s;
+    expect(first!.move).toBe("bring");
+    const brought_s = tie.start_s;
     let [byTie, byRib] = [0, 0];
     for (const time_s of [...Array.from({ length: 101 }, (_, i) => (timeline.total_s * i) / 100), tie.start_s, tie.start_s + 0.8, brought_s, brought_s + 0.01, wind.start_s, wind.start_s + 1e-6, wind.start_s + 0.6, wind.end_s]) {
       showAt(time_s);
@@ -394,6 +396,22 @@ describe("the wire's free end as the fly is played", () => {
     }
     expect(byTie).toBeGreaterThan(20);
     expect(byRib).toBeGreaterThan(30);
+  });
+
+  it("is not drawn while the thread is still taken ahead for it, where that hangs far from the wire's first turn", () => {
+    // The tail pinned at the bend alone, and a wire that is bound from the lead to the bend and not out and back.
+    const far = sceneOf(nymphJson.steps.slice(0, 5).map((step) => (step.id === "base" ? { ...step, params: { ...step.params, to: 1 } } : step.id === "tail" ? { ...step, params: { ...step.params, tagTo: undefined } } : step.id === "rib_tiein" ? { ...step, params: { ...step.params, threadTo: undefined } } : step)) as typeof nymphJson.steps);
+    const all = playLayers(far.layers, far.timeline, null);
+    const brought = all[far.layers.findIndex(({ kind }) => kind === "tied_wire")]!.mesh.children[0] as Drawable;
+    const { start_s, stretches } = far.timeline.parts.at(-1)!;
+    expect(stretches.map(({ move }) => move)).toEqual(["ahead", "bring", "reach", "wind", "rest"]);
+    const drawnAt = (time_s: number) => {
+      showLayers(all, revealAt(far.timeline, progressAt(far.timeline, start_s + time_s)));
+      return isDrawn(brought);
+    };
+    const ahead_s = stretches[0]!.duration_s;
+    expect(ahead_s).toBeGreaterThan(1);
+    expect([0.01, ahead_s / 2, ahead_s - 0.01, ahead_s + 0.01].map(drawnAt)).toEqual([false, false, false, true]);
   });
 
   it("goes over from the one to the other without a jump, and none of its moves makes one", () => {
@@ -413,13 +431,15 @@ describe("the wire's free end as the fly is played", () => {
     showAt(wind.start_s);
     const before = tipOf(wire, tied.wire);
     expect(tipAt(wind.start_s + 1e-5).distanceTo(before)).toBeLessThan(0.03);
-    // From the taking to the winding, a hundredth of a second apart: as far as the wire's tip goes in any other. From the winding to the turns that tie it off,
-    // while which it is held still, and from there to its circles, which begin small.
-    for (const [after_s, most_mm] of [[0.6, 0.5], [3.6, 0.1], [4.5, 0.02]] as const) {
-      const at_s = wind.start_s + after_s;
-      expect(tipAt(at_s + 0.005).distanceTo(tipAt(at_s - 0.005)), `${after_s} s`).toBeLessThan(most_mm);
+    /** When one of its moves starts, in seconds. */
+    const startOf = (move: string): number => wind.stretches.slice(0, wind.stretches.findIndex((stretch) => stretch.move === move)).reduce((sum, { duration_s }) => sum + duration_s, wind.start_s);
+    // The wire hangs still while the thread is taken ahead. From that to the taking, from the taking to the winding, a hundredth of a second apart: as far as the
+    // wire's tip goes in any other. From the winding to the turns that tie it off, while which it is held still, and from there to its circles, which begin small.
+    expect(tipAt(startOf("take")).distanceTo(tipAt(wind.start_s + 1e-5))).toBeLessThan(1e-6);
+    for (const [move, most_mm] of [["take", 0.02], ["wind", 0.5], ["over", 0.1], ["break", 0.02]] as const) {
+      expect(tipAt(startOf(move) + 0.005).distanceTo(tipAt(startOf(move) - 0.005)), move).toBeLessThan(most_mm);
     }
-    expect(tipAt(wind.start_s + 4.4).distanceTo(tipAt(wind.start_s + 3.65))).toBeLessThan(1e-6);
+    expect(tipAt(startOf("break") - 0.1).distanceTo(tipAt(startOf("over") + 0.05))).toBeLessThan(1e-6);
     // Just before the end it has no thickness left, and then it is not drawn.
     showAt(wind.end_s - 0.002);
     const at = placesOf(wound.mesh as Drawable);

@@ -257,10 +257,10 @@ describe("the nymph's two bodies", () => {
       const to = id === "thorax" ? shell.span.from : (step as FiberWrapStep).params.to;
       const edges = lastEdges(bodyOf(steps, id));
       const first = Math.round(to * last);
-      // What goes all round, without a wire that is tied in under the hook: the thread ends on top.
+      // What is there on top, for that is where the thread ends: what goes all round, without a wire that is tied in under the hook.
       const [found_mm, off] = [coreFoundBy(id).radii_mm[first]!, ties!.off!];
       const far = Math.max(...edges.map(([, y, z]) => Math.hypot(y, z)));
-      // The abdomen's ends on the thread base, one thread over it, and the thorax's on the lead: on a crest of it one thread over the surface, and between two of them a little lower.
+      // Both end on the lead: on a crest of it one thread over the surface, and between two of them a little lower.
       expect(far, id).toBeLessThan(found_mm + T + EPS);
       expect(far, id).toBeGreaterThan(found_mm - 0.05);
       expect(Math.min(...edges.map(([x]) => x)), id).toBeCloseTo(to * zone_mm, 5);
@@ -350,8 +350,9 @@ describe("the nymph's two bodies", () => {
       return x > coilEnd_mm + W / 2 && x < coilEnd_mm + 1 ? [{ off_mm: Math.hypot(y, z), under: y < 0 }] : [];
     });
     expect(behind.some(({ under }) => under)).toBe(true);
-    // The highest is under the hook, over the end of the rib's wire: 0.27, 0.15 and one thread, and not the lead's 0.62. Beside that it lies on the base and on the thread that binds the wire.
-    for (const { off_mm } of behind) expect(off_mm).toBeLessThan(0.27 + 0.15 + T + 0.001);
-    expect(Math.min(...behind.map(({ off_mm }) => off_mm))).toBeLessThan(0.27 + 2 * T + 0.001);
+    // The highest is under the hook, over the end of the rib's wire: that is 0.15 mm thick and bedded a thread deep, at the most in the tail's first turns on the base, and the thread that binds it goes over it twice. So 0.48 and one thread, and not the lead's 0.62.
+    for (const { off_mm } of behind) expect(off_mm).toBeLessThan(0.27 + 0.15 + 3 * T + 0.001);
+    // Beside that it lies on the base and on the thread that binds the wire, there and back.
+    expect(Math.min(...behind.map(({ off_mm }) => off_mm))).toBeLessThan(0.27 + 3 * T + 0.001);
   });
 });

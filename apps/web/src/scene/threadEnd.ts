@@ -4,11 +4,14 @@
  * there from the first moment. Each turn that goes over it hides a piece of it,
  * because the cord is thicker than the flat thread that is pulled tight over
  * it. Once it is held, what stands out is trimmed: it falls away past the side
- * of the armature that faces the tier, gets thinner, and is gone. The finished
+ * of the armature that faces the tier, gets thinner, and is gone. That goes on
+ * while the thread is wound, or, for a thread with few turns, in a move of its
+ * own after them (play.ts, TRIM_TURNS). The finished
  * thread shows nothing of it, but X-ray does: it sees the piece the turns hold.
  */
 import type { ThreadEnd } from "@hnyta/geometry";
 import { DoubleSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from "three";
+import { TRIM_TURNS } from "../play";
 import { toBufferGeometry } from "./buffers";
 import { layerMesh } from "./drawn";
 import { THREAD_FINISH } from "./look";
@@ -20,8 +23,7 @@ export interface SceneThreadEnd {
   readonly turns: number;
 }
 
-/** How many turns go on while it falls away, how far it falls by then, in millimetres, and from what share of its fall on it gets thinner. */
-const TRIM_TURNS = 5;
+/** How far it falls while it is trimmed, in millimetres, and from what share of its fall on it gets thinner. */
 const FALLS_MM = 5;
 const THINS_FROM = 0.6;
 
@@ -42,17 +44,18 @@ export interface EndPose {
 }
 
 /**
- * The end's pose when `wound` of its thread is on, from 0 to 1. A thread with
- * few turns has less time to trim it in, and takes its last turn at the least.
+ * The end's pose when `wound` of its thread is on, from 0 to 1. `trimmed` is how
+ * far the move is that trims it, where its step has one. Else it is trimmed over
+ * the turns after those that hold it, or over the last one where there are none.
  *
  * It goes aside at an even pace, and falls slowly at first and then faster and
  * faster. So it is past the edge of the flat it lay on, on a hexagon, or of the
  * round, before it is any deeper than that, however thick the hook or the tube.
  */
-export function endAt({ end: { heldPieces, leaves_mm }, turns }: SceneThreadEnd, wound: number): EndPose {
+export function endAt({ end: { heldPieces, leaves_mm }, turns }: SceneThreadEnd, wound: number, trimmed?: number): EndPose {
   const on = wound * turns;
   const from = Math.max(0, Math.min(heldPieces, turns - 1));
-  const fallen = wound < 1 ? Math.max(0, (on - from) / (Math.min(turns, heldPieces + TRIM_TURNS) - from)) : 1;
+  const fallen = trimmed !== undefined ? trimmed : wound < 1 ? Math.max(0, (on - from) / (Math.min(turns, heldPieces + TRIM_TURNS) - from)) : 1;
   const cut = fallen > 0;
   return {
     covered: cut ? heldPieces : Math.min(heldPieces, Math.floor(on)),
@@ -69,8 +72,8 @@ export interface DrawnEnd {
   readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
   /** The piece that the turns hold. X-ray draws it, through the turns (xray.ts), which say whether it is seen. It belongs to the thread's mesh too. */
   readonly kept: Mesh<BufferGeometry, MeshStandardMaterial>;
-  /** Shows both with so much of the thread wound, from 0 to 1. */
-  readonly show: (wound: number) => void;
+  /** Shows both with so much of the thread wound, from 0 to 1, and the end so far trimmed, where that is a move of its own. */
+  readonly show: (wound: number, trimmed?: number) => void;
   readonly dispose: () => void;
 }
 
@@ -116,8 +119,8 @@ export function makeEnd(start: SceneThreadEnd, color: string): DrawnEnd {
   return {
     mesh,
     kept,
-    show: (wound) => {
-      const { covered, down_mm, aside_mm, thick } = endAt(start, wound);
+    show: (wound, trimmed) => {
+      const { covered, down_mm, aside_mm, thick } = endAt(start, wound, trimmed);
       mesh.visible = thick > 0;
       geometry.setDrawRange(from(covered), indices.length - from(covered));
       keptGeometry.setDrawRange(0, covered > 0 ? from(covered) + 3 * (cord.sides - 2) : 0);

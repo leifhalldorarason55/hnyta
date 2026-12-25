@@ -18,13 +18,15 @@ import { scenePatternOf } from "../src/scene/sceneArmature";
 import { endAt, makeEnd, type SceneThreadEnd } from "../src/scene/threadEnd";
 import { makeThread, type SceneThread } from "../src/scene/ThreadMesh";
 
-const content = loadContent(armaturesJson, materialsJson, { "frances.json": francesJson, "nymph.json": nymphJson });
-const [frances, nymph] = content.patterns.map((entry) => {
+/** The nymph with its thread wound on to the bend, so that it has turns enough to trim its loose end on the way. */
+const longJson = { ...nymphJson, id: "long", steps: nymphJson.steps.map((step) => (step.id === "base" ? { ...step, params: { ...step.params, to: 1 } } : step)) };
+const content = loadContent(armaturesJson, materialsJson, { "frances.json": francesJson, "long.json": longJson, "nymph.json": nymphJson });
+const [frances, long, nymph] = content.patterns.map((entry) => {
   if (!entry.ok) throw new Error(`${entry.file} loads`);
   return scenePatternOf(entry, content.materials);
-}) as [ReturnType<typeof scenePatternOf>, ReturnType<typeof scenePatternOf>];
+}) as [ReturnType<typeof scenePatternOf>, ReturnType<typeof scenePatternOf>, ReturnType<typeof scenePatternOf>];
 const threadsOf = (layers: readonly SceneLayer[]) => layers.filter((layer): layer is SceneThread => layer.kind === "thread");
-const [ofHook, ofTube] = [nymph, frances].map(({ layers }) => threadsOf(layers)[0]!.start!) as [SceneThreadEnd, SceneThreadEnd];
+const [ofHook, ofTube] = [long, frances].map(({ layers }) => threadsOf(layers)[0]!.start!) as [SceneThreadEnd, SceneThreadEnd];
 
 type Drawable = Mesh<BufferGeometry, MeshStandardMaterial>;
 /** How much of the thread is on when so many of its turns are. */
@@ -79,6 +81,39 @@ describe("the pose of a thread's loose end", () => {
       if (from > 0) expect(endAt(start, (0.99 * from) / turns).cut, `${turns} turns`).toBe(false);
       expect(endAt(start, 1).thick).toBe(0);
     }
+  });
+});
+
+describe("the loose end of a thread too short to trim it on the way", () => {
+  // The nymph's base is 7 turns.
+  const { layers, timeline } = nymph;
+  const thread = threadsOf(layers)[0]!;
+
+  it("is covered as the turns go on, stays as it was when they are all on, and falls while it is trimmed", () => {
+    const start = thread.start!;
+    expect(start.turns).toBeCloseTo(6.87, 1);
+    expect([0, 3.5, 6.5, start.turns].map((turns) => endAt(start, after(start, turns), 0))).toEqual([0, 3, 6, 6].map((covered) => ({ covered, cut: false, down_mm: 0, aside_mm: 0, thick: 1 })));
+    expect(endAt(start, 1, 0.5)).toEqual({ covered: 6, cut: true, down_mm: 0.625, aside_mm: expect.closeTo(3.2 * start.end.leaves_mm[1] * 0.5, 9), thick: 1 });
+    expect(endAt(start, 1, 0.8).thick).toBeCloseTo(0.5, 9);
+    expect(endAt(start, 1, 1)).toMatchObject({ cut: true, down_mm: 5, thick: 0 });
+  });
+
+  it("is drawn so in the step's own time: it stands while the thread is let hang, and is gone at the end and in every step after", () => {
+    const part = timeline.parts[2]!;
+    expect(part.stretches.map(({ move }) => move)).toEqual(["wind", "rest", "trim"]);
+    const drawn = makeThread(thread);
+    const loose = drawn.mesh.children[0] as Drawable;
+    const at = (time_s: number) => {
+      drawn.show(revealAt(timeline, progressAt(timeline, time_s))[2]!);
+      return [loose.visible, loose.position.y];
+    };
+    const trims_s = part.end_s - part.stretches[2]!.duration_s;
+    for (const time_s of [part.start_s + 0.2, trims_s - 0.45, trims_s]) expect(at(time_s)).toEqual([true, expect.closeTo(0, 12)]);
+    const [seen, y] = at(trims_s + 0.3) as [boolean, number];
+    expect([seen, y]).toEqual([true, expect.closeTo(-0.625, 9)]);
+    expect(at(part.end_s)[0]).toBe(false);
+    expect(at(part.end_s + 5)[0]).toBe(false);
+    drawn.dispose();
   });
 });
 
@@ -187,8 +222,9 @@ describe("the loose end as the fly is tied", () => {
       const outcome = steps[first!.step]!;
       if (outcome.status !== "built" || outcome.kind !== "thread") throw new Error("a fly's thread starts with a thread wrap");
       expect(first!.start).toEqual({ end: outcome.start, turns: outcome.wrap.totalTurns });
-      expect(others).toHaveLength(1);
-      expect(others[0]).not.toHaveProperty("start");
+      // The nymph's others are the base for its thorax and its whip finish.
+      expect(others).toHaveLength(layers === nymph.layers ? 2 : 1);
+      for (const other of others) expect(other).not.toHaveProperty("start");
     }
   });
 
@@ -220,16 +256,19 @@ describe("the loose end as the fly is tied", () => {
     expect(freed).toBe(2);
   });
 
-  it("is there from the step's first moment, and is gone 2.2 seconds into it for good", () => {
-    const drawn = playLayers(nymph.layers, nymph.timeline, null);
-    const { start_s } = nymph.timeline.parts[2]!;
+  it.each([
+    { name: "of a long thread, after 11 turns", scene: long, gone_s: 2.2 },
+    { name: "of the nymph's own, once it is trimmed after the last of its 7", scene: nymph, gone_s: 2.47 },
+  ])("is there from the step's first moment, and is gone $gone_s seconds into it for good: $name", ({ scene, gone_s }) => {
+    const drawn = playLayers(scene.layers, scene.timeline, null);
+    const { start_s } = scene.timeline.parts[2]!;
     const thread = drawn[2]!.mesh;
     const end = thread.children[0] as Drawable;
     const isThere = (time_s: number) => {
-      showLayers(drawn, revealAt(nymph.timeline, progressAt(nymph.timeline, time_s)));
+      showLayers(drawn, revealAt(scene.timeline, progressAt(scene.timeline, time_s)));
       return thread.visible && end.visible;
     };
-    expect([-0.6, 0, 1e-3, 1, 2.15, 2.21, 5].map((past_s) => isThere(start_s + past_s))).toEqual([false, false, true, true, true, false, false]);
-    for (const { start_s: later } of nymph.timeline.parts.slice(3)) expect(isThere(later + 0.5)).toBe(false);
+    expect([-0.6, 0, 1e-3, 1, gone_s - 0.05, gone_s + 0.01, 5].map((past_s) => isThere(start_s + past_s))).toEqual([false, false, true, true, true, false, false]);
+    for (const { start_s: later } of scene.timeline.parts.slice(3)) expect(isThere(later + 0.5)).toBe(false);
   });
 });

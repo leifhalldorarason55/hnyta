@@ -5,6 +5,7 @@ import {
   buildArmature,
   caughtUnder,
   cementAt,
+  coilEndsAt,
   ENDS,
   pressedByTurns,
   pressedUnder,
@@ -22,6 +23,8 @@ import {
   wingLineAt,
   type ArmatureGeometry,
   type BodyTies,
+  type CoilEndsPose,
+  type Butts,
   type FiberBundle,
   type RadiusProfile,
   type ShellResult,
@@ -105,7 +108,7 @@ function changedBy(steps: readonly StepOutcome[], step: number): { readonly chan
 function pressingOf(outcome: Extract<StepOutcome, { kind: "rib" | "wing_case" }>, before: FiberBundle, finished: FiberBundle): Pressing {
   if (outcome.kind === "rib") {
     const { rib, off } = outcome;
-    // The turns that tie it off press them once its wire has caught them, where they come over any of them or beside. On the nymph the abdomen's own have pressed those already.
+    // The turns that tie it off press them once its wire has caught them, where they come over any of them or beside. On the nymph they lie clear of the abdomen.
     const caught = off && caughtUnder(rib, before, RIB_DONE);
     const turns = off && caught && pressedByTurns(off.wrap, caught, off.wrap.turns) !== caught ? off.wrap : undefined;
     const poseOf = (later: Reveal) => {
@@ -259,11 +262,11 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
     };
   };
   /** Adds fibers that are laid on and pinned with thread: a tail, or a bunch tied in for a wing case. */
-  const layBunch = (key: string, step: number, { fibers, held_mm, material: id, wrap }: { readonly fibers: FiberBundle; readonly held_mm: V3; readonly material: string; readonly wrap: ThreadWrapResult }): void => {
+  const layBunch = (key: string, step: number, { fibers, held_mm, material: id, wrap, butts }: { readonly fibers: FiberBundle; readonly held_mm: V3; readonly material: string; readonly wrap: ThreadWrapResult; readonly butts?: Butts }): void => {
     const [material, pinned] = [materials[id], materials[wrap.material]];
     if (material?.kind !== "fiber_bundle" || pinned?.kind !== "thread") return;
     const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color, covers: ALL_TURNS } as const;
-    layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: rampOf(material) }, held_mm, thread, ...changedBy(steps, step) });
+    layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: rampOf(material) }, held_mm, thread, ...(butts && { buttsAt: butts.at }), ...changedBy(steps, step) });
   };
   steps.forEach((outcome, step) => {
     if (outcome.status !== "built") return;
@@ -301,7 +304,10 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
       }
       case "wire": {
         const material = materials[outcome.wrap.material];
-        if (material?.kind === "wire") layers.push({ kind: "wire", key, step, wrap: outcome.wrap.geometry, push_mm: outcome.push_mm, radiusAt: radiusOf(outcome.wrap.over), look: wireLook(material.pbr) });
+        if (material?.kind !== "wire") break;
+        const { geometry: wrap, over } = outcome.wrap;
+        const endsAt = (pose: CoilEndsPose) => coilEndsAt(wrap, material.diameter_mm / 2, pose);
+        layers.push({ kind: "wire", key, step, wrap, push_mm: outcome.push_mm, radiusAt: radiusOf(over), endsAt, look: wireLook(material.pbr) });
         break;
       }
       case "tail":
@@ -327,6 +333,8 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
           kind: "body",
           fibers: { ...drawnAs, bundle: wound ?? fibers },
           turns: shell.totalTurns,
+          ...(shell.band.pace && { pace: shell.band.pace }),
+          sense: shell.sense,
           underAt: radiusOf(shell.under),
           coreAt: radiusOf(core),
           ends: bodyEnds(geometry, shell),

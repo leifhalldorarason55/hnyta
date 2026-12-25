@@ -181,7 +181,7 @@ describe("iridescent fibers made ready to draw", () => {
   });
 
   it("stay so when they are moved: their light and their place on the ramp are written again", () => {
-    const outcome = steps[9]!;
+    const outcome = steps.find(({ step }) => step.id === "wingcase")!;
     if (outcome.status !== "built" || outcome.kind !== "wing_case") throw new Error("the nymph has its wing case");
     const { meshes, move } = makeFibers(thorax.fibers);
     const lit = meshes[0].geometry.getAttribute("lit");

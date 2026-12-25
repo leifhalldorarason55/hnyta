@@ -21,8 +21,9 @@
  *   slant (front.ts), and each fiber has its own place across the band
  *   (winding.ts, A1; flue.ts, H1). A fiber leaves where its place is when so
  *   many turns are on, on the tier's side when none is, and once round for each
- *   turn from there. So at every whole turn all of it stands straight up on
- *   the tier's side. A few points of each fiber lie on the body before that,
+ *   turn from there. So at every whole turn all of it points straight up on
+ *   the tier's side, and straight down there where the body goes the other way
+ *   round (winding.ts, A2). A few points of each fiber lie on the body before that,
  *   from under the fibers that are wound already. They lie on the tie-in's
  *   thread and on what else is really there (hold.ts, `core`), because whoever
  *   draws the body brings its open front down to there. Until the first turn has
@@ -34,7 +35,10 @@
  *   comes on over the first quarter of a turn and goes off as it is tied down.
  *   A band that is twisted has its bundle turn too, the same way round.
  * - L3. Before it is wound it hangs straight down beside the armature, on the
- *   tier's side. It is taken up in half a circle, out toward the tier.
+ *   tier's side. It is taken up in half a circle, out toward the tier. Where the
+ *   body goes the other way round it sets off straight down, so it hangs as it
+ *   will go already: there taking it up draws it out toward the tier, by
+ *   DRAWN_OUT of a turn, and lets it down again.
  * - L4. How long it is. At most FREE_END_MM, which is far less than a feather's:
  *   the tier's hand is there, and it is not shown. And short enough to go past
  *   whatever of the armature is beside the body, a hook's point above all, with
@@ -63,13 +67,14 @@ import type { Material } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
 import type { KeepOutEdges } from "./bead";
 import { clearOf, type Clear } from "./clear";
-import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, write, writeCombined, type BarbuleKind, type BarbulePlace, type BarbulePose, type FiberBundle, type FiberSet } from "./fibers";
+import { barbulesOf, barbulesOn, goingRound, ownShade, roomFor, shadeAt, write, writeCombined, type BarbuleKind, type BarbulePlace, type BarbulePose, type FiberBundle, type FiberSet } from "./fibers";
 import { FLUE_PER_MM, FLUE_RADIUS_MM, FLUE_TIP } from "./flue";
 import { slantAt, TIERS_SIDE } from "./front";
 import type { Hold } from "./hold";
+import { alongAt, EVEN_PACE, type BandPace } from "./pace";
 import { childSeed, randomFrom } from "./seed";
 import type { ShellResult } from "./shell";
-import { highestBetween } from "./surface";
+import { highestBetween, senseOf } from "./surface";
 import type { TieOff } from "./tieoff";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
@@ -120,6 +125,9 @@ const THINS_FROM = 0.6;
 const QUILL_THIN = 0.45;
 const QUILL_THINS = 3;
 
+/** How far out toward the tier it is drawn as it is taken up where it hangs the way it will go already, in turns (L3). */
+const DRAWN_OUT = 0.12;
+
 /** Over how much of `tie` it goes under the thread, how far it goes when trimmed, in millimetres, and over how much of `trim` the rest comes out after it (L6). */
 const ROOTS_UNDER = 0.4;
 const TRIMMED_MM = 2.2;
@@ -154,9 +162,12 @@ export interface StrandPose {
 
 /** What a pose is worked out from, besides the pose: plain data, all of it as the body was built. Lengths are in millimetres, and places along the zone too. */
 export interface StrandWay {
-  /** Where the body starts, how far along the zone one turn goes, less than 0 toward the front, and how many turns there are. */
+  /** Which way round the body goes (surface.ts, senseOf). Everything here that is counted in turns is counted that way round, and `strandAt` gives the mirror of it where that is not the thread's. */
+  readonly sense: 1 | -1;
+  /** Where the body starts, how far along the zone one turn goes, less than 0 toward the front, at which pace the turns go, and how many there are. */
   readonly from_mm: number;
   readonly pitch_mm: number;
+  readonly pace: BandPace;
   readonly turns: number;
   readonly zone_mm: number;
   /** What its open front comes down to, and how far over that a fiber's middle lies. */
@@ -208,25 +219,31 @@ const between = (values: Float32Array, on: number, stride = 1, of = 0): number =
   return before + (values[stride * (a + 1) + of]! - before) * (on - a);
 };
 
+/** Where the tier's side is, in turns from the top, counted the way a body goes round. */
+const sideOf = (sense: 1 | -1): number => (sense > 0 ? TIERS_SIDE : 1 - TIERS_SIDE);
+
+/** How far round behind the way it sets off to the free end points while it is taken up, in turns (L3). */
+const drawnBack = (sense: 1 | -1, take: number): number => (sense > 0 ? (1 - take) / 2 : DRAWN_OUT * smooth(1 - Math.abs(1 - 2 * take)));
+
 /** Where the bundle points in a pose, across the armature: the way it goes, and square to that, which is away from the axis once it is taken up. */
-function headingOf({ turns }: StrandWay, { take, wound }: StrandPose): { readonly way: Vec3; readonly up: Vec3; readonly out: Vec3 } {
-  const leaves = TIERS_SIDE + Math.min(turns, Math.max(0, wound));
+function headingOf({ turns, sense }: StrandWay, { take, wound }: StrandPose): { readonly way: Vec3; readonly up: Vec3; readonly out: Vec3 } {
+  const leaves = sideOf(sense) + Math.min(turns, Math.max(0, wound));
   const [s, c] = sinCos(TWO_PI * leaves);
-  // L3: half a turn back before it is taken up.
-  const [ws, wc] = wound > 0 ? [s, c] : sinCos(TWO_PI * (leaves - (1 - unit(take)) / 2));
+  // L3.
+  const [ws, wc] = wound > 0 ? [s, c] : sinCos(TWO_PI * (leaves - drawnBack(sense, unit(take))));
   return { way: [0, -ws, wc], up: [0, wc, ws], out: [0, c, s] };
 }
 
-/** The fibers in a pose. What the pose does not change is `barbs`' own. */
+/** The fibers in a pose, as they are where the body goes the thread's way. What the pose does not change is `barbs`' own. */
 function fibersAt(strand: StrandWay, barbs: FiberSet, pose: StrandPose): FiberSet {
-  const { from_mm, pitch_mm, turns, zone_mm, core, sits_mm, exit_mm, held_mm, under, bundle_mm, behind, slants, exits, heldOut_mm, lengths_mm, across, out: outs } = strand;
+  const { sense, from_mm, pitch_mm, pace, turns, zone_mm, core, sits_mm, exit_mm, held_mm, under, bundle_mm, behind, slants, exits, heldOut_mm, lengths_mm, across, out: outs } = strand;
   const count = barbs.fiberCount;
   const wound = Math.min(turns, Math.max(0, pose.wound));
-  const leaves = TIERS_SIDE + wound;
+  const leaves = sideOf(sense) + wound;
   const { way, up, out } = headingOf(strand, pose);
   const coreAt = (along_mm: number): number => profileRadiusAt(core, unit(along_mm / zone_mm)) + sits_mm;
   /** Where along the zone a fiber lies that is so many turns behind the front, at a place the front passed so many turns ago. */
-  const woundTo = (j: number, ago: number): number => from_mm + pitch_mm * Math.max(0, wound - behind[j]! - ago);
+  const woundTo = (j: number, ago: number): number => from_mm + pitch_mm * alongAt(pace, Math.max(0, wound - behind[j]! - ago));
   const early = 1 - Math.min(1, wound / PAST_BIND);
   const goesUnder = smooth(pose.tie / ROOTS_UNDER);
   const slopes = smooth(wound / SLOPES_IN) * (1 - goesUnder);
@@ -342,7 +359,7 @@ function fuzzAt(strand: StrandWay, barbules: FiberSet, before: FiberSet, now: Fi
 /** The free end in a pose. */
 export function strandAt({ rest, way }: Strand, pose: StrandPose): FiberBundle {
   const barbs = fibersAt(way, rest.barbs, pose);
-  return { barbs, barbules: fuzzAt(way, rest.barbules, rest.barbs, barbs, pose) };
+  return goingRound(way.sense, { barbs, barbules: fuzzAt(way, rest.barbules, rest.barbs, barbs, pose) });
 }
 
 /** What the barbules need to know: how far they open, which way the bundle points, and which of them stand (L7). */
@@ -411,7 +428,7 @@ function placesIn(behind: Float64Array, onward: number): { readonly across: Floa
  */
 export function strandOf(
   shell: Pick<ShellResult, "over" | "band">,
-  { from, to, turns, twistFibers }: { readonly from: number; readonly to: number; readonly turns: number; readonly twistFibers?: boolean | undefined },
+  { from, to, turns, twistFibers, direction }: { readonly from: number; readonly to: number; readonly turns: number; readonly twistFibers?: boolean | undefined; readonly direction?: "standard" | "counter" | undefined },
   geometry: ArmatureGeometry,
   hold: Hold,
   off: TieOff | undefined,
@@ -422,9 +439,10 @@ export function strandOf(
   if (material.kind !== "fiber_bundle" && material.kind !== "herl") return undefined;
   const herl = material.kind === "herl";
   const { core } = hold;
-  const { count, radius_mm, along, shaded } = shell.band;
+  const { count, radius_mm, along, shaded, pace = EVEN_PACE } = shell.band;
   const zone_mm = geometry.tyingZone.length_mm;
   const onward = to > from ? 1 : -1;
+  const sense = senseOf(direction);
   const sits_mm = herl ? QUILL_OVER * radius_mm : radius_mm;
   const bundle_mm = herl ? HERLS_WIDE * radius_mm : BUNDLED * radius_mm * Math.sqrt(count);
 
@@ -441,7 +459,7 @@ export function strandOf(
   const length_mm = Math.min(FREE_END_MM, swings_mm, Math.sqrt(Math.max(0, round_mm * round_mm - out_mm * out_mm)));
   if (!(length_mm >= LEAST_FREE_MM)) return undefined;
 
-  const behind = Float64Array.from({ length: count }, (_, j) => (j / count + 1 - TIERS_SIDE) % 1);
+  const behind = Float64Array.from({ length: count }, (_, j) => (j / count + 1 - sideOf(sense)) % 1);
   const randoms = Array.from({ length: count }, (_, j) => {
     const random = randomFrom(childSeed(seed, j));
     // The first of a fiber's numbers is its shade and the second how it lies, as in winding.ts.
@@ -451,8 +469,10 @@ export function strandOf(
   });
   const { positions: heldAt, starts: heldStarts } = hold.fibers;
   const bare = {
+    sense,
     from_mm: from * zone_mm,
     pitch_mm: ((to - from) * zone_mm) / turns,
+    pace,
     turns,
     zone_mm,
     core,
@@ -471,7 +491,7 @@ export function strandOf(
     shaded,
     behind,
     slants: behind.map((back) => slantAt(1 - back)),
-    exits: hold.exits,
+    exits: sense > 0 ? hold.exits : hold.exits.map((at) => 1 - at),
     heldOut_mm: Float64Array.from({ length: count }, (_, j) => {
       const p = heldStarts[j + 1]! - 1;
       const [y, z] = [heldAt[3 * p + 1]!, heldAt[3 * p + 2]!];
@@ -520,5 +540,5 @@ export function strandOf(
   const whole: StrandWay = { ...none, hosts: Float64Array.from(hosts), offsets };
   const hangs: StrandPose = { take: 0, wound: 0, tie: 0, trim: 0 };
   const barbs = fibersAt(whole, blank, hangs);
-  return { length_mm, rest: { barbs, barbules: fuzzAt(whole, barbules, combed, barbs, hangs) }, way: whole };
+  return { length_mm, rest: goingRound(sense, { barbs, barbules: fuzzAt(whole, barbules, combed, barbs, hangs) }), way: whole };
 }

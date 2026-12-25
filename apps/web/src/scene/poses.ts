@@ -1,8 +1,9 @@
 /**
  * From how far a step is to the geometry package's own word for it, for the
- * steps that pose a wire, fibers or a drop: a wing case's WingPose, a rib's
- * RibPose, a head cement's CementPose, and how much of a whip finish is wound.
- * The layers that follow them use it: the wing case, the rib and the cement
+ * steps that pose a wire, fibers or a drop: a tail's ButtsPose, a wing case's
+ * WingPose, a rib's RibPose, a head cement's CementPose, and how much of a whip
+ * finish is wound.
+ * The layers that follow them use it: the tail, the wing case, the rib and the cement
  * themselves, the wing case that a whip finish holds down, and the bodies whose
  * fibers a wing case, a rib and a whip finish press. So do the ties of a body,
  * which are moves of the body's own step: the turns that tie it off press its
@@ -10,7 +11,7 @@
  * up to being trimmed. The turns that tie a rib off are a move of its step too.
  * The thread in hand goes by the moves of every step that winds it.
  */
-import type { CementPose, FiberBundle, HandPiece, HandPose, RibPose, StrandPose, ThreadInHand, WingPose } from "@hnyta/geometry";
+import type { ButtsPose, CementPose, FiberBundle, HandPiece, HandPose, RibPose, StrandPose, ThreadInHand, WingPose } from "@hnyta/geometry";
 import { AFTER_TIE, CUT_FROM, isOn, type Move, type Reveal } from "../play";
 
 /** The pose of a wing case this far on. A move that `reveal` leaves out is done. */
@@ -24,6 +25,9 @@ export const whipPoseOf = (reveal: Reveal): number => reveal.wind ?? 1;
 
 /** The pose of a head cement this far on, in the same way. */
 export const cementPoseOf = (reveal: Reveal): CementPose => ({ touch: reveal.touch ?? 1, spread: reveal.spread ?? 1 });
+
+/** The pose of a tail's butts this far on, in the same way. */
+export const buttsPoseOf = (reveal: Reveal): ButtsPose => ({ lift: reveal.lift ?? 1, trim: reveal.trim ?? 1 });
 
 /** How much of the turns that tie a body or a rib off is wound this far on, in the same way. */
 export const tiePoseOf = (reveal: Reveal): number => reveal.tie ?? 1;

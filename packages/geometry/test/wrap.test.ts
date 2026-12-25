@@ -25,6 +25,7 @@ import {
   type ThreadWrapResult,
   type Vec3,
 } from "../src/index";
+import { deepestOf, surfaceAfterThread } from "../src/wrap";
 import { cross, dot, hexTube, library, materials, norm, nymph, plasticTube, sub, vec, wrapCases, type WrapCase } from "./fixtures";
 
 const width = 0.12;
@@ -183,11 +184,11 @@ const libraryWrap = ({ armature, size, step, seed }: WrapCase) => {
 };
 
 describe("thread wrap on the library's patterns", () => {
-  it("covers a thread step on a hook and one on a hex tube, and the thread base the Pheasant Tail Nymph had before its lead wire", () => {
+  it("covers two thread steps on a hook and one on a hex tube, and the thread base the Pheasant Tail Nymph had before its lead wire", () => {
     // The nymph's own thread now starts behind its lead, at station 0.51. The made-up pattern keeps the one from 0.08 it had before.
-    expect(wrapCases.map(({ name }) => name)).toEqual(["pheasant-tail-nymph-bh base", "red-frances-tube base", "bead-then-thread base"]);
-    expect(wrapCases.map(({ armature }) => (armature.kind === "tube" ? armature.crossSection : armature.kind))).toEqual(["hook", "hex", "hook"]);
-    expect(wrapCases.map(({ step }) => step.params.from)).toEqual([0.51, 0.5, 0.08]);
+    expect(wrapCases.map(({ name }) => name)).toEqual(["pheasant-tail-nymph-bh base", "pheasant-tail-nymph-bh thorax_base", "red-frances-tube base", "bead-then-thread base"]);
+    expect(wrapCases.map(({ armature }) => (armature.kind === "tube" ? armature.crossSection : armature.kind))).toEqual(["hook", "hook", "hex", "hook"]);
+    expect(wrapCases.map(({ step }) => step.params.from)).toEqual([0.51, 0.2, 0.5, 0.08]);
   });
 
   it.each(wrapCases)("$name: every vertex lies one thickness out from the surface, and no edge between two of them dips more than a quarter of it", (c) => {
@@ -352,7 +353,7 @@ describe("thread wrap on the library's patterns", () => {
 });
 
 describe("on the bare armature, worked out from the schema alone", () => {
-  const [ptn, rf, former] = wrapCases;
+  const [ptn, , rf, former] = wrapCases;
   const cases: readonly WrapCase[] = [
     // The thread base the Pheasant Tail Nymph had before its lead wire, from station 0.08.
     former!,
@@ -416,10 +417,11 @@ describe("on the bare armature, worked out from the schema alone", () => {
 /**
  * Recorded with the generator: how many cross-sections each wrap above has. A change here is a change in how the thread is cut.
  * The first three are as they were recorded. The fourth came with the lead wire (task 14), when the nymph's thread base moved
- * to start behind the lead: the same thread over a shorter span. It was 608 while that start was at station 0.55, and is 663
- * from station 0.51, where the owner's written specification put it.
+ * to start behind the lead: the same thread over a shorter span. It was 608 while that start was at station 0.55, and 663
+ * from station 0.51, where the owner's written specification put it. It is 125 since that thread stops after 7 turns, as the
+ * reference video has it.
  */
-const SECTION_COUNTS = [1257, 1506, 2215, 663];
+const SECTION_COUNTS = [1257, 1506, 2215, 125];
 
 /** The sections of a wrap, split into its passes and the turns between them: a pass moves along the axis, a turn between passes does not. */
 function passesOf(g: ArmatureGeometry, result: ThreadWrapResult): { passes: number[][]; between: number[][] } {
@@ -1423,6 +1425,27 @@ describe("on a body far taller than the thread is wide", () => {
   });
 });
 
+describe("how deep an edge goes into what is under it", () => {
+  /** The deepest of many places along it, for a surface whose depth at a place is `depthAt`. */
+  const slowly = (from: readonly [number, number], to: readonly [number, number], depthAt: (n: number, b: number) => number): number =>
+    Math.max(...Array.from({ length: 4001 }, (_, i) => depthAt(from[0] + ((to[0] - from[0]) * i) / 4000, from[1] + ((to[1] - from[1]) * i) / 4000)));
+
+  it("is how much nearer the axis it comes than a round surface, whether it passes the axis, ends in front of it, or is no longer than a point", () => {
+    const edges: [[number, number], [number, number]][] = [
+      [[0.5, 0], [0, 0.5]], [[0.5, 0.1], [-0.6, 0.12]], [[0.5, 0], [0.7, 0.1]], [[0.7, 0.1], [0.5, 0]], [[0.3, 0.3], [-0.3, -0.3]], [[0.2, -0.4], [0.2, -0.4]], [[0, 0.4], [0.001, 0.4]],
+    ];
+    for (const [from, to] of edges) {
+      const deepest = deepestOf(from, to, { sharp: 0, round: 0.45 });
+      const reckoned = slowly(from, to, (n, b) => 0.45 - Math.hypot(n, b));
+      expect(deepest).toBeGreaterThanOrEqual(reckoned - 1e-12);
+      expect(deepest).toBeLessThan(reckoned + 2e-4);
+    }
+    expect(deepestOf([0.5, 0], [0, 0.5], { sharp: 0, round: 0.45 })).toBeCloseTo(0.45 - Math.SQRT1_2 / 2, 12);
+    // A hexagon with next to no corners is round for all that it matters.
+    for (const [from, to] of edges) expect(deepestOf(from, to, { sharp: 0, round: 0.45 })).toBeCloseTo(deepestOf(from, to, { sharp: 1e-9, round: 0.45 }), 6);
+  });
+});
+
 describe("halves every edge that needs it, and only those", () => {
   it("checks an edge where only one of its two cross-sections rests on something other than the step's shape", () => {
     // A sharp hex reaching 1.6 mm on the front half and a round body of 1.5 mm on the rear: the step's shape is the
@@ -1557,6 +1580,44 @@ function turnsGoneRound(g: ArmatureGeometry, result: ThreadWrapResult): number {
   return turnsRoundAt(g, result).at(-1)!;
 }
 
+describe("the surface after a thread_wrap, asked for without the thread", () => {
+  const params = (more: Partial<ThreadWrapParams> = {}): ThreadWrapParams => ({ material: "thread_8_0_black", from: 0.2, to: 0.7, ...more });
+  const [hook, hex] = [buildArmature(nymph, "14"), buildArmature(hexTube, "10mm")];
+  const stepped = (g: ArmatureGeometry): RadiusProfile => {
+    const { radii_mm, cornerRadii_mm } = bareRadiusProfile(g);
+    const up = (mm: number, i: number): number => mm + (i > 0.45 * (PROFILE_SAMPLES - 1) ? 0.2 : 0);
+    return { radii_mm: radii_mm.map(up), cornerRadii_mm: cornerRadii_mm.map(up) };
+  };
+
+  it.each([
+    { name: "once along a hook", g: hook, more: {} },
+    { name: "toward the front, in three layers", g: hook, more: { from: 0.7, to: 0.2, layers: 3 } },
+    { name: "in open turns", g: hook, more: { pitch_mm: 0.15 } },
+    { name: "in turns of its own number, on a hex tube", g: hex, more: { turns: 12, layers: 2 } },
+  ])("is the one the thread leaves, to the last bit: $name", ({ g, more }) => {
+    for (const under of [bareRadiusProfile(g), stepped(g)]) {
+      const { over } = threadWrap(params(more), g, under, 1, materials);
+      expect(surfaceAfterThread(params(more), g, under, materials)).toEqual(over);
+      expect(over).not.toEqual(under);
+    }
+  });
+
+  it("is refused for the reasons the thread is", () => {
+    const reason = (make: () => unknown): string => {
+      try {
+        make();
+      } catch (error) {
+        return (error as Error).message;
+      }
+      throw new Error("it should be refused");
+    };
+    for (const more of [{ material: "no_such_thread" }, { to: 0.2 }, { pitch_mm: 0.05 }, { layers: 0 }, { turns: 0.5 }, { from: 0.2, to: 0.205 }]) {
+      const under = bareRadiusProfile(hook);
+      expect(reason(() => surfaceAfterThread(params(more), hook, under, materials))).toBe(reason(() => threadWrap(params(more), hook, under, 1, materials)));
+    }
+  });
+});
+
 describe("how many times the thread goes round", () => {
   it.each(wrapCases)("$name: the step's passes, worked out from the schema alone, and the thread goes round as often", (c) => {
     const { g, result } = libraryWrap(c);
@@ -1570,12 +1631,14 @@ describe("how many times the thread goes round", () => {
     expect(turnsGoneRound(g, result)).toBeCloseTo(result.totalTurns, 6);
   });
 
-  it("is about 69.7 turns for the thread base the Pheasant Tail Nymph had from station 0.08, about 36.8 for the one it has behind its lead, and about 40.7 for the Red Frances'", () => {
-    const [nymphBase, tubeBase, formerBase] = wrapCases.map((c) => libraryWrap(c).result.totalTurns);
+  it("is about 69.7 turns for the thread base the Pheasant Tail Nymph had from station 0.08, about 6.9 for the one it has right behind its lead, about 28.7 for the one under its thorax, and about 40.7 for the Red Frances'", () => {
+    const [nymphBase, thoraxBase, tubeBase, formerBase] = wrapCases.map((c) => libraryWrap(c).result.totalTurns);
     expect(formerBase).toBeCloseTo((0.92 * 11.5 - 0.12) / 0.15, 9);
     expect(formerBase).toBeCloseTo(69.733, 3);
-    expect(nymphBase).toBeCloseTo((0.49 * 11.5 - 0.12) / 0.15, 9);
-    expect(nymphBase).toBeCloseTo(36.767, 3);
+    expect(nymphBase).toBeCloseTo((0.1 * 11.5 - 0.12) / 0.15, 9);
+    expect(thoraxBase).toBeCloseTo((0.31 * 11.5 - 0.12) / 0.12, 9);
+    expect(thoraxBase).toBeCloseTo(28.708, 3);
+    expect(nymphBase).toBeCloseTo(6.867, 3);
     expect(tubeBase).toBeCloseTo((0.5 * 10 - 0.12) / 0.12, 9);
     expect(tubeBase).toBeCloseTo(40.667, 3);
   });

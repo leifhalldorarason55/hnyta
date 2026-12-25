@@ -71,6 +71,12 @@ function sideAt({ positions, u, ringCount, sides }: ShellGeometry, share: number
   return Array.from({ length: sides }, (_, j) => corner(k, j).lerp(corner(k + 1, j), (share - from) / (to - from)));
 }
 
+/** How far out the abdomen's own mesh is at a station: it goes from 1 to 0.48. */
+function abdomenAt(station: number): number {
+  const [corner] = sideAt(abdomen.shell, (1 - station) / 0.52);
+  return Math.hypot(corner!.y, corner!.z);
+}
+
 describe("a body shell made ready to draw", () => {
   it("shares the shell's buffers, u among them, and draws all of it", () => {
     const { mesh, show } = makeShell(abdomen);
@@ -98,8 +104,8 @@ describe("a body shell made ready to draw", () => {
   });
 
   it("is pulled forward, further than a thread, only if it lies on what is under it along part of its way", () => {
-    // The nymph's abdomen stands over the wire of the rib and the threads on it all the way to the bend. Its thorax starts on the thread that binds the wing case's fibers, and stands out from it from its first ring on. A body on the bare hook has some thickness all the way.
-    expect([abdomen.level, thorax.level, backward.level]).toEqual([false, false, false]);
+    // The nymph's abdomen comes down at one place, a millimetre and a half in front of the bend, to what is under it. Its thorax starts on the thread that binds the wing case's fibers, and stands out from it from its first ring on. A body on the bare hook has some thickness all the way.
+    expect([abdomen.level, thorax.level, backward.level]).toEqual([true, false, false]);
     for (const layer of [abdomen, thorax, backward]) expect(makeShell(layer).mesh.material.polygonOffset).toBe(layer.level);
     // A taper that starts under the shank lies on it until it comes out.
     const taper = fiberWrap({ material: "pt_fibers_natural", from: 1, to: 0.4, turns: 6, profile: { type: "linear", r0_mm: 0.1, r1_mm: 0.8 } }, hook, bareRadiusProfile(hook), 0, materials);
@@ -217,8 +223,8 @@ describe("a body shell growing", () => {
     expect([mesh.visible, front.visible]).toEqual([true, false]);
     expect(mesh.geometry.drawRange).toEqual({ start: 0, count: abdomen.shell.indices.length });
     expect(p.value).toBeGreaterThan(1);
-    for (const station of [0.53, 0.7, 0.99]) expect(reachAt(station * L, { slide: 1 })).toBe(reachAt(station * L, { grow: 1 }));
-    expect(reachAt(0.7 * L, { slide: 1 })).toBeCloseTo(0.65 - (0.17 * 0.18) / 0.48, 6);
+    for (const station of [0.49, 0.7, 0.99]) expect(reachAt(station * L, { slide: 1 })).toBe(reachAt(station * L, { grow: 1 }));
+    expect(reachAt(0.7 * L, { slide: 1 })).toBeCloseTo(abdomenAt(0.7), 3);
   });
 
   it("is not there before any of it has grown, and goes and comes again", () => {
@@ -238,17 +244,18 @@ describe("a body shell growing", () => {
     for (const grow of [0, 0.3, 0.7, 1]) {
       for (let k = 0; k <= 100; k++) {
         const station = k / 100;
-        // From 1 to 0.52: this much of it has grown past this station. Within a ring of the front either answer will do.
-        const past = grow - (1 - station) / 0.48;
+        // From 1 to 0.48: this much of it has grown past this station. Within a ring of the front either answer will do.
+        const past = grow - (1 - station) / 0.52;
         if (Math.abs(past) < 0.01) continue;
         const reach = reachAt(station * L, { grow });
-        // Its own taper, which is over what it lies on all the way: at the bend that is the wire of the rib and the thread that binds it, 0.45 mm out, and in front of that the thread that ties its fibers in, 0.48.
-        const taper = 0.65 - (0.17 * (station - 0.52)) / 0.48;
-        if (station > 0.52) expect(profileRadiusAt(underAbdomen, station), `under it at ${station}`).toBeLessThanOrEqual(taper + 1e-9);
-        if (past > 0) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(taper, 6);
+        // Its own shape, which is over what it lies on all the way: that is the thread that ties its fibers in, 0.48 mm out, and at its front the thread on the lead, 0.65.
+        if (station > 0.48) expect(profileRadiusAt(underAbdomen, station), `under it at ${station}`).toBeLessThanOrEqual(abdomenAt(station) + 1e-4);
+        if (past > 0) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(abdomenAt(station), 3);
         else expect(reach, `${grow} grown, station ${station}`).toBe(0);
       }
     }
+    // The places its pattern gives: thin at the bend, 0.64 mm out where it comes on to the lead, and 0.7 at its front.
+    for (const [station, out_mm] of [[1, 0.48], [1 - 0.92 * 0.52, 0.64], [0.48, 0.7]] as const) expect(reachAt(station * L, { grow: 1 })).toBeCloseTo(out_mm, 3);
   });
 
   it("a tap hits it where it has grown, its front too, and passes by where it has not", () => {
@@ -257,15 +264,15 @@ describe("a body shell growing", () => {
     const tapAt = (station: number) => new Raycaster(new Vector3(station * L, 5, 0.01), new Vector3(0, -1, 0)).intersectObject(drawn.mesh);
     drawn.show({ grow: 0.5 });
     drawn.mesh.updateMatrixWorld(true);
-    expect(tapAt(0.9)[0]!.point.y).toBeCloseTo(0.65 - (0.17 * 0.38) / 0.48, 2);
+    expect(tapAt(0.9)[0]!.point.y).toBeCloseTo(abdomenAt(0.9), 2);
     expect(tapAt(0.6)).toEqual([]);
     // Along the shank from the eye it is the disc that is hit, and only while it is drawn.
     const along = () => new Raycaster(new Vector3(-5, 0.3, 0.01), new Vector3(1, 0, 0)).intersectObject(drawn.mesh);
     expect(along()[0]!.object).toBe(drawn.front);
-    expect(along()[0]!.point.x).toBeCloseTo(0.76 * L, 5);
+    expect(along()[0]!.point.x).toBeCloseTo(0.74 * L, 5);
     drawn.show({ grow: 1 });
     expect(along()[0]!.object).toBe(drawn.mesh);
-    expect(tapAt(0.6)[0]!.point.y).toBeGreaterThan(0.6);
+    expect(tapAt(0.6)[0]!.point.y).toBeCloseTo(abdomenAt(0.6), 2);
     drawn.show({ grow: 0 });
     expect(along()).toEqual([]);
     expect(tapAt(0.9)).toEqual([]);

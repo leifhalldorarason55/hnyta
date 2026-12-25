@@ -481,7 +481,7 @@ describe("determinism of the fibers", () => {
 
   it("the nymph's fibers as the step runner builds them, all of them, are byte for byte the same from one run to the next, and each run builds its own", () => {
     const [first, second] = [nymphsFibers(), nymphsFibers()];
-    expect(first.map(({ name }) => name)).toEqual(["tail", "abdomen", "step 5, caught", "wingcase_tiein", "thorax", "wingcase", "wingcase, cut away", "step 8, pressed"]);
+    expect(first.map(({ name }) => name)).toEqual(["tail", "abdomen", "step 5, caught", "wingcase_tiein", "thorax", "wingcase", "wingcase, cut away", "step 9, pressed"]);
     first.forEach((made, i) => {
       sameBytes(buffersOf(made), buffersOf(second[i]!));
       expect(second[i]!.fibers!.barbs.positions).not.toBe(made.fibers!.barbs.positions);
@@ -861,11 +861,12 @@ describe("speed", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const { steps } = stackSteps(pattern, g, materials);
-    const [folded, last] = [steps[9]!, steps[10]!];
+    const nth = (id: string) => pattern.steps.findIndex((step) => step.id === id);
+    const [folded, last] = [steps[nth("wingcase")]!, steps[nth("whip")]!];
     if (folded.status !== "built" || folded.kind !== "wing_case") throw new Error("the nymph's wing case is built");
     if (last.status !== "built" || last.kind !== "whip") throw new Error("the nymph's whip finish is built");
     expect(median_ms(() => whipFinish({ station: 0.08, turns: 4 }, g, folded.wingCase.over, 0, materials, TAIL_THREAD))).toBeLessThan(5);
-    const before = steps.slice(0, 10);
+    const before = steps.slice(0, nth("whip"));
     // What a player makes anew for a frame of the winding: the wing case with its legs on their way down, and the herl beside the turns.
     const frame = (wound: number) => [wingCaseAt(folded.wingCase, WING_DONE, { by: last.whip, wound }), last.presses.map(({ step }) => pressedByTurns(last.whip, fibersNow(before, step)!, wound))];
     for (const wound of [0.4, 2.5]) expect(median_ms(() => frame(wound))).toBeLessThan(10);
@@ -875,7 +876,8 @@ describe("speed", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const { steps } = stackSteps(pattern, g, materials);
-    const [whip, last] = [steps[10]!, steps[11]!];
+    const nth = (id: string) => pattern.steps.findIndex((step) => step.id === id);
+    const [whip, last] = [steps[nth("whip")]!, steps[nth("cement")]!];
     if (whip.status !== "built" || whip.kind !== "whip") throw new Error("the nymph's whip finish is built");
     if (last.status !== "built" || last.kind !== "cement") throw new Error("the nymph's head cement is built");
     expect(median_ms(() => headCement({ material: LIBRARY_CEMENT, on: "whip" }, g, whip.whip.over, 0, materials, whip.whip))).toBeLessThan(5);
@@ -946,7 +948,7 @@ describe("speed", () => {
       if (outcome.kind === "whip") expect(outcome.whip.geometry.indices.length / 3).toBe(1200);
       if (outcome.kind === "cement") all += outcome.cement.indices.length / 3;
       if (outcome.kind === "cement") expect([outcome.cement.filmIndexCount / 3, outcome.cement.indices.length / 3]).toEqual([2160, 2160 + 528]);
-      if (outcome.kind === "thread") expect(outcome.start!.cord.indices.length / 3).toBe(236);
+      if (outcome.kind === "thread" && outcome.start) expect(outcome.start.cord.indices.length / 3).toBe(236);
     }
     expect(copper).toBe(2108 + 4940);
     expect(all + copper).toBeLessThan(140_000);

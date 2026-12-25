@@ -79,6 +79,11 @@ for (const file of files) {
 const PTN = "pheasant-tail-nymph-bh.json";
 const FRANCES = "red-frances-tube.json";
 
+/** A step of a pattern as it is written, by its id: a pattern that gains a step moves the ones after it. */
+const step = (p: any, id: string): any => p.steps.find((s: any) => s.id === id);
+/** The path of a step of the Pheasant Tail, as an issue gives it. */
+const at = (id: string): string => `steps.${raw[PTN].steps.findIndex((s: any) => s.id === id)}`;
+
 /* ---------- armature swaps: the same steps on a different armature ---------- */
 
 function variant(file: string, change: (p: any) => void) {
@@ -107,12 +112,12 @@ function variant(file: string, change: (p: any) => void) {
 /* ---------- a wire wrap that gives its turns ---------- */
 
 {
-  const r = variant(PTN, (p) => { p.steps[1].params.turns = 10; });
-  expect("wire wrap: 10 turns of lead on the Pheasant Tail, which fit side by side", raw[PTN].steps[1].op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
+  const r = variant(PTN, (p) => { step(p, "weight").params.turns = 10; });
+  expect("wire wrap: 10 turns of lead on the Pheasant Tail, which fit side by side", step(raw[PTN], "weight").op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
 }
 {
-  const r = variant(PTN, (p) => { Object.assign(p.steps[1].params, { from: 0.5, to: 0.08, turns: 10 }); });
-  expect("wire wrap: the same 10 turns wound toward the eye", raw[PTN].steps[1].op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
+  const r = variant(PTN, (p) => { Object.assign(step(p, "weight").params, { from: 0.5, to: 0.08, turns: 10 }); });
+  expect("wire wrap: the same 10 turns wound toward the eye", step(raw[PTN], "weight").op === "wire_wrap" && r.ok && r.issues.length === 0, show(r.issues));
 }
 
 /* ---------- a drop of head cement on a whip finish ---------- */
@@ -127,6 +132,23 @@ function variant(file: string, change: (p: any) => void) {
   expect("head cement: a drop on the whip finish of the Frances", raw[FRANCES].steps.at(-1).op === "whip_finish" && r.ok && r.issues.length === 0, show(r.issues));
 }
 
+/* ---------- what 1.3.0 lets a pattern say, each on the Pheasant Tail ---------- */
+
+const TAIL_BOUND = (p: any) => { Object.assign(step(p, "tail").params, { station: 1, tagTo: 0.51 }); };
+const THREAD_BACK = (p: any) => { Object.assign(step(p, "rib_tiein").params, { station: 1, tagTo: 0.51, threadTo: 0.87 }); };
+const FLAT_BAND = (p: any) => { Object.assign(step(p, "abdomen").params, { twistFibers: false, count: 8 }); };
+
+for (const [label, change] of [
+  ["a tail whose butts are bound along the shank", TAIL_BOUND],
+  ["a wire whose thread is left in front of the bend", THREAD_BACK],
+  ["a wire whose thread is left where the wire leaves the hook", (p: any) => { THREAD_BACK(p); step(p, "rib_tiein").params.threadTo = 1; }],
+  ["an abdomen of 8 fibers side by side", FLAT_BAND],
+  ["an abdomen and a thorax wound the other way round", (p: any) => { step(p, "abdomen").params.direction = "counter"; step(p, "thorax").params.direction = "counter"; }],
+] as const) {
+  const r = variant(PTN, change);
+  expect(`1.3.0: ${label}`, r.ok && r.issues.length === 0, show(r.issues));
+}
+
 /* ---------- inputs that must be rejected ---------- */
 
 function rejects(label: string, file: string, change: (p: any) => void, needle: string): void {
@@ -138,28 +160,41 @@ function rejects(label: string, file: string, change: (p: any) => void, needle: 
 rejects("trailing hook on a hook armature", PTN, (p) => { p.armature.trailingHook = { model: "treble_salmon", size: "12" }; }, "only a tube");
 rejects("a tube used as the trailing hook", FRANCES, (p) => { p.armature.trailingHook.model = "tube_plastic_3mm"; }, "must be a hook");
 rejects("armature size that does not exist", PTN, (p) => { p.armature.size = "99"; }, "has no size");
-rejects("step text without the default locale", PTN, (p) => { p.steps[0].text = { is: "Renndu kúlunni upp á öngulinn." }; }, "default locale");
-rejects("text given as a plain string", PTN, (p) => { p.steps[0].text = "Slide the bead on."; }, "steps.0.text");
+rejects("step text without the default locale", PTN, (p) => { step(p, "bead").text = { is: "Renndu kúlunni upp á öngulinn." }; }, "default locale");
+rejects("text given as a plain string", PTN, (p) => { step(p, "bead").text = "Slide the bead on."; }, `${at("bead")}.text`);
 rejects("locale tag in the wrong form", PTN, (p) => { p.name = { EN: "Pheasant Tail" }; }, "name");
-rejects("station outside 0..1", PTN, (p) => { p.steps[2].params.to = 1.2; }, "steps.2.params.to");
-rejects("unknown operation", PTN, (p) => { p.steps[0].op = "glue"; }, "steps.0.op");
-rejects("unknown parameter", PTN, (p) => { p.steps[6].params.colour = "red"; }, "steps.6.params");
+rejects("station outside 0..1", PTN, (p) => { step(p, "base").params.to = 1.2; }, `${at("base")}.params.to`);
+rejects("unknown operation", PTN, (p) => { step(p, "bead").op = "glue"; }, `${at("bead")}.op`);
+rejects("unknown parameter", PTN, (p) => { step(p, "rib").params.colour = "red"; }, `${at("rib")}.params`);
 rejects("old draft shape with a top-level hook", PTN, (p) => { p.hook = { model: "nymph_2xl_2xh", size: "14" }; delete p.armature; }, "armature");
-rejects("rib made of thread", PTN, (p) => { p.steps[6].params.material = "thread_8_0_black"; }, "rib_helix cannot use");
-rejects("material that is not in the library", PTN, (p) => { p.steps[6].params.material = "silver_wire"; }, "unknown material");
-rejects("wing case pointing at a missing tie-in", PTN, (p) => { p.steps[9].params.tieIn = "nope"; }, "no earlier step");
-rejects("wing case pointing at a step that is not a tie-in", PTN, (p) => { p.steps[9].params.tieIn = "thorax"; }, "folds over a tie_in");
-rejects("two steps with the same id", PTN, (p) => { p.steps[10].id = "bead"; }, "used twice");
-rejects("thread wrap with both pitch and turns", PTN, (p) => { p.steps[2].params.turns = 40; }, "not both");
-rejects("whip finish before any thread", FRANCES, (p) => { p.steps = [p.steps[8]]; }, "no thread");
-rejects("wire wrap made of thread", PTN, (p) => { p.steps[1].params.material = "thread_8_0_black"; }, "wire_wrap cannot use");
-rejects("wire wrap whose turns would lie on each other", PTN, (p) => { p.steps[1].params.turns = 20; }, "steps.1.params.turns 20 turns of a wire 0.38 mm across would lie on each other");
-rejects("wire wrap with a key its shape does not have", PTN, (p) => { p.steps[1].params.pitch_mm = 0.4; }, "steps.1.params");
-rejects("head cement made of thread", PTN, (p) => { p.steps[11].params.material = "thread_8_0_black"; }, "head_cement cannot use a thread material; expected cement");
-rejects("head cement on a missing step", PTN, (p) => { p.steps[11].params.on = "nope"; }, 'steps.11.params.on no earlier step with id "nope"');
-rejects("head cement put on before the whip finish it names", PTN, (p) => { p.steps.splice(10, 0, p.steps.pop()); }, 'steps.10.params.on no earlier step with id "whip"');
-rejects("head cement on a step that is not a whip finish", PTN, (p) => { p.steps[11].params.on = "thorax"; }, 'step "thorax" is a herl_wrap; head cement goes on a whip_finish');
-rejects("head cement with a key its shape does not have", PTN, (p) => { p.steps[11].params.station = 0.08; }, "steps.11.params");
+rejects("rib made of thread", PTN, (p) => { step(p, "rib").params.material = "thread_8_0_black"; }, "rib_helix cannot use");
+rejects("material that is not in the library", PTN, (p) => { step(p, "rib").params.material = "silver_wire"; }, "unknown material");
+rejects("wing case pointing at a missing tie-in", PTN, (p) => { step(p, "wingcase").params.tieIn = "nope"; }, "no earlier step");
+rejects("wing case pointing at a step that is not a tie-in", PTN, (p) => { step(p, "wingcase").params.tieIn = "thorax"; }, "folds over a tie_in");
+rejects("two steps with the same id", PTN, (p) => { step(p, "whip").id = "bead"; }, "used twice");
+rejects("thread wrap with both pitch and turns", PTN, (p) => { step(p, "base").params.turns = 40; }, "not both");
+rejects("whip finish before any thread", FRANCES, (p) => { p.steps = [step(p, "head")]; }, "no thread");
+rejects("wire wrap made of thread", PTN, (p) => { step(p, "weight").params.material = "thread_8_0_black"; }, "wire_wrap cannot use");
+rejects("wire wrap whose turns would lie on each other", PTN, (p) => { step(p, "weight").params.turns = 20; }, `${at("weight")}.params.turns 20 turns of a wire 0.38 mm across would lie on each other`);
+rejects("wire wrap with a key its shape does not have", PTN, (p) => { step(p, "weight").params.pitch_mm = 0.4; }, `${at("weight")}.params`);
+rejects("head cement made of thread", PTN, (p) => { step(p, "cement").params.material = "thread_8_0_black"; }, "head_cement cannot use a thread material; expected cement");
+rejects("head cement on a missing step", PTN, (p) => { step(p, "cement").params.on = "nope"; }, `${at("cement")}.params.on no earlier step with id "nope"`);
+rejects("head cement put on before the whip finish it names", PTN, (p) => { p.steps.splice(p.steps.findIndex((s: any) => s.id === "whip"), 0, p.steps.pop()); }, `${at("whip")}.params.on no earlier step with id "whip"`);
+rejects("head cement on a step that is not a whip finish", PTN, (p) => { step(p, "cement").params.on = "thorax"; }, 'step "thorax" is a herl_wrap; head cement goes on a whip_finish');
+rejects("head cement with a key its shape does not have", PTN, (p) => { step(p, "cement").params.station = 0.08; }, `${at("cement")}.params`);
+rejects("a tail bound down behind its own station", PTN, (p) => { TAIL_BOUND(p); Object.assign(step(p, "tail").params, { station: 0.9, tagTo: 0.95 }); }, `${at("tail")}.params.tagTo the butts of a tail are bound down in front of it: tagTo 0.95 has to be less than station 0.9`);
+rejects("a tail bound down to its own station", PTN, (p) => { TAIL_BOUND(p); step(p, "tail").params.tagTo = 1; }, `${at("tail")}.params.tagTo the butts`);
+rejects("threadTo on a bunch of fibers", PTN, (p) => { Object.assign(step(p, "wingcase_tiein").params, { tagTo: 0.4, threadTo: 0.45 }); }, `${at("wingcase_tiein")}.params.threadTo threadTo is for a wire that is tied in, and "pt_fibers_natural" is a fiber_bundle`);
+rejects("threadTo without a tagTo", PTN, (p) => { THREAD_BACK(p); delete step(p, "rib_tiein").params.tagTo; }, `${at("rib_tiein")}.params.threadTo threadTo is where the thread is left`);
+rejects("threadTo on a wire that points to the front", PTN, (p) => { Object.assign(step(p, "rib_tiein").params, { station: 0.51, tagTo: 0.99, threadTo: 0.6, pointing: "front" }); }, `${at("rib_tiein")}.params.threadTo threadTo is for a wire whose free end points to the rear`);
+rejects("threadTo in front of the tagTo", PTN, (p) => { THREAD_BACK(p); step(p, "rib_tiein").params.threadTo = 0.4; }, `${at("rib_tiein")}.params.threadTo the thread is left behind tagTo 0.51 and no further back than station 1, got threadTo 0.4`);
+rejects("threadTo at the tagTo", PTN, (p) => { THREAD_BACK(p); step(p, "rib_tiein").params.threadTo = 0.51; }, `${at("rib_tiein")}.params.threadTo the thread is left behind tagTo 0.51 and no further back than station 1, got threadTo 0.51`);
+rejects("threadTo behind the station", PTN, (p) => { THREAD_BACK(p); Object.assign(step(p, "rib_tiein").params, { station: 0.9, threadTo: 0.95 }); }, `${at("rib_tiein")}.params.threadTo the thread is left behind tagTo 0.51`);
+rejects("a count on a band that is twisted", PTN, (p) => { FLAT_BAND(p); step(p, "abdomen").params.twistFibers = true; }, `${at("abdomen")}.params.count count is of fibers that lie side by side in a flat band`);
+rejects("a count of 0 fibers", PTN, (p) => { FLAT_BAND(p); step(p, "abdomen").params.count = 0; }, `${at("abdomen")}.params.count`);
+rejects("a count of 7.5 fibers", PTN, (p) => { FLAT_BAND(p); step(p, "abdomen").params.count = 7.5; }, `${at("abdomen")}.params.count`);
+rejects("an abdomen wound in a direction that is neither of the two", PTN, (p) => { step(p, "abdomen").params.direction = "backwards"; }, `${at("abdomen")}.params.direction`);
+rejects("a thorax wound in a direction that is neither of the two", PTN, (p) => { step(p, "thorax").params.direction = "forward"; }, `${at("thorax")}.params.direction`);
 rejects(
   "bead whose bore is smaller than the tube",
   FRANCES,
@@ -181,7 +216,7 @@ rejects(
 /* ---------- inputs that should pass with a warning ---------- */
 
 {
-  const r = variant(FRANCES, (p) => { p.steps[5].params.profile = { type: "constant", r_mm: 1.0 }; });
+  const r = variant(FRANCES, (p) => { step(p, "body").params.profile = { type: "constant", r_mm: 1.0 }; });
   const hit = r.issues.find((i) => i.level === "warning" && i.message.includes("inside the bare armature"));
   expect("warns: body profile thinner than the tube", r.ok && hit !== undefined, hit ? `${hit.path}: ${hit.message}` : show(r.issues));
 }

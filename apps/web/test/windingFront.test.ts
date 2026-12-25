@@ -1,4 +1,4 @@
-import { BAND_END, ENDS, RISES_BESIDE, TIERS_SIDE } from "@hnyta/geometry";
+import { alongAt, BAND_END, ENDS, EVEN_PACE, RISES_BESIDE, TIERS_SIDE, type BandPace } from "@hnyta/geometry";
 import { ShaderLib } from "three";
 import { describe, expect, it } from "vitest";
 import { REVEAL_CHUNKS, type Shaders } from "../src/scene/reveal";
@@ -18,11 +18,11 @@ const ENDINGS: BodyEnds = [
  * are JavaScript once the types are taken off them and the few sums on two
  * numbers at a time are written as calls.
  */
-function shaderAt(wound: number, turns: number, ends: BodyEnds, under_mm: number, core_mm: number, tied: Tied = UNTIED) {
+function shaderAt(wound: number, turns: number, ends: BodyEnds, under_mm: number, core_mm: number, tied: Tied = UNTIED, sense: 1 | -1 = 1, pace: BandPace = EVEN_PACE) {
   const bodyOf = (kind: string, fn: string, given: string): string => {
     const found = new RegExp(`${kind} ${fn}\\(${given}\\) \\{([^}]*)\\}`).exec(FRONT_VERTEX);
     if (!found) throw new Error(`the vertex shader has no ${fn}`);
-    return found[1]!.replace(/\b(float|vec2) (?=\w+ =)/g, "const ").replace(/length\(at\.yz\)/g, "Math.hypot(at.y, at.z)").replace(/(restAt\(\w+, share\))\.y/g, "$1[1]").replace(/ends\.xz/g, "[ends[0], ends[2]]").replace(/ends\.y/g, "ends[1]").replace(/ends\.w/g, "ends[3]").replace(/\bnear\.x/g, "near[0]").replace(/\bnear\.y/g, "near[1]").replace(/\btied\.x/g, "tied[0]").replace(/\btied\.y/g, "tied[1]");
+    return found[1]!.replace(/\b(float|vec2) (?=\w+ =)/g, "const ").replace(/length\(at\.yz\)/g, "Math.hypot(at.y, at.z)").replace(/(restAt\(\w+, share\))\.y/g, "$1[1]").replace(/ends\.xz/g, "[ends[0], ends[2]]").replace(/ends\.y/g, "ends[1]").replace(/ends\.w/g, "ends[3]").replace(/\bnear\.x/g, "near[0]").replace(/\bnear\.y/g, "near[1]").replace(/\btied\.x/g, "tied[0]").replace(/\btied\.y/g, "tied[1]").replace(/\bpace\.([xyzw])/g, (_, of: string) => `pace[${"xyzw".indexOf(of)}]`);
   };
   const near = bodyOf("vec2", "nearEnds", "float share");
   // The one line that reckons with two numbers at once: checked as text, and written out for each of the two.
@@ -38,6 +38,7 @@ function shaderAt(wound: number, turns: number, ends: BodyEnds, under_mm: number
     const RECIPROCAL_PI2 = 0.5 / Math.PI;
     const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
     const nearEnds = (share) => [[share, 0], [1 - share, tied[2]]].map(([each, less]) => clamp(1 - (each * turns - less) / ${ENDS}, 0, 1));
+    const goneAt = (along) => {${bodyOf("float", "goneAt", "float along")}};
     const leadOf = (at, share) => {${bodyOf("float", "leadOf", "vec3 at, float share")}};
     const upAt = (at, share) => {${bodyOf("float", "upAt", "vec3 at, float share")}};
     const roundedAt = (share) => {${bodyOf("float", "roundedAt", "float share")}};
@@ -45,7 +46,7 @@ function shaderAt(wound: number, turns: number, ends: BodyEnds, under_mm: number
     const restAt = (under, share) => {${bodyOf("vec2", "restAt", "float under, float share")}};
     const outAt = (at, share) => {${bodyOf("float", "outAt", "vec3 at, float share")}};
     return { leadOf, thickAt, restAt, outAt };`;
-  return new Function("wound", "turns", "tied", "ends", "under_mm", "core_mm", lines)(wound, turns, tied, frontOf(turns, ends).ends.value, under_mm, core_mm) as {
+  return new Function("wound", "turns", "pace", "sense", "tied", "ends", "under_mm", "core_mm", lines)(wound, turns, frontOf(turns, sense, ends, pace).pace.value, frontOf(turns, sense, ends).sense.value, tied, frontOf(turns, sense, ends).ends.value, under_mm, core_mm) as {
     readonly leadOf: (at: { y: number; z: number }, share: number) => number;
     readonly thickAt: (at: { y: number; z: number }, share: number) => number;
     readonly restAt: (under_mm: number, share: number) => readonly [past_mm: number, radius_mm: number];
@@ -268,10 +269,13 @@ describe("the front of a body that is wound", () => {
   });
 });
 
+/** How a band of counted fibers goes: at half its pace for the first 0.7 of a turn. */
+const CLOSER: BandPace = { starts: 0.5, slow: 0.7, risen: 1, pace: 1.05 };
+
 describe("the front's shader lines", () => {
   const added = (behind?: number): Shaders => {
     const shaders: Shaders = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} };
-    addWindingFront(shaders, frontOf(6, ENDINGS), behind);
+    addWindingFront(shaders, frontOf(6, 1, ENDINGS), behind);
     return shaders;
   };
 
@@ -282,21 +286,22 @@ describe("the front's shader lines", () => {
         ...[0.2, 0.95].map((flat) => [woundAt(1, turns), [0, 0, flat]] as const),
         ...[0, 0.13, 0.5, 0.86, 1].map((grown) => [grown * turns, [-0.25, 0, 0]] as const),
         ...([[-0.25, 0.4, 0.1], [-0.25, 1.46, 0.5]] as const).map((late) => [turns, late] as const),
-      ]) {
+      ]) for (const [sense, pace] of [[1, EVEN_PACE], [-1, EVEN_PACE], [-1, CLOSER]] as const) {
         const [begins, , flat] = tied;
-        const shader = shaderAt(wound, turns, ENDINGS, 0.38, 0.27, tied);
+        const shader = shaderAt(wound, turns, ENDINGS, 0.38, 0.27, tied, sense, pace);
         for (const share of SHARES) {
           const rest = restAt(turns, share, 0.38, ENDINGS, flat);
           expect(shader.restAt(0.38, share)).toEqual([expect.closeTo(rest.past_mm, 9), expect.closeTo(rest.radius_mm, 9)]);
           for (const round of ROUNDS) {
-            const at = { y: 0.6 * Math.cos(2 * Math.PI * round), z: 0.6 * Math.sin(2 * Math.PI * round) };
+            // So far round the way the band goes: over the top and away from the tier, or its mirror.
+            const at = { y: 0.6 * Math.cos(2 * Math.PI * round), z: sense * 0.6 * Math.sin(2 * Math.PI * round) };
             // On the very side the band's end is at, rounding decides on which side of it a place is, and both are the edge.
             const since = wound + begins - round;
             const gone = since - Math.floor(since);
             if (Math.min(gone, 1 - gone) < 1e-6) continue;
-            expect(shader.leadOf(at, share)).toBeCloseTo(leadOf(wound, turns, share, round, tied), 6);
-            expect(shader.thickAt(at, share)).toBeCloseTo(thickAt(wound, turns, share, round, tied), 4);
-            expect(shader.outAt(at, share)).toBeCloseTo(outAt(wound, turns, share, round, 0.6, 0.38, 0.27, ENDINGS, tied), 4);
+            expect(shader.leadOf(at, share)).toBeCloseTo(leadOf(wound, turns, share, round, tied, pace), 6);
+            expect(shader.thickAt(at, share)).toBeCloseTo(thickAt(wound, turns, share, round, tied, pace), 4);
+            expect(shader.outAt(at, share)).toBeCloseTo(outAt(wound, turns, share, round, 0.6, 0.38, 0.27, ENDINGS, tied, pace), 4);
           }
         }
       }
@@ -311,14 +316,15 @@ describe("the front's shader lines", () => {
     expect(FRONT_VERTEX).toContain("return vec3(at.x + restAt(under_mm, share).x, at.yz * outAt(at, share));");
     expect(fragmentShader).toContain("varying float vLead;");
     expect(fragmentShader).toContain(`if (vLead < 0.0000) discard;\n${REVEAL_CHUNKS.fragmentClip}`);
-    expect(Object.keys(uniforms).sort()).toEqual(["ends", "tied", "turns", "wound"]);
+    expect(Object.keys(uniforms).sort()).toEqual(["ends", "pace", "sense", "tied", "turns", "wound"]);
     expect(uniforms.ends).toEqual({ value: [0.14, 0.24, 0, 0.6] });
+    expect([uniforms.pace, frontOf(6, 1, ENDINGS, CLOSER).pace]).toEqual([{ value: [1, 0, 1, 1] }, { value: [0.5, 0.7, 1, 1.05] }]);
     // The shell's own front is a little behind that of the fibers on it.
     expect(SHELL_BEHIND).toBeGreaterThan(0);
     expect(added(SHELL_BEHIND).fragmentShader).toContain(`if (vLead < ${SHELL_BEHIND.toFixed(4)}) discard;`);
   });
 
   it("are refused by a shader without the chunks they go after", () => {
-    expect(() => addWindingFront({ vertexShader: "void main() {}", fragmentShader: "void main() {}", uniforms: {} }, frontOf(1, ENDINGS))).toThrow(/exactly once/);
+    expect(() => addWindingFront({ vertexShader: "void main() {}", fragmentShader: "void main() {}", uniforms: {} }, frontOf(1, 1, ENDINGS))).toThrow(/exactly once/);
   });
 });

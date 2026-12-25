@@ -7,7 +7,7 @@ import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import { loadContent } from "../src/content";
 import { segmentsFor, type Reveal } from "../src/play";
-import { HELD_MM, makeBody, trimmedWideAt, type SceneBody } from "../src/scene/BodyMesh";
+import { HELD_MM, makeBody, type SceneBody } from "../src/scene/BodyMesh";
 import { addStrips, FIBER_CHUNKS, makeFibers, type WoundOn } from "../src/scene/FiberMesh";
 import { FIBER_FINISH, SHELL_FINISH, shellLook, underFibersLook } from "../src/scene/look";
 import type { SceneLayer } from "../src/scene/layers";
@@ -16,7 +16,7 @@ import { makeRing } from "../src/scene/ring";
 import { bodyEnds, scenePatternOf } from "../src/scene/sceneArmature";
 import { makeShell, type SceneShell } from "../src/scene/ShellMesh";
 import { solidAt, stripsOf } from "../src/scene/strips";
-import { heldAt, makeTail, wideAt, type SceneTail } from "../src/scene/TailMesh";
+import { heldAt, makeTail, trimmedWideAt, wideAt, type SceneTail } from "../src/scene/TailMesh";
 import { makeThread } from "../src/scene/ThreadMesh";
 import { BEGINS, coveredAt, flatAt, FRONT_VERTEX, frontOf, outAt, restAt, settledAt, SHELL_BEHIND, thickAt, woundAt, type BodyEnds, type Tied } from "../src/scene/windingFront";
 import { bodyParts, type Drawable } from "./bodyParts";
@@ -158,7 +158,7 @@ describe("fibers made ready to draw", () => {
 
 describe("the fibers' shader lines", () => {
   const on: WoundOn = {
-    front: frontOf(6, [
+    front: frontOf(6, 1, [
       { past_mm: 0.14, radius_mm: 0.24 },
       { past_mm: 0, radius_mm: 0.3 },
     ]),
@@ -253,6 +253,37 @@ describe("the fibers' shader lines", () => {
     }
   });
 
+  it("lie on the abdomen without a gap, also over its rounded rear end, where the way from one to the next goes down as well as along: no two are further apart than one is wide, but for a hair where it climbs onto the lead", () => {
+    const { fibers: { bundle }, turns, ends, underAt, coreAt } = abdomen;
+    const { barbs } = bundle;
+    const wide_mm = 2 * barbs.radii_mm[0]!;
+    /** How far along a point is drawn, how far out, and at what angle, from -180 to 180 about the one that is looked at. */
+    const drawn = (p: number, degrees: number): readonly [x: number, out: number, off: number] => {
+      const [x, y, z] = [0, 1, 2].map((axis) => barbs.positions[3 * p + axis]!) as [number, number, number];
+      const turned = Math.atan2(z, y);
+      const out = Math.hypot(y, z) * outAt(woundAt(1, turns), turns, barbs.u[p]!, turned / (2 * Math.PI), Math.hypot(y, z), underAt(x), coreAt(x), ends);
+      return [x + restAt(turns, barbs.u[p]!, underAt(x), ends).past_mm, out, ((((turned * 180) / Math.PI - degrees + 540) % 360) + 360) % 360 - 180];
+    };
+    for (let degrees = 0; degrees < 360; degrees += 30) {
+      const rows: (readonly [number, number])[] = [];
+      for (let f = 0; f < barbs.fiberCount; f++) {
+        for (let p = barbs.starts[f]!; p + 1 < barbs.starts[f + 1]!; p++) {
+          const [a, b] = [drawn(p, degrees), drawn(p + 1, degrees)];
+          if (a[2] === b[2] || a[2] * b[2] > 0 || Math.abs(a[2] - b[2]) > 90) continue;
+          const share = a[2] / (a[2] - b[2]);
+          rows.push([a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1])]);
+        }
+      }
+      rows.sort((a, b) => b[0] - a[0]);
+      expect(rows.length).toBeGreaterThan(8 * 8);
+      rows.slice(1).forEach(([x, out], k) => {
+        const [x0, out0] = rows[k]!;
+        // The very first comes up off the hook on a face that looks to the rear: from the side it is no further away than the others.
+        expect(k === 0 ? x0 - x : Math.hypot(x0 - x, out0 - out), `row ${k} at ${degrees}`).toBeLessThan(wide_mm + 0.012);
+      });
+    }
+  });
+
   it("on a body follow the same front as its shell, and off it know nothing of one", () => {
     const wound = made(false, true);
     expect(wound.vertexShader).toContain(FRONT_VERTEX.replace("attribute float u;", "attribute float u;\nuniform float span_mm;"));
@@ -276,7 +307,7 @@ describe("the fibers' shader lines", () => {
     const keyed = [...makeFibers(tail.fibers).meshes, solid, faint, mesh, shell, makeThread(tail.thread).mesh];
     expect(keyed).toHaveLength(7);
     expect(new Set(keyed.map(({ material }) => material.customProgramCacheKey())).size).toBe(7);
-    const whip = layers.find(({ step }) => step === 10)!;
+    const whip = layers.find(({ step }) => step === 11)!;
     if (whip.kind !== "thread") throw new Error("the nymph's last step but one is its whip finish");
     expect(body.tiedOff!.material.customProgramCacheKey()).toBe(makeThread(whip).mesh.material.customProgramCacheKey());
     // What ties a body in lies flat, as any thread that binds something does. And fibers that are held or hang free are no body's front.
@@ -350,7 +381,7 @@ describe("a tail being tied in", () => {
 
   it("carries the ring by its turns alone, and only where they are wound", () => {
     expect(drawn.reachAt(0.97 * L, { lay: 1, wind: 0 })).toBe(0);
-    expect(drawn.reachAt(0.97 * L, { lay: 1, wind: 1 })).toBeCloseTo(0.38, 6);
+    expect(drawn.reachAt(0.97 * L, { lay: 1, wind: 1 })).toBeCloseTo(0.35, 6);
     // The fibers behind the bend have no turn on them, and neither has the shank before the turns.
     for (const x_mm of [L + 3, 0.5 * L]) expect(drawn.reachAt(x_mm, { lay: 1, wind: 1 })).toBe(0);
   });
@@ -363,7 +394,71 @@ describe("a tail being tied in", () => {
       material.addEventListener("dispose", () => freed++);
     }
     made.dispose();
-    expect(freed).toBe(6);
+    // Of its fibers, of its butts and of its thread.
+    expect(freed).toBe(14);
+  });
+});
+
+describe("a tail's butts in front of its turns", () => {
+  const long = (() => {
+    const steps = nymphJson.steps.map((step) => (step.id === "base" ? { ...step, params: { ...step.params, to: 0.61 } } : step.id === "tail" ? { ...step, params: { ...step.params, tagTo: 0.51 } } : step));
+    const [entry] = loadContent(armaturesJson, materialsJson, { "nymph.json": { ...nymphJson, steps } }).patterns;
+    if (!entry?.ok) throw new Error("the nymph loads");
+    return scenePatternOf(entry, materials).layers.find((layer): layer is SceneTail => layer.kind === "tail")!;
+  })();
+  const drawn = makeTail(long);
+  // Two meshes for the tail's own fibers, two for what stays of its butts, and two for what is cut off.
+  const [own, , stays, stays2, falls, falls2] = drawn.mesh.children as Drawable[];
+  const wideOf = (mesh: Drawable | undefined) => valueOf(shadersOf(mesh!), "wide");
+  /** Where the middle of a fiber's first point is: halfway between the two edges of its strip. */
+  const firstOf = (mesh: Drawable | undefined): number[] => {
+    const at = mesh!.geometry.getAttribute("position").array;
+    return [0, 1, 2].map((axis) => (at[axis]! + at[3 + axis]!) / 2);
+  };
+  const farthestUp = (mesh: Drawable | undefined): number => Math.max(...Array.from(mesh!.geometry.getAttribute("position").array).filter((_, i) => i % 3 === 1));
+
+  it("are there with its fibers and come down with them, in their colours", () => {
+    expect(drawn.mesh.children).toHaveLength(6);
+    for (const lay of [0.05, 0.3, 1]) {
+      drawn.show({ lay, wind: 0, lift: 0, trim: 0 });
+      for (const mesh of [stays, stays2, falls, falls2]) {
+        expect([mesh!.visible, mesh!.position.toArray(), wideOf(mesh)]).toEqual([true, own!.position.toArray(), wideOf(own)]);
+      }
+    }
+    const { barbs } = long.buttsAt!({ lift: 0, trim: 0 }).left;
+    expect(firstOf(stays)).toEqual([0, 1, 2].map((axis) => expect.closeTo(barbs.positions[axis]!, 5)));
+  });
+
+  it("stand up when they are lifted, and then what is cut off falls, gets thinner and is gone, while what stays lies down", () => {
+    drawn.show({ lay: 1, wind: 1, lift: 0, trim: 0 });
+    const held_mm = farthestUp(falls);
+    drawn.show({ lay: 1, wind: 1, lift: 1, trim: 0 });
+    expect(farthestUp(falls)).toBeGreaterThan(held_mm + 2);
+    const standing_mm = farthestUp(stays);
+    drawn.show({ lay: 1, wind: 1, lift: 1, trim: 0.7 });
+    expect(firstOf(falls)).toEqual([0, 1, 2].map((axis) => expect.closeTo(long.buttsAt!({ lift: 1, trim: 0.7 }).cut.barbs.positions[axis]!, 5)));
+    expect([wideOf(falls), wideOf(stays), falls!.visible]).toEqual([expect.closeTo(0.5, 9), 1, true]);
+    drawn.show({ lay: 1, wind: 1, lift: 1, trim: 1 });
+    expect([falls!.visible, falls2!.visible, stays!.visible]).toEqual([false, false, true]);
+    expect(farthestUp(stays)).toBeLessThan(standing_mm - 0.7);
+    // So it is on a fly whose tail is done, whatever is asked before.
+    const done = Array.from(stays!.geometry.getAttribute("position").array);
+    drawn.show({ lay: 0.5, wind: 0, lift: 0, trim: 0 });
+    drawn.show({ slide: 1 });
+    expect([falls!.visible, Array.from(stays!.geometry.getAttribute("position").array)]).toEqual([false, done]);
+  });
+
+  it("are none on a tail whose step has no tagTo, and are freed with the rest", () => {
+    const short = (({ buttsAt: _, ...rest }: SceneTail): SceneTail => rest)(long);
+    expect(makeTail(short).mesh.children).toHaveLength(2);
+    const made = makeTail(long);
+    const freed = new Set<unknown>();
+    for (const { geometry, material } of made.mesh.children as Drawable[]) {
+      geometry.addEventListener("dispose", () => freed.add(geometry));
+      material.addEventListener("dispose", () => freed.add(material));
+    }
+    made.dispose();
+    expect(freed.size).toBe(12);
   });
 });
 
@@ -388,15 +483,15 @@ describe("a body of fibers being wound", () => {
     const all = [mesh, solid, faint].map(shadersOf);
     for (const shaders of all) {
       // With the free end that it goes round with, and no further.
-      expect(valueOf(shaders, "wound")).toBeCloseTo(0.4 * 8, 12);
-      expect(valueOf(shaders, "turns")).toBe(8);
+      expect(valueOf(shaders, "wound")).toBeCloseTo(0.4 * 9, 12);
+      expect(valueOf(shaders, "turns")).toBe(9);
     }
     expect(all[0]!.fragmentShader).toContain(`if (vLead < ${SHELL_BEHIND.toFixed(4)}) discard;`);
     // The first colour of the ramp, #3b2a1a, at seven tenths of its light.
     expect(underFibersLook(abdomen.fibers.ramp)).toEqual({ color: "#291d12", ...SHELL_FINISH });
     expect(mesh.material.color.getHexString()).toBe("291d12");
-    // From the bend to the bead, which is toward the front.
-    expect(valueOf(all[1]!, "span_mm")).toBeCloseTo(-0.48 * L, 4);
+    // From the bend to the lead, which is toward the front.
+    expect(valueOf(all[1]!, "span_mm")).toBeCloseTo(-0.52 * L, 4);
   });
 
   it("has a shell that mirrors nothing, since its front is lit as if it were seen edge on, and a lamp behind it would show on it", () => {
@@ -412,19 +507,19 @@ describe("a body of fibers being wound", () => {
       expect(under.count).toBe(at.count);
       for (let v = 0; v < at.count; v += 7) {
         if (Math.abs(under.getX(v) - abdomen.underAt(at.getX(v))) > 1e-6) throw new Error(`vertex ${v} is over ${under.getX(v)}`);
-        // The body is over it everywhere: over the hook and the wire of the rib. Near the bend it lies on that wire, where the tail is pinned under it, and on the thread that ties its own fibers in.
+        // The body is over it everywhere: over the hook and the wire of the rib. It lies on it near the bend, on that wire, and where the thread that ties its own fibers in has come back from there, 0.51 mm out.
         const off = Math.hypot(at.getY(v), at.getZ(v));
-        if (!(under.getX(v) > 0.24 && under.getX(v) < off + (at.getX(v) > 0.89 * L ? 1e-6 : 0))) throw new Error(`vertex ${v} is not over the surface under it`);
+        if (!(under.getX(v) > 0.24 && under.getX(v) < off + (at.getX(v) > 0.86 * L ? 1e-6 : 0))) throw new Error(`vertex ${v} is not over the surface under it`);
       }
     }
   });
 
   it("comes down at its front to the thread on every side while it is wound, and not to the wire under the hook, so nobody looks in between the two", () => {
-    // The thread of the base is 0.27 mm out, and the turns that bind the tail and the wire are 0.03 more each. The body's own fibers lie on that in two layers of 0.04 with one more thread round them, and in front of them the thread led ahead is one over it.
-    // The rib's wire is 0.15 thick, so with the thread that binds it it is 0.04 mm further out than the body's own fibers under their thread, and 0.12 further than the thread in front of those. The wing case's bunch stands out right behind the turns that bind the thorax's own herls, where the thorax starts. In front of that it is lower than they are.
+    // The turns that bind the tail are 0.27 mm out, those that bind the wire went out and came back over it, 0.03 thick each time, and the thread led ahead is one more over those. The base in front of 0.61 is one more. What the body's own fibers lie on under their thread goes up to 0.4337.
+    // The rib's wire is 0.15 thick, so it is 0.12 mm further out than the thread in front of those fibers, and 0.016 further than they are at least. The wing case's bunch stands out right behind the turns that bind the thorax's own herls, where the thorax starts. In front of that it is lower than they are.
     for (const [body, places, higher_mm] of [
-      [abdomen, [[0.95, 0.27 + 2 * 0.03 + 2 * 0.04 + 0.03], [0.8, 0.27 + 2 * 0.03], [0.6, 0.27 + 2 * 0.03]], 0.03],
-      [thorax, [[0.51, 0.72]], 0.05],
+      [abdomen, [[0.9, 0.4337], [0.7, 0.27 + 3 * 0.03], [0.6, 0.27 + 4 * 0.03]], 0.016],
+      [thorax, [[0.51, 0.865]], 0.05],
     ] as const) {
       const { shell: made, wound } = bodyParts(makeBody(body), body);
       for (const [station, core_mm] of places) {
@@ -452,7 +547,7 @@ describe("a body of fibers being wound", () => {
       // Every ring that has any thickness is drawn.
       const rings = (count - 3 * (sides - 2)) / (6 * sides);
       const tied: Tied = [BEGINS, 0, 0];
-      for (let ring = rings + 1; ring < ringCount; ring++) for (const round of [0, 0.25, 0.5, 0.75]) expect(thickAt(grow * turns, turns, u[ring * sides]!, round, tied)).toBe(0);
+      for (let ring = rings + 1; ring < ringCount; ring++) for (const round of [0, 0.25, 0.5, 0.75]) expect(thickAt(grow * turns, turns, u[ring * sides]!, round, tied, abdomen.pace)).toBe(0);
     }
     // All of it from the last turn on, also while its last edge still moves up under the thread.
     for (const [tie, trim] of [[0, 0], [0.2, 0], [1, 0], [1, 1]] as const) {
@@ -474,20 +569,20 @@ describe("a body of fibers being wound", () => {
     const { hold, off } = abdomen.ties!;
     const thread = makeThread(hold!.thread);
     for (const grow of [0, 0.1, 0.3, 0.7, 1]) {
-      const covered = coveredAt(grow * turns, turns);
+      const covered = coveredAt(grow * turns, turns, 0, abdomen.pace);
       for (let k = 0; k <= 50; k++) {
         const station = k / 50;
-        const past = covered - (1 - station) / 0.48;
+        const past = covered - (1 - station) / 0.52;
         // Within a ring of the front either answer will do.
-        if (Math.abs(past) < 0.02 || Math.abs(station - 0.52) < 1e-9) continue;
+        if (Math.abs(past) < 0.02 || Math.abs(station - 0.48) < 1e-9) continue;
         const reach = drawn.reachAt(station * L, grown(grow));
         const bound = thread.reachAt(station * L, {});
-        if (past > 0 && station > 0.52) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(abdomen.radiusAt(station * L), 9);
+        if (past > 0 && station > 0.48) expect(reach, `${grow} grown, station ${station}`).toBeCloseTo(abdomen.radiusAt(station * L), 9);
         else expect(reach, `${grow} grown, station ${station}`).toBe(bound);
       }
       expect(segmentsFor(u, ringCount, covered, sides)).toBeLessThanOrEqual(ringCount - 1);
     }
-    // The tie-in's five turns at the bend come first, and then those that the thread is taken ahead with, to the abdomen's far end.
+    // The turns that go back over its fibers to the bend come first, with the five there, and then those that the thread is taken ahead with, to the abdomen's far end.
     const [bend, halfway, ahead] = [0.97 * L, 0.75 * L, 0.58 * L];
     const ringsAt = (reveal: Reveal) => [bend, halfway, ahead].map((x_mm) => drawn.reachAt(x_mm, { lay: 1, bind: 0, lead: 0, take: 0, grow: 0, tie: 0, trim: 0, ...reveal }) > 0);
     expect(ringsAt({ lay: 0.5 })).toEqual([false, false, false]);
@@ -495,12 +590,12 @@ describe("a body of fibers being wound", () => {
     expect(ringsAt({ bind: 1, lead: 0.6 })).toEqual([true, true, false]);
     expect(ringsAt({ bind: 1, lead: 1 })).toEqual([true, true, true]);
     expect(drawn.reachAt(bend, { lay: 1, bind: 1, lead: 0, grow: 0, tie: 0 })).toBe(hold!.thread.radiusAt(bend));
-    // The three turns lie in front of the abdomen's end, from about 5.55 to 5.91 mm. They are wound back towards it, and the first of them is on after a third of the tying.
-    const [front, first, last] = [5.45, 5.6, 5.85];
+    // The three turns lie in front of the abdomen's end, on the lead, from about 5.14 to 5.45 mm. They are wound back towards it, and the first of them is on after a third of the tying.
+    const [front, first, last] = [5.05, 5.2, 5.4];
     expect([front, first, last].map((x_mm) => drawn.reachAt(x_mm, grown(1, 0)))).toEqual([0, 0, 0]);
     expect([front, first, last].map((x_mm) => drawn.reachAt(x_mm, grown(1, 0.4)))).toEqual([0, off!.thread.radiusAt(first), 0]);
     expect([front, first, last].map((x_mm) => drawn.reachAt(x_mm, grown(1, 1)))).toEqual([0, off!.thread.radiusAt(first), off!.thread.radiusAt(last)]);
-    expect(off!.thread.radiusAt(last)).toBeCloseTo(0.69, 6);
+    expect(off!.thread.radiusAt(last)).toBeCloseTo(0.6937, 4);
     // Over the thorax's end, in the notch, the body's own height, which is what the surface keeps there, once its last edge has closed.
     const held = makeBody(thorax);
     for (const x_mm of [2.35, 2.5, 2.6]) for (const tie of [0.5, 1]) expect(held.reachAt(x_mm, grown(1, tie))).toBe(thorax.radiusAt(x_mm));
@@ -525,19 +620,54 @@ describe("a body of fibers being wound", () => {
         made.show(grown(grow, tie, trim));
         return [wound.value, ...tied.value];
       };
-      expect(at(0.5, 0)).toEqual([layer.turns / 2, BEGINS, 0, 0]);
-      for (const tie of [0, 0.2, 0.5, 1]) expect(at(1, tie)).toEqual([layer.turns, BEGINS, settledAt(tie), flatAt(tie, flat)]);
+      // Both go round the way opposite to the thread, so the tier's side is as far to the other side of the top, counted their way.
+      expect(layer.sense).toBe(-1);
+      const begins = -BEGINS;
+      expect(at(0.5, 0)).toEqual([layer.turns / 2, begins, 0, 0]);
+      for (const tie of [0, 0.2, 0.5, 1]) expect(at(1, tie)).toEqual([layer.turns, begins, settledAt(tie), flatAt(tie, flat)]);
       // Trimming its free end changes nothing of it.
       expect(at(1, 1, 0.5)).toEqual(at(1, 1));
       expect(at(1, 1)[3]).toBe(flat);
-      expect(ofShell.tied.value).toEqual([BEGINS, settledAt(1), shellFlat]);
-      if (flat > 0) expect(shellFlat - flat).toBeCloseTo(0.0637, 4);
+      expect(ofShell.tied.value).toEqual([begins, settledAt(1), shellFlat]);
+      if (flat > 0) expect(shellFlat - flat).toBeCloseTo(0.0543, 4);
       else expect(shellFlat).toBe(0);
       // Tied off is what it is with nothing said, and with the tying taken back it is flat no more.
       made.show({});
-      expect([wound.value, ...tied.value]).toEqual([layer.turns, BEGINS, settledAt(1), flat]);
+      expect([wound.value, ...tied.value]).toEqual([layer.turns, begins, settledAt(1), flat]);
       expect(at(1, 0).slice(2)).toEqual([0, 0]);
       expect(ofShell.tied.value[2]).toBe(0);
+      made.dispose();
+    }
+  });
+
+  it.each(["standard", "counter"] as const)("wound the %s way the end of its band goes round where its free end sets off", (direction) => {
+    const steps = nymphJson.steps.map((step) => (step.op === "fiber_wrap" || step.op === "herl_wrap" ? { ...step, params: { ...step.params, direction } } : step));
+    const content = loadContent(armaturesJson, materialsJson, { "nymph.json": { ...nymphJson, steps } });
+    const [entry] = content.patterns;
+    if (!entry?.ok) throw new Error("the nymph loads");
+    const bodies = scenePatternOf(entry, content.materials).layers.filter((layer) => layer.kind === "body");
+    expect(bodies).toHaveLength(2);
+    for (const layer of bodies) {
+      const made = makeBody(layer);
+      const { uniforms } = shadersOf(bodyParts(made, layer).wound[0]);
+      const sense = (uniforms.sense as { value: number }).value;
+      expect([layer.sense, sense]).toEqual(direction === "standard" ? [1, 1] : [-1, -1]);
+      for (const wound of [0.2, 1, 1.75, 2.4]) {
+        made.show(grown(wound / layer.turns));
+        const { positions, starts, fiberCount } = layer.ties!.strand!.at({ take: 1, wound, tie: 0, trim: 0 }).barbs;
+        // The way the free part of its fibers points, all of them together: that of a tangent, going the way the band goes, at the place it leaves.
+        let [up, away] = [0, 0];
+        for (let f = 0; f < fiberCount; f++) {
+          const [near, far] = [starts[f + 1]! - 4, starts[f + 1]! - 2].map((point) => 3 * point) as [number, number];
+          up += positions[far + 1]! - positions[near + 1]!;
+          away += positions[far + 2]! - positions[near + 2]!;
+        }
+        const leaves = Math.atan2(-sense * up, sense * away) / (2 * Math.PI);
+        const { wound: on, tied } = uniforms as unknown as { readonly wound: { readonly value: number }; readonly tied: { readonly value: Tied } };
+        // Where the shader has the end of the band: no part of a turn behind it.
+        const behind = on.value + tied.value[0] - sense * leaves;
+        expect(Math.abs(behind - Math.round(behind)), `${layer.key} ${wound}`).toBeLessThan(0.01);
+      }
       made.dispose();
     }
   });
@@ -546,8 +676,8 @@ describe("a body of fibers being wound", () => {
     /** What a tap straight down on the body at a station hits, and one from the tier's side at its free end, which stands up there. */
     const hits = (from: Vector3, to: Vector3) => new Raycaster(from, to).intersectObject(drawn.mesh, true).map(({ object }) => object);
     const tapAt = (station: number) => hits(new Vector3(station * L, 5, 0.01), new Vector3(0, -1, 0));
-    // Two turns of its eight.
-    drawn.show(grown(0.25));
+    // Two and a half turns of its nine.
+    drawn.show(grown(0.27));
     drawn.mesh.updateMatrixWorld(true);
     expect(tapAt(0.95)).toContain(mesh);
     expect(tapAt(0.95).every((object) => object === mesh || object === parts.bound)).toBe(true);
@@ -560,13 +690,13 @@ describe("a body of fibers being wound", () => {
     for (const station of [0.65, 0.95]) expect(tapAt(station)).toEqual([]);
   });
 
-  it("goes on past the thread at the bend and down to the bare wire there, and at its other end down to the turns that bind the rib's wire", () => {
+  it("goes on past the thread at the bend and down to the bare wire there, and at its other end down to the lead", () => {
     const [first, last] = abdomen.ends;
-    // The turns that bind the rib's wire under the tail's are 0.45 mm out at the bend, where those that tie the body's own fibers in do not reach, and the hook's own wire 0.24.
-    expect(first).toEqual({ past_mm: expect.closeTo(0.21, 9), radius_mm: expect.closeTo(0.24, 9) });
-    // Those are 0.42 mm out there. The body ends 0.6 of the way from the last sample in front of it, which is as it was, to the first that the thread led ahead has raised, by 0.03.
-    expect(last).toEqual({ past_mm: expect.closeTo(-0.6 * 0.03, 6), radius_mm: expect.closeTo(0.42, 9) });
-    expect(abdomen.underAt(0.52 * L)).toBeCloseTo(0.42 + 0.6 * 0.03, 6);
+    // The turns that bind the rib's wire under the tail's are 0.42 mm out at the bend, where those that tie the body's own fibers in do not reach, and 0.002 more at the very end, and the hook's own wire 0.24.
+    expect(first).toEqual({ past_mm: expect.closeTo(0.182, 3), radius_mm: expect.closeTo(0.24, 9) });
+    // The lead is 0.62 mm out. The body ends 0.4 of the way from the last sample in front of it, which is as it was, to the first that the thread led ahead has raised, by 0.03.
+    expect(last).toEqual({ past_mm: expect.closeTo(-0.4 * 0.03, 6), radius_mm: expect.closeTo(0.62, 9) });
+    expect(abdomen.underAt(0.48 * L)).toBeCloseTo(0.62 + 0.4 * 0.03, 6);
     const uniform = (shadersOf(solid).uniforms.ends as { value: readonly number[] }).value;
     expect(uniform).toEqual([first.past_mm, first.radius_mm, last.past_mm, last.radius_mm]);
     expect(shadersOf(mesh).uniforms.ends).toBe(shadersOf(solid).uniforms.ends);
@@ -576,13 +706,14 @@ describe("a body of fibers being wound", () => {
     const made = (from: number, to: number, r0_mm: number, r1_mm: number): SceneBody => {
       const built = fiberWrap({ material: "pt_fibers_natural", from, to, turns: 6, profile: { type: "linear", r0_mm, r1_mm } }, hook, stackSteps({ seed: 1, steps: [] }, hook, materials).surface, 1, materials);
       const at = (over: typeof built.over) => (x_mm: number) => profileRadiusAt(over, Math.min(1, Math.max(0, x_mm / L)));
-      return { kind: "body", key: "k", step: 0, shell: built.geometry, fibers: { bundle: built.fibers!, ramp: abdomen.fibers.ramp }, turns: 6, level: built.level, radiusAt: at(built.over), underAt: at(built.under), coreAt: at(built.under), ends: bodyEnds(hook, built) };
+      return { kind: "body", key: "k", step: 0, shell: built.geometry, fibers: { bundle: built.fibers!, ramp: abdomen.fibers.ramp }, turns: 6, sense: built.sense, level: built.level, radiusAt: at(built.over), underAt: at(built.under), coreAt: at(built.under), ends: bodyEnds(hook, built) };
     };
     const backward = makeBody(made(0.4, 1, 0.8, 0.45));
     expect(valueOf(shadersOf(backward.shell.children[0] as Drawable), "span_mm")).toBeCloseTo(0.6 * L, 4);
-    // The nymph's abdomen stands over the wire of its rib all the way to the bend, so it is left where it is, as a body is that is thicker than what it is wound on.
-    expect([abdomen.level, mesh.material.polygonOffset, backward.shell.material.polygonOffset]).toEqual([false, false, false]);
-    // A taper that starts under the shank lies on it until it comes out.
+    // The nymph's thorax and this one stand over what they are wound on all the way, so they are left where they are.
+    expect([bodyParts(makeBody(thorax), thorax).shell.material.polygonOffset, backward.shell.material.polygonOffset]).toEqual([false, false]);
+    // Its abdomen lies on what is under it at one place, and a taper that starts under the shank lies on that until it comes out.
+    expect([abdomen.level, mesh.material.polygonOffset]).toEqual([true, true]);
     expect(makeBody(made(1, 0.4, 0.1, 0.8)).shell.material.polygonOffset).toBe(true);
     // The factor is what grows with the slope. With one the shell comes through its own fibers and the rib along the body's outline.
     expect([mesh.material.polygonOffsetFactor, mesh.material.polygonOffsetUnits]).toEqual([0, -2]);
@@ -698,7 +829,7 @@ describe("a body of fibers being wound", () => {
       return bound!.visible ? bound!.geometry.drawRange.count : 0;
     };
     const all = drawnAt({ slide: 1 });
-    expect([drawnAt(during("lay", 1)), drawnAt(during("bind", 1)) / all, drawnAt(during("lead", 0.5)) / all, drawnAt(during("lead", 1)), drawnAt(during("tie", 0.5))]).toEqual([0, expect.closeTo(5 / 10, 2), expect.closeTo(7.5 / 10, 2), all, all]);
+    expect([drawnAt(during("lay", 1)), drawnAt(during("bind", 1)) / all, drawnAt(during("lead", 0.5)) / all, drawnAt(during("lead", 1)), drawnAt(during("tie", 0.5))]).toEqual([0, expect.closeTo(10 / 16, 2), expect.closeTo(13 / 16, 2), all, all]);
     expect(drawnAt(during("lead", 0.01))).toBeGreaterThanOrEqual(drawnAt(during("bind", 1)));
     expect(drawnAt(during("bind", 1))).toBeGreaterThan(drawnAt(during("bind", 0.8)));
   });

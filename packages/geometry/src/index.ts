@@ -1,15 +1,16 @@
 /**
  * @hnyta/geometry: armature centerlines, frames, radius profiles and meshes,
- * the bead placed, the thread wrapped, the wire wound, the tail and other
- * bunches of fibers tied in, a wire tied in under the hook, the body shells
- * grown on them with their fibers or their herl, what ties a body in, its free
- * end while it is wound and the turns that tie it off, the wire wound over a
- * body as a rib, tied off and broken away, the wing case folded over with its
- * legs, the whip finish that ties the fly off, the drop of head cement on it,
- * the loose end the thread starts with, the thread in hand from its first turn
- * to its cut, the open turns of its long ways, and a runner that builds a pattern's
- * steps one on another, seats the later ones against a bead, or into its bore,
- * and builds again only from a changed step on.
+ * the bead placed, the thread wrapped, the wire wound with its two ends until
+ * they are nipped off, the tail and other bunches of fibers tied in, the butts
+ * of a tail until they are cut off, a wire tied in under the hook, the body
+ * shells grown on them with their fibers or their herl, what ties a body in,
+ * its free end while it is wound and the turns that tie it off, the wire wound
+ * over a body as a rib, tied off and broken away, the wing case folded over
+ * with its legs, the whip finish that ties the fly off, the drop of head
+ * cement on it, the loose end the thread starts with, the thread in hand from
+ * its first turn to its cut, the open turns of its long ways, and a runner that
+ * builds a pattern's steps one on another, seats the later ones against a bead,
+ * or into its bore, and builds again only from a changed step on.
  *
  * Pure functions over plain data. No three.js, React or DOM imports, and no
  * Math.random or clock, so a renderer can be swapped without touching this
@@ -42,6 +43,8 @@ export {
   type CementResult,
   type HeadCementParams,
 } from "./cement";
+export { type Butts, type ButtsPose } from "./butts";
+export { coilEndsAt, type CoilEnd, type CoilEndsPose } from "./coilends";
 export {
   BARBULE_LENGTH_MM,
   BARBULE_POINTS,
@@ -108,7 +111,8 @@ export { TIE_OFF_TURNS, tieOffAt, type RibTie, type TieOff } from "./tieoff";
 export { DEFAULT_TIE_IN_COUNT, TIE_IN_VARIES, tieIn, type TieInParams, type TieInResult } from "./tiein";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";
-export { MAX_BAND_FIBERS, MAX_BAND_SEGMENTS, MAX_OVER_SHELL_MM, MIN_BAND_FIBERS } from "./winding";
+export { alongAt, EVEN_PACE, goneAt, type BandPace } from "./pace";
+export { FLATTENS, MAX_BAND_FIBERS, MAX_BAND_SEGMENTS, MAX_OVER_SHELL_MM, MIN_BAND_FIBERS } from "./winding";
 export { DEFAULT_WHIP_TURNS, pressedByTurns, RISES_BESIDE, WHIP_SECTION, whipFinish, whipPlace, type Band, type WhipFinishParams, type WhipFinishResult } from "./whip";
 export {
   COLLAR_TURNS,

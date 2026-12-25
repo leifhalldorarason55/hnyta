@@ -284,6 +284,7 @@ export const stillSaid = (said: Said | null, words: Words): Said | null => (said
 export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   slide: "play.at.slide",
   wind: "play.at.wind",
+  nip: "play.at.nip",
   push: "play.at.push",
   lay: "play.at.lay",
   bring: "play.at.bring",
@@ -294,6 +295,7 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   set: "play.at.set",
   bind: "play.at.bind",
   lead: "play.at.lead",
+  lift: "play.at.lift",
   trim: "play.at.trim",
   break: "play.at.break",
   touch: "play.at.touch",

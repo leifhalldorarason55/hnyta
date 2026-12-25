@@ -842,6 +842,21 @@ describe("what changes nothing about the shell", () => {
     for (const seed of [1, 4127, 2 ** 31, 2 ** 32 - 1]) expect(solidOf(fiberWrap(params, g, bareRadiusProfile(g), seed, materials))).toEqual(solid);
   });
 
+  it("count, which is how many fibers lie on it", () => {
+    const solid = solidOf(wrap({}).result);
+    for (const count of [1, 8, 64]) expect(solidOf(wrap({ count }).result)).toEqual(solid);
+  });
+
+  it("direction, which way round its fibers or its herls go", () => {
+    for (const [name, made] of [["fibers", (params: object) => wrap(params).result], ["herls", (params: object) => wrapHerl(params)]] as const) {
+      const { sense, ...solid } = solidOf(made({}));
+      const [standard, counter] = (["standard", "counter"] as const).map((direction) => solidOf(made({ direction })));
+      expect(standard, name).toEqual({ ...solid, sense });
+      expect(counter, name).toEqual({ ...solid, sense: -1 });
+      expect(sense, name).toBe(1);
+    }
+  });
+
   it("strands and the seed of a herl_wrap, which are the herl's on it", () => {
     const solid = solidOf(wrapHerl({}));
     for (const strands of [1, 3, 5, 40]) expect(solidOf(wrapHerl({ strands }))).toEqual(solid);
@@ -1025,6 +1040,37 @@ describe("R3: turns is not a positive number, or is too many", () => {
 
   it.each([0, -1, Number.NaN, Infinity, "6", undefined])("refuses turns of %s, which reach it only unparsed", (turns) => {
     expect(refusal(() => wrap({ turns } as unknown as AnyParams))).toMatch(/^turns must be a number more than 0, got /);
+  });
+});
+
+describe("R10: a direction that is not one", () => {
+  it("builds both, of either material, in patterns the schema's checks accept", () => {
+    for (const step of [fiberStep, herlStep])
+      for (const [direction, sense] of [["standard", 1], ["counter", -1]] as const) expect(builtShell(outcomeOf(NYMPH_14, step({ direction }))).sense).toBe(sense);
+  });
+
+  it.each(["clockwise", "", 1])("refuses %s, which reaches it only unparsed", (direction) => {
+    for (const build of [() => wrap({ direction } as unknown as AnyParams), () => wrapHerl({ direction } as unknown as Partial<HerlWrapParams>)]) expect(refusal(build)).toMatch(/^direction is "standard" or "counter", got /);
+  });
+});
+
+describe("R11: a count that is not one, or that is given with twistFibers", () => {
+  it("builds one with 1 to 64 fibers, in patterns the schema's checks accept", () => {
+    for (const count of [1, 8, 64]) expect(builtShell(outcomeOf(NYMPH_14, fiberStep({ count }))).band.count).toBe(count);
+    expect(builtShell(outcomeOf(NYMPH_14, fiberStep({ count: 8, twistFibers: false }))).band.count).toBe(8);
+  });
+
+  it("refuses more, which the schema's checks accept", () => {
+    expect(reasonOf(outcomeOf(NYMPH_14, fiberStep({ count: 65 })))).toBe("count is a whole number of fibers from 1 to 64, got 65");
+  });
+
+  it.each([0, -1, 2.5, Number.NaN, "8", null])("refuses a count of %s, which reaches it only unparsed", (count) => {
+    expect(refusal(() => wrap({ count } as unknown as AnyParams))).toMatch(/^count is a whole number of fibers from 1 to 64, got /);
+  });
+
+  it("refuses one for a twisted band, which the schema's checks stop first", () => {
+    expect(errorsOf(fiberStep({ count: 8, twistFibers: true }))).toEqual(["count is of fibers that lie side by side in a flat band, and a band with twistFibers has as many as its ropes take; give one or the other"]);
+    expect(refusal(() => wrap({ count: 8, twistFibers: true }))).toMatch(/^count is of fibers that lie side by side, and a band with twistFibers has as many as its ropes take/);
   });
 });
 

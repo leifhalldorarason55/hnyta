@@ -22,7 +22,7 @@
  * `seatSlidSpan`. The span's two stations are all that is moved. A body
  * shell's profile goes over the span as seated (shell.ts, S2), so the Pheasant
  * Tail Nymph's thorax, which the pattern ends at station 0.1, under the bead,
- * keeps its whole shape between station 0.51 and the keep-out's edge at 0.2.
+ * keeps its whole shape between station 0.52 and the keep-out's edge at 0.2.
  * Its wing case, which the pattern ends there too, is tied down behind the
  * bead in the same way. Bead steps are not seated.
  *
@@ -37,8 +37,8 @@
  * `from` is where its fibers were tied in, and a wire's rib begins where the
  * wire was. If the tie_in moved, the two would no longer agree. Its `tagTo` is
  * the far end of its bind, and is not moved either. The fibers of
- * the Pheasant Tail Nymph's wing case are held from station 0.4403 to 0.5159, in
- * front of theirs at 0.52, which is clear of the bead, and its wire from 0.51 to 1.
+ * the Pheasant Tail Nymph's wing case are held from station 0.4443 to 0.52, in
+ * front of theirs, which is clear of the bead, and its wire from 0.51 to 1.
  *
  * EXCEPT THE LAST TURNS: seatTurns
  * A whip_finish has one station too, and no later step says it again. It ties

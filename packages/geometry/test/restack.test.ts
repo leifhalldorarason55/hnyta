@@ -331,7 +331,7 @@ describe("what a change reaches on the nymph", () => {
     expect(builtOf(after, "whip", "whip").whip.span.from).toBe(edge(after));
     // The coil of lead goes with it into the bore.
     const into = (of: SteppedPattern) => builtOf(of, "weight", "wire").seated![0]!;
-    expect(into(after)).toMatchObject({ field: "from", against: "bore", by: "bead" });
+    expect(into(after)).toMatchObject({ field: "to", against: "bore", by: "bead" });
     expect(into(after).at).toBeGreaterThan(into(before).at + 0.03);
   });
 
@@ -341,7 +341,7 @@ describe("what a change reaches on the nymph", () => {
     const at = nymphs.steps.findIndex(({ id }) => id === "abdomen");
     expect(after.steps.slice(0, at).every((outcome, index) => outcome === before.steps[index])).toBe(true);
     const higher = (now: { readonly radii_mm: Float64Array }, was: { readonly radii_mm: Float64Array }, station: number) => profileRadiusAt(now, station) - profileRadiusAt(was, station);
-    expect(higher(builtOf(after, "abdomen", "shell").shell.over, builtOf(before, "abdomen", "shell").shell.over, 0.7)).toBeCloseTo(0.264, 3);
+    expect(higher(builtOf(after, "abdomen", "shell").shell.over, builtOf(before, "abdomen", "shell").shell.over, 0.7)).toBeCloseTo(0.289, 3);
     expect(higher(builtOf(after, "rib", "rib").rib.over, builtOf(before, "rib", "rib").rib.over, 0.7)).toBeGreaterThan(0.1);
     expect(higher(after.surface, before.surface, 0.7)).toBeGreaterThan(0.1);
     // The whip finish is clear of the abdomen, and its turns are where they were. The rib took the same wire, which was tied in before.
@@ -350,13 +350,16 @@ describe("what a change reaches on the nymph", () => {
   });
 
   it("an abdomen that ends elsewhere takes the turns that tie the rib off with it, and another thread in hand goes on the rib too", () => {
-    const now = change("abdomen", { to: 0.5 });
-    const after = rebuild(before, now);
-    const [was, is] = [before, after].map((of) => ({ own: builtOf(of, "abdomen", "shell").ties!.off!.wrap.span, rib: builtOf(of, "rib", "rib").off!.wrap.span })) as [{ own: { from: number; to: number }; rib: { from: number; to: number } }, { own: { from: number; to: number }; rib: { from: number; to: number } }];
+    // The nymph with a rib that goes to the end of the abdomen and no further.
+    const upTo = (to: number): Tying => edited(NYMPH, nymphs.steps.map((of) => (of.id === "abdomen" || of.id === "rib" ? ({ ...of, params: { ...of.params, to: of.id === "rib" ? 0.48 : to } } as Step) : of)));
+    const now = upTo(0.46);
+    const short = rebuild(before, upTo(0.48));
+    const after = rebuild(short, now);
+    const [was, is] = [short, after].map((of) => ({ own: builtOf(of, "abdomen", "shell").ties!.off!.wrap.span, rib: builtOf(of, "rib", "rib").off!.wrap.span })) as [{ own: { from: number; to: number }; rib: { from: number; to: number } }, { own: { from: number; to: number }; rib: { from: number; to: number } }];
     // As far in front of the abdomen's own as they were, by as much as those have moved, or a sample of the surface more or less.
     expect(is.own.from).toBeLessThan(was.own.from - 0.015);
     expect(Math.abs(is.rib.to - was.rib.to - (is.own.from - was.own.from))).toBeLessThan(1.01 / 255);
-    expect(builtOf(after, "rib", "rib").step).toBe(builtOf(before, "rib", "rib").step);
+    expect(builtOf(after, "rib", "rib").step.params).toEqual(builtOf(short, "rib", "rib").step.params);
     expect(outline(after)).toEqual(outline(build(now)));
     const black = change("base", { material: "thread_8_0_black" });
     const dark = rebuild(before, black);
@@ -372,15 +375,69 @@ describe("what a change reaches on the nymph", () => {
     expect(built.steps.every(({ status }) => status === "built")).toBe(true);
     expect(outline(built)).toEqual(outline(build(looser)));
     // Lead that lies wholly under the bead is refused, and what comes after is built on the bare hook.
-    const under = change("weight", { to: 0.19 });
+    const under = change("weight", { from: 0.19 });
     const refused = rebuild(built, under);
-    expect(plain(refused.steps[1]!)).toEqual({ step: "weight", status: "refused", reason: expect.stringMatching(/^from 0\.08 to 0\.19 lies under the bead "bead"/) });
-    expect(refused.steps.filter(({ status }) => status === "built")).toHaveLength(11);
+    expect(plain(refused.steps[1]!)).toEqual({ step: "weight", status: "refused", reason: expect.stringMatching(/^from 0\.19 to 0\.08 lies under the bead "bead"/) });
+    expect(refused.steps.filter(({ status }) => status === "built")).toHaveLength(12);
     expect(outline(refused)).toEqual(outline(build(under)));
     // Back again: the bead has been the same object all along.
     const back = rebuild(refused, NYMPH);
     expect(outline(back)).toEqual(outline(before));
     for (const each of [built, refused, back]) expect(each.steps[0]).toBe(before.steps[0]);
+  });
+
+  it("a tail that says how far forward it is bound, and one that says so elsewhere: it is built again, and all that lies on it", () => {
+    let before = build(NYMPH);
+    for (const tagTo of [0.55, undefined, 0.45, 0.6]) {
+      const now = change("tail", { tagTo });
+      const after = rebuild(before, now);
+      expect(outline(after)).toEqual(outline(build(now)));
+      // Too short a fiber for the third.
+      expect(after.steps[3]!.status, `${tagTo}`).toBe(tagTo === 0.45 ? "refused" : "built");
+      expect(after.steps.slice(0, 3).every((outcome, i) => outcome === before.steps[i])).toBe(true);
+      expect(resultOf(after.steps[3]!)).not.toBe(resultOf(before.steps[3]!));
+      before = after;
+    }
+  });
+
+  it("a wire whose thread is left elsewhere: it is built again, and all that lies on it", () => {
+    let before = build(NYMPH);
+    for (const threadTo of [undefined, 0.7, 0.4, 0.87]) {
+      const now = change("rib_tiein", { threadTo });
+      const after = rebuild(before, now);
+      expect(outline(after)).toEqual(outline(build(now)));
+      // In front of the wire's end is not on the wire.
+      expect(after.steps[4]!.status, `${threadTo}`).toBe(threadTo === 0.4 ? "refused" : "built");
+      expect(after.steps.slice(0, 4).every((outcome, i) => outcome === before.steps[i])).toBe(true);
+      expect(resultOf(after.steps[4]!)).not.toBe(resultOf(before.steps[4]!));
+      before = after;
+    }
+    expect(before.steps.map(resultOf)).toEqual(build(NYMPH).steps.map(resultOf));
+  });
+
+  it("an abdomen of another number of fibers is built again on the same shell, and so is all after it", () => {
+    let was = build(change("abdomen", { count: 5, twistFibers: false }));
+    const at = nymphs.steps.findIndex((of) => of.id === "abdomen");
+    for (const count of [8, 12]) {
+      const now = change("abdomen", { count, twistFibers: false });
+      const after = rebuild(was, now);
+      expect(outline(after)).toEqual(outline(build(now)));
+      expect(after.steps.map((outcome, i) => outcome === was.steps[i])).toEqual(nymphs.steps.map((_, i) => i < at));
+      expect(builtOf(after, "abdomen", "shell").shell.fibers!.barbs.fiberCount).toBe(count);
+      was = after;
+    }
+  });
+
+  it.each(["abdomen", "thorax"])("the %s, wound the other way round, is built again on the same shell, and so is all after it", (id) => {
+    const [standard, counter] = [change(id, { direction: "standard" }), change(id, { direction: "counter" })];
+    const at = nymphs.steps.findIndex((of) => of.id === id);
+    const was = build(standard);
+    const after = rebuild(was, counter);
+    expect(outline(after)).toEqual(outline(build(counter)));
+    expect(after.steps.map((outcome, i) => outcome === was.steps[i])).toEqual(nymphs.steps.map((_, i) => i < at));
+    const [one, other] = [builtOf(was, id, "shell").shell, builtOf(after, id, "shell").shell];
+    expect([one.sense, other.sense, print(other.geometry) === print(one.geometry), print(other.fibers) === print(one.fibers)]).toEqual([1, -1, true, false]);
+    expect(outline(rebuild(after, standard))).toEqual(outline(was));
   });
 
   it("another operation with the same id and the same params is another step", () => {
@@ -396,8 +453,8 @@ describe("what a change reaches on the nymph", () => {
   });
 
   it("a wing case is built, waits or is refused by what becomes of the bunch it folds, though its own step is as it was", () => {
-    const wing = (tying: Tying) => rebuild(before, tying).steps[9]!;
-    expect(wing(change("wingcase_tiein", { count: 14 }))).toMatchObject({ status: "built", folds: 7 });
+    const wing = (tying: Tying) => rebuild(before, tying).steps[nymphs.steps.findIndex(({ id }) => id === "wingcase")]!;
+    expect(wing(change("wingcase_tiein", { count: 14 }))).toMatchObject({ status: "built", folds: nymphs.steps.findIndex(({ id }) => id === "wingcase_tiein") });
     expect(wing(change("wingcase_tiein", { count: 8 }))).toMatchObject({ status: "refused", reason: expect.stringContaining("8") });
     expect(wing(change("wingcase_tiein", { material: "tinsel_oval_gold_small" }))).toMatchObject({ status: "not_built" });
     expect(wing(change("wingcase_tiein", { material: LIBRARY_WIRE, count: undefined }))).toMatchObject({ status: "refused", reason: expect.stringContaining("ties in a wire") });
@@ -412,7 +469,7 @@ describe("what a change reaches on the nymph", () => {
     const now = change("cement", { on: "wingcase" });
     let after = before;
     expect(callsOf(() => (after = rebuild(before, now)))).toEqual([]);
-    expect(plain(after.steps[11]!)).toEqual({ step: "cement", status: "refused", reason: expect.stringContaining('the step "wingcase" is a wing_case') });
+    expect(plain(after.steps.at(-1)!)).toEqual({ step: "cement", status: "refused", reason: expect.stringContaining('the step "wingcase" is a wing_case') });
     expect(outline(after)).toEqual(outline(build(now)));
   });
 

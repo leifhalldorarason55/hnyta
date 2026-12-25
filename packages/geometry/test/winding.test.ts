@@ -19,6 +19,7 @@ import {
   bareRadiusProfile,
   buildArmature,
   fiberWrap,
+  FLATTENS,
   MAX_BAND_FIBERS,
   MAX_BAND_SEGMENTS,
   MAX_BARBULES,
@@ -57,7 +58,10 @@ const BODIES: readonly Body[] = [
   body("a cigar over the whole tube, twisted", tube, { from: 1, to: 0, turns: 12, profile: { type: "cigar", rMax_mm: 2.5 }, twistFibers: true }),
   body("close turns, twisted", hook, { turns: 40, twistFibers: true }),
   body("half a turn, flat", hook, { turns: 0.5 }),
+  body("eight fibers by count, nine turns to station 0.48", hook, { to: 0.48, turns: 9, count: 8 }),
 ];
+/** The last of them, whose fibers are counted out. */
+const COUNTED = BODIES.at(-1)!;
 
 /** The number of the fiber each barbule stands on: they come in the fibers' order, and u starts over with each. */
 function fiberOfBarbule({ barbules }: ShellResult["fibers"] & object): number[] {
@@ -151,7 +155,7 @@ describe("A1: the band", () => {
   });
 
   /** The slivers of the shell that show between fibers, in millimetres, along lines on the body looked at from straight above. */
-  const slivers = ({ fibers }: Pick<ShellResult, "fibers">, x0: number, x1: number, lines: number): number[] =>
+  const slivers = ({ fibers, band }: Pick<ShellResult, "fibers" | "band">, x0: number, x1: number, lines: number): number[] =>
     Array.from({ length: lines }, (_, line) => {
       const angle = (TAU * (line + 0.5)) / lines;
       // The band stops with a fiber on either end.
@@ -166,7 +170,7 @@ describe("A1: the band", () => {
         }
       }
       crossings.sort((a, b) => a - b);
-      return crossings.slice(1).flatMap((x, i) => (x - crossings[i]! > 2 * FIBER_R + EPS ? [x - crossings[i]! - 2 * FIBER_R] : []));
+      return crossings.slice(1).flatMap((x, i) => (x - crossings[i]! > 2 * band.radius_mm + EPS ? [x - crossings[i]! - 2 * band.radius_mm] : []));
     }).flat();
 
   it("leaves no bare shell between its turns: none when flat, and a hundredth of it between ropes, in slivers under half a fiber wide", () => {
@@ -175,6 +179,70 @@ describe("A1: the band", () => {
       const between = slivers(build(BODIES[0]!, seed), 4.6, 11.5, 48);
       expect(Math.max(...between)).toBeLessThan(FIBER_R);
       expect(between.reduce((sum, sliver) => sum + sliver, 0)).toBeLessThan(0.01 * 48 * 6.9);
+    }
+  });
+
+  /** How much faster than an even pace a band with a count goes once it has started: it takes 0.85 of a turn at half its pace. */
+  const paceOf = (turns: number): number => (turns - 0.425) / (turns - 0.85);
+
+  it("with a count has that many, however close or open the turns are, side by side at even ways from each other", () => {
+    for (const count of [1, 2, 8, 15, 64]) for (const turns of [3, 9, 15]) expect(countOf({ count, turns })).toBe(count);
+    const { barbs } = build(COUNTED).fibers;
+    const [pitch_mm, x] = [((0.52 * 11.5) / 9) * paceOf(9), 8.4];
+    // Where each crosses the top of the body, an eighth of the pitch after the one before it.
+    const crossings = fibersOf(barbs).flatMap((points) =>
+      points.slice(1).flatMap((point, k) => {
+        const before = points[k]!;
+        return before[2] < 0 !== point[2] < 0 && point[1] > 0 ? [before[0] + ((point[0] - before[0]) * before[2]) / (before[2] - point[2])] : [];
+      }),
+    ).filter((at) => Math.abs(at - x) < pitch_mm).sort((a, b) => a - b);
+    expect(crossings.length).toBeGreaterThan(14);
+    for (let i = 1; i < crossings.length; i++) expect(crossings[i]! - crossings[i - 1]!).toBeCloseTo(pitch_mm / 8, 3);
+  });
+
+  it("with a count draws each fiber wider where so many are thinner than the pitch, a quarter at the most, and says so to what lies on the body", () => {
+    const widthOf = (params: Partial<FiberWrapParams>): number => {
+      const { band, fibers } = build(body("", hook, { from: 1, to: 0.4, ...params }));
+      // The number a caller has is what the fibers are drawn with.
+      expect(new Set(fibers.barbs.radii_mm)).toEqual(new Set([Math.fround(band.radius_mm)]));
+      return band.radius_mm / FIBER_R;
+    };
+    expect(FLATTENS).toBe(1.25);
+    // Eight of them are 0.64 mm: as wide as they are where the pitch is less than that, and as wide as it takes until a quarter more is not enough.
+    expect(widthOf({ count: 8, turns: 12 })).toBe(1);
+    expect(widthOf({ count: 8, turns: 10 })).toBeCloseTo((paceOf(10) * 0.69) / 0.64, 9);
+    expect(widthOf({ count: 8, turns: 9.5 })).toBeCloseTo((paceOf(9.5) * 6.9) / 9.5 / 0.64, 9);
+    expect(widthOf({ count: 8, turns: 9 })).toBe(1.25);
+    expect(widthOf({ turns: 7 })).toBe(1);
+  });
+
+  it("with a count leaves no bare shell as long as they reach, and turns that stand apart where they do not", () => {
+    expect(slivers(build(COUNTED), 0.48 * 11.5, 11.5, 48)).toEqual([]);
+    // Seven turns are 0.91 mm apart once they have started, and eight fibers reach 0.8.
+    const between = slivers(build(body("", hook, { to: 0.48, turns: 7, count: 8 })), 0.48 * 11.5, 11.5, 48);
+    expect(between.length).toBeGreaterThan(200);
+    for (const sliver of between) expect(sliver).toBeLessThan((paceOf(7) * 0.52 * 11.5) / 7 / 8 - 0.1 + 1e-3);
+  });
+
+  it("with a count starts closer: half as far along for the first 0.7 of a turn, and as far as the rest from one turn on, on every fiber and whichever way it goes", () => {
+    const { turns } = COUNTED.params;
+    for (const changes of [{}, { from: COUNTED.params.to, to: COUNTED.params.from }] as const) {
+      const case_ = body("", hook, { ...COUNTED.params, ...changes });
+      const { barbs } = build(case_).fibers;
+      const span_mm = 11.5 * (case_.params.to - case_.params.from);
+      for (const points of fibersOf(barbs)) {
+        // How far along it is after each piece, in turns at an even pace.
+        const goneAt = (turn: number): number => ((points[Math.round((turn / turns) * (points.length - 1))]![0] - points[0]![0]) / span_mm) * turns;
+        const perTurn = turns / (points.length - 1);
+        const paceFrom = (turn: number): number => (goneAt(turn + perTurn) - goneAt(turn)) / perTurn;
+        for (const turn of [0, 0.3, 0.6]) expect(paceFrom(turn)).toBeCloseTo(0.5, 3);
+        for (const turn of [1.1, 2, 5, 8]) expect(paceFrom(turn)).toBeCloseTo(paceOf(turns), 3);
+      }
+    }
+    // One without goes at an even pace all the way.
+    for (const points of fibersOf(build(body("", hook, { ...COUNTED.params, count: undefined })).fibers.barbs)) {
+      const n = points.length - 1;
+      for (const k of [0, 5, 80]) expect(((points[k + 1]![0] - points[k]![0]) * n) / (points[n]![0] - points[0]![0])).toBeCloseTo(1, 3);
     }
   });
 });
@@ -215,6 +283,21 @@ describe("A2: the way it goes", () => {
     }
   });
 
+  it.each(BODIES)("$name: with \"counter\" it goes the other way round, the mirror of itself to the last barbule, on the same shell, and \"standard\" is what a step that does not say has", (case_) => {
+    const wound = (direction: "standard" | "counter") => build({ ...case_, params: { ...case_.params, direction } });
+    const [given, standard, counter] = [build(case_), wound("standard"), wound("counter")];
+    expect(standard).toEqual(given);
+    expect([standard.sense, counter.sense]).toEqual([1, -1]);
+    const flipped = (set: FiberSet): FiberSet => ({ ...set, positions: set.positions.map((value, i) => (i % 3 === 2 ? -value : value)) });
+    expect(counter).toEqual({ ...standard, sense: -1, fibers: { barbs: flipped(standard.fibers.barbs), barbules: flipped(standard.fibers.barbules) } });
+    // It is no shape that is its own mirror: up the far side and toward the tier over the top.
+    const round = fibersOf(counter.fibers.barbs)[0]!.slice(1).reduce((sum, [, y, z], k) => {
+      const [, y0, z0] = fibersOf(counter.fibers.barbs)[0]![k]!;
+      return sum + Math.atan2(y0 * z - z0 * y, y0 * y + z0 * z);
+    }, 0);
+    expect(round / TAU).toBeCloseTo(-case_.params.turns, 0);
+  });
+
   it.each(BODIES)("$name: a point's u is the shell's at its place along the axis, and never falls along a fiber", (case_) => {
     const { g, params } = case_;
     const { barbs } = build(case_).fibers;
@@ -235,6 +318,7 @@ describe("A3: the height", () => {
   it.each(BODIES)("$name: no fiber's middle is in the shell, at a point or between two, and none is higher than the reading says", (case_) => {
     const result = build(case_);
     const radiusAt = shellRadius(result, case_.g);
+    const { radius_mm } = result.band;
     let lowest = Infinity;
     let deepest = Infinity;
     let top = 0;
@@ -242,7 +326,7 @@ describe("A3: the height", () => {
       points.forEach((point, k) => {
         const [before, after] = [points[Math.max(0, k - 1)]!, points[Math.min(points.length - 1, k + 1)]!];
         lowest = Math.min(lowest, offAxis(point) - radiusAt(point[0]));
-        top = Math.max(top, offAxis(point) + FIBER_R - highest(radiusAt, before[0], after[0]));
+        top = Math.max(top, offAxis(point) + radius_mm - highest(radiusAt, before[0], after[0]));
         for (const share of [0.25, 0.5, 0.75]) {
           const between: Vec3 = [0, 1, 2].map((i) => point[i]! + share * (after[i]! - point[i]!)) as unknown as Vec3;
           deepest = Math.min(deepest, offAxis(between) - radiusAt(between[0]));
@@ -250,10 +334,10 @@ describe("A3: the height", () => {
       });
     }
     // A tenth of a fiber's radius over it at the least, and the chord between two points dips by no more than that.
-    expect(lowest).toBeGreaterThan(FIBER_R / 10 - EPS);
+    expect(lowest).toBeGreaterThan(radius_mm / 10 - EPS);
     expect(deepest).toBeGreaterThan(-EPS);
     // The surface the fibers lie on is the shell's, but for the sample an end falls short of: there it is a hair higher (shell.ts, S5).
-    expect(top).toBeLessThan(2.2 * FIBER_R + 3e-3);
+    expect(top).toBeLessThan(2.2 * radius_mm + 3e-3);
     expect(top).toBeLessThan(MAX_OVER_SHELL_MM);
     expect(MAX_OVER_SHELL_MM).toBe(0.1);
   });
@@ -454,8 +538,22 @@ describe("A6 and F2 to F4: the barbules", () => {
       const tips = fibersOf(build(case_).fibers.barbules).map((points) => (points[BARBULE_POINTS - 1]![0] - points[0]![0]) * (case_.params.from - case_.params.to));
       return tips.filter((each) => each > 0).length / tips.length;
     };
-    for (const case_ of [BODIES[0]!, BODIES[2]!]) expect(back(case_)).toBeGreaterThan(0.6);
+    for (const case_ of [BODIES[0]!, BODIES[2]!, COUNTED]) expect(back(case_)).toBeGreaterThan(0.6);
     expect(Math.abs(back(BODIES[1]!) - 0.5)).toBeLessThan(0.1);
+  });
+
+  it("of a band with a count stand up as a twisted one's do, a fifth of them free, and of the same band without one they lie flat", () => {
+    /** How far each barbule leans over to its side, in degrees, and how many there are on a millimetre of fiber. */
+    const of = (params: Partial<FiberWrapParams>) => {
+      const { barbs, barbules } = build(body("", hook, { to: 0.48, turns: 9, ...params })).fibers;
+      // One that stands on a body leaves it, and one that lies on it does not: how far its tip is out over its foot, for its length.
+      const rises = fibersOf(barbules).map((points) => (offAxis(points[BARBULE_POINTS - 1]!) - offAxis(points[0]!)) / norm(sub(points[BARBULE_POINTS - 1]!, points[0]!)));
+      return { rise: rises.reduce((sum, each) => sum + each, 0) / rises.length, perMm: barbules.fiberCount / fibersOf(barbs).reduce((sum, points) => sum + lengthOf(points), 0) };
+    };
+    const [counted, flat, twisted] = [of({ count: 8 }), of({}), of({ twistFibers: true })];
+    expect(counted.rise).toBeGreaterThan(0.95 * twisted.rise);
+    expect(counted.rise).toBeGreaterThan(1.4 * flat.rise);
+    expect(counted.perMm / flat.perMm).toBeCloseTo(0.2 / 0.13, 1);
   });
 
   it("stand in tufts, 1.7 to a turn, which the fibers of a rope share", () => {
@@ -508,6 +606,10 @@ describe("a large step", () => {
     const most = build(body("", hook, { turns: MAX_WRAP_TURNS, twistFibers: true })).fibers;
     expect(most.barbs.fiberCount).toBe(1);
     expect(most.barbules.fiberCount).toBeLessThanOrEqual(MAX_BARBULES);
+    // A step that says how many is thinned too.
+    const asked = build(body("", hook, { turns: 500, count: 8 })).fibers;
+    expect(asked.barbs.fiberCount).toBeLessThan(8);
+    expect(asked.barbs.pointCount - asked.barbs.fiberCount).toBeLessThanOrEqual(MAX_BAND_SEGMENTS);
   });
 });
 

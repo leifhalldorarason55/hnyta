@@ -31,7 +31,7 @@
  *   presses it down, and does not lie on the bare shell. It stands less to
  *   either side of that, and not at all at the two ends. Without one it is
  *   DEFAULT_ARCH. On the nymph the body is 1.16 mm there and the case stands
- *   0.06 mm over it. The highest it reaches is 1.31 mm from the axis, under
+ *   0.08 mm over it. The highest it reaches is 1.33 mm from the axis, under
  *   the bead's 1.4. In the case the fibers lie packed, in one another's
  *   shadow, so there they are nearly as dark as at the core of the bunch, and
  *   the case is one dark sheet with a fine light line along each fiber.
@@ -89,7 +89,7 @@
  *   each turn the place it leaves from goes back by a width of the thread. It
  *   is as long as it was, piece by piece, and as long as a piece of it begins
  *   in front of that edge it ends no higher than the thread lies. On the nymph
- *   the legs come out 1.14 mm from the axis, 34 to 66 degrees round from the
+ *   the legs come out 1.15 mm from the axis, 32 to 66 degrees round from the
  *   top on either side. The barbules on the case and the legs go under the
  *   thread too, and none is left in front of it. The step's own result does not
  *   change: `wingCaseAt` makes this pose when it is told which turns hold the

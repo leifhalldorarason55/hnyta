@@ -9,13 +9,17 @@
  * one part of the timeline, and a part is one or more stretches, one after
  * another:
  * - a bead slides on;
- * - a coil of wire is wound, and is then pushed into its bead if it was wound
- *   away from its place (the geometry package's push_mm);
+ * - a coil of wire is wound, its two ends are nipped off, one after the other
+ *   (the geometry package's coilends.ts), and it is then pushed into its bead if
+ *   it was wound away from its place (push_mm);
  * - thread is wound, and so are the turns of a whip finish. The loose end that
- *   the first thread is started over is trimmed on the way, and takes no time of
- *   its own;
+ *   the first thread is started over is trimmed on the way, once enough turns
+ *   hold it, and takes no time of its own. Where there are too few turns for
+ *   that it is trimmed after them (TRIM_TURNS);
  * - a tail's fibers, or another bunch that is tied in, are laid on the
- *   armature, and the turns of thread that pin them are then wound;
+ *   armature, and the turns of thread that pin them are then wound. The butts of
+ *   a tail that is bound along the armature are then lifted and cut (the geometry
+ *   package's butts.ts);
  * - a wire is brought to its place under the armature, and the turns of thread
  *   that bind it are then wound;
  * - what a body is wound with is laid on where the body starts, bound there by
@@ -59,10 +63,14 @@
  *   that binds what it is wound with, and is then taken ahead, goes at the
  *   thread's own pace;
  * - a slide takes 2 s, long enough to follow the bead round the bend;
- * - a push takes 0.8 s, for a move of a millimetre;
+ * - a push takes 0.8 s, for a move of a millimetre, and nipping off a coil's two
+ *   ends 1.6 s, 0.8 s for each: they have to be seen to go one by one;
  * - laying a tail on takes 1.2 s, for a move of a few millimetres, and so does
- *   bringing a wire to its place. Taking a free end up takes 0.6 s, the wire's
- *   or a body's, and so does trimming what a body leaves of its own;
+ *   bringing a wire to its place, and taking its long free end up for a rib,
+ *   which comes round the back of the hook from in front of the fly. Taking up what
+ *   a body is wound with takes 0.6 s, and so does trimming: what a body leaves of
+ *   its own, the butts of a tail, or the thread's loose end. Lifting those butts
+ *   takes 0.6 s too;
  * - folding a wing case over takes 1.5 s: it swings right over, and the eye has
  *   to follow it. The turns of thread that tie it down take 0.3 s each, slower
  *   than a thread that is wound along the armature, because there are only two.
@@ -83,16 +91,18 @@
  * - a slide, a push, a tail laid on, a wire brought, a free end taken up or
  *   trimmed, a fold, tips being set, a drop brought and spreading, and what the
  *   thread does between turns start and stop gently, as a hand does.
- * The Pheasant Tail Nymph's steps take 70.0 s, 8.5 of them for what the thread
- * does between the rest: the bead 2 s, the lead 3.4 s and its push 0.8 s, the
- * thread 7.9 s, the tail 3 s, the rib's wire 7.3 s, 1.6 of them to take the thread
- * ahead first, the abdomen 11.2 s, the rib 6.6 s, the wing case's fibers 3 s, the
- * thorax 8.4 s, the wing case 3.4 s, the whip finish 3.9 s, the head cement 0.8 s
- * and 1.8 s, and eleven gaps. The abdomen's 11.2 s are its fibers laid on 1.2 s,
- * the thread taken up 0.3 s, the fibers bound 1 s, the thread taken ahead 1 s and
- * let hang 0.5 s, the free end taken up 0.6 s, the body wound 4.8 s, the thread
- * brought over 0.3 s, the body tied off 0.9 s and trimmed 0.6 s. The thorax's
- * 8.4 s are the same, but for the thread taken ahead 0.6 s and the body 2.4 s.
+ * The Pheasant Tail Nymph's steps take 81.8 s, 9.1 of them for what the thread
+ * does between the rest: the bead 2 s, the lead 3.4 s, its ends 1.6 s and its push
+ * 0.8 s, the thread 2.5 s with its loose end trimmed, the tail 9.2 s, 6 of them for
+ * the turns that bind it and 1.2 for its butts, the rib's wire 5.8 s, the abdomen
+ * 13 s, the rib 7.8 s, the base under the thorax 7.3 s, the wing case's fibers 3 s,
+ * the thorax 8.4 s, the wing case 3.4 s, the whip finish 3.9 s, the head cement
+ * 0.8 s and 1.8 s, and twelve gaps. The abdomen's 13 s are its fibers laid on
+ * 1.2 s, the thread taken up 0.3 s, the fibers bound back to the bend 2 s, the
+ * thread taken ahead 1.2 s and let hang 0.5 s, the free end taken up 0.6 s, the
+ * body wound 5.4 s, the thread brought over 0.3 s, the body tied off 0.9 s and
+ * trimmed 0.6 s. The thorax's 8.4 s are the same, but for the fibers bound 1 s,
+ * the thread taken ahead 0.6 s and the body 2.4 s.
  *
  * PROGRESS
  * Progress is the share of the whole time, gaps included, from 0, nothing on,
@@ -195,17 +205,27 @@ export const SLIDE_S = 2;
 /** How long a coil takes to be pushed into its bead, in seconds. */
 export const PUSH_S = 0.8;
 
+/** How long the two ends of a coil take to be nipped off, one after the other, in seconds. */
+export const NIP_S = 1.6;
+
 /** How long fibers take to be laid on the armature, in seconds. */
 export const LAY_S = 1.2;
 
 /** How long a wire takes to be brought to its place under the armature, in seconds. */
 export const BRING_S = 1.2;
 
-/** How long a free end takes to be taken up to where its winding starts, a rib's or a body's, in seconds. */
+/** How long the free end of what a body is wound with takes to be taken up to where its winding starts, in seconds, and how long a rib's wire does. */
 export const TAKE_S = 0.6;
+export const TAKE_WIRE_S = 1.2;
 
-/** How long what is left of a body's free end takes to be trimmed, in seconds. */
+/** How long what is left over takes to be trimmed, in seconds: of a body's free end, a tail's butts, or the end a thread is started over. */
 export const TRIM_S = 0.6;
+
+/** How long the butts of a tail take to be lifted before they are cut, in seconds. */
+export const LIFT_S = 0.6;
+
+/** How many turns a thread makes past those that hold its loose end while that is trimmed. One with fewer is wound to its end first, and its loose end is then trimmed in a move of its own. */
+export const TRIM_TURNS = 5;
 
 /** How long the rest of a rib's wire takes to be broken off, in seconds. */
 export const BREAK_S = 1.8;
@@ -239,7 +259,7 @@ export const CUT_FROM = 0.4;
  * How fast the tier can have the fly tied, as so many times the paces above. At
  * a quarter, thread goes on at 1.25 turns a second, which the eye can follow
  * round. Slower than that a step takes too long to wait for: the nymph's
- * abdomen already takes 45 s. Twice as fast is for a tier who knows the step and
+ * abdomen already takes 52 s. Twice as fast is for a tier who knows the step and
  * wants to see where it ends.
  */
 export const SPEEDS = [0.25, 0.5, 1, 2] as const;
@@ -280,12 +300,15 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
 
 /**
  * The ways something goes on: slid along the armature, wound round it, pushed
- * along it into its place, laid down on it, or grown along it as a body is. Two
+ * along it into its place, laid down on it, or grown along it as a body is. A
+ * coil's two ends are nipped off ("nip"). Two
  * of a wire: brought to its place under the armature, and its free end taken up
  * to be wound. The three a wing case makes: folded over the body, tied down in
  * front, and its tips set in place. And what a body's step does besides growing:
  * its fibers are laid on, bound, the thread is taken ahead ("lead"), their free
  * end is taken up, the body is tied down where it ends, and the rest trimmed.
+ * The butts of a tail are lifted ("lift") and trimmed, and so is the loose end
+ * of a short first thread.
  * A rib is tied down the same way, and the rest of its wire broken off
  * ("break"). Two of a head cement: its drop is brought to the thread ("touch"), and spreads
  * round it. And what the thread in hand does before some turns: it is taken there
@@ -297,6 +320,7 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
 export type Move =
   | "slide"
   | "wind"
+  | "nip"
   | "push"
   | "lay"
   | "bring"
@@ -307,6 +331,7 @@ export type Move =
   | "set"
   | "bind"
   | "lead"
+  | "lift"
   | "trim"
   | "break"
   | "touch"
@@ -358,6 +383,9 @@ export const slideOn = (): Stretch => ({ move: "slide", duration_s: SLIDE_S, eas
 /** Something wound round the armature, so many turns at so many a second. */
 export const windOn = (turns: number, turnsPerSecond: number): Stretch => ({ move: "wind", duration_s: turns / turnsPerSecond, eased: false, turns });
 
+/** The two ends of a coil nipped off, one after the other. Each falls by itself (the geometry package's coilends.ts), so it goes at an even pace. */
+export const nipOff = (): Stretch => ({ move: "nip", duration_s: NIP_S, eased: false, turns: 0 });
+
 /** Something pushed along the armature into its place. */
 export const pushIn = (): Stretch => ({ move: "push", duration_s: PUSH_S, eased: true, turns: 0 });
 
@@ -373,8 +401,8 @@ export const bindOn = (turns: number): Stretch => ({ ...windOn(turns, THREAD_TUR
 /** The thread taken ahead from there to where the body will end, in so many open turns. */
 export const leadOn = (turns: number): Stretch => ({ ...windOn(turns, THREAD_TURNS_PER_SECOND), move: "lead" });
 
-/** A free end taken up, from where it was left to the line its winding starts on: a wire's, or that of what a body is wound with. */
-export const takeUp = (): Stretch => ({ move: "take", duration_s: TAKE_S, eased: true, turns: 0 });
+/** A free end taken up, from where it was left to the line its winding starts on: that of what a body is wound with, or, with its own time, a wire's. */
+export const takeUp = (duration_s = TAKE_S): Stretch => ({ move: "take", duration_s, eased: true, turns: 0 });
 
 /** A body grown along the armature, by so many turns of what it is wound from. */
 export const growOn = (turns: number): Stretch => ({ move: "grow", duration_s: turns * GROW_S_PER_TURN, eased: false, turns });
@@ -385,7 +413,10 @@ export const foldOver = (): Stretch => ({ move: "fold", duration_s: FOLD_S, ease
 /** What is folded over tied down, or a body or a rib where it ends, with so many turns of thread. */
 export const tieDown = (turns: number): Stretch => ({ move: "tie", duration_s: turns * TIE_S_PER_TURN, eased: false, turns });
 
-/** What is left of a body's free end trimmed away, once the body is wound and tied off. */
+/** The butts of a tail lifted straight up, out of the thread's way, to be cut. */
+export const liftUp = (): Stretch => ({ move: "lift", duration_s: LIFT_S, eased: true, turns: 0 });
+
+/** What is left over trimmed away: a body's free end, once the body is wound and tied off, a tail's butts, once they are lifted, or the end a thread is started over. */
 export const trimOff = (): Stretch => ({ move: "trim", duration_s: TRIM_S, eased: true, turns: 0 });
 
 /** What is left of a rib's wire moved round in small circles until it breaks off, once the rib is tied off. The circles grow by themselves (the geometry package's rib.ts), so it goes at an even pace. */
@@ -443,12 +474,16 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
       return { step, stretches: [slideOn()] };
     case "wire": {
       const wound = windOn(outcome.wrap.totalTurns, WIRE_TURNS_PER_SECOND);
-      return { step, stretches: outcome.push_mm === 0 ? [wound] : [wound, pushIn()] };
+      return { step, stretches: [wound, nipOff(), ...(outcome.push_mm === 0 ? [] : [pushIn()])] };
     }
-    case "thread":
-      return { step, stretches: [windOn(outcome.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
-    case "tail":
-      return { step, stretches: [layOn(), windOn(outcome.tail.wrap.totalTurns, THREAD_TURNS_PER_SECOND)] };
+    case "thread": {
+      const { start, wrap } = outcome;
+      return { step, stretches: [windOn(wrap.totalTurns, THREAD_TURNS_PER_SECOND), ...(start && wrap.totalTurns < start.heldPieces + TRIM_TURNS ? [trimOff()] : [])] };
+    }
+    case "tail": {
+      const { wrap, butts } = outcome.tail;
+      return { step, stretches: [layOn(), windOn(wrap.totalTurns, THREAD_TURNS_PER_SECOND), ...(butts ? [liftUp(), trimOff()] : [])] };
+    }
     case "shell": {
       // Any of these can be missing: a body can be too short for one, or have no thread in hand (the geometry package's stack.ts).
       const { hold, off, strand } = outcome.ties ?? {};
@@ -472,7 +507,7 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
     case "rib": {
       // A rib that had no wire tied in for it has no end to take up, and one that nothing ties off has none to break off.
       const { rib, takes, off } = outcome;
-      return { step, stretches: [...(takes === undefined ? [] : [takeUp()]), windOn(rib.totalTurns, RIB_TURNS_PER_SECOND), ...(off ? [tieDown(off.wrap.totalTurns), breakOff()] : [])] };
+      return { step, stretches: [...(takes === undefined ? [] : [takeUp(TAKE_WIRE_S)]), windOn(rib.totalTurns, RIB_TURNS_PER_SECOND), ...(off ? [tieDown(off.wrap.totalTurns), breakOff()] : [])] };
     }
     case "wing_case":
       return { step, stretches: [foldOver(), tieDown(outcome.wingCase.wrap.totalTurns), setTips()] };
@@ -885,8 +920,11 @@ export const hereAt = (timeline: Timeline, state: PlayState, reducedMotion: bool
   next: isOffered(timeline, state, 1, reducedMotion),
 });
 
+/** Which place that is, for whatever starts afresh at each: another for every step, for the fly at rest, and for the bare armature, though the first step is the current one there too. */
+export const placeKey = ({ step, bare }: Pick<Here, "step" | "bare">): string => `${step ?? "rest"}${bare ? " bare" : ""}`;
+
 /** Whether the tying has come to another step, or on or off the bare armature. What was read out before is then no longer so. */
-export const isElsewhere = (now: Here, before: Here): boolean => now.step !== before.step || now.bare !== before.bare;
+export const isElsewhere = (now: Here, before: Here): boolean => placeKey(now) !== placeKey(before);
 
 /**
  * The state `dt_s` real seconds later. The way to the step's end goes at the

@@ -2,8 +2,8 @@
  * The tail_tie_in operation: where its fibers lie and stand, the turns that
  * pin them, the surface it leaves, its barbules, and each thing it refuses.
  *
- * What it should be is worked out here on its own, from the readings T1 to T7
- * in the header of tail.ts, not with the package's helpers. stack.test.ts has
+ * What it should be is worked out here on its own, from the readings T1 to T8
+ * in the header of tail.ts and B1 to B4 in that of butts.ts, not with the package's helpers. stack.test.ts has
  * what the step runner does with a tail, seating.test.ts the rule about beads
  * (heldClear), and golden.test.ts its fingerprints.
  */
@@ -22,6 +22,7 @@ import {
   samplePath,
   tailTieIn,
   threadWrap,
+  wireWrap,
   type ArmatureGeometry,
   type FiberSet,
   type RadiusProfile,
@@ -446,6 +447,227 @@ describe("T6 and T7: what it leaves, and where it comes from", () => {
     expect(held_mm[1]).toBeCloseTo(2.7, 12);
     // On its way down it is over its place, where it goes through nothing. The hook is under it all the way.
     for (const points of fibersOf(tie().fibers.barbs)) for (const point of points) if (point[0] <= 11.5) expect(point[1]).toBeGreaterThan(0);
+  });
+});
+
+describe("T8: a tail bound along the armature", () => {
+  /** The lead, wound where the nymph has it, and a base of 7 turns of thread right behind it. The base is at 0.27 mm up to 7.01 mm, and the bare shank behind it at 0.24. */
+  const lead = wireWrap({ material: LIBRARY_LEAD, from: 0.5, to: 0.2 }, hook, bareRadiusProfile(hook), 0, materials).over;
+  const base = threadWrap({ material: THREAD, from: 0.51, to: 0.61, pitch_mm: 0.15 }, hook, lead, 0, materials);
+  const ground = base.over;
+  const HANGS_MM = 6.95;
+  const along = (changes: Partial<TailTieInParams> = {}, hangs_mm: number | null = HANGS_MM, seed = 4127, surface = ground): TailResult =>
+    tailTieIn(asks({ count: 8, length: { ratio: 0.67 }, tagTo: 0.51, ...changes }), hook, surface, seed, materials, THREAD, hangs_mm ?? undefined);
+  /** Where the middle of its thread is at each of its cross-sections, along the tying zone. */
+  const middlesOf = ({ wrap: { geometry } }: TailResult): number[] => Array.from({ length: geometry.sectionCount }, (_, k) => (geometry.positions[6 * k]! + geometry.positions[6 * k + 3]!) / 2);
+  const groundAt = (x_mm: number): number => profileRadiusAt(ground, x_mm / 11.5);
+
+  it("its turns begin where the thread hangs and go back to the station, a width and a quarter apart", () => {
+    const tail = along();
+    const middles = middlesOf(tail);
+    expect(middles[0]).toBeCloseTo(HANGS_MM, 5);
+    expect(middles.at(-1)).toBeCloseTo(11.5 - 0.06, 5);
+    for (let k = 1; k < middles.length; k++) expect(middles[k]!).toBeGreaterThan(middles[k - 1]! - EPS);
+    expect(tail.wrap.totalTurns).toBeCloseTo((11.44 - HANGS_MM) / 0.15, 9);
+    expect(tail.span).toEqual({ from: 0.51, to: 1 });
+  });
+
+  it("and begin at tagTo where the thread hangs in front of that, behind it with no room for a turn, or where nobody knows", () => {
+    for (const hangs_mm of [null, 0, 3, 5.92, 11.5 - 0.27 + 0.06 + 1e-6, 11.44, 12]) {
+      const middles = middlesOf(along({}, hangs_mm));
+      expect(middles[0], `hangs at ${hangs_mm}`).toBeCloseTo(0.51 * 11.5 + 0.06, 5);
+      expect(middles.at(-1)).toBeCloseTo(11.44, 5);
+    }
+    for (const hangs_mm of [5.93, 9, 11.5 - 0.27 + 0.06 - 1e-6]) expect(middlesOf(along({}, hangs_mm))[0]).toBeCloseTo(hangs_mm, 5);
+    // A step that says nothing of tagTo asks nobody.
+    expect(tailTieIn(asks(), hook, under, 4127, materials, THREAD, HANGS_MM).wrap).toEqual(tie().wrap);
+    expect(tie().butts).toBeUndefined();
+  });
+
+  it("the butts lie on what is under them, side by side, and come down with it gently", () => {
+    const { fibers } = along();
+    const butts = fibersOf(fibers.barbs).map((points) => points.filter((point) => point[0] <= 11.5 + EPS));
+    for (const [j, butt] of butts.entries()) {
+      expect(butt).toHaveLength(25);
+      expect(butt[0]![0]).toBeCloseTo(HANGS_MM - 0.06, 5);
+      for (const [k, point] of butt.entries()) {
+        // A piece can cut the corner where the base ends, by less than a tenth of the fiber.
+        expect(offAxis(point) - FIBER_R - groundAt(point[0])).toBeGreaterThan(-EPS);
+        if (point[0] < 7 || point[0] > 7.3) expect(offAxis(point) - FIBER_R - groundAt(point[0])).toBeLessThan(EPS);
+        if (k > 0) expect(Math.abs(offAxis(point) - offAxis(butt[k - 1]!)) / (point[0] - butt[k - 1]![0])).toBeLessThan(0.2 + 1e-4);
+        if (j > 0) expect(norm(sub(point, butts[j - 1]![k]!))).toBeGreaterThan(2 * FIBER_R - EPS);
+      }
+    }
+  });
+
+  it("and come down as gently from a real step, as behind a lead they are bound on: by no more than 0.2 mm on each millimetre", () => {
+    const { fibers } = along({ tagTo: 0.45, length: { ratio: 0.3 } }, null);
+    for (const butt of fibersOf(fibers.barbs).map((points) => points.filter((point) => point[0] <= 11.5 + EPS))) {
+      const outs = butt.map((point) => offAxis(point));
+      // From on the lead, 0.62 mm from the axis, to the shank.
+      expect(outs[0]).toBeCloseTo(0.62 + FIBER_R, 2);
+      expect(outs.at(-1)).toBeCloseTo(0.24 + FIBER_R, 5);
+      for (let k = 1; k < butt.length; k++) expect((outs[k - 1]! - outs[k]!) / (butt[k]![0] - butt[k - 1]![0])).toBeLessThan(0.2 + 1e-4);
+    }
+  });
+
+  it("the turns lie on the butts at the top and on the hook or the base below, and go through neither", () => {
+    const { wrap, fibers } = along();
+    const butts = fibersOf(fibers.barbs);
+    const { positions, normals, vertexCount } = wrap.geometry;
+    const [offButts, below]: [number[], number[]] = [[], []];
+    for (let v = 0; v < vertexCount; v++) {
+      const at = vec(positions, v);
+      const [x, y, z] = sub(at, vec(normals, v).map((value) => 0.03 * value) as unknown as Vec3);
+      expect(Math.hypot(y, z) - groundAt(x)).toBeGreaterThan(-0.0075);
+      offButts.push(
+        Math.min(
+          ...butts.map((points) => {
+            const k = Math.max(1, points.findIndex((point) => point[0] >= x));
+            const [a, b] = [points[k - 1]!, points[k]!];
+            const share = (x - a[0]) / (b[0] - a[0]);
+            return Math.hypot(y - a[1] - (b[1] - a[1]) * share, z - a[2] - (b[2] - a[2]) * share);
+          }),
+        ) - FIBER_R,
+      );
+      if (at[1] < 0 && Math.abs(at[2]) < -0.5 * at[1] && x > 7.3) below.push(offAxis(at));
+    }
+    expect(Math.min(...offButts)).toBeGreaterThan(-0.0075);
+    expect(below.length).toBeGreaterThan(100);
+    for (const off_mm of below) expect(off_mm).toBeCloseTo(0.24 + 0.03, 5);
+  });
+
+  it("leaves the butts from tagTo on, with the thread over them from its first turn, and under the hook the thread alone", () => {
+    const { over, below, wrap } = along();
+    expect(over).toBe(wrap.over);
+    for (let i = 0; i < 256; i++) {
+      const x_mm = (i / 255) * 11.5;
+      const [was, is, under_mm] = [ground.radii_mm[i]!, over.radii_mm[i]!, below.radii_mm[i]!];
+      if (x_mm < 5.82) expect([is, under_mm]).toEqual([was, was]);
+      else if (x_mm > 5.9 && x_mm < 6.8) expect([is, under_mm]).toEqual([expect.closeTo(was + 0.08, 9), was]);
+      else if (x_mm > 7.4 + 0.03) expect([is, under_mm]).toEqual([expect.closeTo(0.24 + 0.08 + 0.03, 9), expect.closeTo(0.24 + 0.03, 9)]);
+      expect(over.cornerRadii_mm[i]).toBe(over.radii_mm[i]);
+    }
+  });
+
+  describe("its butts in front of the turns", () => {
+    const { butts } = along();
+    const [LEFT, BEGINS] = [HANGS_MM - 0.06 - 0.51 * 11.5, HANGS_MM - 0.06];
+    const at = (lift: number, trim: number) => {
+      const { left, cut } = butts!.at({ lift, trim });
+      return { left: fibersOf(left.barbs), cut: fibersOf(cut.barbs) };
+    };
+    const POSES: readonly (readonly [number, number])[] = [...Array.from({ length: 11 }, (_, k) => [k / 10, 0] as const), ...Array.from({ length: 20 }, (_, k) => [1, (k + 1) / 20] as const)];
+
+    it("are one straight piece from the first turn until they are cut a millimetre from it", () => {
+      expect([butts!.begins_mm, butts!.left_mm]).toEqual([expect.closeTo(BEGINS, 9), expect.closeTo(LEFT, 9)]);
+      expect(LEFT).toBeCloseTo(1.025, 9);
+      const bound = fibersOf(along().fibers.barbs);
+      for (const lift of [0, 0.4, 1]) {
+        const { left, cut } = at(lift, 0);
+        expect([left.length, cut.length]).toEqual([8, 8]);
+        left.forEach((points, j) => {
+          expect(norm(sub(points[0]!, bound[j]![0]!))).toBeLessThan(EPS);
+          expect(norm(sub(points.at(-1)!, cut[j]![0]!))).toBeLessThan(EPS);
+          const [a, b, c] = [points[0]!, cut[j]![0]!, cut[j]!.at(-1)!];
+          expect(b[1]).toBeGreaterThan(a[1]);
+          expect((b[1] - a[1]) / (a[0] - b[0])).toBeCloseTo((c[1] - a[1]) / (a[0] - c[0]), 3);
+          // From three quarters of 4.5 mm to all of it.
+          const long = norm([c[0] - a[0], c[1] - a[1], 0]);
+          expect(long).toBeGreaterThan(0.75 * 4.5 - 1e-4);
+          expect(long).toBeLessThan(4.5 + 1e-4);
+        });
+      }
+    });
+
+    it("are held forward over the lead, and stand all but straight up once they are lifted", () => {
+      const slopes = (lift: number): number[] => at(lift, 0).cut.map((points) => (points.at(-1)![1] - points[0]![1]) / (points[0]![0] - points.at(-1)![0]));
+      for (const slope of slopes(0)) {
+        expect(slope).toBeGreaterThan(0.32);
+        expect(slope).toBeLessThan(0.5);
+      }
+      for (const slope of slopes(1)) expect(slope).toBeGreaterThan(14);
+      // No higher than they have to be: over a bare shank they are lower than over the lead.
+      const bare = tailTieIn(asks({ count: 8, length: { ratio: 0.67 }, tagTo: 0.51 }), hook, bareRadiusProfile(hook), 4127, materials, THREAD, HANGS_MM).butts!.at({ lift: 0, trim: 0 }).cut.barbs;
+      expect(vec(bare.positions, 8)[1] - vec(bare.positions, 0)[1]).toBeLessThan(at(0, 0).cut[0]!.at(-1)![1] - at(0, 0).cut[0]![0]![1] - 0.01);
+    });
+
+    it.each([
+      ["the nymph's ground", ground, HANGS_MM],
+      ["a bead's worth of something high right in front", { radii_mm: ground.radii_mm.map((r, i) => (i < 125 ? 1.4 : r)), cornerRadii_mm: ground.cornerRadii_mm.map((r, i) => (i < 125 ? 1.4 : r)) }, HANGS_MM],
+      ["butts that go over the lead's own end", lead, 5.5],
+    ] as const)("on %s go through nothing in any pose", (_, surface, hangs_mm) => {
+      const [tagTo, posed] = [0.46, tailTieIn(asks({ count: 8, length: { mm: 7 }, tagTo: hangs_mm < 6 ? 0.46 : 0.51 }), hook, surface, 4127, materials, THREAD, hangs_mm).butts!];
+      expect(posed.left_mm).toBeGreaterThan(hangs_mm < 6 ? 5.44 - tagTo * 11.5 - 1e-6 : 1);
+      for (const [lift, trim] of POSES) {
+        const { left, cut } = posed.at({ lift, trim });
+        for (const points of [...fibersOf(left.barbs), ...(trim < 1 ? fibersOf(cut.barbs) : [])]) {
+          for (let k = 1; k < points.length; k++) {
+            for (const share of [0, 0.5, 1]) {
+              const [x, y, z] = [0, 1, 2].map((axis) => points[k - 1]![axis]! * (1 - share) + points[k]![axis]! * share) as unknown as Vec3;
+              // What is so far out that it only passes by does not count as lying on it. A chord can dip a little where the butts come down with the ground.
+              expect(Math.hypot(y, z) - FIBER_R - profileRadiusAt(surface, x / 11.5), `lift ${lift}, trim ${trim}, at ${x.toFixed(2)}`).toBeGreaterThan(-0.004);
+            }
+          }
+        }
+      }
+    });
+
+    it("what is cut off falls past the side of the hook that faces the tier, and what is left lies down up to tagTo and on what is there", () => {
+      const [standing, half, done] = [at(1, 0), at(1, 0.5), at(1, 1)];
+      half.left.forEach((points, j) => expect(points).toEqual(standing.left[j]));
+      done.cut.forEach((points, j) => {
+        expect(points[0]![1]).toBeCloseTo(standing.cut[j]![0]![1] - 4, 5);
+        for (const [, , z] of points) expect(z).toBeLessThan(-1);
+      });
+      for (const points of done.left) {
+        expect(points.at(-1)![0]).toBeCloseTo(0.51 * 11.5, 5);
+        for (const point of points) expect(offAxis(point)).toBeCloseTo(groundAt(point[0]) + FIBER_R, 4);
+      }
+    });
+
+    it("cut where the turns begin, none is left", () => {
+      const flush = along({}, null).butts!;
+      expect(flush.left_mm).toBe(0);
+      const { left, cut } = flush.at({ lift: 0, trim: 0 });
+      expect([left.barbs.fiberCount, left.barbs.pointCount, cut.barbs.fiberCount]).toEqual([0, 0, 8]);
+    });
+
+    it("are as long as the seed says, and change nothing else", () => {
+      const [once, again, other] = [along(), along(), along({}, HANGS_MM, 5)];
+      expect(once.butts!.at({ lift: 0.3, trim: 0.7 })).toEqual(again.butts!.at({ lift: 0.3, trim: 0.7 }));
+      expect(once.butts!.at({ lift: 0, trim: 0 }).cut).not.toEqual(other.butts!.at({ lift: 0, trim: 0 }).cut);
+      expect(once.wrap).toEqual(other.wrap);
+    });
+  });
+
+  it("has its barbules from right behind the station on, as many as a tail that is pinned there, wherever its turns begin", () => {
+    const feet = ({ fibers: { barbules } }: TailResult): number[] => Array.from({ length: barbules.fiberCount }, (_, i) => barbules.positions[3 * barbules.starts[i]!]!);
+    const pinned = feet(along({ tagTo: undefined }));
+    for (const hangs_mm of [HANGS_MM, 9.5, null]) {
+      const bound = feet(along({}, hangs_mm));
+      expect(Math.min(...bound)).toBeGreaterThan(11.5 + 0.05);
+      expect(Math.min(...bound)).toBeLessThan(11.5 + 0.15);
+      expect(Math.abs(bound.length - pinned.length)).toBeLessThan(0.01 * pinned.length);
+    }
+  });
+
+  it("is refused where one turn has no room, on flats anywhere between, and for fibers too short to reach tagTo", () => {
+    const refused = (changes: Partial<TailTieInParams>, reason: string | RegExp) => expect(() => along(changes)).toThrow(reason);
+    for (const tagTo of [-0.1, 1.2, Number.NaN]) refused({ tagTo }, "tagTo is a station from 0 to 1, got");
+    refused({ tagTo: 0.977 }, "the tail is bound along the armature from tagTo to its station behind it, and one turn of thread takes 0.27 mm: from 0.977 to 1 there are 0.2645 mm");
+    refused({ tagTo: 1 }, "there are 0 mm");
+    refused({ station: 0.6, tagTo: 0.8 }, "there are -2.3 mm");
+    expect(along({ tagTo: 0.976 }).wrap.totalTurns).toBeCloseTo(1.04, 9);
+    // 7.705 mm behind the station, and 14 at the most: 6.295 are left in front of it.
+    refused({ tagTo: 0.45 }, 'a tail 7.705 mm long needs a fiber of 14.03 mm, with 6.325 mm of it in front of station 1, and "pt_fibers_natural" comes no longer than 14 mm');
+    expect(along({ tagTo: 0.46 }).butts!.left_mm).toBeCloseTo(6.89 - 0.46 * 11.5, 9);
+    const flatAt = (sample: number): RadiusProfile => ({ radii_mm: ground.radii_mm, cornerRadii_mm: ground.cornerRadii_mm.map((r, i) => (i === sample ? 0.05 : r)) });
+    expect(() => along({}, HANGS_MM, 0, flatAt(140))).toThrow("A tail_tie_in is built on a round surface only");
+    expect(along({}, HANGS_MM, 0, flatAt(120)).fibers.barbs.fiberCount).toBe(8);
+    for (const [sample, waits] of [[140, true], [120, false]] as const) expect(tailWaits(asks({ tagTo: 0.51 }), hook, flatAt(sample), materials, THREAD)).toBe(waits);
+    // One that tailTieIn refuses does not wait.
+    for (const tagTo of [2, Number.NaN]) expect(tailWaits(asks({ tagTo }), hook, flatAt(140), materials, THREAD)).toBe(false);
   });
 });
 

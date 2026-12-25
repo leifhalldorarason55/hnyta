@@ -22,16 +22,16 @@
  *   on what is beside the body and not on its edge. There is room where the
  *   band is inside the tying zone and clear of every bead, and the surface
  *   under it is nowhere higher than the body's end: a thread wound against
- *   something higher would climb it. On the nymph that is the abdomen, tied
- *   off from 5.548 to 5.908 mm along the zone, on the rear end of the lead and
- *   just past it, at 0.62 mm from the axis.
+ *   something higher would climb it. On the nymph that is the abdomen, which
+ *   ends on the rear end of the lead: it is tied off from 5.10 to 5.46 mm along
+ *   the zone, on the lead, at 0.69 mm from the axis.
  * - O3. Else in a notch, on the body's own last turns: from its end back over
  *   the body. The turns press those turns down, so they lie on what was under
  *   the body there and not on its outline. They take that much from its length,
  *   so they lie there only where they are at most BODY_SHARE of it. On the
  *   nymph that is the thorax, which ends against the bead: its band is from
- *   2.30 to 2.66 mm, at 0.65 mm from the axis: on the thread that was led ahead
- *   there (hold.ts), and that lies on the lead.
+ *   2.30 to 2.66 mm, at 0.68 mm from the axis: on the thread that was led ahead
+ *   there (hold.ts), and that lies on the base of thread over the lead.
  * - O4. What they hold is one layer of the body's material, pressed to half as
  *   thick as it is: `layer_mm`, a fiber's or a herl's radius. The ends are cut
  *   off flush with the turns, so nothing stands out in front of them.
@@ -51,9 +51,10 @@
  *   one sample of the surface clear of the last of what stands there. In a notch
  *   the body is pressed flat under an outline that is kept (O5), and turns wound
  *   on that would stand off it as a ring. On the nymph they lie from
- *   5.14 to 5.50 mm, on the lead, at 0.62 mm. On the abdomen's own turns they
- *   would lift all that is tied over them, and on its last turns they would hide
- *   the end of the rib. So a rib has no notch: where there is no room past its
+ *   4.19 to 4.55 mm, on the lead, at 0.62 mm, half a millimetre in front of the
+ *   abdomen's own. On a body's own turns they would lift all that is tied over
+ *   them, and on its last turns they would hide the end of the rib. So a rib has
+ *   no notch: where there is no room past its
  *   end it has no tie-off.
  * - O7. What they lie on: the surface, and the end of the rib's wire, which goes
  *   straight on under the hook to there (rib.ts, R5). Each place of a turn is as
@@ -62,7 +63,7 @@
  *   wire is thinner than that, on a thick body. From one place it touches to the
  *   next the thread runs straight (tight.ts, pulledTight). So the turns are
  *   level on top and stand out in a low ridge over the wire: on the nymph they
- *   reach 0.65 mm from the axis all round, and up to 0.785 under the hook. They
+ *   reach 0.65 mm from the axis all round, and up to 0.755 under the hook. They
  *   are cut into about FINER times as many pieces as a body's, for the wire is
  *   no wider than one of those.
  * - O8. What they leave. `over` is as high all round as over the wire. `top` is
