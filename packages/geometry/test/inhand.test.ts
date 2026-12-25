@@ -89,7 +89,8 @@ describe("H2 and H3: where the thread hangs", () => {
       [10, "rest", "tie", 2.9],
       [11, "rest", "tie", 2.51],
       [11, "rest", "wind", 2.69],
-      [12, "rest", "wind", 2.72],
+      // The whip finish goes toward the eye, and ends right behind the bead.
+      [12, "rest", "wind", 2.36],
     ]);
   });
 
@@ -421,12 +422,13 @@ describe("H5 and H10: a long way", () => {
       const { outcomes, hands } = tie([wrap("base", 0.5, 1), whipAt("bunch", 0.08)], geometry);
       return [aheadOf(outcomes, "bunch")?.totalTurns, hands[0]!.pieces.some(({ kind }) => kind === "waits")];
     };
-    expect(head(round)).toEqual([15, false]);
+    // The first turn of a whip finish is the one at its rear edge, and so near is the way there.
+    expect(head(round)).toEqual([14, false]);
     expect(head(hex)).toEqual([undefined, true]);
     // From its first moment on.
     const waits = TUBE.pieces.findIndex(({ kind }) => kind === "waits");
     const now = freeThreadAt(TUBE, { piece: waits, share: 1e-9 });
-    expect([now.at[0], now.held, now.long_mm]).toEqual([expect.closeTo(0.092, 3), 0, HANGS_MM]);
+    expect([now.at[0], now.held, now.long_mm]).toEqual([expect.closeTo(0.5627, 3), 0, HANGS_MM]);
   });
 });
 

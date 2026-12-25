@@ -17,7 +17,7 @@ import { progressAt, revealAt, type Move } from "../src/play";
 import { playLayers, showLayers, type PlayedLayer, type SceneLayer } from "../src/scene/layers";
 import { cutAt, GONE_AT_ONCE } from "../src/scene/poses";
 import { scenePatternOf } from "../src/scene/sceneArmature";
-import { bodyParts } from "./bodyParts";
+import { bodyParts, wingParts } from "./bodyParts";
 
 type Drawable = Mesh<BufferGeometry, MeshStandardMaterial>;
 
@@ -42,7 +42,7 @@ function cutOffOf(layer: SceneLayer, { mesh }: PlayedLayer): Drawable | undefine
   const under = mesh.children as Drawable[];
   if (layer.kind === "tail") return under[4];
   if (layer.kind === "body") return bodyParts({ mesh }, layer).free?.[0];
-  if (layer.kind === "wing_case") return under[2];
+  if (layer.kind === "wing_case") return wingParts({ mesh })[2];
   if (layer.kind === "thread") return under[0];
   return layer.kind === "hand" ? under.at(-1) : undefined;
 }

@@ -24,7 +24,7 @@ import { stripsOf } from "../src/scene/strips";
 import { makeThread } from "../src/scene/ThreadMesh";
 import { makeWingCase } from "../src/scene/WingCaseMesh";
 import { fromTips } from "../../../packages/geometry/test/fromTips";
-import { bodyParts, type Drawable } from "./bodyParts";
+import { bodyParts, wingParts, type Drawable } from "./bodyParts";
 
 /** The nymph's own steps as far as its whip finish: the head cement on it is another step's, and is refused where these tests leave the whip finish out. */
 const STEPS = fromTips(nymphJson).steps.filter(({ op }) => op !== "head_cement");
@@ -54,7 +54,7 @@ const { wingCase } = case_;
 
 /** Where the fibers of the thorax are drawn, and those of the wing case. */
 const herlOf = (drawn: Pick<Drawn, "mesh">) => bodyParts(drawn, herl).wound[0].geometry.getAttribute("position").array as Float32Array;
-const legsOf = ({ mesh }: Pick<Drawn, "mesh">) => (mesh.children as Drawable[])[0]!.geometry.getAttribute("position").array as Float32Array;
+const legsOf = ({ mesh }: Pick<Drawn, "mesh">) => wingParts({ mesh })[0]!.geometry.getAttribute("position").array as Float32Array;
 const stripsFor = (bundle: FiberBundle) => stripsOf(bundle, wing.fibers.ramp).positions;
 /** Whether two buffers hold the same bytes. Comparing them number by number takes much longer. */
 const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
@@ -162,11 +162,11 @@ describe("the turns of a whip finish made ready to draw", () => {
   it("carry the ring that marks a station where they are wound, as high as the surface they leave", () => {
     const drawn = makeThread(turns);
     const [front, rear] = built.whip.band_mm;
-    // The first turn goes on in front of the band, over the bead's rim.
-    const [first, last] = [front - 0.15, rear - 0.05];
+    // The first turn is the one at the rear. The last goes on in front of the band, over the bead's rim.
+    const [first, last] = [rear - 0.05, front - 0.15];
     expect([first, last].map((x_mm) => drawn.reachAt(x_mm, { wind: 0.25 }))).toEqual([turns.radiusAt(first), 0]);
     expect([first, last].map((x_mm) => drawn.reachAt(x_mm, { wind: 1 }))).toEqual([turns.radiusAt(first), turns.radiusAt(last)]);
-    expect(turns.radiusAt(last)).toBeCloseTo(1.2235, 3);
+    expect(turns.radiusAt(first)).toBeCloseTo(1.2235, 3);
     for (const x_mm of [front - 0.25, rear + 0.15]) expect(drawn.reachAt(x_mm, { wind: 1 })).toBe(0);
     drawn.dispose();
   });
@@ -315,18 +315,25 @@ describe("the fly as its whip finish is played", () => {
     expect(furthest(ofHerl, before[0])).toBeLessThan(0.02);
   });
 
-  it("from one frame to the next, a sixtieth of a second on, no leg goes further than 0.06 mm", () => {
+  it("from one frame to the next, a sixtieth of a second on, no leg goes further than 0.09 mm", () => {
+    // While the turns are wound, and not over the whole step: the tool is taken up before that, and the thread cut after it.
+    const { stretches } = timeline.parts[11]!;
+    const at = stretches.findIndex(({ move }) => move === "wind");
+    const from_s = stretches.slice(0, at).reduce((sum, { duration_s }) => sum + duration_s, start_s);
+    const { duration_s } = stretches[at]!;
+    expect(duration_s).toBeLessThan(0.7 * (end_s - start_s));
     /** Where the middles of the legs are. */
-    const legsAt = (time_s: number) => wing.at(WING_DONE, (time_s - start_s) / (end_s - start_s)).fibers.barbs.positions;
-    let before = legsAt(start_s);
+    const legsAt = (time_s: number) => wing.at(WING_DONE, Math.min(1, (time_s - from_s) / duration_s)).fibers.barbs.positions;
+    let before = legsAt(from_s);
     let most = 0;
-    for (let time_s = start_s + 1 / 60; time_s < end_s; time_s += 1 / 60) {
+    for (let time_s = from_s + 1 / 60; time_s < from_s + duration_s; time_s += 1 / 60) {
       const now = legsAt(time_s);
       most = Math.max(most, furthest(before, now));
       before = now;
     }
-    expect(most).toBeLessThan(0.06);
-    expect(most).toBeGreaterThan(0.01);
+    // The first turn takes all of them down. While each turn took some, it was 0.05 mm.
+    expect(most).toBeLessThan(0.09);
+    expect(most).toBeGreaterThan(0.05);
   });
 
   it("is finished at once when that is the first thing shown, as with reduced motion: the legs held, the herl down, and all the turns on", () => {

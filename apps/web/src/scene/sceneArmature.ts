@@ -7,6 +7,7 @@ import {
   cementAt,
   coilEndsAt,
   ENDS,
+  floorOf,
   joined,
   pressedByTurns,
   pressedUnder,
@@ -408,7 +409,8 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         const ramp = rampOf(material);
         const holding = changedBy(steps, step);
         const holder = steps[holding.changedBy?.[0] ?? -1];
-        const drawn = (wrap: SceneThread["wrap"]): SceneThread => ({ kind: "thread", key, step, wrap, radiusAt: radiusOf(wingCase.over), color: pinned.color, covers: ALL_TURNS });
+        const floorAt = radiusOf(floorOf(steps.slice(0, step), wingCase.motion.under));
+        const drawn = (wrap: SceneThread["wrap"]): SceneThread => ({ kind: "thread", key, step, wrap, radiusAt: radiusOf(wingCase.over), color: pinned.color, covers: ALL_TURNS, floorAt });
         const whip = holder?.status === "built" && holder.kind === "whip" ? holder.whip : undefined;
         layers.push({
           kind: "wing_case",

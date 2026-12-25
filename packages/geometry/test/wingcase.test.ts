@@ -909,9 +909,11 @@ describe("W8: under later turns", () => {
   });
 
   it("each is down when the thread first comes to it, those on the tier's side first and then over the top, and not before 0.4 of a turn ahead of that", () => {
-    /** When the thread first comes over a leg's way under the first turn: it begins under the hook and goes up on the tier's side. */
+    /** When the thread first comes over a leg's way under the first turn, which lies at the rear edge of the band: it begins under the hook and goes up on the tier's side. */
     const comesAt = legs.map(({ j, from, to }) => {
-      const under = pointsOf(heldAt(1).fibers.barbs, j).slice(from, to).filter(([x]) => x < whip.band_mm[0] + 1.5 * THREAD_W);
+      const points = pointsOf(heldAt(1).fibers.barbs, j).slice(from, to + 1);
+      const closely = points.slice(1).flatMap((b, k) => Array.from({ length: 50 }, (_, i) => points[k]!.map((at, axis) => at + ((b[axis]! - at) * i) / 50) as unknown as Vec3));
+      const under = closely.filter(([x]) => x > whip.band_mm[1] - THREAD_W && x < whip.band_mm[1]);
       return Math.min(...under.map(([, y, z]) => (Math.atan2(z, y) / (2 * Math.PI) + 1.5) % 1));
     });
     legs.forEach(({ j, to }, k) => {
@@ -925,21 +927,20 @@ describe("W8: under later turns", () => {
       // One the thread comes to sooner than that begins with it.
       expect(at(Math.max(0, passes - 0.41))).toEqual(pointsOf(made.fibers.barbs, j));
       expect(at(Math.max(0.01, passes - 0.37))).not.toEqual(pointsOf(made.fibers.barbs, j));
-      // Down, it moves no more until the thread sets off to the rear, half a turn on.
+      // Down, it moves no more: the first turn holds it where it leaves the thread for good, and those that follow lie in front of that.
       const then = at(passes + 0.02);
-      if (passes < 0.45) expect(then).toEqual(at(0.5));
+      expect(then).toEqual(at(whip.turns));
       expect(then).not.toEqual(pointsOf(made.fibers.barbs, j));
     });
   });
 
-  it("goes back under the thread, on what the thread lies on, and comes out from its rear edge, a width further back with each turn", () => {
-    const [front] = whip.band_mm;
-    for (const wound of [1.5, 2.5, 3.5, 4]) {
-      const edge = front + Math.min(4, wound + 0.5) * THREAD_W;
+  it("goes back under the thread, on what the thread lies on, and comes out from the band's rear edge, where the first turn lies, however many are on", () => {
+    const edge = whip.band_mm[1];
+    for (const wound of [1, 1.5, 2.5, 3.5, 4]) {
       for (const { j, from, to } of legs) {
         const points = pointsOf(heldAt(wound).fibers.barbs, j).slice(from, to + 1);
         const out = points.findIndex(([x]) => x > edge);
-        // Under the thread it lies on the collar, a fiber's radius up, and it does not turn back.
+        // Up to there it lies on the collar, a fiber's radius up, and it does not turn back.
         for (const point of points.slice(0, out)) expect(offAxis(point)).toBeLessThan(whip.level_mm + FIBER_R + EPS);
         points.slice(1, out + 1).forEach(([x], k) => expect(x).toBeGreaterThan(points[k]![0] - EPS));
         // Past the edge it bends out, and within half a millimetre it goes the way it was swept.
@@ -1024,7 +1025,7 @@ describe("W8: under later turns", () => {
     expect(nearestLegs(nymphs(14))).toBeGreaterThan(0.05);
   });
 
-  it("goes smoothly: in a twentieth of a turn no point of a leg moves more than 0.11 mm, nor of its barbules more than 0.2", () => {
+  it("goes smoothly: in a twentieth of a turn no point of a leg moves more than 0.17 mm, nor of its barbules more than 0.26", () => {
     let before = wingCaseAt(made, WING_DONE).fibers;
     const furthest = { barbs: 0, barbules: 0 };
     for (let k = 1; k <= 40; k++) {
@@ -1035,16 +1036,33 @@ describe("W8: under later turns", () => {
       }
       before = now;
     }
-    expect(furthest.barbs).toBeLessThan(0.11);
-    expect(furthest.barbules).toBeLessThan(0.2);
+    // Each goes the whole of its way under the first turn. While the turns went to the rear it went a part of that with each of
+    // them, and no more than 0.11 mm in a twentieth of a turn, and its barbules 0.2.
+    expect(furthest.barbs).toBeLessThan(0.17);
+    expect(furthest.barbules).toBeLessThan(0.26);
+  });
+
+  it("nothing jumps: in a thousandth of a turn no barbule goes further than 0.03 mm, neither one that goes back past the turns with its leg nor one in front of them as its tip comes in under them", () => {
+    // Where the pressing ended all at once behind the turns, a tip sprang up 0.148 mm at 0.0902 of a turn.
+    for (const from of [0.05, 0.4]) {
+      let before = heldAt(from).fibers.barbules.positions;
+      let furthest = 0;
+      for (let k = 1; k <= 100; k++) {
+        const now = heldAt(from + 0.001 * k).fibers.barbules.positions;
+        for (let p = 0; p < now.length; p += 3) furthest = Math.max(furthest, Math.hypot(now[p]! - before[p]!, now[p + 1]! - before[p + 1]!, now[p + 2]! - before[p + 2]!));
+        before = now;
+      }
+      expect(furthest).toBeGreaterThan(0.003);
+      expect(furthest).toBeLessThan(0.03);
+    }
   });
 
   it.each([
-    { name: "with no bead, at the stations where the band begins a width in front of the legs", size: "14", station: 0.14, turns: 4, from: 0 },
-    { name: "on a size 16 hook, the same", size: "16", station: 0.147, turns: 4, from: 0 },
-    { name: "with no bead, one turn", size: "14", station: 0.12, turns: 1, from: 0 },
-    { name: "with no bead, six turns, which come to the legs in the third and the fourth", size: "14", station: 0.14, turns: 6, from: 2 },
-  ])("goes as smoothly wherever the turns begin: $name", ({ size, station, turns, from }) => {
+    { name: "with no bead, at the stations where the band begins a width in front of the legs", size: "14", station: 0.14, turns: 4 },
+    { name: "on a size 16 hook, the same", size: "16", station: 0.147, turns: 4 },
+    { name: "with no bead, one turn", size: "14", station: 0.12, turns: 1 },
+    { name: "with no bead, six turns, the last of which lie in front of all of the legs", size: "14", station: 0.14, turns: 6 },
+  ])("goes as smoothly wherever the turns begin: $name", ({ size, station, turns }) => {
     const own = NYMPH_FROM_TIPS;
     const steps = own.steps.filter(({ op }) => op !== "bead").map((step) => (step.op === "whip_finish" ? { ...step, params: { station, turns } } : step));
     const outcomes = stackSteps({ seed: own.seed, steps }, buildArmature(nymph, size), materials).steps;
@@ -1053,10 +1071,10 @@ describe("W8: under later turns", () => {
     const case_ = outcomes[last.holds]!;
     if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
     const at = (wound: number) => wingCaseAt(case_.wingCase, WING_DONE, { by: last.whip, wound }).fibers.barbs.positions;
-    let [before, furthest] = [at(from), 0];
+    let [before, furthest] = [at(0), 0];
     // A step down in one moment is no smaller in a shorter time.
     for (let k = 1; k <= 60 * Math.min(turns, 2); k++) {
-      const now = at(from + k / 60);
+      const now = at(k / 60);
       for (let p = 0; p < now.length; p += 3) furthest = Math.max(furthest, Math.hypot(now[p]! - before[p]!, now[p + 1]! - before[p + 1]!, now[p + 2]! - before[p + 2]!));
       before = now;
     }

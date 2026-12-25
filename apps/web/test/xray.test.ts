@@ -123,10 +123,11 @@ describe("what X-ray sees through", () => {
         const layer = layers[i]!;
         meshesOf(mesh).forEach((each, k) => {
           const said = `${layer.kind}, mesh ${k}, at ${progress}`;
-          // The fibers wound on a body alone are left out, and the held piece of a loose end alone comes in.
+          // The fibers wound on a body and the sides at the front of the turns that go over a wing case are left out alone, and the held piece of a loose end alone comes in.
           const its = layer.kind === "body" ? bodyParts({ mesh }, layer) : undefined;
           const [fiber, held] = [its !== undefined && its.wound.some((one) => one === each), layer.kind === "thread" && layer.start !== undefined && k === 2];
-          expect(each.visible, said).toBe(held || (!fiber && plain[i]![k]!));
+          const front = layer.kind === "wing_case" && (k === 1 || (layer.secure !== undefined && k === 8));
+          expect(each.visible, said).toBe(held || (!fiber && !front && plain[i]![k]!));
           if (!each.visible) return;
           const closes = layer.kind === "thread" && !layer.start && k === 1;
           // The turns that tie a body in go over what they hold and what is under it, and those that tie it off over its end, with the faces that close them. What it is wound with is solid.
@@ -134,10 +135,11 @@ describe("what X-ray sees through", () => {
           // A rib's wire is solid all along, its end under the turns that tie it off and its free end too. Those turns, which hang under it with their faces, are seen through.
           const ties = layer.kind === "rib" && k > 0;
           // The turns that go over a wing case's own once its ends are cut are glass like those.
-          const secures = layer.kind === "wing_case" && layer.secure !== undefined && k === 6;
+          const secures = layer.kind === "wing_case" && layer.secure !== undefined && k === 7;
           const rule = bound ? threadAs((layer as SceneBody).ties!.hold!.thread) : ties ? threadAs(layer.thread!) : ruleFor(layer);
           expect(drawnAs(each), said).toBe((its ? each === its.shell || bound || off : k === 0 || closes || ties || secures) ? rule : "solid");
         });
+        expect(xray.plainOnly, layer.kind).toHaveLength(layer.kind === "wing_case" ? (layer.secure ? 2 : 1) : layer.kind === "body" ? bodyParts({ mesh }, layer).wound.length : 0);
         expect(xray.xrayOnly, layer.kind).toHaveLength(layer.kind === "thread" && layer.start ? 1 : 0);
       });
     }

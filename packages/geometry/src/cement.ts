@@ -16,7 +16,7 @@
  * schema names these fields but does not say how they are measured, and the
  * readings are the owner's to change)
  * - C1. Where. `on` names a whip finish. The film covers all that is seen of its
- *   thread, all the way round: from where its first turn ends in front, up a
+ *   thread, all the way round: from where its last turn ends in front, up a
  *   bead where it climbs one (whip.ts, K5), to the band's rear edge. On the
  *   nymph that is from 2.12 to 2.78 mm along the zone. So the step gives no
  *   station of its own, and no bead moves it.
@@ -210,7 +210,8 @@ export function headCement(params: HeadCementParams, geometry: ArmatureGeometry,
   /** The vertices of a turn's outer face go from 1 to `edge`: the first and the last of a section are the feet of its walls. */
   const edge = WHIP_SECTION - 2;
   const alongAt = (section: number, v: number): number => positions[3 * (WHIP_SECTION * section + v)]!;
-  const [front_mm, rear_mm] = [alongAt(0, 1), alongAt(segmentCount, edge)];
+  // The turns go toward the eye: the last one ends at the front, and the first begins at the rear.
+  const [front_mm, rear_mm] = [alongAt(segmentCount, 1), alongAt(0, edge)];
   const [from, to] = [front_mm / zone_mm, rear_mm / zone_mm];
   const [first, end] = [sampleAtOrBefore(Math.min(1, from + ROUNDING / last), last), sampleAtOrAfter(Math.max(0, to - ROUNDING / last), last)];
   for (let i = first; i <= end; i++) {
@@ -230,9 +231,9 @@ export function headCement(params: HeadCementParams, geometry: ArmatureGeometry,
   const middle_mm = (front_mm + rear_mm) / 2;
   let furthest_mm = 0;
   for (let j = 0; j < columns; j++) {
-    // The turns that go through here, from the front back. The end of the last one is where the first began.
+    // The turns that go through here, from the front back, so the last one first. Where that ends, the first one began under the others.
     const through: number[] = [];
-    for (let k = j; k <= segmentCount; k += columns) through.push(k);
+    for (let k = j; k <= segmentCount; k += columns) through.unshift(k);
     const [, ny, nz] = at3(normals, WHIP_SECTION * j + 1);
     const flat = Math.sqrt(ny * ny + nz * nz);
     const [oy, oz] = [ny / flat, nz / flat];

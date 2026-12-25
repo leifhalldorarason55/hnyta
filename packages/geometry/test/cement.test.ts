@@ -99,8 +99,8 @@ const reachOf = (surface: RadiusProfile, station: number, [, y, z]: Vec3): numbe
 
 describe("C1: where the film lies", () => {
   // The thread's front edge ends on the bead 0.045 mm further back than it did when the wing case was folded from tips: the ground under
-  // the whip finish is the wing case's last two turns now, so its first turn lies lower there. The film is as much shorter, with a row less, and the drop smaller.
-  it("on the nymph from where the first turn ends on the bead to the rear edge of the last: 2.12 to 2.78 mm along the zone, all the way round", () => {
+  // the whip finish is the wing case's last two turns now, so the turn beside the bead lies lower there. The film is as much shorter, with a row less, and the drop smaller.
+  it("on the nymph from where the last turn ends on the bead to the rear edge of the first: 2.12 to 2.78 mm along the zone, all the way round", () => {
     const [from_mm, to_mm] = [own.cement.span.from * ZONE, own.cement.span.to * ZONE];
     expect(from_mm).toBeCloseTo(2.1196, 4);
     expect(to_mm).toBeCloseTo(turns.band_mm[1], 6);
@@ -183,7 +183,7 @@ describe("C2 and C3: how thick it is, and its face", () => {
     for (let v = 0; v < cement.coat.vertexCount; v++) expect(norm(vec(normals, v))).toBeCloseTo(1, 5);
   });
 
-  it("on the nymph, whose first turn climbs the bead, it does not go under the thread either", () => {
+  it("on the nymph, whose last turn climbs the bead, it does not go under the thread either", () => {
     let under = Infinity;
     columnsOf(own.cement, turns).forEach((column, place) => {
       const out = outOf(own.cement.coat.normals, column[0]!);
@@ -200,17 +200,17 @@ describe("C2 and C3: how thick it is, and its face", () => {
 
   it("the light finds it rounded from its front to its rear, and the turns under it with a quarter of what they lean", () => {
     const { normals } = own.cement.coat;
-    for (const column of columnsOf(own.cement, turns)) {
+    columnsOf(own.cement, turns).forEach((column, place, all) => {
       const leans = column.map((v) => normals[3 * v]!);
       expect(leans[0]).toBeLessThan(-0.3);
       expect(leans.at(-1)).toBeGreaterThan(0.3);
       // At the first and the last vertex the thread leans too: by 0.8 behind, and by less in front, where it is drawn out on to the bead.
       expect(leans.at(-1)).toBeCloseTo(0.32 + 0.25 * 0.8, 6);
-      // It leans back toward the front again at each of the three grooves.
+      // It leans back toward the front again at each of the three grooves. At the two places on either side of where the winding ends under the hook there are two: the last turn ends over its own beginning there, and the one before it goes out over the bead beside it.
       const back = leans.filter((lean, i) => i > 0 && lean < leans[i - 1]! - 0.02).length;
-      expect(back).toBeGreaterThanOrEqual(3);
+      expect(back, `place ${place}`).toBeGreaterThanOrEqual(place < 2 || place >= all.length - 2 ? 2 : 3);
       expect(back).toBeLessThanOrEqual(6);
-    }
+    });
   });
 
   it("is wet by as much as it is thick, on the nymph 1,050 vertices and 2,040 triangles of film, and 266 and 528 of drop, of which none is left", () => {
@@ -326,7 +326,7 @@ describe("C7: the poses", () => {
 
   it("the film runs out from where the drop was touched, there first and on the far side last, and is nowhere taken back", () => {
     const { away_mm, furthest_mm } = cement.motion;
-    expect(furthest_mm).toBeCloseTo(3.58, 2);
+    expect(furthest_mm).toBeCloseTo(3.57, 2);
     const moments = [0, 0.1, 0.25, 0.4, 0.6, 0.8, 0.95, 1].map((spread) => wetOf(cement, { touch: 1, spread }));
     moments.slice(1).forEach((wet, k) => wet.subarray(0, cement.filmVertexCount).forEach((value, v) => expect(value).toBeGreaterThanOrEqual(moments[k]![v]!)));
     /** How much of its finished film each vertex has, for those far enough from the film's ends to have one. */

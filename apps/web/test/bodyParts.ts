@@ -36,3 +36,10 @@ export function bodyParts({ mesh }: Pick<Drawn, "mesh">, { ties }: Pick<SceneBod
   if (shell.children.length !== 2) throw new Error("the shell has something under it that is not its fibers");
   return { shell, wound: shell.children as unknown as readonly [Drawable, Drawable], ...(bound && { bound }), ...(tiedOff && { tiedOff }), ...(held && { held }), ...(free && { free }), ...(loop && { loop }), ...(stub && { stub }) };
 }
+
+/** What a drawn wing case has under the turns that tie it down, but for the side those have at their front (threadSides.ts), which comes first and is asked about in threadSides.test.ts. */
+export function wingParts({ mesh }: Pick<Drawn, "mesh">): readonly Drawable[] {
+  const [side, ...parts] = mesh.children as Drawable[];
+  if (side?.material !== (mesh as Drawable).material) throw new Error("the thread that ties a wing case down has a side at its front");
+  return parts;
+}

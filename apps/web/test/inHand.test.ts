@@ -133,7 +133,8 @@ describe("when it is there", () => {
     // It is let hang while the scissors come, falls once they have met, and is gone.
     const [comes] = spanOf(12, "snip");
     expect([freeAt(comes)!.held, freeAt(comes + 0.35 * (cut - comes))!.held]).toEqual([1, expect.closeTo(0, 9)]);
-    expect(freeAt(cut)).toMatchObject({ gone: 0, held: 0, at: [expect.closeTo(2.72, 1), expect.any(Number), expect.any(Number)] });
+    // It hangs from the last turn of the whip finish, the one beside the bead.
+    expect(freeAt(cut)).toMatchObject({ gone: 0, held: 0, at: [expect.closeTo(2.36, 3), expect.any(Number), expect.any(Number)] });
     expect(freeAt(cut + 0.01)!.gone).toBeGreaterThanOrEqual(GONE_AT_ONCE);
     expect(freeAt(cut + 0.4 * (over - cut))!.gone).toBeLessThan(1);
     for (const time_s of [over, partOf(13).start_s + 1, timeline.total_s]) expect(freeAt(time_s)!.gone, `${time_s} s`).toBe(1);

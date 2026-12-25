@@ -603,10 +603,31 @@ describe("P9: under later turns", () => {
     expect(past(whip)).toBeGreaterThan(0.5 * THREAD_W);
     const held = wingCaseAt(made, WING_DONE, { by: whip, wound: whip.turns }).fibers;
     expect(throughOf(whip.geometry, held).most_mm).toBeLessThan(0);
+    // Nor does anything stand through the turns that are on, on the way.
+    const { indices, segmentCount } = whip.geometry;
+    for (const wound of [0.3, 0.6, 1, 1.5, 2.5]) {
+      const on = { ...whip.geometry, indices: indices.slice(0, (indices.length / segmentCount) * Math.floor((segmentCount * wound) / whip.turns)) };
+      // How far out they stand is known to a sixteenth of the turns' width, so a band of twelve is left out: what lies just in front of the first turn is taken for being under it.
+      if (whip.turns < 8) expect(throughOf(on, wingCaseAt(made, WING_DONE, { by: whip, wound }).fibers).most_mm, `${wound} turns on`).toBeLessThan(0);
+    }
     // As they were stroked back they would stand through it.
     expect(throughOf(whip.geometry, made.fibers).most_mm).toBeGreaterThan(0.02);
     const was = legsOf(made, made.fibers);
     legsOf(made, held).forEach((points, j) => expect(lengthOf(points)).toBeCloseTo(lengthOf(was[j]!), 3));
+  });
+
+  it("no barbule springs up as its leg goes back past where the turns press it: in a thousandth of a turn none goes further than 0.04 mm", () => {
+    // That is while the legs go back the most. A little later the turns come so near to a few that they go down up to 0.08 mm in that time.
+    const { made, whip } = tie({ change: { whip: { station: 0.28 } } });
+    const at = (wound: number) => wingCaseAt(made, WING_DONE, { by: whip, wound }).fibers.barbules.positions;
+    let [before, furthest] = [at(0.04), 0];
+    for (let k = 1; k <= 70; k++) {
+      const now = at(0.04 + 0.001 * k);
+      for (let p = 0; p < now.length; p += 3) furthest = Math.max(furthest, Math.hypot(now[p]! - before[p]!, now[p + 1]! - before[p + 1]!, now[p + 2]! - before[p + 2]!));
+      before = now;
+    }
+    expect(furthest).toBeGreaterThan(0.003);
+    expect(furthest).toBeLessThan(0.04);
   });
 });
 

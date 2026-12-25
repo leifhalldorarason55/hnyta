@@ -578,6 +578,38 @@ describe("the ways round in the nymph's texts", () => {
   });
 });
 
+describe("the way along in the text of the nymph's whip finish", () => {
+  /** What the text says of the turns, in its order: the first one, each next one, the last one, and what they go over. */
+  const SAYS = {
+    en: ["the first one at the back", "each next one in front of it", "the last one against the bead", "over the stubs of the wing case and the turns that hold the legs"],
+    is: ["þann fyrsta aftast", "hvern næsta framan við hann", "þann síðasta upp að kúlunni", "yfir stubbana af vængslíðrinu og vafningana sem halda fótunum"],
+  } as const;
+
+  it("is the build's: from the rear toward the eye, and the last turn alone is against the bead", () => {
+    const { pattern, outcomes, zone_mm } = build();
+    const text = pattern.steps.find(({ id }) => id === "whip")!.text!;
+    for (const locale of LOCALES) {
+      const places = SAYS[locale].map((words) => text[locale]!.indexOf(words));
+      expect(places.every((place, i) => place > (places[i - 1] ?? -1)), locale).toBe(true);
+    }
+    const [bead, { whip }, { wingCase }] = [built(outcomes, "bead", "bead").bead, built(outcomes, "whip", "whip"), built(outcomes, "wingcase", "wing_case")];
+    const { positions, sectionCount, vertexCount, segmentCount } = whip.geometry;
+    const [per, inTurn] = [vertexCount / sectionCount, segmentCount / whip.turns];
+    /** The front and the rear edge of each turn, right on top of the hook, which is half a turn on from where each begins. */
+    const edges = Array.from({ length: whip.turns }, (_, turn) => {
+      const at = Array.from({ length: per }, (_, v) => positions[3 * (per * (turn + 0.5) * inTurn + v)]!);
+      return [Math.min(...at), Math.max(...at)] as const;
+    });
+    for (let turn = 1; turn < edges.length; turn++) for (const side of [0, 1] as const) expect(edges[turn]![side], `turn ${turn + 1}`).toBeLessThan(edges[turn - 1]![side]);
+    const rim_mm = bead.span.to * zone_mm;
+    expect(edges.map(([front]) => front < rim_mm)).toEqual([false, false, false, true]);
+    // The stubs are cut right behind the bead, and the turns that hold the legs are all under the band.
+    const [{ at }, legs, [from_mm, to_mm]] = [wingCase.fromButts!.cut, wingCase.motion.collar_mm, whip.band_mm];
+    expect(at[0] > edges.at(-1)![0] && at[0] < to_mm).toBe(true);
+    expect(legs[0] > from_mm && legs[1] < to_mm).toBe(true);
+  });
+});
+
 describe("the materials in the nymph's texts", () => {
   /** For each step that names a material: words of its label that its text has too. The first step that uses a material has all of them. */
   const NAMED: { readonly [L in (typeof LOCALES)[number]]: Readonly<Record<string, readonly string[]>> } = {
