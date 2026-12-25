@@ -83,7 +83,7 @@ export function makeThread(thread: SceneThread): DrawnMesh {
       const wound = reveal.wind ?? 1;
       mesh.visible = isOn(reveal);
       p.value = wound;
-      end?.show(wound);
+      end?.show(wound, reveal.trim);
       faces?.show(wound);
       geometry.setDrawRange(0, perSegment * segmentsFor(wrap.u, wrap.sectionCount, wound, perSection));
     },

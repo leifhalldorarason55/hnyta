@@ -56,7 +56,8 @@
  *   BARBULE_RADIUS_MM in radius at its root. Its length also swells and
  *   shrinks along the barb, so the fuzz comes in tufts and not as an even
  *   brush. It is then bent a little, and moved out of what is under it, so a
- *   few end shorter or longer: those wound on the nymph are 0.10 to 0.64 mm.
+ *   few end shorter or longer: those of the nymph's abdomen are 0.07 to 0.65
+ *   mm.
  * - F4. `colorRamp` has no direction in the library. Here its first colour is
  *   at a fiber's root and its last toward the tip: a fiber goes from
  *   SHADE_ROOT to SHADE_TIP on the ramp, as the square of the way along it.
@@ -74,6 +75,7 @@
  * has them thinned evenly, all along every fiber.
  */
 import type { Material, MaterialLibrary } from "@hnyta/schema";
+import type { BandPace } from "./pace";
 import { childSeed, randomFrom } from "./seed";
 import { shown } from "./shown";
 import { materialNamed, positive } from "./surface";
@@ -120,6 +122,8 @@ export interface FiberBand {
   readonly along: readonly [atFrom: number, atTo: number];
   /** Whether each has a shade of its own, by its place along it (`shadeAt`, `ownShade`). A herl's quill has none: it is at the ramp's first colour from end to end. */
   readonly shaded: boolean;
+  /** How it goes along the axis, where that is not at one pace all the way. */
+  readonly pace?: BandPace;
 }
 
 /** A material whose fibers this package can make. */
@@ -245,6 +249,12 @@ export const ownShade = (random: () => number): number => SHADE_SPREAD * (2 * ra
 
 /** The place on the colour ramp of a point so far along its fiber (F4). */
 export const shadeAt = (along: number, own: number): number => unit(SHADE_ROOT + (SHADE_TIP - SHADE_ROOT) * along * along + own);
+
+/** Fibers that were made as they go the thread's way, for a step that goes round in the sense `sense` (surface.ts, senseOf): as they are, or their mirror in the plane through the axis and +Y. Their places are written over, so this is for whoever has just made them. */
+export function goingRound(sense: 1 | -1, bundle: FiberBundle): FiberBundle {
+  if (sense < 0) for (const { positions } of [bundle.barbs, bundle.barbules]) for (let i = 2; i < positions.length; i += 3) positions[i] = -positions[i]!;
+  return bundle;
+}
 
 /** The material a step's fibers are, for an operation that uses fiber bundles. `what` starts the reason, as "fiber_wrap winds fibers". */
 export function fiberBundleNamed(id: string, materials: MaterialLibrary, what: string): FiberMaterial {

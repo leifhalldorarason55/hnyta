@@ -1036,17 +1036,17 @@ describe("the Pheasant Tail Nymph's lead wire and its bead", () => {
   const inside_mm = (outline.depth * (outline.mouth - (0.24 + LEAD))) / (outline.mouth - 0.55);
   const stop = (outline.length - inside_mm) / 11.5;
 
-  it("the pattern winds the lead after the bead, from station 0.08, which is under the bead", () => {
+  it("the pattern winds the lead after the bead, up to station 0.08, which is under the bead", () => {
     expect(pattern.steps.slice(0, 2).map((step) => [step.id, step.op])).toEqual([["bead", "bead"], ["weight", "wire_wrap"]]);
     expect(pattern.steps[0]!.params).toEqual({ material: NYMPH_BEAD, station: 0 });
-    expect(pattern.steps[1]!.params).toEqual({ material: LIBRARY_LEAD, from: 0.08, to: 0.5 });
+    expect(pattern.steps[1]!.params).toEqual({ material: LIBRARY_LEAD, from: 0.5, to: 0.08 });
     expect(placed.keepOut).toEqual({ front: null, rear: 51 / 255 });
   });
 
   it("the coil's front end is taken into the countersink, to the station worked out here from the cone: 0.132285, 0.7660 mm inside the rear rim", () => {
     const outcome = builtWire(steps[1]);
     expect(outcome.seated).toHaveLength(1);
-    expect(outcome.seated![0]).toMatchObject({ field: "from", asked: 0.08, against: "bore", by: "bead" });
+    expect(outcome.seated![0]).toMatchObject({ field: "to", asked: 0.08, against: "bore", by: "bead" });
     const at = outcome.seated![0]!.at;
     expect(at).toBeCloseTo(stop, 12);
     expect(at).toBeCloseTo(0.132285, 6);
@@ -1058,12 +1058,12 @@ describe("the Pheasant Tail Nymph's lead wire and its bead", () => {
     expect(((placed.span.to - at) * 11.5) / LEAD).toBeCloseTo(2.02, 2);
     // The outcome carries the pattern's own step, with the stations the pattern gives.
     expect(outcome.step).toBe(pattern.steps[1]);
-    expect(pattern.steps[1]!.params).toMatchObject({ from: 0.08 });
+    expect(pattern.steps[1]!.params).toMatchObject({ to: 0.08 });
   });
 
   it("it is the generator's own coil for the moved station, on the surface inside the bead: the bare shank, not the sphere", () => {
     const outcome = builtWire(steps[1]);
-    const moved = { ...(pattern.steps[1] as WireWrapStep).params, from: outcome.seated![0]!.at };
+    const moved = { ...(pattern.steps[1] as WireWrapStep).params, to: outcome.seated![0]!.at };
     expect(coilOf(outcome.wrap)).toEqual(coilOf(wireWrap(moved, hook, bareRadiusProfile(hook), pattern.seed, materials)));
     // On the surface the bead left, the same coil would be wound over the sphere.
     const onSphere = wireWrap(moved, hook, placed.over, pattern.seed, materials);
@@ -1086,8 +1086,8 @@ describe("the Pheasant Tail Nymph's lead wire and its bead", () => {
       expect(room).toBeGreaterThan(-EPS);
       closest = Math.min(closest, room);
     }
-    // The middles of 50 sections of 12 vertices lie in front of the rear rim: the 0.77 mm inside it, less half a diameter at the end.
-    expect(insideBead).toBe(50 * 12);
+    // 51 sections of 12 vertices lie in front of the rear rim: the 0.77 mm inside it, less half a diameter at the end.
+    expect(insideBead).toBe(51 * 12);
     // No part of it is in front of where the cone stops it, and there the cone is exactly as wide as the coil.
     expect(front).toBeGreaterThan(stop * 11.5 - EPS);
     expect(outline.boreAt(stop * 11.5)).toBeCloseTo(0.24 + LEAD, 12);
@@ -1445,7 +1445,7 @@ describe("where the runner says a coil was wound before it was pushed into its b
 
   it("the nymph's coil moved back by its push is the coil the generator winds there, so one rigid piece is right on the level shank", () => {
     const { wrap, push_mm } = builtWire(stackSteps(nymphs, hook, materials).steps[1]);
-    const there = wireWrap({ ...(nymphs.steps[1] as WireWrapStep).params, from: wrap.span.from + push_mm / 11.5, to: wrap.span.to + push_mm / 11.5 }, hook, bareRadiusProfile(hook), nymphs.seed, materials);
+    const there = wireWrap({ ...(nymphs.steps[1] as WireWrapStep).params, from: wrap.span.to + push_mm / 11.5, to: wrap.span.from + push_mm / 11.5 }, hook, bareRadiusProfile(hook), nymphs.seed, materials);
     expect(there.totalTurns).toBeCloseTo(wrap.totalTurns, 9);
     expect(there.geometry.vertexCount).toBe(wrap.geometry.vertexCount);
     let furthest = 0;
@@ -1557,9 +1557,9 @@ describe("re-seating: the Pheasant Tail Nymph's bead and the thread it had from 
     expect(nymphPattern.steps[0]!.params).toEqual({ material: NYMPH_BEAD, station: 0 });
     expect(pattern.steps[1]!.params).toEqual({ material: "thread_8_0_black", from: 0.08, to: 1, pitch_mm: 0.15, layers: 1 });
     expect([pattern.armature, pattern.seed]).toEqual([nymphPattern.armature, nymphPattern.seed]);
-    // The library's nymph now starts its thread behind its lead. It is another one, as wide and as thick, so it lies as that would.
+    // The library's nymph now starts its thread behind its lead and stops after a few turns. It is another one, as wide and as thick, so it lies as that would.
     const base = nymphPattern.steps.find((step) => step.id === "base")!;
-    expect(base.params).toEqual({ ...pattern.steps[1]!.params, material: NYMPH_THREAD, from: 0.51 });
+    expect(base.params).toEqual({ ...pattern.steps[1]!.params, material: NYMPH_THREAD, from: 0.51, to: 0.61 });
     const [own, had] = [NYMPH_THREAD, "thread_8_0_black"].map((id) => {
       const thread = materials[id]!;
       if (thread.kind !== "thread") throw new Error(`${id} is a thread`);

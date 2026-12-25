@@ -11,7 +11,7 @@
  * which has fibers on top besides (tiein.ts, B2).
  */
 import { overWire, type UnderHook } from "./bind";
-import { highestBetween } from "./surface";
+import { highestOnStretch } from "./surface";
 import { sinCos } from "./trig";
 import type { WrapGeometry } from "./types";
 import { at3 } from "./vec3";
@@ -97,13 +97,26 @@ export function drawnOut(turns: WrapGeometry, ways: readonly Way[], feet: 0 | 1,
  */
 export function drawnOver(turns: WrapGeometry, feet: 0 | 1, zone_mm: number, under: UnderHook, lies: (section: number) => { readonly inner_mm: number; readonly thread_mm: number }): WrapGeometry {
   const per = across(turns);
+  const last = turns.sectionCount - 1;
   const ways = waysOf(turns);
-  const alongs = ways.map((_, k) => Array.from({ length: per }, (_none, v) => turns.positions[3 * (per * k + v)]!));
+  // How far forward and how far back each cross-section reaches.
+  const [fronts_mm, rears_mm] = [new Float64Array(last + 1).fill(Infinity), new Float64Array(last + 1).fill(-Infinity)];
+  for (let v = 0; v < turns.vertexCount; v++) {
+    const k = Math.floor(v / per);
+    const along_mm = turns.positions[3 * v]!;
+    fronts_mm[k] = Math.min(fronts_mm[k]!, along_mm);
+    rears_mm[k] = Math.max(rears_mm[k]!, along_mm);
+  }
   const station = (x_mm: number): number => Math.min(1, Math.max(0, x_mm / zone_mm));
+  const highest = highestOnStretch(under.heights);
   const to_mm = Float64Array.from(ways, (_, k) => {
     const { inner_mm, thread_mm } = lies(k);
-    const near = [alongs[k]!, alongs[k - 1] ?? [], alongs[k + 1] ?? []].flat();
-    const lowest_mm = highestBetween(under.heights, station(Math.min(...near)), station(Math.max(...near))) + thread_mm;
+    const [before, after] = [Math.max(0, k - 1), Math.min(last, k + 1)];
+    const front_mm = Math.min(fronts_mm[before]!, fronts_mm[k]!, fronts_mm[after]!);
+    const rear_mm = Math.max(rears_mm[before]!, rears_mm[k]!, rears_mm[after]!);
+    const lowest_mm = highest(station(front_mm), station(rear_mm)) + thread_mm;
+    // Most turns have no wire under them, and lie as they were wound.
+    if (!(lowest_mm > inner_mm)) return inner_mm;
     const ask = asked(ways, k);
     // Where straight down is between two of the ways it is asked, the wire is nearest there.
     const down = ask.some(([c, s]) => c < 0 && s < 0) && ask.some(([c, s]) => c < 0 && s >= 0);

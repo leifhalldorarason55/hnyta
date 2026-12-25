@@ -6,22 +6,38 @@
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
  * readings are the owner's to change)
- * - A1. The band. The schema gives no number of fibers. So there are as many
- *   side by side as it takes for one turn of the band to reach the next. That
- *   way is the pitch, which is the span over `turns`. A flat band needs the
- *   pitch by a fiber's diameter. In a twisted one the fibers lie partly over
- *   each other, so it needs more: a rope of STRANDS fibers for each
- *   ROPE_COVERS fiber radii (A4). Both are rounded up, and there are at least
- *   MIN_BAND_FIBERS and at most MAX_BAND_FIBERS.
- *   On the Pheasant Tail Nymph the pitch is 0.69 mm, a fiber is 0.08 mm thick
- *   and the band is twisted: 5 ropes, so 15 fibers. Flat it would be 9.
- * - A2. The way it goes. Every fiber goes round `turns` times, in the
- *   standard sense (types.ts, FRAMES), at an even pace along the axis from
- *   `from` to `to`. The first of them, or the first rope, starts on top, and
- *   the others evenly spaced round the armature from it. So the band starts
+ * - A1. The band. With `count` it is flat and has that many fibers side by
+ *   side. The way from one turn of the band to the next is the pitch, which is
+ *   the span over `turns`, and a little more past its start (A2). Where so many
+ *   fibers are thinner than the pitch, each is drawn wider, by as much as that
+ *   takes and up to FLATTENS times: a fiber pulled tight flattens out, and what
+ *   is under a band of a few fibers is not seen between them. Where that is not
+ *   enough the turns stand apart.
+ *   Without `count` there are as many fibers as it takes for one turn to reach
+ *   the next. A flat band needs the pitch by a fiber's diameter. In a twisted
+ *   one the fibers lie partly over each other, so it needs more: a rope of
+ *   STRANDS fibers for each ROPE_COVERS fiber radii (A4). Both are rounded up,
+ *   and there are at least MIN_BAND_FIBERS and at most MAX_BAND_FIBERS.
+ *   On the Pheasant Tail Nymph the pitch is 0.66 mm, a fiber is 0.08 mm thick
+ *   and the step has 8 of them, so each is drawn 9 percent wider.
+ * - A2. The way it goes. Every fiber goes round `turns` times, the way
+ *   `direction` says, at an even pace along the axis from `from` to `to`.
+ *   "standard", and a step that does not say, is the thread's way (types.ts,
+ *   FRAMES). "counter" is its mirror, barbule for barbule: the Pheasant Tail
+ *   Nymph's abdomen goes that way, and its rib the thread's, so the wire
+ *   crosses every fiber. The first of them, or the first rope, starts on top,
+ *   and the others evenly spaced round the armature from it. So the band starts
  *   and stops square to the axis, at the shell's two ends. A point's `u` is
  *   the shell's `u` at the point's own place along the axis. So fibers and
  *   shell can be cut at one place.
+ *   A band with a `count` starts closer: it goes half as fast along the axis for
+ *   the first STARTS_FOR of a turn, is at the pace of the rest after STARTED,
+ *   and goes that much faster than an even one from there on, 5 percent on the
+ *   nymph (pace.ts). A body's
+ *   end is drawn round and goes on past where the step starts it, down to the
+ *   armature (front.ts), so the way over it is up to twice as long as along the
+ *   axis. A few fibers at an even pace stood apart there, and what is under them
+ *   showed as dark stripes. A tier lays the first turn partly over itself too.
  * - A3. The height. The shell's radius is the body's outer radius (shell.ts,
  *   S2), so the fibers lie in its surface and not a layer above it: a fiber's
  *   middle is between a tenth of its radius and 1.2 times its radius over the
@@ -39,9 +55,9 @@
  *   little faster and slower along the way. So the fibers cross over and
  *   under, and the turns read as ridges. Each rope has a place of its own in
  *   its twist to start from. In the furrow between two ropes a sliver of the
- *   shell can show, up to half a fiber wide: on the nymph under a hundredth
- *   of it. A band that is not twisted lies flat, each fiber beside the next
- *   at a height of its own, and hides the shell.
+ *   shell can show, up to half a fiber wide. A band that is not twisted lies
+ *   flat, each fiber beside the next at a height of its own, and hides the
+ *   shell.
  * - A5. Its colour. The fibers are tied in by their tips at `from` and wound
  *   toward their roots, so a body is lighter where it starts and darker where
  *   it ends. What shows is from WOUND_ALONG[0] to [1] of a fiber's length:
@@ -49,8 +65,8 @@
  *   of the ramp or the other as a loose one does (F4), and has nothing of that
  *   in common with the rest of its rope: ropes in shades of their own showed
  *   as broad stripes, once in every turn. Their length is not checked against
- *   the library's: a fiber that goes round the nymph's abdomen 8 times is
- *   30 to 31 mm long, and its pheasant tail comes in 10 to 14 mm.
+ *   the library's: a fiber that goes round the nymph's abdomen 9 times is
+ *   32 to 33 mm long, and its pheasant tail comes in 10 to 14 mm.
  * - A6. The barbules stand on the outer half of the fibers, to either side of
  *   them. Each turn lies on most of the barbules of the one before, so only a
  *   share of FREE stands out. They lean along their fiber by up to 45 degrees,
@@ -58,7 +74,11 @@
  *   well over onto the neighbours. Twisting turns them up, so there they lean
  *   over by 31 degrees at most, and most of them back toward `from`. Where a
  *   strand is low in its rope its barbules are caught between the others and
- *   not made: a third of them. They stand in tufts, TUFTS_PER_TURN to a turn
+ *   not made: a third of them. In a band with a `count` they stand up too, and
+ *   lean over by up to 42 degrees: a few fibers that are counted out are laid
+ *   on side by side, not pressed together, and a body of them is as rough as a
+ *   twisted one. A share of COUNTED_FREE of them stands out, for no fiber of
+ *   the same band lies on another's. They stand in tufts, TUFTS_PER_TURN to a turn
  *   of a rope, so the body's outline is uneven. None goes into the shell.
  *
  * A LARGE STEP IS THINNED
@@ -71,7 +91,8 @@
  * thicker, and its turns a few points longer than was reckoned with.
  */
 import { profileRadiusAt } from "./armature";
-import { barbulesOf, barbulesOn, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBand, type FiberBundle, type FiberMaterial } from "./fibers";
+import { barbulesOf, barbulesOn, goingRound, ownShade, roomFor, shadeAt, write, type BarbulePlace, type BarbulePose, type FiberBand, type FiberBundle, type FiberMaterial } from "./fibers";
+import { alongAt, EVEN_PACE, type BandPace } from "./pace";
 import { childSeed, randomFrom } from "./seed";
 import { highestBetween } from "./surface";
 import { sinCos } from "./trig";
@@ -84,6 +105,14 @@ export const MAX_BAND_FIBERS = 48;
 
 /** The most pieces of fiber in one step, unless a single fiber needs more. */
 export const MAX_BAND_SEGMENTS = 50_000;
+
+/** The most a fiber of a band with a `count` flattens out as it is pulled tight, in its own widths (A1). */
+export const FLATTENS = 1.25;
+
+/** How much of an even pace along the axis a band with a `count` starts at, for how many turns it keeps to that, and after how many it is up to the pace of the rest (A2). */
+const STARTS_AT = 0.5;
+const STARTS_FOR = 0.7;
+const STARTED = 1;
 
 /** The most a barb reaches over the shell, in millimetres (A3). A rib of fine wire still stands proud of it. */
 export const MAX_OVER_SHELL_MM = 0.1;
@@ -127,7 +156,11 @@ const FREE = 0.13;
 const TWISTED_LEAN = 0.3;
 const FLAT_LEAN = 3;
 
-/** How far all of a twisted band's barbules are swept back toward `from`, and how far a barbule leans along its fiber, from back toward the tip to forward, for each part it stands out (A6). */
+/** The same two for a band whose fibers are counted (A6). */
+const COUNTED_FREE = 0.2;
+const COUNTED_LEAN = 0.6;
+
+/** How far all of a twisted or a counted band's barbules are swept back toward `from`, and how far a barbule leans along its fiber, from back toward the tip to forward, for each part it stands out (A6). */
 const SWEPT_BACK = 0.3;
 const ALONG: readonly [back: number, forward: number] = [-1, 0.4];
 
@@ -151,6 +184,10 @@ export interface Band {
   readonly to: number;
   readonly turns: number;
   readonly twist: boolean;
+  /** How many fibers the step asks for, side by side in a flat band (A1). */
+  readonly asked?: number | undefined;
+  /** Which way round it goes (surface.ts, senseOf). */
+  readonly sense: 1 | -1;
   /** The surface the shell leaves. Between the two stations it is the shell's own outline. */
   readonly over: RadiusProfile;
 }
@@ -166,7 +203,7 @@ interface Cut {
   readonly pieces: number;
 }
 
-function cutOf({ from, to, turns, twist, over }: Band, zone_mm: number, radius_mm: number): Cut {
+function cutOf({ from, to, turns, twist, over }: Omit<Band, "sense">, zone_mm: number, radius_mm: number): Cut {
   const span_mm = Math.abs(to - from) * zone_mm;
   // A4: how far a strand goes to either side of its rope's middle, as a share of the span. Its fastest sideways pace is what the
   // twist gives it. At an end of the band there is no room beside the middle: there the strand is as far ahead or behind round
@@ -182,27 +219,38 @@ function cutOf({ from, to, turns, twist, over }: Band, zone_mm: number, radius_m
   return { aside, ending, widest_mm, perTurn, pieces: Math.ceil(perTurn * turns * (1 + aside / ending)) };
 }
 
+/** How a band with a `count` goes that goes round so often. */
+function paceOf(turns: number): BandPace {
+  // A band too short for that gives half its turns to its start.
+  const less = Math.min(1, turns / (2 * STARTED));
+  const [slow, risen] = [less * STARTS_FOR, less * STARTED];
+  return { starts: STARTS_AT, slow, risen, pace: STARTS_AT + ((1 - STARTS_AT) * turns) / (turns - (slow + risen) / 2) };
+}
+
 /** How many fibers a strand's rope has, and how much of the body one rope covers, in fiber radii. A fiber that is not twisted is a rope of its own. */
 const ropesOf = (twist: boolean): readonly [each: number, covers: number] => (twist ? [STRANDS, ROPE_COVERS] : [1, 2]);
 
-/** The fibers that are wound on a shell: how many side by side (A1), and which part of them (A5). */
-export function bandOf(band: Band, geometry: ArmatureGeometry, material: FiberMaterial): FiberBand {
+/** The fibers that are wound on a shell: how many side by side and how wide each is drawn (A1), and which part of them (A5). */
+export function bandOf(band: Omit<Band, "sense">, geometry: ArmatureGeometry, material: FiberMaterial): FiberBand {
   const zone_mm = geometry.tyingZone.length_mm;
-  const radius_mm = material.fiberRadius_mm;
+  const { asked } = band;
+  const pace = asked === undefined ? EVEN_PACE : paceOf(band.turns);
   const pitch_mm = (Math.abs(band.to - band.from) * zone_mm) / band.turns;
+  const radius_mm = material.fiberRadius_mm * (asked === undefined ? 1 : Math.min(FLATTENS, Math.max(1, (pitch_mm * pace.pace) / (2 * asked * material.fiberRadius_mm))));
   // In whole ropes if they are twisted.
   const [each, covers] = ropesOf(band.twist);
-  const wanted = each * Math.min(MAX_BAND_FIBERS / each, Math.max(MIN_BAND_FIBERS / each, Math.ceil(pitch_mm / (covers * radius_mm))));
+  const wanted = asked ?? each * Math.min(MAX_BAND_FIBERS / each, Math.max(MIN_BAND_FIBERS / each, Math.ceil(pitch_mm / (covers * radius_mm))));
   const count = Math.max(1, Math.min(wanted, Math.floor(MAX_BAND_SEGMENTS / cutOf(band, zone_mm, radius_mm).pieces)));
-  return { count, radius_mm, along: WOUND_ALONG, shaded: true };
+  return { count, radius_mm, along: WOUND_ALONG, shaded: true, ...(asked !== undefined && { pace }) };
 }
 
-/** So many fibers wound on a shell, as many as bandOf says. The shell's step is already checked, and so is the material. */
-export function woundFibers(band: Band, count: number, geometry: ArmatureGeometry, material: FiberMaterial, seed: number): FiberBundle {
-  const { from, to, turns, twist, over } = band;
+/** The fibers wound on a shell, as many and as wide as bandOf says. The shell's step is already checked, and so is the material. */
+export function woundFibers(band: Band, { count, radius_mm }: Pick<FiberBand, "count" | "radius_mm">, geometry: ArmatureGeometry, material: FiberMaterial, seed: number): FiberBundle {
+  const { from, to, turns, twist, asked, sense, over } = band;
   const zone_mm = geometry.tyingZone.length_mm;
-  const radius_mm = material.fiberRadius_mm;
   const [each] = ropesOf(twist);
+  // A2: a band with a `count` starts closer.
+  const paced = asked === undefined ? undefined : paceOf(turns);
   /** The station a share of the way from `from` to `to`, exactly at both. */
   const stationAt = (share: number): number => (share === 1 ? to : from + (to - from) * share);
   const { aside, ending, widest_mm, perTurn, pieces } = cutOf(band, zone_mm, radius_mm);
@@ -245,7 +293,7 @@ export function woundFibers(band: Band, count: number, geometry: ArmatureGeometr
     const ahead = (share: number): number => atStart * Math.max(0, 1 - share / ending) + atEnd * Math.max(0, 1 - (1 - share) / ending);
     for (let k = 0; k <= pieces; k++) {
       const share = k / pieces;
-      const at = Math.min(1, Math.max(0, share + sidewaysAt(k) - ahead(share)));
+      const at = paced ? (k === pieces ? 1 : alongAt(paced, share * turns) / turns) : Math.min(1, Math.max(0, share + sidewaysAt(k) - ahead(share)));
       barbs.u[p + k] = at;
       stations[k] = stationAt(at);
     }
@@ -273,8 +321,9 @@ export function woundFibers(band: Band, count: number, geometry: ArmatureGeometr
     }
   }
 
-  const fuzz = { over, zone_mm, turns, twist, back: to > from ? SWEPT_BACK : -SWEPT_BACK, each, tufts };
-  return { barbs, barbules: barbulesOn(barbs, barbulesOf(material), 0, childSeed(seed, BARBULES), fuzz, leansOver, movedOut, FREE) };
+  const counted = asked !== undefined;
+  const fuzz = { over, zone_mm, turns, upTo: twist ? TWISTED_LEAN : counted ? COUNTED_LEAN : undefined, back: to > from ? SWEPT_BACK : -SWEPT_BACK, each, tufts };
+  return goingRound(sense, { barbs, barbules: barbulesOn(barbs, barbulesOf(material), 0, childSeed(seed, BARBULES), fuzz, leansOver, movedOut, counted ? COUNTED_FREE : FREE) });
 }
 
 /** What the barbules of a band need to know (A6): the body they lie on and how it is wound, which way they are swept back, and where the tufts of each rope begin. */
@@ -282,7 +331,8 @@ interface Fuzz {
   readonly over: RadiusProfile;
   readonly zone_mm: number;
   readonly turns: number;
-  readonly twist: boolean;
+  /** How far one that stands up leans over to its side at most. Without it they all lie over on their neighbours. */
+  readonly upTo: number | undefined;
   readonly back: number;
   /** How many fibers one rope has. */
   readonly each: number;
@@ -290,14 +340,14 @@ interface Fuzz {
 }
 
 /** Stands a barbule on its fiber (A6), unless the fiber is buried there. */
-function leansOver({ turns, twist, back, each, tufts }: Fuzz, { fiber, at, tangent: t, u, side, depth }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
+function leansOver({ turns, upTo, back, each, tufts }: Fuzz, { fiber, at, tangent: t, u, side, depth }: BarbulePlace, random: () => number, pose: BarbulePose): boolean {
   if (depth > BURIED) return false;
   // Out of the body and square to the fiber, and leant over to its own side of it, on to the neighbours.
   const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
   const y = at[1] / off;
   const z = at[2] / off;
   const along = y * t[1] + z * t[2];
-  const lean = twist ? back + side * TWISTED_LEAN * random() : side * FLAT_LEAN * (0.4 + 0.6 * random());
+  const lean = upTo !== undefined ? back + side * upTo * random() : side * FLAT_LEAN * (0.4 + 0.6 * random());
   const out = normalize([lean * (t[1] * z - t[2] * y) - along * t[0], y - along * t[1] - lean * t[0] * z, z - along * t[2] + lean * t[0] * y]);
   write(pose.out, out);
   // And along the fiber, more often back toward its tip than forward.

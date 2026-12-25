@@ -3,7 +3,7 @@
  * turns that bind it, where its free end stands, the surface it leaves, what
  * waits for a generator of its own, and each thing it refuses.
  *
- * What it should be is worked out here on its own, from the readings E1 to E7
+ * What it should be is worked out here on its own, from the readings E1 to E8
  * in the header of wiretie.ts, not with the package's helpers. stack.test.ts
  * has what the step runner does with a wire, golden.test.ts its fingerprints,
  * and wire.test.ts the tube, which is a coil's.
@@ -160,9 +160,14 @@ describe("E3: what it lies on", () => {
       for (const size of Object.keys(armature.sizes)) {
         const g = buildArmature(armature, size);
         const start = frameAtStation(g, 0).position;
-        for (const [x, y, z] of partsOf(tie({ station: 1 }, { g, under: threaded(g) })).tag) {
+        const { tag } = partsOf(tie({ station: 1 }, { g, under: threaded(g) }));
+        for (const [k, [x, y, z]] of tag.entries()) {
           expect(x - start[0]).toBeGreaterThan(0.4 * g.tyingZone.length_mm - 1e-4);
-          expect(Math.hypot(y - start[1], z - start[2])).toBeCloseTo(g.bareRadius_mm + D / 2, 5);
+          const off = Math.hypot(y - start[1], z - start[2]);
+          // Its very end lies clear of the bend that begins right there.
+          if (k < tag.length - 1) expect(off).toBeCloseTo(g.bareRadius_mm + D / 2, 5);
+          else expect(off - g.bareRadius_mm - D / 2).toBeLessThan(0.002);
+          expect(off).toBeGreaterThan(g.bareRadius_mm + D / 2 - 1e-5);
           expect(y).toBeLessThan(start[1]);
         }
         sizes++;
@@ -198,13 +203,15 @@ describe("the wire's tube", () => {
     const { geometry, wrap, over, leavesAt } = outcome.tieIn;
     expect([geometry.sectionCount, geometry.vertexCount, geometry.indices.length / 3]).toEqual([88, 1080, 2108]);
     expect(leavesAt).toBe(57);
-    expect(wrap.totalTurns).toBeCloseTo((0.49 * ZONE - WIDE) / (2.5 * WIDE), 9);
-    expect(wrap.totalTurns).toBeCloseTo(18.38, 2);
-    // Its middle is 0.315 mm from the axis, and 0.345 where the tail is pinned; the surface over it is at 0.42, and 0.45.
+    // Out in 6 turns and home in 13, to right over the point of the hook.
+    expect([outcome.tieIn.outTurns, wrap.totalTurns]).toEqual([6, 19]);
+    expect(middlesOf({ ...wrap.geometry, sides: 2 }).at(-1)![0]).toBeCloseTo(0.87 * ZONE - WIDE / 2, 5);
+    // The thread hung at the bend, right where these turns set off, so none are led there.
+    expect(outcome).not.toHaveProperty("ahead");
+    // Its middle is 0.315 mm from the axis, and 0.345 where the tail's first turns lie on the base; the surface over it is at 0.45 and 0.48 as far as the thread comes home, and at 0.42 behind that.
     const middles = middlesOf(geometry);
-    expect(-middles[10]![1]).toBeCloseTo(0.315, 5);
-    expect(-middles[leavesAt]![1]).toBeCloseTo(0.345, 5);
-    expect([profileRadiusAt(over, 0.7), profileRadiusAt(over, 1)]).toEqual([expect.closeTo(0.42, 9), expect.closeTo(0.45, 9)]);
+    expect([5, 12, 30, leavesAt - 1].map((k) => -middles[k]![1])).toEqual([0.315, 0.345, 0.315, 0.315].map((mm) => expect.closeTo(mm, 5)));
+    expect([0.62, 0.7, 0.9, 0.95].map((station) => profileRadiusAt(over, station))).toEqual([0.48, 0.45, 0.42, 0.42].map((mm) => expect.closeTo(mm, 9)));
   });
 });
 
@@ -252,6 +259,106 @@ describe("E4: the turns that bind it", () => {
   });
 });
 
+describe("E8: a thread that goes out over the tag and comes back", () => {
+  const tied = tie({ threadTo: 0.8 });
+  const { positions, normals, u, sectionCount } = tied.wrap.geometry;
+  /** Each cross-section: its middle along the hook, how far from the axis it is, and how many turns are on by there. */
+  const sections = Array.from({ length: sectionCount }, (_, k) => {
+    const [a, b] = [vec(positions, 2 * k), vec(positions, 2 * k + 1)];
+    return { x: (a[0] + b[0]) / 2, y: a[1], z: a[2], off: Math.hypot(a[1], a[2]), gone: u[2 * k]! * tied.wrap.totalTurns, wide: b[0] - a[0] };
+  });
+
+  it("goes out from the station in open turns, 8 widths apart as near as a whole number of them allows, and home to threadTo in turns 2.5 apart", () => {
+    // 5.63 mm out, 0.96 mm to a turn, and 4.48 mm home, 0.3 mm to a turn.
+    expect(tied.outTurns).toBe(6);
+    expect(tied.wrap.totalTurns).toBe(6 + 15);
+    expect(sections[0]!.x).toBeCloseTo(0.9 * ZONE - WIDE / 2, 5);
+    expect(sections.at(-1)!.x).toBeCloseTo(0.8 * ZONE - WIDE / 2, 5);
+    for (const { x, gone, wide } of sections) {
+      const due = gone <= 6 ? 0.9 * ZONE - WIDE / 2 - (5.63 * gone) / 6 : 0.4 * ZONE + WIDE / 2 + (4.48 * (gone - 6)) / 15;
+      expect(x).toBeCloseTo(due, 5);
+      expect(wide).toBeCloseTo(WIDE, 5);
+    }
+    // It is one thread, that sets off from the top and goes round without a break, the standard way.
+    expect(sections[0]!.z).toBeCloseTo(0, 5);
+    for (let k = 1; k < sections.length; k++) {
+      const [a, b] = [sections[k - 1]!, sections[k]!];
+      const round = Math.atan2(a.y * b.z - a.z * b.y, a.y * b.y + a.z * b.z);
+      expect(round).toBeGreaterThan(0.05);
+      expect(round).toBeLessThan(0.25);
+      expect(Math.abs(a.off - b.off)).toBeLessThan(0.08);
+    }
+    // One that binds the same tag once has none of this.
+    expect(tie()).not.toHaveProperty("outTurns");
+  });
+
+  it("is pulled tight over the wire and lies on what is on top, and goes over itself where it comes back across its own way out", () => {
+    const out = sections.filter(({ gone }) => gone <= 6);
+    const home = sections.filter(({ gone }) => gone > 6 + 1e-9);
+    for (const { y, z, off } of sections) {
+      // Its thickness is out from the hook, so beside the lowest line of the wire it is a little nearer to that than under it.
+      expect(Math.hypot(y + 0.24 + D / 2, z)).toBeGreaterThan(D / 2 + (Math.abs(z) < 0.01 ? THICK - 1e-3 : 0.7 * THICK));
+      expect(off).toBeGreaterThan(0.27 + THICK - 1e-4);
+    }
+    for (const { y, off } of out) if (y > 0.15) expect(off).toBeCloseTo(0.3, 5);
+    /** How far out the way out is at the same angle right under a place on the way home, where it is there. */
+    const under = ({ x, y, z, off }: (typeof sections)[number]) =>
+      out.filter((at) => Math.abs(at.x - x) < WIDE - 0.02 && (at.y * y + at.z * z) / (at.off * off) > 0.9999).map((at) => at.off);
+    let [crossed, down] = [0, 0];
+    for (const at of home) {
+      for (const off of under(at)) {
+        expect(at.off).toBeGreaterThan(off + THICK - 2e-3);
+        crossed++;
+      }
+      if (at.y > 0.15 && Math.abs(at.off - 0.3) < 1e-4) down++;
+    }
+    // It crosses the way out more than once a turn, and lies right on the surface between.
+    expect(crossed).toBeGreaterThan(30);
+    expect(down).toBeGreaterThan(60);
+    for (let v = 0; v < normals.length / 3; v++) expect(norm(vec(normals, v))).toBeCloseTo(1, 5);
+  });
+
+  it("the wire is the same, and the surface is one thread higher from the tag's end to threadTo and nowhere else", () => {
+    const once = tie();
+    expect(tied.geometry).toEqual(once.geometry);
+    expect(tied.span).toEqual(once.span);
+    const [first, end] = [Math.floor(0.4 * 255), Math.ceil(0.8 * 255)];
+    for (let i = 0; i < 256; i++) {
+      expect(tied.over.radii_mm[i]).toBeCloseTo(once.over.radii_mm[i]! + (i >= first && i <= end ? THICK : 0), 12);
+      expect(tied.over.cornerRadii_mm[i]).toBe(tied.over.radii_mm[i]);
+    }
+    // Nothing of the thread stands out of it.
+    for (const { x, off } of sections) expect(off).toBeLessThan(highestIn(tied.over, x / ZONE - 0.005, x / ZONE + 0.005) + 1e-5);
+  });
+
+  it("lies on all that is found there, and not on a surface as high all round as its highest", () => {
+    // A bunch on top that is 0.1 mm thick, which only the top and the surface as a whole are raised by.
+    const bunch = roundOf(() => 0.37);
+    const found = { surface: bunch, top: bunch, below: level, flank: level, ridge_mm: 0, coils: [] };
+    const { wrap } = wireTieIn(asks({ threadTo: 0.8 }), hook, bunch, level, 0, materials, THREAD, found);
+    let [top, side] = [0, Infinity];
+    for (let v = 0; v < 2 * wrap.geometry.sectionCount; v++) {
+      const [, y, z] = vec(wrap.geometry.positions, v);
+      if (y > 0 && Math.abs(z) < 0.02) top = Math.max(top, Math.hypot(y, z));
+      if (Math.abs(y) < 0.05) side = Math.min(side, Math.hypot(y, z));
+    }
+    expect(top).toBeGreaterThan(0.37 + THICK - 1e-3);
+    expect(side).toBeLessThan(0.33);
+  });
+
+  it("nowhere stands out of the surface it leaves, also where it comes down with the wire from something higher", () => {
+    // From 0.6 mm down to the level by 0.2 mm on each millimetre, as the ground behind a coil goes.
+    const down = roundOf((s) => Math.max(0.27, Math.min(0.6, 0.6 - 0.2 * ZONE * (s - 0.45))));
+    for (const tagTo of [0.36, 0.37, 0.43]) {
+      const { wrap, over } = tie({ tagTo, threadTo: 0.8 }, { under: down });
+      for (let v = 0; v < 2 * wrap.geometry.sectionCount; v++) {
+        const [x, y, z] = vec(wrap.geometry.positions, v);
+        expect(Math.hypot(y, z)).toBeLessThan(profileRadiusAt(over, x / ZONE) + EPS);
+      }
+    }
+  });
+});
+
 describe("E5: the free end", () => {
   it("is 5 mm long, and leaves along the hook and bends to the far side and a little down", () => {
     expect(FREE_MM).toBe(5);
@@ -289,6 +396,21 @@ describe("E5: the free end", () => {
         }
         expect(least, `${size}`).toBeGreaterThan(-EPS);
         expect(least, `${size}`).toBeLessThan(1);
+      }
+    }
+  });
+
+  it("leaves the bare shank at the bend as it leaves one with something on it: without a corner, though the hook's wire bends down right there", () => {
+    for (const armature of [nymph, library["double_salmon"]!, library["treble_salmon"]!]) {
+      for (const size of Object.keys(armature.sizes)) {
+        const g = buildArmature(armature, size);
+        for (const under of [bareRadiusProfile(g), threaded(g), roundOf(() => g.bareRadius_mm + 0.2)]) {
+          const { tag, free } = partsOf(tie({ station: 1 }, { g, under }));
+          const line = [...tag.slice(-3), ...free.slice(1)];
+          const ways = line.slice(1).map((at, k) => sub(at, line[k]!));
+          const corners = ways.slice(1).map((b, k) => Math.acos(Math.min(1, (ways[k]![0] * b[0] + ways[k]![1] * b[1] + ways[k]![2] * b[2]) / (norm(ways[k]!) * norm(b)))) * DEG);
+          expect(Math.max(...corners), `size ${size} at ${under.radii_mm[255]} mm`).toBeLessThan(12);
+        }
       }
     }
   });
@@ -374,6 +496,16 @@ describe("what is refused, each beside one that is built", () => {
     for (const tagTo of [0.9 - 0.41 / ZONE, 0.9, 0.95]) refused({ tagTo }, reason);
     builds({ tagTo: 0.9 - 0.43 / ZONE });
     refused({ pointing: "front" }, /, behind it, and there is not room/);
+  });
+
+  it("a threadTo that is no station, on a wire without a tagTo or that points forward, that is not on the tag, or with no room for a turn", () => {
+    for (const threadTo of [-0.1, 1.2, Number.NaN]) refused({ threadTo }, "threadTo is a station from 0 to 1, got");
+    refused({ threadTo: 0.8, tagTo: undefined }, "threadTo is where the thread is left that goes out over the wire to its tagTo and back, and there is no tagTo");
+    refused({ station: 0.1, tagTo: 0.6, pointing: "front", threadTo: 0.3 }, "threadTo is for a wire whose free end points to the rear, and this one points to the front");
+    for (const threadTo of [0.3, 0.4, 0.95]) refused({ threadTo }, `the thread is left on the wire it binds, from tagTo 0.4 to station 0.9, got threadTo ${threadTo}`);
+    refused({ threadTo: 0.4 + 0.41 / ZONE }, "and there is not room for one turn of it between them; move threadTo further back");
+    builds({ threadTo: 0.4 + 0.43 / ZONE });
+    builds({ threadTo: 0.9 });
   });
 
   it("a surface that is not one the armature could have, above or below, and one that is not round where it is bound", () => {

@@ -39,7 +39,7 @@
  * - H3. A body's lead goes on to where the body is tied off. The quarter of a
  *   turn after it goes along the hook to where those turns will begin, and the
  *   thread hangs there while the body is wound. On the Pheasant Tail Nymph's
- *   abdomen that is 5.61 mm along the zone, on the rear end of the lead, just in
+ *   abdomen that is 5.16 mm along the zone, on the rear end of the lead, just in
  *   front of the body. Where the lead ends, the body would be wound over it.
  * - H4. The way to the next turns. From where it hangs the thread goes round to
  *   where they start: three quarters of a turn to those that start on top, and
@@ -54,7 +54,9 @@
  *   in as many whole turns as come nearest to that pitch, and hangs there while
  *   the step brings what it ties in. These turns are made and stay. Under a body
  *   that has no tie-in of its own the way is laid from one width of the thread on,
- *   for the body is wound over it.
+ *   for the body is wound over it. So it is where the thread hangs in the span of
+ *   the rib that the step winds: left there the wire would go round through it, so
+ *   it is taken out of the way first, however short that is.
  * - H6. No way over what is not known. Where a step between is not built, or is
  *   refused, nobody knows what the thread does in it. Nor is a way laid across a
  *   bead, or on a surface that is not round, as no body is. There the thread
@@ -74,10 +76,12 @@
  *   nymph that is 2 degrees at the most, over the bend. The free end of a rib's wire
  *   goes round the hook while the thread hangs, and comes past it as it is laid
  *   forward to its tie-off. So until then the thread leans from the wire's way as
- *   well: the wire comes past on the tier's side. On the nymph that is 7 degrees
- *   while the rib is wound, straight away from the tier, who hardly sees it. Where
- *   more than WIRE_LEANS would be needed, as where the wire goes round right there
- *   turn after turn, it hangs as if there were no wire, and that goes through it.
+ *   well. The wire of a rib that goes the other way round than the thread comes
+ *   past on the tier's side, and 7 degrees straight away from the tier are enough,
+ *   who hardly sees it. One that goes the thread's way, as the nymph's, comes down
+ *   on the far side, where the thread hangs. Where more than WIRE_LEANS would be
+ *   needed, as there, it hangs as if there were no wire, and that goes through it:
+ *   on the nymph for a hundredth of the winding, 0.04 mm deep.
  * - H9. From one to the other. Taken up, it gets short first and then goes round.
  *   Let hang, it goes round first and then gets long. It has turned to its new
  *   direction before it is longer than when it is held. The point of a hook is
@@ -90,9 +94,9 @@
  *   nothing between the steps' own turns raises the surface that the next step is
  *   built on: those turns are pulled flat over it, as over the loose end the
  *   thread starts with (threadend.ts), and open turns leave far more bare than
- *   they cover. Counted as one more layer all the way, the six of the nymph made
- *   the abdomen thicker at the bend, and there the turns that tie its fibers in no
- *   longer fitted inside it.
+ *   they cover. Counted as one more layer all the way, six of them under the
+ *   nymph's abdomen made that thicker at the bend, and there the turns that tie
+ *   its fibers in no longer fitted inside it.
  * - H11. The cut. After the whip finish the thread hangs for a moment, is cut
  *   where it leaves the hook and falls. Where a later step goes on with the same
  *   thread without starting one, it is not cut. A fly whose whip finish is not
@@ -619,7 +623,8 @@ export function wayAhead(outcome: StepOutcome, hangs: HangsAt | undefined, found
   const [from_mm, to_mm] = [hangs.along_mm, faceOf(next.wrap, 0)[0]];
   const far_mm = Math.abs(to_mm - from_mm);
   const isUnderBody = outcome.status === "built" && outcome.kind === "shell" && next.kind === "tie";
-  if (!(far_mm > (isUnderBody ? width_mm : OPEN_PITCH * width_mm))) return undefined;
+  const isInRib = outcome.status === "built" && outcome.kind === "rib" && from_mm > outcome.rib.span.from * zone_mm && from_mm < outcome.rib.span.to * zone_mm;
+  if (!(far_mm > (isUnderBody || isInRib ? width_mm : OPEN_PITCH * width_mm))) return undefined;
 
   const { surface } = found;
   const last = surface.radii_mm.length - 1;
@@ -726,7 +731,7 @@ export function threadsInHand(steps: readonly StepOutcome[], geometry: ArmatureG
           const way = begunAt(lineOf(ahead, hangs.turns), hangs.at);
           const last = way.turns.length - 1;
           const after = { at: at3(way.line, last), turns: way.turns[last]!, round: goesOn(way, width_mm, thickness_mm) };
-          pieces.push({ ...way, step, kind: "ahead", run: runNamed(first!), leans: [pieces.at(-1)!.leans[1], leansFrom(after)] });
+          pieces.push({ ...way, step, kind: "ahead", run: runNamed(first!), leans: [pieces.at(-1)!.leans[1], leansFrom(after, step, step + 1)] });
           hangs = after;
         } else if (!isKnown || Math.abs(start[0] - hangs.at[0]) > OPEN_PITCH * width_mm) {
           // H6: on what their first turn will lie on, as far round as it hangs.
@@ -753,8 +758,8 @@ export function threadsInHand(steps: readonly StepOutcome[], geometry: ArmatureG
         const tie = runs[of + 1];
         const goes = tie ? restBefore(line, tie, run.core!, thickness_mm, width_mm, zone_mm) : restAfter(line, width_mm, thickness_mm, isHex, next?.ahead && faceOf(next.ahead, 0));
         hangs = goes.hangs;
-        // It hangs there while the next step with thread brings what that ties in or off, and all through the steps between.
-        const lean = leansFrom(hangs, step + 1, tie ? 0 : (next?.step ?? -1) + 1);
+        // It hangs there while the next step with thread brings what that ties in or off, unless it is taken ahead first, and all through the steps between.
+        const lean = leansFrom(hangs, step + 1, tie || !next ? 0 : next.step + (next.ahead ? 0 : 1));
         const after = run.kind === "hold" ? "lead" : run.kind;
         pieces.push({ ...goes.way, step, kind: "rest", run: after, leans: [0, lean] });
         if (outcome.status === "built" && outcome.kind === "whip" && !next) pieces.push({ turns: Float64Array.of(hangs.turns), line: Float64Array.from(hangs.at), step, kind: "cut", run: after, leans: [lean, lean] });

@@ -4,8 +4,8 @@
  * way, its material, its two stations and its sizes. Each check throws a
  * reason in English for the console, and returns nothing or what it found.
  * A generator says in its own header which of them it makes, and why.
- * `highestBetween`, `isRoundAt`, `clearOfWalls` and the two that find a
- * station's samples read a surface and refuse nothing.
+ * `highestBetween`, `highestOnStretch`, `isRoundAt`, `clearOfWalls` and the two
+ * that find a station's samples read a surface and refuse nothing.
  */
 import type { Material, MaterialLibrary } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
@@ -30,6 +30,14 @@ export function materialNamed(id: string, materials: MaterialLibrary): Material 
 /** A size or a count: a positive finite number. */
 export function positive(value: unknown, name: string): void {
   if (!(typeof value === "number" && Number.isFinite(value) && value > 0)) throw new Error(`${name} must be a number more than 0, got ${shown(value)}`);
+}
+
+/** Which way round the armature a step goes: 1 the thread's way, which is the schema's "standard" and that of a step that does not say, and -1 for "counter", its mirror. */
+export function senseOf(direction: unknown): 1 | -1 {
+  const sense = direction ?? "standard";
+  // The schema allows only these. Anything else reached here without being parsed.
+  if (sense !== "standard" && sense !== "counter") throw new Error(`direction is "standard" or "counter", got ${shown(direction)}`);
+  return sense === "standard" ? 1 : -1;
 }
 
 /** The two ends of a span: each a station, from 0 to 1. Whether they may be the same is the operation's to say. */
@@ -104,6 +112,22 @@ export function highestBetween(profile: Pick<RadiusProfile, "radii_mm">, from: n
   let highest = Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
   for (let i = Math.max(0, Math.ceil(from * last)); i <= end; i++) highest = Math.max(highest, radii_mm[i]!);
   return highest;
+}
+
+/**
+ * What `highestBetween` says of a profile that is 0 but for one stretch, as what
+ * stands out on one side alone is (`whereOver`). It reads nothing where the two
+ * stations are clear of that stretch, which is nearly everywhere: such a profile
+ * is asked at every place of every turn of a thread.
+ */
+export function highestOnStretch(profile: Pick<RadiusProfile, "radii_mm">): (from: number, to: number) => number {
+  const { radii_mm } = profile;
+  const last = radii_mm.length - 1;
+  const first = radii_mm.findIndex((height_mm) => height_mm !== 0);
+  if (first < 0) return () => 0;
+  let end = last;
+  while (radii_mm[end] === 0) end--;
+  return (from, to) => (to * last <= first - 1 || from * last >= end + 1 ? 0 : highestBetween(profile, from, to));
 }
 
 /** A profile where it is higher than another, and 0 where it is not. */

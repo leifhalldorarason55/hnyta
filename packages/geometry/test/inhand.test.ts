@@ -47,6 +47,12 @@ const tie = (steps: readonly Step[], geometry: ArmatureGeometry = hook, seed = 1
 const fromLibrary = (pattern: Pattern) => tie(pattern.steps, buildArmature(library[pattern.armature.model]!, pattern.armature.size), pattern.seed);
 const [ptn, frances] = [fromLibrary(NYMPH), fromLibrary(FRANCES)];
 const [HAND, TUBE] = [ptn.hands[0]!, frances.hands[0]!];
+/** The nymph with its base laid all the way to the bend, its tail bound there alone and its wire bound once, from the lead back: so its thread has a long way to go forward before the wire. */
+const LONG_WAY = NYMPH.steps.map((step): Step => {
+  const changes: Record<string, object> = { base: { to: 1 }, tail: { tagTo: undefined }, rib_tiein: { threadTo: undefined } };
+  return { ...step, params: { ...step.params, ...changes[step.id] } } as Step;
+});
+const led = tie(LONG_WAY, hook, NYMPH.seed);
 
 const wrap = (id: string, from: number, to: number, material = THREAD): Step => ({ id, op: "thread_wrap", params: { material, from, to } });
 const bunchAt = (id: string, station: number): Step => ({ id, op: "tie_in", params: { material: LIBRARY_FIBERS, station, count: 6 } });
@@ -65,33 +71,41 @@ const aheadOf = (outcomes: readonly StepOutcome[], id: string): ThreadWrapResult
 };
 
 describe("H2 and H3: where the thread hangs", () => {
-  it("on the nymph: at the bend, at the lead, at the bend again, in front of the abdomen, and right behind the bead, in the order of its steps", () => {
+  it("on the nymph: on its short base, at the bend, right over the point of the hook, in front of the abdomen, where the rib is tied off, behind the bead and at the abdomen's front end with the base for the thorax between, and right behind the bead, in the order of its steps", () => {
     expect(hanging(HAND).map((piece) => [piece.step + 1, piece.kind, piece.run, Number(placeOf(piece, -1)[0].toFixed(2))])).toEqual([
-      [3, "rest", "wind", 11.44],
+      [3, "rest", "wind", 6.95],
       [4, "rest", "wind", 11.44],
-      [5, "ahead", "wind", 5.92],
-      [5, "rest", "wind", 11.4],
-      [6, "rest", "lead", 5.61],
-      [6, "rest", "tie", 5.85],
-      [7, "rest", "tie", 5.44],
-      [8, "rest", "wind", 5.87],
-      [9, "rest", "lead", 2.36],
-      [9, "rest", "tie", 2.6],
-      [10, "rest", "tie", 2.48],
-      [11, "rest", "wind", 2.72],
+      [5, "rest", "wind", 9.95],
+      [6, "rest", "lead", 5.16],
+      [6, "rest", "tie", 5.4],
+      [7, "ahead", "tie", 4.26],
+      [7, "rest", "tie", 4.49],
+      [8, "ahead", "wind", 2.36],
+      [8, "rest", "wind", 5.8],
+      [9, "rest", "wind", 5.92],
+      [10, "rest", "lead", 2.36],
+      [10, "rest", "tie", 2.6],
+      [11, "rest", "tie", 2.48],
+      [12, "rest", "wind", 2.72],
     ]);
   });
 
   it("follows what is built, and no list of places: with a longer lead and a shorter abdomen it hangs further back there", () => {
     const steps = NYMPH.steps.map((step): Step => {
-      if (step.id === "weight" && step.op === "wire_wrap") return { ...step, params: { ...step.params, to: 0.6 } };
-      if (step.id === "abdomen" && step.op === "fiber_wrap") return { ...step, params: { ...step.params, to: 0.62 } };
-      return ["base", "rib_tiein"].includes(step.id) ? ({ ...step, params: { ...step.params, ...(step.op === "tie_in" ? { tagTo: 0.61 } : { from: 0.61 }) } } as Step) : step;
+      if (step.id === "weight" && step.op === "wire_wrap") return { ...step, params: { ...step.params, from: 0.6 } };
+      if (step.id === "abdomen" && step.op === "fiber_wrap") return { ...step, params: { ...step.params, to: 0.58 } };
+      return ["base", "tail", "rib_tiein"].includes(step.id) ? ({ ...step, params: { ...step.params, ...(step.op === "thread_wrap" ? { from: 0.61, to: 0.71 } : { tagTo: 0.61 }) } } as Step) : step;
     });
-    const [hand] = tie(steps.slice(0, 6)).hands;
-    const [, , ahead, , front] = hanging(hand!);
-    expect(placeOf(ahead!, -1)[0]).toBeCloseTo(0.61 * ZONE + W / 2, 2);
-    expect(placeOf(front!, -1)[0]).toBeCloseTo(5.613 + 0.1 * ZONE, 1);
+    const [start, bend, wire, front] = hanging(tie(steps.slice(0, 6)).hands[0]!);
+    expect(placeOf(start!, -1)[0]).toBeCloseTo(0.71 * ZONE - W / 2, 1);
+    expect(placeOf(bend!, -1)[0]).toBeCloseTo(ZONE - W / 2, 1);
+    expect(placeOf(wire!, -1)[0]).toBeCloseTo(0.87 * ZONE - W / 2, 1);
+    expect(placeOf(front!, -1)[0]).toBeCloseTo(5.16 + 0.1 * ZONE, 1);
+    // Where it has a long way to go first it hangs at the end of that too, beside where the next turns begin.
+    const [, , ahead, , over] = hanging(led.hands[0]!);
+    expect([ahead!.kind, over!.kind]).toEqual(["ahead", "rest"]);
+    expect(placeOf(ahead!, -1)[0]).toBeCloseTo(0.51 * ZONE + W / 2, 2);
+    expect(placeOf(over!, -1)[0]).toBeCloseTo(5.162, 2);
   });
 
   it.each([["the nymph", ptn], ["the Red Frances", frances]] as const)("on %s: always a quarter of a turn from the top, on the far side, and down from there, straight but for as little as it has to lean", (_, { hands: [hand] }) => {
@@ -111,13 +125,13 @@ describe("H2 and H3: where the thread hangs", () => {
 
   it("goes on round beside its own last turn, as far out as that, and is let back along it where it ends under the hook", () => {
     const [rest, back] = [HAND.pieces[1]!, HAND.pieces.find(({ step, kind }) => step === 6 && kind === "rest")!];
-    expect(turnsOf(rest)).toBeCloseTo(0.483, 3);
+    expect(turnsOf(rest)).toBeCloseTo(0.383, 3);
     // The base lies on the bare hook, 0.24 mm thick, and so does the rest of its turn: less than half of its width is over the turn before.
     expect(offAxis(placeOf(rest, 0))).toBeCloseTo(0.27, 6);
     for (let k = 0; k < rest.turns.length; k++) expect(Math.abs(offAxis(placeOf(rest, k)) - 0.27)).toBeLessThan(0.005);
     // The turns that tie the rib off end under the hook, over the wire. On the far side they lie beside it, and so does the thread that hangs from them.
     expect(turnsOf(back)).toBeCloseTo(-0.25, 6);
-    expect(offAxis(placeOf(back, 0))).toBeCloseTo(0.785, 3);
+    expect(offAxis(placeOf(back, 0))).toBeCloseTo(0.755, 3);
     expect(offAxis(placeOf(back, -1))).toBeCloseTo(0.65, 2);
     expect(back.laidTo).toBe(HAND.pieces[HAND.pieces.indexOf(back) - 1]!.laidTo);
   });
@@ -203,22 +217,28 @@ describe("H1: one line", () => {
     for (let k = 0; k < reach.turns.length; k++) {
       if (reach.turns[k]! - reach.turns[0]! < 0.3) continue;
       expect(placeOf(reach, k)[0]).toBeCloseTo(placeOf(reach, -1)[0], 6);
-      // The held fibers reach 0.4 mm there, and the thread over them lies on them.
-      if (Math.abs((reach.turns[k]! % 1) - 0.75) < 0.05) expect(offAxis(placeOf(reach, k))).toBeGreaterThan(0.4);
+      // The held fibers reach 0.38 mm there, and the thread over them lies on them.
+      if (Math.abs((reach.turns[k]! % 1) - 0.75) < 0.05) expect(offAxis(placeOf(reach, k))).toBeGreaterThan(0.38);
     }
   });
 });
 
 describe("H5 and H10: a long way", () => {
-  const way = aheadOf(ptn.outcomes, "rib_tiein")!;
+  const way = aheadOf(led.outcomes, "rib_tiein")!;
 
-  it("is laid before the nymph's wire is brought: six open turns, from the bend forward to the lead, and in no other step", () => {
+  it("is laid before a wire is brought that is bound from the lead back, with the thread at the bend: six open turns forward, and in no other step", () => {
     expect(way.totalTurns).toBe(6);
     expect(way.material).toBe(NYMPH_THREAD);
     const { positions, vertexCount } = way.geometry;
     const xs = Array.from({ length: vertexCount }, (_, v) => positions[3 * v]!);
     expect([xs[0]!, xs[vertexCount - 1]!].map((x) => x.toFixed(2))).toEqual(["11.38", "5.99"]);
-    expect(ptn.outcomes.filter((outcome) => outcome.status === "built" && "ahead" in outcome).map(({ step }) => step.id)).toEqual(["rib_tiein"]);
+    const ledIn = ({ outcomes }: typeof led) => outcomes.filter((outcome) => outcome.status === "built" && "ahead" in outcome).map(({ step }) => step.id);
+    // The nymph's rib and the base for its thorax come after in both (below).
+    expect(ledIn(led)).toEqual(["rib_tiein", "rib", "thorax_base"]);
+    // The nymph's thread hangs over the point of the hook then, inside its abdomen, and the turns that bind that start from there. It is taken
+    // ahead of the rib, one turn, and from the turns that tie that off to the bead, where the base for the thorax starts, two.
+    expect(ledIn(ptn)).toEqual(["rib", "thorax_base"]);
+    expect(["rib", "thorax_base"].map((id) => aheadOf(ptn.outcomes, id)!.totalTurns)).toEqual([1, 2]);
   });
 
   it("is made where the next turns start more than an open turn away, and is not where they start nearer", () => {
@@ -233,7 +253,7 @@ describe("H5 and H10: a long way", () => {
 
   it("lies tight on what is there: on the tail's turns at the bend, on the base, and nowhere in either", () => {
     const { positions, sectionCount } = way.geometry;
-    const before = ptn.outcomes[3]!;
+    const before = led.outcomes[3]!;
     if (before.status !== "built" || before.kind !== "tail") throw new Error("the nymph's fourth step is its tail");
     const { over, below } = before.tail;
     let least = Infinity;
@@ -287,6 +307,29 @@ describe("H5 and H10: a long way", () => {
     const far_mm = placeOf(way, 0)[0] - placeOf(way, -1)[0];
     expect(far_mm).toBeGreaterThan(W);
     expect(far_mm).toBeLessThan(OPEN - 0.1);
+  });
+
+  it("is taken out of the way of a rib that is wound over the place the thread hangs at, however short that is, and not of one that ends behind it", () => {
+    const body: Step = { id: "body", op: "fiber_wrap", params: { material: LIBRARY_FIBERS, from: 0.9, to: 0.6, turns: 4, profile: { type: "linear", r0_mm: 0.5, r1_mm: 0.6 } } };
+    const wire: Step = { id: "wire", op: "tie_in", params: { material: "copper_wire_small", station: 0.9, tagTo: 0.6 } };
+    const ribTo = (to: number) => {
+      const { outcomes, hands } = tie([wrap("base", 0.5, 1), wire, body, { id: "rib", op: "rib_helix", params: { material: "copper_wire_small", from: 0.9, to, turns: 4 } }]);
+      const rib = outcomes[3]!;
+      if (rib.status !== "built" || rib.kind !== "rib") throw new Error("the rib is built");
+      const pieces = hands[0]!.pieces.filter(({ step }) => step === 3);
+      return { turns: rib.ahead?.totalTurns, kinds: pieces.map(({ kind }) => kind), hung_mm: placeOf(pieces[0]!, 0)[0], waits_mm: placeOf(pieces[0]!, -1)[0], front_mm: rib.rib.span.from * ZONE };
+    };
+    // Its wire ends 0.2 mm in front of where the thread hangs, and further on: less than an open turn, one, and two.
+    for (const [to, turns] of [[0.56, 1], [0.5, 1], [0.42, 2]] as const) {
+      const { front_mm, hung_mm, waits_mm, ...made } = ribTo(to);
+      expect(made, `to ${to}`).toEqual({ turns, kinds: ["ahead", "reach", "turns", "rest"] });
+      expect(front_mm).toBeLessThan(hung_mm - 0.1);
+      expect(waits_mm).toBeLessThan(front_mm);
+    }
+    // One that ends where the body does goes past behind the thread, which stays where it is.
+    const behind = ribTo(0.6);
+    expect(behind.front_mm).toBeGreaterThan(behind.hung_mm);
+    expect([behind.turns, behind.kinds[0]]).toEqual([undefined, "reach"]);
   });
 
   it("lies on the wire of a coil that nothing covers, and in the grooves between its turns no deeper than the wire lets it", () => {
@@ -472,52 +515,86 @@ describe("H7, H8 and H9: the free thread", () => {
         }
       }
     }
-    expect(held).toEqual({ "nymph_2xl_2xh 14": 4, "nymph_2xl_2xh 16": 3.35, "double_salmon 8": 4, "double_salmon 10": 4, "treble_salmon 12": 3.67, "treble_salmon 14": 3.09 });
+    expect(held).toEqual({ "nymph_2xl_2xh 14": 4, "nymph_2xl_2xh 16": 3.33, "double_salmon 8": 4, "double_salmon 10": 4, "treble_salmon 12": 3.62, "treble_salmon 14": 3.03 });
   });
 
-  it("leans out of the way of the rib's wire, which is laid forward past it, on the tier's side, and would go through it if it hung straight down", () => {
-    const outcome = ptn.outcomes[6]!;
+  it.each([
+    ["leans out of the way of the wire of a rib that is wound the other way round than the thread and comes past on the tier's side, and would be in it if it hung straight down", "counter", 0.48],
+    ["hangs straight down beside the nymph's own rib, whose wire comes down on the far side: no lean of 14 degrees keeps it clear, and the wire goes through it for a moment (a known limit)", "standard", 0.4],
+  ] as const)("%s", (_, direction, to) => {
+    const { outcomes, hands } = tie(NYMPH.steps.map((step): Step => (step.op === "rib_helix" ? { ...step, params: { ...step.params, direction, to } } : step)), hook, NYMPH.seed);
+    const hand = hands[0]!;
+    const outcome = outcomes[6]!;
     if (outcome.status !== "built" || outcome.kind !== "rib") throw new Error("the nymph's seventh step is its rib");
     const { motion } = outcome.rib;
-    const piece = HAND.pieces.findIndex(({ step, kind, run }) => step === 5 && kind === "rest" && run === "tie");
-    const now = freeThreadAt(HAND, { piece, share: 1 });
+    // Where it hangs while the rib is wound: where the abdomen's tie-off left it, or taken ahead of the rib from there.
+    const piece = hand.pieces.findIndex(({ step, kind, run }) => (direction === "counter" ? step === 5 && kind === "rest" && run === "tie" : step === 6 && kind === "ahead"));
+    const now = freeThreadAt(hand, { piece, share: 1 });
+    /** Over how much of the winding the wire is in the way, and how deep. */
+    let inIt = 0;
     const roomOf = (way: Vec3): number => {
       let least = Infinity;
+      inIt = 0;
       for (let k = 0; k <= 600; k++) {
+        const before = least;
+        let here = Infinity;
         const wire = freeWireAt(motion, k / 600, now.at[0], 1);
         for (let p = 1; p < wire.length; p++) {
           for (let share = 0; share <= 1; share += 0.25) {
             const at = [0, 1, 2].map((axis) => wire[p - 1]![axis]! + share * (wire[p]![axis]! - wire[p - 1]![axis]!)) as unknown as Vec3;
-            least = Math.min(least, toPiece(at, now.at, [now.at[0] + 9 * way[0], now.at[1] + 9 * way[1], now.at[2] + 9 * way[2]]) - motion.wire_mm - HAND.radius_mm);
+            here = Math.min(here, toPiece(at, now.at, [now.at[0] + 9 * way[0], now.at[1] + 9 * way[1], now.at[2] + 9 * way[2]]) - motion.wire_mm - hand.radius_mm);
           }
         }
+        least = Math.min(before, here);
+        if (here < 0) inIt++;
       }
       return least;
     };
-    expect(roomOf(now.way)).toBeGreaterThan(0);
-    expect(roomOf([0, -1, 0])).toBeLessThan(0);
+    if (direction === "counter") {
+      expect(now.way[2]).toBeGreaterThan(0.05);
+      expect(roomOf(now.way)).toBeGreaterThan(0);
+      expect(roomOf([0, -1, 0])).toBeLessThan(0);
+    } else {
+      expect(now.way).toEqual([0, -1, 0]);
+      expect(roomOf(now.way)).toBeGreaterThan(-0.05);
+      expect(inIt / 600).toBeLessThan(0.01);
+    }
   });
 
-  it("hangs straight down all the same where the rib is wound right over the place it hangs from: no lean would keep it out of the wire's way there", () => {
+  it("hangs straight down where it is taken out of the way first, as it is where the rib will be wound right over the place it hangs from: the wire does not move until then", () => {
     const wire = (id: string, station: number): Step => ({ id, op: "tie_in", params: { material: "copper_wire_small", station, tagTo: 0.45 } });
     const { outcomes, hands } = tie([wrap("base", 0.4, 1), wire("wire", 0.95), bunchAt("bunch", 0.7), { id: "rib", op: "rib_helix", params: { material: "copper_wire_small", from: 0.95, to: 0.5, turns: 5 } }]);
     expect(outcomes.map(({ status }) => status)).toEqual(Array(4).fill("built"));
     const rest = hands[0]!.pieces.filter(({ step, kind }) => step === 2 && kind === "rest").at(-1)!;
     expect(placeOf(rest, -1)[0]).toBeCloseTo(8, 0);
     expect(rest.leans).toEqual([0, 0]);
+    const ahead = hands[0]!.pieces.find(({ step, kind }) => step === 3 && kind === "ahead")!;
+    expect(placeOf(ahead, -1)[0]).toBeLessThan(0.5 * ZONE);
   });
 
-  it("nor does it lean by more than 14 degrees for a wire: where it would need 22, it hangs straight down", () => {
+  it.each([["counter", 0.56, 4], ["standard", 0.54, 3]] as const)("nor does it lean out of the way of a wire while it waits to be taken there, where the %s rib would come by near enough for that", (direction, to, turns) => {
+    const body: Step = { id: "body", op: "fiber_wrap", params: { material: LIBRARY_FIBERS, from: 0.9, to: 0.6, turns: 4, profile: { type: "linear", r0_mm: 0.5, r1_mm: 0.6 } } };
+    const wire: Step = { id: "wire", op: "tie_in", params: { material: "copper_wire_small", station: 0.9, tagTo: 0.45 } };
+    const { outcomes, hands } = tie([wrap("base", 0.45, 1), wire, body, { id: "rib", op: "rib_helix", params: { material: "copper_wire_small", from: 0.9, to, turns, direction } }]);
+    expect(aheadOf(outcomes, "rib")?.totalTurns).toBe(1);
+    const own = hands[0]!.pieces.filter(({ step, kind }) => (step === 2 && kind === "rest") || (step === 3 && kind === "ahead"));
+    expect(own.map(({ kind, run }) => `${kind} ${run}`)).toEqual(["rest lead", "rest tie", "ahead tie"]);
+    // Leaning would be by 14 degrees for the one and by 9 for the other.
+    for (const { leans } of own) expect(leans).toEqual([0, 0]);
+  });
+
+  it("nor does it lean by more than 14 degrees for a wire: where it would need more, it hangs straight down", () => {
     const ribbed = (station: number) => {
       const wire: Step = { id: "wire", op: "tie_in", params: { material: "copper_wire_small", station: 0.95, tagTo: 0.45 } };
-      const rib: Step = { id: "rib", op: "rib_helix", params: { material: "copper_wire_small", from: 0.95, to: 0.6, turns: 3 } };
+      const rib: Step = { id: "rib", op: "rib_helix", params: { material: "copper_wire_small", from: 0.95, to: 0.6, turns: 3, direction: "counter" } };
       const { outcomes, hands } = tie([wrap("base", 0.4, 1), wire, bunchAt("bunch", station), rib]);
       expect(outcomes.map(({ status }) => status)).toEqual(Array(4).fill("built"));
       return hands[0]!.pieces.filter(({ step, kind }) => step === 2 && kind === "rest").at(-1)!.leans[1];
     };
-    // 0.115 mm further back 10 degrees are enough.
-    expect(ribbed(0.62)).toBeCloseTo(0.183, 2);
-    expect(ribbed(0.61)).toBe(0);
+    // Just in front of the rib 7 degrees are enough. It needs more the further forward it hangs: 12.6 a twentieth of a millimetre on, and over 14 a fiftieth further.
+    expect(ribbed(0.6)).toBeCloseTo(0.118, 2);
+    expect(ribbed(0.596)).toBeCloseTo(0.223, 2);
+    expect(ribbed(0.594)).toBe(0);
   });
 
   it.each([["the nymph", HAND, 0], ["the Red Frances", TUBE, 1]] as const)("on %s never jumps: from one moment to the next it goes half as far when the moments are twice as close, in every piece and from one to the next, but where it is not known how it came", (_, hand, jumps) => {
@@ -552,11 +629,12 @@ describe("H7, H8 and H9: the free thread", () => {
   });
 
   it("H9: gets short before it goes round, and long after it, and is turned down before it is longer than when it is held", () => {
-    for (const { own, share, now } of posesOf(HAND, 60)) {
+    for (const { own, share, now } of [...posesOf(HAND, 60), ...posesOf(led.hands[0]!, 60)]) {
       const made = Math.abs(now.laid % 1 || (share > 0.5 ? 1 : 0));
       if (own.kind === "reach" && made > 0.35 && made < 1) expect(now.long_mm).toBe(AT_HAND_MM);
       if (own.kind === "rest" && now.long_mm > AT_HAND_MM + 1e-9) expect(now.way[1]).toBeLessThan(-0.99);
-      if (own.kind === "ahead" && share > 0.13 && share < 0.87) expect(now.long_mm).toBe(AT_HAND_MM);
+      // The way ahead is two turns or six, and it is long for the first and the last three quarters of one at the most.
+      if (own.kind === "ahead" && Math.min(share, 1 - share) * turnsOf(own) > 0.78) expect(now.long_mm).toBe(AT_HAND_MM);
       // It gets long last of all: while it goes round at all it is a hand's breadth at the most, and 200 mm once it hangs still.
       if (["reach", "rest"].includes(own.kind) && turnsOf(own) !== 0 && share > 0.2 && share < 0.6) expect(now.long_mm, `${own.kind} at ${share}`).toBeLessThan(20);
     }
@@ -622,9 +700,12 @@ describe("what it leaves on the hook", () => {
 
 describe("a thread with every other change to the pattern", () => {
   it("is built again from the first step that differs, with the same way and the same line as from nothing", () => {
-    const changed = NYMPH.steps.map((step): Step => (step.id === "tail" && step.op === "tail_tie_in" ? { ...step, params: { ...step.params, count: 6 } } : step));
-    const without = NYMPH.steps.filter(({ id }) => id !== "tail");
-    const first = stackSteps(NYMPH, hook, materials);
+    const [long, plain] = [{ ...NYMPH, steps: LONG_WAY }, NYMPH.steps];
+    // The nymph's own too, whose short base and tail are turned into those of the other.
+    expect(threadsInHand(restack(stackSteps({ ...NYMPH, steps: plain }, hook, materials), long, hook, materials).steps, hook, materials)).toEqual(led.hands);
+    const changed = LONG_WAY.map((step): Step => (step.id === "tail" && step.op === "tail_tie_in" ? { ...step, params: { ...step.params, count: 6 } } : step));
+    const without = LONG_WAY.filter(({ id }) => id !== "tail");
+    const first = stackSteps(long, hook, materials);
     for (const steps of [changed, without]) {
       const [again, fresh] = [restack(first, { ...NYMPH, steps }, hook, materials), stackSteps({ ...NYMPH, steps }, hook, materials)];
       expect(aheadOf(again.steps, "rib_tiein")!.totalTurns).toBe(6);

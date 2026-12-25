@@ -18,7 +18,14 @@
  * - G1. The bind. BIND_TURNS turns, BIND_PITCH of the thread's widths apart, as
  *   a tail's (bind.ts). It takes at most half of the body's length, so a short
  *   body has fewer, and one with no room for a single turn has no tie-in at
- *   all. On the Pheasant Tail Nymph both bodies have five, 0.87 mm long.
+ *   all. On the Pheasant Tail Nymph the thorax has five, 0.87 mm long.
+ *   A thread that hangs inside the body already is not first taken back to its
+ *   start: the fibers are laid on from there and the bind begins where the
+ *   thread hangs and goes back to the body's start, in as many turns as lie
+ *   that far apart. That is where it hangs a turn from the start at the least,
+ *   and no further than half of the body. The nymph's abdomen is tied in so: its
+ *   thread waits above the hook's point, 1.6 mm in front of the bend, and goes
+ *   back there in ten turns.
  * - G2. How the fibers lie. On the tier's own side, which is where they are held
  *   out of the way of what is tied in on top and under the hook, and where
  *   their free end hangs down until it is taken up. As many lie side by side,
@@ -26,19 +33,23 @@
  *   layers on them. The thread presses them flat: a fiber is half as thick
  *   under it as it is, and thinner still toward its tip. No two feathers' tips
  *   are alike, so each ends up to TIPS_UNEVEN of the bind short of its front
- *   edge. They lie on the armature as it is on that side, without what is tied
- *   in on one side alone (`flank`).
+ *   edge, and no more of a longer bind than of one of BIND_TURNS turns. They
+ *   lie on the armature as it is on that side, without what is tied in on one
+ *   side alone (`flank`).
  * - G3. Where. The bind starts at the body's start. But a body is rounded off
  *   there (front.ts), and has to go over the bind. So the bind is moved into the
  *   body, by as little as keeps all of it within SHOWS_MM of the outline the
- *   body is drawn with, and by half its own length at the most. Where nothing
- *   does, it stays at the start. All of it is every sample of the surface it
- *   raises, the one beside either end of it too.
+ *   body is drawn with, and by half its own length at the most, or half of
+ *   BIND_TURNS turns' where it goes back: there its other end stays where the
+ *   thread hangs. Where nothing does, it stays at the start. All of it is every
+ *   sample of the surface it raises, the one beside either end of it too.
  * - G4. The lead. From the last turn of the bind the thread goes on in open
  *   turns, about OPEN_PITCH of its widths apart, a whole number of them, and
  *   ends with its edge where the body ends. There the body is tied off
- *   (tieoff.ts). G1 and G3 leave it a quarter of the body at the least, so there
- *   is always room for a turn that climbs more than the thread is wide.
+ *   (tieoff.ts). After a bind that went back the lead goes over that first, one
+ *   thickness of the thread higher. G1 and G3 leave it a quarter of the body at
+ *   the least, so there is always room for a turn that climbs more than the
+ *   thread is wide.
  * - G5. The thread is pulled tight, over the held fibers, one by one, and over
  *   what was there: tight.ts has how.
  *
@@ -78,7 +89,7 @@ const WITHIN_DEG = 45;
 const PRESSED = 0.5;
 const PIECES = 6;
 
-/** How far short of the bind's front edge a fiber's tip may end, as a share of the bind (G2). */
+/** How far short of the bind's front edge a fiber's tip may end, as a share of the bind, or of one of BIND_TURNS turns if that is shorter (G2). */
 const TIPS_UNEVEN = 0.35;
 
 /** How far out of the body the bind may show, in millimetres, and in how many steps it is moved into it to find that (G3). */
@@ -120,9 +131,10 @@ export const takesBunch = ({ material, from, to }: { readonly material: string; 
 
 /** How the fibers lie when their bind starts so far into the body: where it is, and how high the fibers and the thread on them are. */
 interface Place {
-  /** The stations of the bind's two ends, the one toward the body's start first. */
+  /** The stations of the bind's two ends, the one toward the body's start first, and how long it is. */
   readonly start: number;
   readonly end: number;
+  readonly bind_mm: number;
   /** How far from the axis the lowest layer's fibers lie, and the angle from one to the next. */
   readonly rest_mm: number;
   readonly step: number;
@@ -138,7 +150,8 @@ interface Place {
  * built, with the thread in hand. `drawnAt` says how far from the axis the
  * body is drawn at a station, rounded off at its start (front.ts), and `band`
  * what it is wound with. The seed is the step's, so a held fiber has the shade
- * it has in the body. Undefined where the body has no tie-in.
+ * it has in the body. `hangs_mm` is where along the zone the thread in hand
+ * hangs, where that is known (G1). Undefined where the body has no tie-in.
  */
 export function holdAt(
   { from, to }: { readonly from: number; readonly to: number },
@@ -149,6 +162,7 @@ export function holdAt(
   seed: number,
   materials: MaterialLibrary,
   thread: string,
+  hangs_mm?: number,
 ): Hold | undefined {
   const material = materialOf(thread, materials);
   if (material?.kind !== "thread") return undefined;
@@ -157,10 +171,17 @@ export function holdAt(
   const zone_mm = geometry.tyingZone.length_mm;
   const last = surface.radii_mm.length - 1;
   const onward = to > from ? 1 : -1;
-  // G1.
-  const bindTurns = Math.min(BIND_TURNS, Math.floor(((Math.abs(to - from) * zone_mm) / 2 / width_mm - 1) / BIND_PITCH));
+  // G1: how long so many turns are, and how many there are in so much.
+  const longOf = (turns: number): number => (turns * BIND_PITCH + 1) * width_mm;
+  const turnsIn = (long_mm: number): number => (long_mm / width_mm - 1) / BIND_PITCH;
+  const half_mm = (Math.abs(to - from) * zone_mm) / 2;
+  // As far into the body as the turn it hangs from, and whether it goes back from there.
+  const hangsIn_mm = hangs_mm === undefined ? 0 : onward * (hangs_mm - from * zone_mm) + width_mm / 2;
+  const goesBack = hangsIn_mm >= longOf(1) && hangsIn_mm <= half_mm;
+  const bindTurns = goesBack ? Math.round(turnsIn(hangsIn_mm)) : Math.min(BIND_TURNS, Math.floor(turnsIn(half_mm)));
   if (!(bindTurns >= 1 && thickness_mm > 0)) return undefined;
-  const bind_mm = (bindTurns * BIND_PITCH + 1) * width_mm;
+  /** What the bind would be if it had no more turns than one that starts at the body's start. */
+  const usual_mm = longOf(Math.min(bindTurns, BIND_TURNS));
   /** The first and the last sample of the surface that something between two stations is read from: beside those between them, the one beside either end. */
   const firstOf = (a: number, b: number): number => sampleAtOrBefore(Math.min(a, b), last);
   const lastOf = (a: number, b: number): number => sampleAtOrAfter(Math.max(a, b), last);
@@ -169,21 +190,23 @@ export function holdAt(
   const pressed_mm = PRESSED * band.radius_mm;
   const placeAt = (into_mm: number): Place => {
     const start = into_mm === 0 ? from : from + (onward * into_mm) / zone_mm;
+    // One that goes back begins where the thread hangs, wherever it ends.
+    const bind_mm = goesBack ? hangsIn_mm - into_mm : longOf(bindTurns);
     const end = start + (onward * bind_mm) / zone_mm;
     const rest_mm = highestBetween(flank, Math.min(start, end), Math.max(start, end));
     const step = sideBySide(2, rest_mm, pressed_mm);
     const each = Math.min(band.count, Math.floor((2 * WITHIN_DEG * DEG_TO_RAD) / step) + 1);
     const layers = Math.ceil(band.count / each);
-    return { start, end, rest_mm, step, each, layers, top_mm: rest_mm + 2 * pressed_mm * layers + thickness_mm };
+    return { start, end, bind_mm, rest_mm, step, each, layers, top_mm: rest_mm + 2 * pressed_mm * layers + (goesBack ? 2 : 1) * thickness_mm };
   };
   // G3.
   const covered = ({ start, end, top_mm }: Place): boolean => {
     for (let i = firstOf(start, end); i <= lastOf(start, end); i++) if (!(Math.max(top_mm, surface.radii_mm[i]! + thickness_mm) <= drawnAt(i / last) + SHOWS_MM)) return false;
     return true;
   };
-  const tried = Array.from({ length: SHIFTS + 1 }, (_, k) => placeAt(((k / SHIFTS) * bind_mm) / 2));
+  const tried = Array.from({ length: SHIFTS + 1 }, (_, k) => placeAt(((k / SHIFTS) * usual_mm) / 2));
   const place = tried.find(covered) ?? tried[0]!;
-  const { start, end, rest_mm, step, each, layers, top_mm } = place;
+  const { start, end, bind_mm, rest_mm, step, each, layers, top_mm } = place;
 
   // Each fiber: how far round it lies, and how far from the axis and how thick it is so much of the way from its tip.
   const lies = Array.from({ length: band.count }, (_, j) => {
@@ -193,6 +216,7 @@ export function holdAt(
   });
   const radiusAt = (share: number): number => band.radius_mm * (FIBER_TIP + (PRESSED - FIBER_TIP) * share);
   const middleAt = (layer: number, radius_mm: number): number => rest_mm + (layer === 0 ? radius_mm : pressed_mm * (2 * layer + 1));
+  const uneven = TIPS_UNEVEN * (goesBack ? usual_mm / bind_mm : 1);
   const held = lies.map(({ layer, angle }, j) => {
     const random = randomFrom(childSeed(seed, j));
     // The first of a fiber's numbers is its shade, as in the body, which draws one more (winding.ts), and its free end the one after that (strand.ts).
@@ -201,7 +225,7 @@ export function holdAt(
     random();
     const [s, c] = sinCos(angle);
     // How long it is, from the edge it leaves the thread at to its tip.
-    return { layer, own, s, c, long_mm: bind_mm * (1 - TIPS_UNEVEN * random()) };
+    return { layer, own, s, c, long_mm: bind_mm * (1 - uneven * random()) };
   });
   const fibers = roomFor(band.count, PIECES + 1);
   held.forEach(({ layer, own, s, c, long_mm }, j) => {
@@ -220,15 +244,16 @@ export function holdAt(
   });
 
   // G4: how the thread's middle goes along the zone, by its turns.
-  const starts_mm = start * zone_mm + (onward * width_mm) / 2;
-  const binds_mm = onward * bindTurns * BIND_PITCH * width_mm;
+  const nearest_mm = start * zone_mm + (onward * width_mm) / 2;
+  const binds_mm = goesBack ? onward * (width_mm - bind_mm) : onward * bindTurns * BIND_PITCH * width_mm;
+  const starts_mm = goesBack ? nearest_mm - binds_mm : nearest_mm;
   const leads_mm = to * zone_mm - (onward * width_mm) / 2 - (starts_mm + binds_mm);
   const leadTurns = Math.max(1, Math.round(Math.abs(leads_mm) / (OPEN_PITCH * width_mm)));
   const totalTurns = bindTurns + leadTurns;
   const alongAt = (gone: number): number => (gone <= bindTurns ? starts_mm + (binds_mm * gone) / bindTurns : starts_mm + binds_mm + (leads_mm * (gone - bindTurns)) / leadTurns);
   const [front, rear] = [Math.min(start, to), Math.max(start, to)];
 
-  // G5: over the fibers, which it goes over one by one.
+  // G5: over the fibers, which it goes over one by one, and on its way on over a bind that went back.
   const way: TightWay = {
     turns: totalTurns,
     quarters: 0,
@@ -236,7 +261,7 @@ export function holdAt(
     front,
     rear,
     widest_mm: Math.max(top_mm, highestBetween(surface, front, rear) + thickness_mm),
-    over: (along_mm, c, s, height_mm) => {
+    over: (along_mm, c, s, height_mm, gone) => {
       // How far from the edge the fibers leave at the thread begins to lie on them, and how much of its way from its tip the thickest of a fiber under it is.
       const from_mm = onward * (along_mm - start * zone_mm) - width_mm / 2;
       if (!(from_mm < bind_mm)) return height_mm;
@@ -249,7 +274,7 @@ export function holdAt(
         const radius_mm = radiusAt(Math.min(1, share));
         most_mm = Math.max(most_mm, circleReach(middleAt(fiber.layer, radius_mm), radius_mm, facing, s * fiber.c - c * fiber.s));
       }
-      return most_mm;
+      return goesBack && gone > bindTurns ? most_mm + thickness_mm : most_mm;
     },
   };
   const laid = layTight(way, found, { width_mm, thickness_mm }, zone_mm, materials);

@@ -61,7 +61,8 @@
  * hex tube's is. They are reported as not built, like an operation without a
  * generator, and not as refused: nothing is wrong with such a step. That is
  * read from the kind of its material and from the surface (tail.ts,
- * tailWaits).
+ * tailWaits). One that is bound along the armature is told where the thread in
+ * hand hangs, for its turns go on from there (tail.ts, T8).
  *
  * A tie_in of fibers is treated in all of that as a tail is, and so is one of
  * wire, which has a generator and a kind of outcome of its own (wiretie.ts). A
@@ -173,13 +174,15 @@
  * and the runner keeps where (`hangs`). Where a step's first turn begins more than
  * one open turn from there, a tier takes the thread there first, in open turns.
  * Those are laid here, on what the step before left on every side of the hook, and
- * are on the step's outcome, as `ahead` (inhand.ts, wayAhead). On the Pheasant Tail
- * Nymph that is one step, the tie-in of the rib's wire: six turns from the bend
- * forward to the lead. The step itself is built as it is without them: its turns
- * are pulled flat over them, as the first thread's are over its loose end. Over a
- * step that is not built or refused nobody knows where the thread goes, so no way
- * is laid from before it to after it. All else about the thread between the steps
- * follows from their outcomes (inhand.ts, threadsInHand).
+ * are on the step's outcome, as `ahead` (inhand.ts, wayAhead). Before a rib they are
+ * laid however short the way is, where the thread hangs in what the rib goes over. On
+ * the Pheasant Tail Nymph that is two steps: the rib, with one turn to where it is
+ * tied down, and the base for the thorax, with two from there to the bead. The step
+ * itself is built as it is without them: its turns are pulled flat over them, as the
+ * first thread's are over its loose end. Over a step that is not built or refused
+ * nobody knows where the thread goes, so no way is laid from before it to after it.
+ * All else about the thread between the steps follows from their outcomes (inhand.ts,
+ * threadsInHand).
  *
  * The first thread of a pattern is started over its own loose end. That is made
  * beside the wrap, as `start` on its outcome, and nothing is built on it
@@ -304,7 +307,7 @@ import { pressedByTurns, whipFinish, whipPlace, type WhipFinishResult } from "./
 import { isHeldBy, legsUnder_mm, pressedUnder, WING_DONE, wingCase, type WingCaseResult } from "./wingcase";
 import { wireWrap, type WireWrapParams, type WireWrapResult } from "./wire";
 import { wireTieIn, wireTieInHold, wireTieInWaits, type WireTieInResult } from "./wiretie";
-import { threadWrap, type ThreadWrapResult } from "./wrap";
+import { surfaceAfterThread, threadWrap, type ThreadWrapResult } from "./wrap";
 import { written } from "./written";
 
 /**
@@ -630,23 +633,26 @@ type Lies = Parameters<typeof drawnOver>[4];
 
 /**
  * Turns of thread that go all the way round, from one station to another, over
- * whatever is there, and what they leave. `wind` winds them level on a surface.
+ * whatever is there, and what they leave. `wind` winds them level on a surface,
+ * and `after` says how high that is then.
  * Where the end of a rib is under the hook they are wound on the surface as it is
  * on top, and drawn out over that (ridge.ts). `lies` says how they lie, `feet`
  * whether their cross-sections have walls, and `thick_mm` how thick all of them
  * are.
  */
-function woundRound<Wrap extends ThreadWrapResult>(tied: Tied, a: number, b: number, geometry: ArmatureGeometry, wind: (on: RadiusProfile) => Wrap, feet: 0 | 1, thick_mm: number, lies: (wrap: Wrap) => Lies): { readonly wrap: Wrap; readonly left: Partial<Left> } {
+function woundRound<Wrap extends ThreadWrapResult>(tied: Tied, a: number, b: number, geometry: ArmatureGeometry, wind: (on: RadiusProfile) => Wrap, after: (on: RadiusProfile) => RadiusProfile, feet: 0 | 1, thick_mm: number, lies: (wrap: Wrap) => Lies): { readonly wrap: Wrap; readonly left: Partial<Left> } {
   const { surface, below, top, core, ridge_mm } = tied;
-  const level = wind(surface);
-  const left = { ...goneRound(tied, level.over), below: undersideAfter(below, surface, level.over) };
+  const leaves = (over: RadiusProfile): Partial<Left> => ({ ...goneRound(tied, over), below: undersideAfter(below, surface, over) });
   const under = underHook(tied);
   const last = surface.radii_mm.length - 1;
   const [first, end] = [sampleAtOrBefore(Math.min(a, b), last), sampleAtOrAfter(Math.max(a, b), last)];
-  if (!(ridge_mm > 0 && under.heights.radii_mm.some((height_mm, i) => height_mm > 0 && i >= first && i <= end))) return { wrap: level, left };
-  const onTop = wind(top);
-  const wrap = { ...onTop, geometry: drawnOver(onTop.geometry, feet, geometry.tyingZone.length_mm, under, lies(onTop)), over: level.over };
-  return { wrap, left: { ...left, top: onTop.over, core: roundAfter(core, top, onTop.over), ridge_mm: ridge_mm + thickens(wrap, thick_mm, highestIn(under)) } };
+  if (!(ridge_mm > 0 && under.heights.radii_mm.some((height_mm, i) => height_mm > 0 && i >= first && i <= end))) {
+    const wrap = wind(surface);
+    return { wrap, left: leaves(wrap.over) };
+  }
+  const [onTop, over] = [wind(top), after(surface)];
+  const wrap = { ...onTop, geometry: drawnOver(onTop.geometry, feet, geometry.tyingZone.length_mm, under, lies(onTop)), over };
+  return { wrap, left: { ...leaves(over), top: onTop.over, core: roundAfter(core, top, onTop.over), ridge_mm: ridge_mm + thickens(wrap, thick_mm, highestIn(under)) } };
 }
 
 /** How thick and how wide the thread in hand is, or 0 without one. */
@@ -687,12 +693,13 @@ function boundOnTop(tied: Tied, on: RadiusProfile, bunch: Pick<TailResult, "over
   return { ...left, surface: withWire(left.surface), below: withWire(left.below), ridge_mm: ridge_mm > 0 ? ridge_mm + thickens(bunch.wrap, thick_mm, highestIn(underHook(tied))) : 0 };
 }
 
-/** What a wire that is tied in under the hook leaves of it. Its turns go round, and where the wire is not they are one thickness of the thread. */
-function boundBelow(tied: Tied, { over }: WireTieInResult, materials: MaterialLibrary): Pick<Left, "surface" | "below" | "top" | "core"> {
+/** What a wire that is tied in under the hook leaves of it. Its turns go round, and where the wire is not they are one thickness of the thread, or two as far as a thread comes back over itself that is left at `threadTo`. */
+function boundBelow(tied: Tied, { over }: WireTieInResult, threadTo: number | undefined, materials: MaterialLibrary): Pick<Left, "surface" | "below" | "top" | "core"> {
   const { surface, top, core } = tied;
-  const [thick_mm] = threadOf(tied, materials);
+  const [once_mm] = threadOf(tied, materials);
+  const twiceTo = threadTo === undefined ? -1 : sampleAtOrAfter(threadTo, over.radii_mm.length - 1);
   const raised = (without: RadiusProfile): RadiusProfile => {
-    const pick = (of: "radii_mm" | "cornerRadii_mm"): Float64Array => without[of].map((value, i) => (over.radii_mm[i]! > surface.radii_mm[i]! ? Math.min(over[of][i]!, value + thick_mm) : value));
+    const pick = (of: "radii_mm" | "cornerRadii_mm"): Float64Array => without[of].map((value, i) => (over.radii_mm[i]! > surface.radii_mm[i]! ? Math.min(over[of][i]!, value + (i <= twiceTo ? 2 : 1) * once_mm) : value));
     return { radii_mm: pick("radii_mm"), cornerRadii_mm: pick("cornerRadii_mm") };
   };
   return { surface: over, below: over, top: raised(top), core: raised(core) };
@@ -794,7 +801,7 @@ function wrapThread(step: StepOf<"thread_wrap">, tied: Tied, seed: number, geome
   };
   let wound: ReturnType<typeof woundRound<ThreadWrapResult>>;
   try {
-    wound = woundRound(tied, params.from, params.to, geometry, (on) => threadWrap(params, geometry, on, seed, materials), 0, layers * thick_mm, lies);
+    wound = woundRound(tied, params.from, params.to, geometry, (on) => threadWrap(params, geometry, on, seed, materials), (on) => surfaceAfterThread(params, geometry, on, materials), 0, layers * thick_mm, lies);
   } catch (error) {
     return refusal(step, reasonOf(error), seated);
   }
@@ -808,13 +815,13 @@ function wrapThread(step: StepOf<"thread_wrap">, tied: Tied, seed: number, geome
 }
 
 function tieInTail(step: StepOf<"tail_tie_in">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
-  const { surface, keepOuts, thread } = tied;
+  const { surface, keepOuts, thread, hangs } = tied;
   if (tailWaits(step.params, geometry, surface, materials, thread)) return notBuilt(step);
   let tail: TailResult;
   try {
     const underBead = heldClear(tailBind(step.params, geometry, materials, thread), keepOuts);
     if (underBead !== undefined) throw new Error(underBead);
-    tail = tailTieIn(step.params, geometry, surface, seed, materials, thread);
+    tail = tailTieIn(step.params, geometry, surface, seed, materials, thread, hangs?.along_mm);
   } catch (error) {
     return refusal(step, reasonOf(error));
   }
@@ -828,11 +835,11 @@ function tieInWire(step: StepOf<"tie_in">, tied: Tied, seed: number, geometry: A
   try {
     const underBead = heldClear(wireTieInHold(step.params, geometry, materials, thread), keepOuts, step.params.pointing === "front" ? "from" : "to");
     if (underBead !== undefined) throw new Error(underBead);
-    wire = wireTieIn(step.params, geometry, surface, below, seed, materials, thread);
+    wire = wireTieIn(step.params, geometry, surface, below, seed, materials, thread, foundBy(tied));
   } catch (error) {
     return refusal(step, reasonOf(error));
   }
-  return { outcome: { status: "built", kind: "wire_tie_in", step, tieIn: wire }, ...boundBelow(tied, wire, materials) };
+  return { outcome: { status: "built", kind: "wire_tie_in", step, tieIn: wire }, ...boundBelow(tied, wire, step.params.threadTo, materials) };
 }
 
 function tieInFibers(step: StepOf<"tie_in">, tied: Tied, seed: number, geometry: ArmatureGeometry, materials: MaterialLibrary): Made {
@@ -941,7 +948,7 @@ function windBody(step: StepOf<"fiber_wrap"> | StepOf<"herl_wrap">, tied: Tied, 
     thread === undefined || takes >= 0
       ? undefined
       : (outlineAt, band) => {
-          hold = holdAt(params, geometry, foundBy(tied), drawnStart(params, geometry, surface, outlineAt), band, seed, materials, thread);
+          hold = holdAt(params, geometry, foundBy(tied), drawnStart(params, geometry, surface, outlineAt), band, seed, materials, thread, tied.hangs?.along_mm);
           return hold?.wrap.over ?? surface;
         };
   let shell: ShellResult;
@@ -1012,7 +1019,8 @@ function finishWithWhip(step: StepOf<"whip_finish">, tied: Tied, seed: number, g
     const held = steps[holds];
     const legs_mm = held?.status === "built" && held.kind === "wing_case" ? legsUnder_mm(held.wingCase) : 0;
     const material = materialOf(step.params.material ?? thread ?? "", materials);
-    wound = woundRound(tied, place.from, place.to, geometry, (on) => whipFinish(step.params, geometry, on, seed, materials, thread, place, legs_mm), 1, material?.kind === "thread" ? material.thickness_mm : 0, ({ level_mm }) => () => ({ inner_mm: level_mm + legs_mm, thread_mm: 0 }));
+    const wind = (on: RadiusProfile): WhipFinishResult => whipFinish(step.params, geometry, on, seed, materials, thread, place, legs_mm);
+    wound = woundRound(tied, place.from, place.to, geometry, wind, (on) => wind(on).over, 1, material?.kind === "thread" ? material.thickness_mm : 0, ({ level_mm }) => () => ({ inner_mm: level_mm + legs_mm, thread_mm: 0 }));
   } catch (error) {
     return refusal(step, reasonOf(error));
   }

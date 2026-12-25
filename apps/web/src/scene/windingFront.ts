@@ -56,19 +56,22 @@
  * tied in under a body inside its rounded start.
  *
  * In numbers, all in turns: a place is `share * turns` along the body, with
- * `share` its `u`, and goes round `round` of a turn from the top, the standard
- * way. The band begins `begins` of a turn from the top. When it has gone round
+ * `share` its `u`, and is `round` of a turn from the top, the way round the band
+ * goes: the thread's way, or its mirror where the body is wound the other way
+ * (`sense`). The band begins `begins` of a turn from the top. When it has gone round
  * `wound` times, it passed that place's side of the armature `gone` =
  * fract(wound + begins - round) of a turn ago. The body's edge is then at
  * wound + settled - gone - 1 + smoothstep(0, BAND_END, gone) on that side, with
  * `settled` how far it has moved up by itself. Just ahead of the band's end
  * that is a turn behind it, and just behind it too, so the edge has no break.
+ * A place is as many turns along as the band goes round to get there, which is
+ * its share of them where the band goes at one pace (pace.ts of the geometry).
  *
  * The lines run in the vertex shader, on every vertex, and leadOf is the same
  * sum written out here, for the tests and for whoever asks how far the body is
  * on. They are added to three.js's own shaders as the reveal is (reveal.ts).
  */
-import { BAND_END, ENDS, RISES_BESIDE, TIERS_SIDE } from "@hnyta/geometry";
+import { alongAt, BAND_END, ENDS, EVEN_PACE, goneAt, RISES_BESIDE, TIERS_SIDE, type BandPace } from "@hnyta/geometry";
 import { insertLines, REVEAL_CHUNKS, type RevealUniform, type Shaders } from "./reveal";
 
 /** Over how much of the body's length it comes up to its full thickness behind its edge, in turns of it. */
@@ -90,7 +93,7 @@ export type Tied = readonly [begins: number, settled: number, flat: number];
 /** A body without any. */
 export const UNTIED: Tied = [0, 0, 0];
 
-/** Where the band begins of a body whose free end is shown: on the tier's side, less than half a turn from the top. */
+/** Where the band begins of a body whose free end is shown: on the tier's side, less than half a turn from the top. For one that goes round the other way that is as far to the other side of the top, counted its way. */
 export const BEGINS = TIERS_SIDE - 1;
 
 /** How far the last edge has moved up by itself once so much of what closes it is done, from 0 to 1: over the first half of it, and in the end as far as closes the body and brings it to its full thickness all round. */
@@ -104,11 +107,11 @@ const smoothstep = (from: number, to: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** How far the body's edge is past a place, in turns: less than 0 where the body is not on yet. `share` is the place's `u`, and `round` how far round it is from the top, in turns. */
-export function leadOf(wound: number, turns: number, share: number, round: number, [begins, settled]: Tied = UNTIED): number {
+/** How far the body's edge is past a place, in turns: less than 0 where the body is not on yet. `share` is the place's `u`, and `round` how far round it is from the top, in turns, the way the band goes. */
+export function leadOf(wound: number, turns: number, share: number, round: number, [begins, settled]: Tied = UNTIED, pace: BandPace = EVEN_PACE): number {
   const since = wound + begins - round;
   const gone = since - Math.floor(since);
-  return wound + settled - gone - 1 + smoothstep(0, BAND_END, gone) - share * turns;
+  return wound + settled - gone - 1 + smoothstep(0, BAND_END, gone) - goneAt(pace, share * turns);
 }
 
 /** Where a body comes down at one of its ends: on the armature so far past the end, in millimetres along it and less than 0 toward its front, and so far from its axis. */
@@ -148,7 +151,7 @@ export function restAt(turns: number, share: number, under_mm: number, [first, l
 }
 
 /** How far up from its edge the body has come at a place, 0 to 1. */
-export const upAt = (wound: number, turns: number, share: number, round: number, tied: Tied = UNTIED): number => smoothstep(0, NOSE, leadOf(wound, turns, share, round, tied));
+export const upAt = (wound: number, turns: number, share: number, round: number, tied: Tied = UNTIED, pace: BandPace = EVEN_PACE): number => smoothstep(0, NOSE, leadOf(wound, turns, share, round, tied, pace));
 
 /** How much of its thickness the finished body has at a place, 0 to 1: less than all of it near its two ends alone, which are rounded off, and none where the last one is flat. */
 export function roundedAt(turns: number, share: number, flat = 0): number {
@@ -157,7 +160,7 @@ export function roundedAt(turns: number, share: number, flat = 0): number {
 }
 
 /** How much of its thickness the body has at a place, 0 to 1. */
-export const thickAt = (wound: number, turns: number, share: number, round: number, tied: Tied = UNTIED): number => upAt(wound, turns, share, round, tied) * roundedAt(turns, share, tied[2]);
+export const thickAt = (wound: number, turns: number, share: number, round: number, tied: Tied = UNTIED, pace: BandPace = EVEN_PACE): number => upAt(wound, turns, share, round, tied, pace) * roundedAt(turns, share, tied[2]);
 
 /**
  * How far from the axis a place of the body is, as a share of where it is when
@@ -165,34 +168,40 @@ export const thickAt = (wound: number, turns: number, share: number, round: numb
  * the core, `core_mm`, and it comes up from there to its place in the finished
  * body, which lies over `under_mm`, the highest of what is under it.
  */
-export function outAt(wound: number, turns: number, share: number, round: number, off_mm: number, under_mm: number, core_mm: number, ends: BodyEnds, tied: Tied = UNTIED): number {
+export function outAt(wound: number, turns: number, share: number, round: number, off_mm: number, under_mm: number, core_mm: number, ends: BodyEnds, tied: Tied = UNTIED, pace: BandPace = EVEN_PACE): number {
   const flat = tied[2];
   const mix = (from: number, to: number, by: number) => from + (to - from) * by;
   const done = mix(Math.min(1, restAt(turns, share, under_mm, ends, flat).radius_mm / off_mm), 1, roundedAt(turns, share, flat));
-  return mix(Math.min(done, restAt(turns, share, core_mm, ends, flat).radius_mm / off_mm), done, upAt(wound, turns, share, round, tied));
+  return mix(Math.min(done, restAt(turns, share, core_mm, ends, flat).radius_mm / off_mm), done, upAt(wound, turns, share, round, tied, pace));
 }
 
 /** How much of the body is on all the way round, as a share of its length, once its edge has moved up by itself by `settled`. */
-export const coveredAt = (wound: number, turns: number, settled = 0): number => Math.min(1, Math.max(0, (wound + settled - 1) / turns));
+export const coveredAt = (wound: number, turns: number, settled = 0, pace: BandPace = EVEN_PACE): number => Math.min(1, Math.max(0, alongAt(pace, wound + settled - 1) / turns));
 
 /** How much of the body has anything on it, as a share of its length. When its edge begins to move up by itself, that is all of it. */
-export const reachedAt = (wound: number, turns: number): number => Math.min(1, Math.max(0, wound / turns));
+export const reachedAt = (wound: number, turns: number, pace: BandPace = EVEN_PACE): number => Math.min(1, Math.max(0, alongAt(pace, wound) / turns));
 
 /** What the front's lines read, bound to the material they are added to. */
 export interface FrontUniforms {
   /** woundAt's, or how many turns are on of a body with its free end. */
   readonly wound: RevealUniform;
   readonly turns: RevealUniform;
+  /** How the band goes along the body, BandPace's four numbers in their order. */
+  readonly pace: { readonly value: readonly [number, number, number, number] };
+  /** 1 where the band goes round the thread's way, and -1 where it goes the other. */
+  readonly sense: RevealUniform;
   /** Tied, its three numbers in that order. */
   readonly tied: { value: Tied };
   /** The two ends, each with its `past_mm` and its `radius_mm`. */
   readonly ends: { readonly value: readonly [number, number, number, number] };
 }
 
-/** The front's uniforms for a body of so many turns, before anything of it is on. */
-export const frontOf = (turns: number, [first, last]: BodyEnds): FrontUniforms => ({
+/** The front's uniforms for a body of so many turns that goes round in this sense, before anything of it is on. */
+export const frontOf = (turns: number, sense: 1 | -1, [first, last]: BodyEnds, { starts, slow, risen, pace }: BandPace = EVEN_PACE): FrontUniforms => ({
   wound: { value: 0 },
   turns: { value: turns },
+  pace: { value: [starts, slow, risen, pace] },
+  sense: { value: sense },
   tied: { value: UNTIED },
   ends: { value: [first.past_mm, first.radius_mm, last.past_mm, last.radius_mm] },
 });
@@ -213,12 +222,20 @@ attribute float under_mm;
 attribute float core_mm;
 uniform float wound;
 uniform float turns;
+uniform vec4 pace;
+uniform float sense;
 uniform vec3 tied;
 uniform vec4 ends;
 varying float vLead;
+float goneAt(float along) {
+	float past = max(0.0, along - pace.x * pace.y);
+	float faster = (pace.w - pace.x) / (pace.z - pace.y);
+	float up = min(pace.z - pace.y, 2.0 * past / (pace.x + sqrt(pace.x * pace.x + 2.0 * faster * past)));
+	return min(along / pace.x, pace.y) + up + (past - up * (pace.x + 0.5 * faster * up)) / pace.w;
+}
 float leadOf(vec3 at, float share) {
-	float gone = fract(wound + tied.x - atan(at.z, at.y) * RECIPROCAL_PI2);
-	return wound + tied.y - gone - 1.0 + smoothstep(0.0, ${glsl(BAND_END)}, gone) - share * turns;
+	float gone = fract(wound + tied.x - sense * atan(at.z, at.y) * RECIPROCAL_PI2);
+	return wound + tied.y - gone - 1.0 + smoothstep(0.0, ${glsl(BAND_END)}, gone) - goneAt(share * turns);
 }
 vec2 nearEnds(float share) {
 	return clamp(1.0 - (vec2(share, 1.0 - share) * turns - vec2(0.0, tied.z)) / ${glsl(ENDS)}, 0.0, 1.0);

@@ -25,20 +25,21 @@
  *   turns are as many as that takes at the same distance. Where the end of a
  *   wire is bound under the hook there, the turns go over that and over the
  *   thread that is round it, and run straight from there to what is beside it
- *   (bind.ts, overWire). On the nymph that is the end of the rib.
+ *   (bind.ts, overWire).
  * - B3. The edge. What is past the station may be higher than what is under
- *   the bind. On the nymph it is: the bind lies on the turns that tie the
- *   abdomen off, at 0.69 mm, and the abdomen and its rib reach 0.74. The
+ *   the bind, as where a bunch is tied in right in front of a thicker body. The
  *   fibers go up to that edge at 45 degrees and leave over it, so the bind
- *   ends as far from the station as the edge is higher than the bind. On the
- *   nymph it lies from 5.06 to 5.93 mm along the zone, and the station is at
- *   5.98. The front of it is past those turns, 0.07 mm clear of the lead, for a
- *   bind is level. On a level surface it ends at the station.
+ *   ends as far from the station as the edge is higher than the bind. Where it
+ *   is not higher the bind ends at the station. So it does on the nymph: it lies
+ *   on the rear end of the base for the thorax, at 0.84 mm from the axis, from
+ *   5.11 to 5.98 mm along the zone, and the station is at 5.98. The surface it
+ *   leaves has the thread's height one sample further, so in the picture of that
+ *   surface the fibers come out from 0.085 mm under it, over 0.06 mm.
  * - B4. How many. A step that does not say has DEFAULT_TIE_IN_COUNT fibers.
  * - B5. How long. The schema has no length for a tie_in, and the step does not
  *   know what will be made of it. So a fiber is as long as the middle of the
  *   material's `fiberLength_mm`, butt and all, or up to TIE_IN_VARIES less,
- *   and the longest is exactly that. On the nymph that is 12 mm, of which 10.5
+ *   and the longest is exactly that. On the nymph that is 12 mm, of which 10.6
  *   to 11.1 stand free. Whoever uses the bunch trims it.
  * - B6. The free fibers. They leave flat and side by side, and bend up over
  *   the first BEND_UP_MM until they rise as RISES_DEG says, and less toward

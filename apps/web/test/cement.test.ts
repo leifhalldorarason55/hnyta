@@ -40,7 +40,7 @@ const attributeOf = (made: ReturnType<typeof makeCement>, name: string) => made.
 describe("the head cement of the nymph", () => {
   it("is its last layer, with the finish the library gives the cement", () => {
     expect(layer.kind).toBe("cement");
-    expect(layer.step).toBe(11);
+    expect(layer.step).toBe(12);
     expect(materialsJson.materials.head_cement_clear).toMatchObject({ kind: "cement", ...layer.finish });
     expect(makeCement(layer).mesh.material).toMatchObject({ metalness: 0, roughness: layer.finish.roughness });
   });
@@ -158,13 +158,13 @@ describe("the head cement of the nymph", () => {
 
   it("goes on by its own two moves on the timeline, over a fly that is finished", () => {
     const drawn = playLayers(layers, timeline, null)[layers.indexOf(layer)]!;
-    const part = timeline.parts[11]!;
-    expect(drawn.part).toBe(11);
+    const part = timeline.parts[12]!;
+    expect(drawn.part).toBe(12);
     expect(drawn.laterParts).toEqual([]);
     expect(part.stretches.map(({ move }) => move)).toEqual(["touch", "spread"]);
     const reveals = revealAt(timeline, (part.start_s + 0.4) / timeline.total_s);
-    expect(reveals.slice(0, 11).every((reveal) => Object.values(reveal).every((share) => share === 1))).toBe(true);
-    expect(reveals[11]).toEqual({ touch: expect.closeTo(0.5, 9), spread: 0 });
+    expect(reveals.slice(0, 12).every((reveal) => Object.values(reveal).every((share) => share === 1))).toBe(true);
+    expect(reveals[12]).toEqual({ touch: expect.closeTo(0.5, 9), spread: 0 });
   });
 });
 

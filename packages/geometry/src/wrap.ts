@@ -518,10 +518,19 @@ function holdingBoth(thread: Section, own: Section): [radius: number, corner: nu
 /**
  * How deep the straight segment between two points goes inside a rounded
  * hexagon, at its deepest; 0 or less if it stays outside. Depth inside is the
- * rounding less the distance to the sharp hexagon, which is concave along a
- * segment, so a golden-section search finds its greatest value.
+ * rounding less the distance to the sharp hexagon. On a round surface that is
+ * the axis, so the segment is deepest where it comes nearest to it. Else the
+ * depth is concave along a segment, so a golden-section search finds its
+ * greatest value.
  */
-function deepestOf(from: Pair, to: Pair, shape: Shape): number {
+export function deepestOf(from: Pair, to: Pair, shape: Shape): number {
+  if (shape.sharp === 0) {
+    const [dn, db] = [to[0] - from[0], to[1] - from[1]];
+    const long2 = dn * dn + db * db;
+    const s = long2 === 0 ? 0 : Math.max(0, Math.min(1, -(from[0] * dn + from[1] * db) / long2));
+    const [n, b] = [from[0] + dn * s, from[1] + db * s];
+    return shape.round - Math.sqrt(n * n + b * b);
+  }
   const depth = (s: number): number => shape.round - fromSharp(from[0] + (to[0] - from[0]) * s, from[1] + (to[1] - from[1]) * s, shape.sharp);
   const golden = (Math.sqrt(5) - 1) / 2;
   let lo = 0;
@@ -548,22 +557,30 @@ function deepestOf(from: Pair, to: Pair, shape: Shape): number {
   return Math.max(depth(0), depth(1), d1, d2);
 }
 
-/**
- * Lays thread on the armature: the ribbon and the surface after it.
- *
- * This is the operation contract of docs/ARCHITECTURE.md, section 4, with the
- * materials library as a last argument, where the step's thread is looked up
- * by its id. `under` is the surface before the step: for the first step on an
- * armature, `bareRadiusProfile(geometry)`.
- */
-export function threadWrap(
-  params: ThreadWrapParams,
-  geometry: ArmatureGeometry,
-  under: RadiusProfile,
-  seed: number,
-  materials: MaterialLibrary,
-): ThreadWrapResult {
-  void seed;
+/** What a thread_wrap's parameters come to on a surface, once they are checked. */
+interface Plan {
+  readonly id: string;
+  readonly width: number;
+  readonly thickness: number;
+  readonly layers: number;
+  readonly pitch: number;
+  /** The turns of one pass, and all the turns of the step. */
+  readonly turns: number;
+  readonly totalTurns: number;
+  /** The most a segment between two places of the grid moves along the axis. */
+  readonly segmentAdvance_mm: number;
+  /** The lower and the higher of its two stations. */
+  readonly lowest: number;
+  readonly highest: number;
+  /** The step's shape. */
+  readonly base: Shape;
+}
+
+/** The step's shape moved out: what a pass so far out lies on the outside of. */
+const sheetOf = (base: Shape, out_mm: number): Shape => ({ sharp: base.sharp, round: base.round + out_mm });
+
+/** Checks a thread_wrap against the surface it is laid on, and works out what it comes to. */
+function planOf(params: ThreadWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, materials: MaterialLibrary): Plan {
   const id = params.material;
   const material = materialNamed(id, materials);
   if (material.kind !== "thread") throw new Error(`thread_wrap lays thread, but ${shown(id)} is a material of kind ${shown(material.kind)}`);
@@ -597,10 +614,48 @@ export function threadWrap(
 
   if (turns < 1) throw new Error(`each pass would make ${figure(turns)} turns; a thread_wrap makes at least one, so use a smaller pitch or more turns`);
 
-  const half = width / 2;
+  const lowest = Math.min(params.from, params.to);
+  const highest = Math.max(params.from, params.to);
+  // The step's shape: the surface that holds all of under between from and to. Pass k's sheet is that, out by k + 1 thicknesses.
+  // Where its flats are all but gone, the circle through its corners, so no two places round it crowd together.
+  const holding = restingOn(under, lowest, highest);
+  const base: Shape = holding.sharp < 2 * MIN_STEP_MM ? { sharp: 0, round: holding.sharp + holding.round } : holding;
   // No piece of the perimeter is longer than a sixth of it, so a segment between two places moves along the axis by at most
   // a sixth of the pitch. Where a pass's start or end takes a place, its segment is longer by up to MIN_STEP_MM of the perimeter.
-  const segmentAdvance_mm = pitch / 6;
+  return { id, width, thickness, layers, pitch, turns, totalTurns, segmentAdvance_mm: pitch / 6, lowest, highest, base };
+}
+
+/** The surface after a thread_wrap, as threadWrap gives it, for whoever needs that and not the thread itself. */
+export function surfaceAfterThread(params: ThreadWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, materials: MaterialLibrary): RadiusProfile {
+  return after(planOf(params, geometry, under, materials), geometry, under);
+}
+
+function after({ width, thickness, layers, pitch, segmentAdvance_mm, lowest, highest, base }: Plan, geometry: ArmatureGeometry, under: RadiusProfile): RadiusProfile {
+  // The most a segment moves along the axis: a sixth of the pitch, and the margin a pass's end may add on the innermost sheet.
+  const longestAdvance_mm = segmentAdvance_mm + (pitch * MIN_STEP_MM) / perimeter(sheetOf(base, thickness));
+  return raise(under, lowest, highest, (layers * width + segmentAdvance_mm + longestAdvance_mm) / geometry.tyingZone.length_mm, layers * thickness);
+}
+
+/**
+ * Lays thread on the armature: the ribbon and the surface after it.
+ *
+ * This is the operation contract of docs/ARCHITECTURE.md, section 4, with the
+ * materials library as a last argument, where the step's thread is looked up
+ * by its id. `under` is the surface before the step: for the first step on an
+ * armature, `bareRadiusProfile(geometry)`.
+ */
+export function threadWrap(
+  params: ThreadWrapParams,
+  geometry: ArmatureGeometry,
+  under: RadiusProfile,
+  seed: number,
+  materials: MaterialLibrary,
+): ThreadWrapResult {
+  void seed;
+  const plan = planOf(params, geometry, under, materials);
+  const { id, width, thickness, layers, turns, totalTurns, segmentAdvance_mm, lowest, highest, base } = plan;
+  const zone_mm = geometry.tyingZone.length_mm;
+  const half = width / 2;
   /**
    * How far either side of its middle a cross-section of pass k looks for
    * what it rests on. Pass 0 looks under its own width. Each pass after it
@@ -610,15 +665,9 @@ export function threadWrap(
    * looks past `from` or `to`: no thread lies there.
    */
   const reach_mm = (k: number): number => (2 * k + 1) * half + segmentAdvance_mm;
-  const lowest = Math.min(params.from, params.to);
-  const highest = Math.max(params.from, params.to);
   const within = (station: number): number => Math.min(highest, Math.max(lowest, station));
   const restAt = (along_mm: number, reach: number): Shape => restingOn(under, within((along_mm - reach) / zone_mm), within((along_mm + reach) / zone_mm));
-  // The step's shape: the surface that holds all of under between from and to. Pass k's sheet is that, out by k + 1 thicknesses.
-  // Where its flats are all but gone, the circle through its corners, so no two places round it crowd together.
-  const holding = restingOn(under, lowest, highest);
-  const base: Shape = holding.sharp < 2 * MIN_STEP_MM ? { sharp: 0, round: holding.sharp + holding.round } : holding;
-  const sheet = (out_mm: number): Shape => ({ sharp: base.sharp, round: base.round + out_mm });
+  const sheet = (out_mm: number): Shape => sheetOf(base, out_mm);
 
   // Where each pass ends: the first starts on top, and each turn between passes ends where it started.
   const top: Place = { piece: 0, along: 0 };
@@ -809,8 +858,6 @@ export function threadWrap(
   }
 
   const segmentCount = sectionCount - 1;
-  // The most a segment moves along the axis: a sixth of the pitch, and the margin a pass's end may add on the innermost sheet.
-  const longestAdvance_mm = segmentAdvance_mm + (pitch * MIN_STEP_MM) / perimeter(sheet(thickness));
   const indices = new Uint32Array(6 * segmentCount);
   for (let s = 0; s < segmentCount; s++) {
     // The front and rear edges of this section and the next, counter-clockwise seen from outside.
@@ -824,7 +871,7 @@ export function threadWrap(
     geometry: { vertexCount: 2 * sectionCount, positions, normals, u, indices, sectionCount, segmentCount },
     material: id,
     totalTurns,
-    over: raise(under, lowest, highest, (layers * width + segmentAdvance_mm + longestAdvance_mm) / zone_mm, layers * thickness),
+    over: after(plan, geometry, under),
   };
 }
 

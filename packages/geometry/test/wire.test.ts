@@ -206,7 +206,7 @@ describe("the sizes these tests are written with", () => {
     expect(buildArmature(nymph, "14").bareRadius_mm).toBe(BARE);
     expect([WIRE_SIDES, WIRE_SECTIONS_PER_TURN]).toEqual([12, 32]);
     expect(wireCases.map(({ name }) => name)).toEqual(["pheasant-tail-nymph-bh weight"]);
-    expect(wireCases[0]!.step.params).toEqual({ material: LIBRARY_LEAD, from: 0.08, to: 0.5 });
+    expect(wireCases[0]!.step.params).toEqual({ material: LIBRARY_LEAD, from: 0.5, to: 0.08 });
   });
 });
 
@@ -590,7 +590,7 @@ describe("the surface the coil lies on", () => {
     const outcome = stackSteps(pattern, g, materials).steps[1];
     if (outcome?.status !== "built" || outcome.kind !== "wire") throw new Error("the nymph's lead should be built");
     // Inside the bead the coil lies on what the bead was put on: here the bare shank.
-    return { g, under: bareRadiusProfile(g), params: { ...wireCases[0]!.step.params, from: outcome.wrap.span.from } as WireWrapParams, result: outcome.wrap };
+    return { g, under: bareRadiusProfile(g), params: { ...wireCases[0]!.step.params, to: outcome.wrap.span.from } as WireWrapParams, result: outcome.wrap };
   };
   const cases: readonly { name: string; build: () => ReturnType<typeof wind> }[] = [
     ...COILS.map((coil) => ({ name: coil.name, build: () => windCoil(coil) })),
@@ -945,6 +945,17 @@ describe("coilReach: where the wire of a coil really is", () => {
     expect(reach(ends[0] + out * 0.1, 0)).toBeGreaterThan(D);
     expect(reach(ends[0] + out * 0.1, turnOf(Math.atan2(next[2], next[1])))).toBe(0);
     expect(reach(ends[0] + out * (D / 2 + 1e-6), 0)).toBe(0);
+  });
+
+  it("reaches as far past each end as the wire is thick and what is wound over it is wide, and no further", () => {
+    const { result } = wind({ from: 0.6, to: 0.2 });
+    const last = result.geometry.sectionCount - 1;
+    for (const within_mm of [0, 0.06]) for (const [k, out] of [[0, 1], [last, -1]] as const) {
+      const [x, y, z] = middleOf(result.geometry, k);
+      const reach = coilReach(result, within_mm);
+      expect(reach(x + out * (within_mm + 0.99 * (D / 2)), turnOf(Math.atan2(z, y)))).toBeGreaterThan(D / 2);
+      expect(reach(x + out * (within_mm + 1.01 * (D / 2)), turnOf(Math.atan2(z, y)))).toBe(0);
+    }
   });
 
   it("takes the furthest within a reach along the zone, as what is wound over it is that wide", () => {

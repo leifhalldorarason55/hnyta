@@ -54,8 +54,10 @@ function whipOf(outcome: StepOutcome | undefined): WhipFinishResult {
   return outcome.whip;
 }
 const whole = stackSteps(NYMPH, hook, materials);
-const own = built(whole.steps[11]);
-const turns = whipOf(whole.steps[10]);
+/** Which of the nymph's steps this one is, counted from 0. */
+const nth = (id: string): number => NYMPH.steps.findIndex((step) => step.id === id);
+const own = built(whole.steps[nth("cement")]);
+const turns = whipOf(whole.steps[nth("whip")]);
 
 /** A whip finish of so many turns on a bare armature, and a head cement on it. */
 const onBare = (g: ArmatureGeometry, count: number, station = 0.5): { readonly whip: WhipFinishResult; readonly cement: CementResult } => {
@@ -113,7 +115,7 @@ describe("C1: where the film lies", () => {
     }
     // Thirty places round, as the turns have, and the last is beside the first.
     expect(columnsOf(own.cement, turns)).toHaveLength(30);
-    expect(own.on).toBe(10);
+    expect(own.on).toBe(nth("whip"));
     expect(own).not.toHaveProperty("seated");
   });
 
@@ -322,7 +324,7 @@ describe("C7: the poses", () => {
 
   it("the film runs out from where the drop was touched, there first and on the far side last, and is nowhere taken back", () => {
     const { away_mm, furthest_mm } = cement.motion;
-    expect(furthest_mm).toBeCloseTo(3.76, 2);
+    expect(furthest_mm).toBeCloseTo(3.79, 2);
     const moments = [0, 0.1, 0.25, 0.4, 0.6, 0.8, 0.95, 1].map((spread) => wetOf(cement, { touch: 1, spread }));
     moments.slice(1).forEach((wet, k) => wet.subarray(0, cement.filmVertexCount).forEach((value, v) => expect(value).toBeGreaterThanOrEqual(moments[k]![v]!)));
     /** How much of its finished film each vertex has, for those far enough from the film's ends to have one. */
@@ -476,7 +478,7 @@ describe("what is refused, and what is not", () => {
 
 describe("the operation contract", () => {
   it("the runner's is the generator's own on the whip finish's turns and its surface; the same input gives the same bytes, in fresh arrays, whatever the seed, and nothing it was given is written to", () => {
-    const step = NYMPH.steps[11]!;
+    const step = NYMPH.steps[nth("cement")]!;
     if (step.op !== "head_cement") throw new Error("the nymph ends with its head cement");
     const plain = (library_: MaterialLibrary, whip: WhipFinishResult, under: RadiusProfile) =>
       JSON.stringify([step, library_, Array.from(under.radii_mm), Array.from(under.cornerRadii_mm), Array.from(whip.geometry.positions), Array.from(whip.geometry.normals), Array.from(whip.over.radii_mm)]);

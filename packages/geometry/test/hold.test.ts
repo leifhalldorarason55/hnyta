@@ -62,8 +62,10 @@ const plain = (surface: RadiusProfile, coils: readonly WireWrapResult[] = []): F
 
 /** A body far thicker than what is tied in under it, everywhere. */
 const thick = (): number => 5;
-const holdOn = (from_mm: number, to_mm: number, found: Found = plain(bare), drawnAt: (station: number) => number = thick, band = BAND, lib: MaterialLibrary = materials, thread = THREAD): Hold | undefined =>
-  holdAt({ from: at(from_mm), to: at(to_mm) }, hook, found, drawnAt, band, 7, lib, thread);
+const holdOn = (from_mm: number, to_mm: number, found: Found = plain(bare), drawnAt: (station: number) => number = thick, band = BAND, lib: MaterialLibrary = materials, thread = THREAD, hangs_mm?: number): Hold | undefined =>
+  holdAt({ from: at(from_mm), to: at(to_mm) }, hook, found, drawnAt, band, 7, lib, thread, hangs_mm);
+/** The same with the thread hanging so far from the zone's front. */
+const hungAt = (hangs_mm: number, from_mm: number, to_mm: number, found: Found = plain(bare), drawnAt: (station: number) => number = thick): Hold => holdOn(from_mm, to_mm, found, drawnAt, BAND, materials, THREAD, hangs_mm)!;
 
 /** The sections of a ribbon: where the middle of each is along the zone, its place across it, how far out, and its turns. */
 const sectionsOf = ({ wrap: { geometry: g, totalTurns } }: Hold) =>
@@ -103,6 +105,85 @@ describe("G1: the bind", () => {
     expect(holdOn(8, 4)!.wrap.material).toBe(THREAD);
     const thin = { ...materials, thin: { ...materials[THREAD]!, thickness_mm: 1e-9 }, flat: { ...materials[THREAD]!, thickness_mm: 0 } } as MaterialLibrary;
     for (const [lib, id] of [[materials, LIBRARY_FIBERS], [materials, "nothing"], [thin, "thin"], [thin, "flat"]] as const) expect(holdOn(8, 4, plain(bare), thick, BAND, lib, id)).toBeUndefined();
+  });
+});
+
+describe("G1, G3 and G4: a thread that hangs in the body", () => {
+  /** How far apart the turns of a bind are, one after another, in widths of the thread: less than 0 where they go back to the body's start. */
+  const pacesOf = (hold: Hold, onward: number): number[] => {
+    const whole = sectionsOf(hold).filter(({ gone }) => Math.abs(gone - Math.round(gone)) < 1e-4 && gone < hold.bindTurns + 1e-4);
+    return whole.slice(1).map(({ along_mm }, k) => (onward * (along_mm - whole[k]!.along_mm)) / W);
+  };
+
+  it.each([
+    { name: "to the front", from_mm: 11, to_mm: 5 },
+    { name: "to the rear", from_mm: 2, to_mm: 8 },
+  ])("binds from there back to where the body starts, and goes on forward over that: a body wound $name", ({ from_mm, to_mm }) => {
+    const onward = Math.sign(to_mm - from_mm);
+    // So far into the body, and as many turns as come nearest to 1.25 widths for each.
+    for (const [in_mm, turns] of [[1.61, 10], [1.2, 8], [0.4, 2], [0.22, 1], [2.9, 19]] as const) {
+      const hangs_mm = from_mm + onward * in_mm;
+      const hold = hungAt(hangs_mm, from_mm, to_mm);
+      const sections = sectionsOf(hold);
+      expect(hold.bindTurns, `${in_mm} mm in`).toBe(turns);
+      // It goes on from the very place the thread hangs at, with no jump.
+      expect(sections[0]!.along_mm).toBeCloseTo(hangs_mm, 5);
+      expect(pacesOf(hold, onward)).toEqual(Array.from({ length: turns }, () => expect.closeTo(-(in_mm / W - 0.5) / turns, 3)));
+      const atEnd = sections.reduce((best, each) => (Math.abs(each.gone - turns) < Math.abs(best.gone - turns) ? each : best));
+      expect(atEnd.along_mm).toBeCloseTo(from_mm + (onward * W) / 2, 4);
+      expect([hold.span.from, hold.span.to].map((station) => station * ZONE)).toEqual([from_mm, hangs_mm + (onward * W) / 2].sort((a, b) => a - b).map((mm) => expect.closeTo(mm, 9)));
+      // The lead, from there to the body's end, and the fibers from there too.
+      expect(onward * (to_mm - sections.at(-1)!.along_mm)).toBeCloseTo(W / 2, 4);
+      expect(hold.wrap.totalTurns - turns).toBe(Math.round((6 - W) / (8 * W)));
+      expect(hold.exit_mm).toBeCloseTo(from_mm, 9);
+    }
+  });
+
+  it("does so from one turn away to half of the body, and starts at the body's start where the thread hangs nearer, further or in no known place, or outside the body", () => {
+    const usual = holdOn(11, 5)!;
+    // A turn takes 2.25 widths, from the thread's far edge, and half of the body is 3 mm.
+    const [nearest, furthest] = [11 - 1.75 * W, 8 + W / 2];
+    for (const hangs_mm of [nearest - 1e-6, 10, furthest + 1e-6]) expect(sectionsOf(hungAt(hangs_mm, 11, 5))[0]!.along_mm, `${hangs_mm}`).toBeCloseTo(hangs_mm, 5);
+    for (const hangs_mm of [nearest + 1e-6, 11, 11.4, furthest - 1e-6, 4]) expect(hungAt(hangs_mm, 11, 5), `${hangs_mm}`).toEqual(usual);
+  });
+
+  it("holds the fibers for all of that way, their tips no more uneven than under a bind of five turns", () => {
+    const hold = hungAt(9.4, 11, 5);
+    const tips = fibersOf(hold).map((points) => points[0]!.x - (9.4 - W / 2));
+    expect(Math.min(...tips)).toBeGreaterThanOrEqual(-EPS);
+    expect(Math.max(...tips)).toBeLessThanOrEqual(0.35 * 7.25 * W + EPS);
+    // The same tips, so uneven, as the same fibers under one of five.
+    const five = fibersOf(holdOn(11, 5)!).map((points) => points[0]!.x - (11 - 7.25 * W));
+    tips.forEach((tip, f) => expect(tip).toBeCloseTo(five[f]!, 5));
+  });
+
+  it("lies one thread higher on its way on, over the bind alone, and leaves the surface so much higher there", () => {
+    const [hold, usual] = [hungAt(9.4, 11, 5), holdOn(11, 5)!];
+    const sections = sectionsOf(hold);
+    // On the far side of the hook, where no fiber is: the bind on the hook, the thread over that, and then the hook again.
+    const far = sections.filter(({ round: r }) => r > 0.2 && r < 0.3);
+    for (const { gone, along_mm, off_mm } of far) expect(off_mm, `turn ${gone}`).toBeCloseTo(BARE + (gone > hold.bindTurns && along_mm > 9.4 ? 2 : 1) * T, 6);
+    expect(far.filter(({ gone, along_mm }) => gone > hold.bindTurns && along_mm > 9.4).length).toBeGreaterThan(3);
+    const [high, low] = [hold, usual].map((of) => profileRadiusAt(of.wrap.over, at(10.6))) as [number, number];
+    expect(high - low).toBeCloseTo(T, 9);
+    // In front of the bind it is as it was.
+    for (const mm of [9, 8, 6]) expect(profileRadiusAt(hold.wrap.over, at(mm))).toBeCloseTo(profileRadiusAt(usual.wrap.over, at(mm)), 9);
+  });
+
+  it("is moved into the body from its start alone, and still begins where the thread hangs", () => {
+    // A body rounded off over 0.4 mm.
+    const drawnAt = (station: number): number => {
+      const near = Math.min(1, Math.max(0, 1 - (11 - station * ZONE) / 0.4));
+      return BARE + 0.4 * Math.sqrt(1 - near * near);
+    };
+    const hold = hungAt(9.4, 11, 5, plain(bare), drawnAt);
+    const in_mm = 11 - hold.exit_mm;
+    expect(in_mm).toBeGreaterThan(0.01);
+    // By half of what five turns take at the most.
+    expect(in_mm).toBeLessThanOrEqual((7.25 * W) / 2);
+    expect(sectionsOf(hold)[0]!.along_mm).toBeCloseTo(9.4, 5);
+    expect([hold.bindTurns, hold.span.to * ZONE]).toEqual([10, expect.closeTo(hold.exit_mm, 9)]);
+    expect(pacesOf(hold, -1).every((pace) => pace < -1)).toBe(true);
   });
 });
 
@@ -255,8 +336,8 @@ describe("G3: where the bind lies", () => {
       expect(hold.exit_mm).toBeLessThan(from_mm);
       for (const i of samplesOf(hold)) expect(hold.wrap.over.radii_mm[i]).toBeLessThanOrEqual(drawnAt(i) + 0.005 + 1e-9);
     }
-    // The abdomen's is moved in by a sixth of its own length on size 14, 0.145 mm, and by less on size 16.
-    expect(abdomen.from_mm - abdomen.hold.exit_mm).toBeCloseTo(size === "14" ? 0.145 : 0.054, 3);
+    // The abdomen's is moved in by 0.054 mm, for the turns there are one on another no more than twice.
+    expect(abdomen.from_mm - abdomen.hold.exit_mm).toBeCloseTo(0.054, 3);
   });
 });
 

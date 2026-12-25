@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { bareRadiusProfile, buildArmature, profileRadiusAt, PROFILE_SAMPLES, stackSteps, threadWrap, type ArmatureGeometry, type RadiusProfile, type StepOutcome, type WrapGeometry } from "../src/index";
 import { overWire, roundUnder } from "../src/bind";
 import { drawnOver } from "../src/ridge";
+import { highestBetween, highestOnStretch } from "../src/surface";
 import { library, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, LIBRARY_WIRE, materials, nymph, plasticTube, reachOut, vec } from "./fixtures";
 
 const THREAD = "thread_8_0_black";
@@ -42,6 +43,29 @@ const ribbed = (more: readonly Step[], { g = hook, material = LIBRARY_WIRE, r_mm
   for (const outcome of steps) if (outcome.status !== "built") throw new Error(`${outcome.step.id} should be built`);
   return { steps, kept, wire: wound.rib.geometry, off: wound.off };
 };
+
+describe("the highest of what stands out on one side alone", () => {
+  const stretch = (first: number, end: number) => ({ radii_mm: Float64Array.from({ length: PROFILE_SAMPLES }, (_, i) => (i >= first && i <= end ? 0.4 + 0.1 * Math.sin(i) : 0)) });
+
+  it.each([{ first: 100, end: 140 }, { first: 0, end: 3 }, { first: last - 2, end: last }, { first: 200, end: 200 }])("is what it is asked sample by sample, up to both ends of the stretch and past them: $first to $end", ({ first, end }) => {
+    const heights = stretch(first, end);
+    const highest = highestOnStretch(heights);
+    let found = 0;
+    for (let from = Math.max(0, first - 3); from <= Math.min(last, end + 3); from += 0.25) for (const wide of [0, 0.25, 0.5, 1, 2.75, 60]) {
+      const to = Math.min(last, from + wide);
+      const is = highest(from / last, to / last);
+      expect(is).toBe(highestBetween(heights, from / last, to / last));
+      if (is > 0) found++;
+    }
+    expect(found).toBeGreaterThan(10);
+    expect([highest(0, 0.001), highest(0.999, 1)]).toEqual([highestBetween(heights, 0, 0.001), highestBetween(heights, 0.999, 1)]);
+  });
+
+  it("is 0 everywhere where nothing stands out", () => {
+    const highest = highestOnStretch({ radii_mm: new Float64Array(PROFILE_SAMPLES) });
+    expect([highest(0, 1), highest(0.5, 0.5)]).toEqual([0, 0]);
+  });
+});
 
 describe("how thick what is under the hook is taken to be, and where thread over it lies", () => {
   it("no less than would lie on the surface, no less than what is known of it, and for that no thicker than the armature", () => {

@@ -10,6 +10,7 @@ import {
   isElsewhere,
   nextPlay,
   NO_FRAMES,
+  placeKey,
   SLIDER_STEP,
   sliderKey,
   sliderMoved,
@@ -212,11 +213,12 @@ export function App() {
     window.addEventListener("resize", fitText);
     return () => window.removeEventListener("resize", fitText);
   }, [fitText, lines]);
-  // A step's text starts at its top: the last one may have been scrolled. So does every text in a new language or of another pattern.
+  // A step's text starts at its top: the last one may have been scrolled. So does the first step's on the bare hook, where it is the current one too, and every text in a new language or of another pattern.
+  const place = placeKey(here);
   useLayoutEffect(() => {
     for (const text of nowCell.current?.querySelectorAll(".text") ?? []) text.scrollTop = 0;
     markMore();
-  }, [here.step, lines, markMore]);
+  }, [place, lines, markMore]);
 
   /** Applies a play event: the state changes, the slider shows it, and the scene draws it. */
   const send = useCallback((event: PlayEvent) => {

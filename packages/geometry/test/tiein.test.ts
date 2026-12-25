@@ -160,21 +160,21 @@ describe("B1 to B3: the station, the bind and the edge", () => {
     expect(offAxis(vec(tie({}, { under }).fibers.barbs.positions, 0))).toBeCloseTo(0.27 + 0.05 + FIBER_R, 5);
   });
 
-  it("the Pheasant Tail Nymph's: the bind lies on the turns that tie the abdomen off, at 0.69 mm from 5.06 to 5.93 mm along the zone, and the fibers leave over the abdomen's end and its rib at 0.74", () => {
+  it("the Pheasant Tail Nymph's: the bind lies on the thread under the thorax and what that goes over, at 0.835 mm from 5.11 to 5.98 mm along the zone, and the fibers leave level with it, over the abdomen's end and its rib", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
-    const outcome = stackSteps(pattern, hook, materials).steps[7]!;
+    const outcome = stackSteps(pattern, hook, materials).steps[8]!;
     if (outcome.status !== "built" || outcome.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
     const { span, leaves_mm, leavesAt, fibers } = outcome.tieIn;
-    // Of each fiber 10.5 to 11.1 mm stand free.
+    // Of each fiber 10.55 to 11.13 mm stand free.
     const free = fibersOf(fibers.barbs).map((points) => lengthOf(points.slice(leavesAt)));
-    expect(Math.min(...free)).toBeCloseTo(10.48, 2);
-    expect(Math.max(...free)).toBeCloseTo(11.06, 2);
-    expect(span.from * ZONE).toBeCloseTo(5.063, 2);
-    expect(span.to * ZONE).toBeCloseTo(5.933, 2);
-    // The station is between two samples: 0.65 at the one in front, the abdomen's own, and up to the rib's crest behind it.
-    expect(leaves_mm).toBeCloseTo(0.7367 + FIBER_R, 4);
-    // The bind is level, on the highest of what it lies on: the front of it is over the lead, at 0.62, and 0.07 clear of that.
-    expect(offAxis(vec(fibers.barbs.positions, 0))).toBeCloseTo(0.69 + FIBER_R, 5);
+    expect(Math.min(...free)).toBeCloseTo(10.55, 2);
+    expect(Math.max(...free)).toBeCloseTo(11.13, 2);
+    expect(span.from * ZONE).toBeCloseTo(5.11, 2);
+    expect(span.to * ZONE).toBeCloseTo(5.98, 2);
+    // The station is no higher than the bind: 0.777 mm with the thread there.
+    expect(leaves_mm).toBeCloseTo(0.835 + FIBER_R, 5);
+    // The bind is level, on the highest of what it lies on: the thread on the rib's crest at 5.75 mm. The front of it is over the thread on the lead, at 0.65, and 0.185 clear of that.
+    expect(offAxis(vec(fibers.barbs.positions, 0))).toBeCloseTo(0.835 + FIBER_R, 5);
   });
 
   it("with a tagTo the bind and the butts reach to that station, in as many turns as that takes at the same distance", () => {

@@ -1,4 +1,4 @@
-import type { WireGeometry } from "@hnyta/geometry";
+import type { CoilEnd, CoilEndsPose, WireGeometry } from "@hnyta/geometry";
 import { BufferAttribute, DynamicDrawUsage, type Texture } from "three";
 import { isOn, segmentsFor, type Reveal } from "../play";
 import { toBufferGeometry } from "./buffers";
@@ -22,13 +22,16 @@ export interface SceneWire {
   readonly push_mm: number;
   /** How far from the armature's axis the surface is that the coil leaves, at a place along it. */
   readonly radiusAt: (x_mm: number) => number;
+  /** The wire's two ends past the coil, in any pose, until they are nipped off (the geometry package's coilends.ts). */
+  readonly endsAt: (pose: CoilEndsPose) => readonly CoilEnd[];
   /** The wire's colour, metalness and roughness, from the materials library. */
   readonly look: Look;
 }
 
-/** A coil made ready to draw: `mesh` is the coil, and `ends`, which moves with it, its two ends while it is being wound (wireEnds.ts). */
+/** A coil made ready to draw: `mesh` is the coil. Two things move with it: `ends` closes it at both ends while it is being wound (wireEnds.ts), and `loose` is the wire past it, the end it was started from first. */
 export interface DrawnWire extends DrawnMesh {
   readonly ends: DrawnMesh["mesh"];
+  readonly loose: readonly DrawnMesh["mesh"][];
 }
 
 /**
@@ -37,7 +40,8 @@ export interface DrawnWire extends DrawnMesh {
  *
  * The coil goes on by winding, and is drawn from its start as far as it has
  * been wound, as a thread is. It is wound where the step runner says it was,
- * `push_mm` from its place, and is then pushed there as one piece.
+ * `push_mm` from its place, and is then pushed there as one piece. Its loose ends
+ * are there from the first moment until they are nipped off, before the push.
  */
 export function makeWire(wire: SceneWire, sky: Texture | null): DrawnWire {
   const { wrap, push_mm } = wire;
@@ -57,6 +61,30 @@ export function makeWire(wire: SceneWire, sky: Texture | null): DrawnWire {
   const mesh = layerMesh(geometry, material);
   const ends = layerMesh(endsGeometry, material);
   mesh.add(ends);
+  const loose = wire.endsAt({ wound: 0, nip: 0 }).map(({ wire: tube }) => {
+    const own = toBufferGeometry(tube);
+    // Like the coil's discs they count as wound from the start.
+    own.setAttribute("u", new BufferAttribute(new Float32Array(tube.vertexCount), 1));
+    for (const name of ["position", "normal"]) (own.getAttribute(name) as BufferAttribute).setUsage(DynamicDrawUsage);
+    return layerMesh(own, material);
+  });
+  if (loose.length > 0) mesh.add(...loose);
+  /** Puts the loose ends where they are in a pose, and hides one that is gone. */
+  const setLoose = (reveal: Reveal) => {
+    const poses = isOn(reveal) && (reveal.nip ?? 1) < 1 ? wire.endsAt({ wound: reveal.wind ?? 1, nip: reveal.nip ?? 1 }) : [];
+    loose.forEach((end, i) => {
+      const pose = poses[i];
+      end.visible = pose !== undefined && pose.thick > 0;
+      if (!pose || !end.visible) return;
+      for (const [name, values] of [["position", pose.wire.positions], ["normal", pose.wire.normals]] as const) {
+        const attribute = end.geometry.getAttribute(name) as BufferAttribute;
+        attribute.array.set(values);
+        attribute.needsUpdate = true;
+      }
+      // three.js leaves out what has this sphere out of sight.
+      end.geometry.computeBoundingSphere();
+    });
+  };
   const spans = woundSpans(wrap.positions, wrap.sectionCount, wrap.sides);
   /** How many of its segments are drawn when this much of it is wound. */
   const segmentsAt = (wound: number) => segmentsFor(wrap.u, wrap.sectionCount, wound, wrap.sides);
@@ -65,7 +93,9 @@ export function makeWire(wire: SceneWire, sky: Texture | null): DrawnWire {
   return {
     mesh,
     ends,
+    loose,
     show: (reveal) => {
+      setLoose(reveal);
       const wound = reveal.wind ?? 1;
       const part = isOn(reveal) && wound < 1;
       mesh.visible = isOn(reveal);
@@ -90,6 +120,7 @@ export function makeWire(wire: SceneWire, sky: Texture | null): DrawnWire {
     dispose: () => {
       geometry.dispose();
       endsGeometry.dispose();
+      for (const end of loose) end.geometry.dispose();
       material.dispose();
     },
   };

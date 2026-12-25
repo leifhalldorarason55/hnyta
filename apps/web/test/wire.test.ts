@@ -1,4 +1,4 @@
-import { beadFrameAt, buildArmature, profileRadiusAt, stackSteps } from "@hnyta/geometry";
+import { beadFrameAt, buildArmature, coilEndsAt, profileRadiusAt, stackSteps } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern } from "@hnyta/schema";
 import { MeshStandardMaterial, Raycaster, ShaderLib, Vector3, type BufferAttribute } from "three";
 import { describe, expect, it } from "vitest";
@@ -34,6 +34,7 @@ const wire: SceneWire = {
   wrap: wound.wrap.geometry,
   push_mm: wound.push_mm,
   radiusAt: (x_mm) => profileRadiusAt(wound.wrap.over, x_mm / hook.tyingZone.length_mm),
+  endsAt: (pose) => coilEndsAt(wound.wrap.geometry, lead.diameter_mm / 2, pose),
   look: wireLook(lead.pbr),
 };
 const bead: SceneBead = {
@@ -92,12 +93,13 @@ describe("a coil of wire made ready to draw", () => {
     let freed = 0;
     handle.mesh.geometry.addEventListener("dispose", () => freed++);
     handle.ends.geometry.addEventListener("dispose", () => freed++);
+    for (const end of handle.loose) end.geometry.addEventListener("dispose", () => freed++);
     handle.mesh.material.addEventListener("dispose", () => freed++);
     handle.dispose();
     sky.removeEventListener("dispose", count);
-    // The coil's geometry, that of its two ends, and the one material they share.
-    expect(handle.ends.material).toBe(handle.mesh.material);
-    expect(freed).toBe(3);
+    // The coil's geometry, that of the discs that close it, those of its two loose ends, and the one material they all share.
+    for (const each of [handle.ends, ...handle.loose]) expect(each.material).toBe(handle.mesh.material);
+    expect(freed).toBe(5);
     expect(skyGone).toBe(0);
   });
 });
@@ -189,11 +191,12 @@ describe("a coil being wound", () => {
     // The coil is a wire's thickness thick on a shank of 0.24 mm.
     for (const x of [front + 0.1, (front + rear) / 2, rear - 0.1]) expect(on(x, 1, 1)).toBeCloseTo(0.62, 9);
     for (const x of [front - 0.1, rear + 0.1]) expect(on(x, 1, 1)).toBe(0);
-    // Half wound, behind its place: the front half of it is there, pushed back.
-    expect(on(front + 0.1, 0.5, 0)).toBe(0);
-    expect(on(front + wire.push_mm + 0.1, 0.5, 0)).toBeCloseTo(0.62, 9);
-    expect(on(rear + wire.push_mm - 0.1, 0.5, 0)).toBe(0);
-    expect(on(rear + wire.push_mm - 0.1, 1, 0)).toBeCloseTo(0.62, 9);
+    // Half wound, behind its place: the rear half of it is there, pushed back.
+    expect(on(rear - wire.push_mm - 0.1, 0.5, 1)).toBeCloseTo(0.62, 9);
+    expect(on(rear + wire.push_mm - 0.1, 0.5, 0)).toBeCloseTo(0.62, 9);
+    expect(on(front + wire.push_mm + 0.1, 0.5, 0)).toBe(0);
+    expect(on(front + wire.push_mm + 0.1, 1, 0)).toBeCloseTo(0.62, 9);
+    expect(on(front + 0.1, 1, 0)).toBe(0);
     expect(on(rear + wire.push_mm - 0.1, 1, 1)).toBe(0);
     expect(on((front + rear) / 2, 0, 0)).toBe(0);
   });
@@ -276,6 +279,50 @@ describe("the two ends of a coil that is being wound", () => {
   });
 });
 
+describe("the wire past the coil at its two ends", () => {
+  const { mesh, loose, show } = makeWire(wire, null);
+  const [first, last] = loose as [(typeof loose)[number], (typeof loose)[number]];
+  const seen = () => loose.map(({ visible }) => visible);
+  const buffers = (end: (typeof loose)[number]) => ["position", "normal"].map((name) => end.geometry.getAttribute(name).array);
+
+  it("is there from the first of the winding until it is nipped off, one end after the other, and never on a coil whose step is done", () => {
+    show({ wind: 0, nip: 0, push: 0 });
+    expect(mesh.visible).toBe(false);
+    for (const wind of [0.001, 0.4, 1]) {
+      show({ wind, nip: 0, push: 0 });
+      expect(seen(), `wound ${wind}`).toEqual([true, true]);
+    }
+    show({ wind: 1, nip: 0.3, push: 0 });
+    expect(seen()).toEqual([true, true]);
+    show({ wind: 1, nip: 0.5, push: 0 });
+    expect(seen()).toEqual([false, true]);
+    for (const push of [0, 0.5, 1]) {
+      show({ wind: 1, nip: 1, push });
+      expect(seen()).toEqual([false, false]);
+    }
+    // Back to its winding, as when the step repeats.
+    show({ wind: 0.2, nip: 0, push: 0 });
+    expect(seen()).toEqual([true, true]);
+  });
+
+  it("is where the geometry package puts it, goes along with the coil, and is never cut by the shader", () => {
+    expect(loose.map(({ parent }) => parent)).toEqual([mesh, mesh]);
+    for (const reveal of [{ wind: 0.35, nip: 0, push: 0 }, { wind: 1, nip: 0.2, push: 0 }, { wind: 1, nip: 0.8, push: 0 }]) {
+      const before = loose.map((end) => (end.geometry.getAttribute("position") as BufferAttribute).version);
+      show(reveal);
+      wire.endsAt({ wound: reveal.wind, nip: reveal.nip }).forEach(({ wire: tube, thick }, n) => {
+        if (thick === 0) return;
+        const end = loose[n]!;
+        expect(buffers(end)).toEqual([tube.positions, tube.normals]);
+        expect((end.geometry.getAttribute("position") as BufferAttribute).version).toBeGreaterThan(before[n]!);
+        const sphere = end.geometry.boundingSphere!;
+        for (let i = 0; i < tube.vertexCount; i++) expect(sphere.center.distanceTo(new Vector3().fromArray(tube.positions, 3 * i))).toBeLessThanOrEqual(sphere.radius + 1e-5);
+      });
+    }
+    for (const end of [first, last]) expect(new Set(end.geometry.getAttribute("u").array)).toEqual(new Set([0]));
+  });
+});
+
 describe("the sky a pattern's beads and wires share", () => {
   const glass = { look: { color: "#2255aa", metalness: 0, roughness: 0.1 } };
 
@@ -319,8 +366,8 @@ describe("a tap on the coil", () => {
     const { from, to } = wound.wrap.span;
     const [front, rear] = [from * L, to * L];
     show({ wind: 0.5, push: 0 });
-    expect(hits(front + wire.push_mm + 0.25 * (rear - front))).toBeGreaterThan(0);
-    expect(hits(front + wire.push_mm + 0.75 * (rear - front))).toBe(0);
+    expect(hits(front + wire.push_mm + 0.75 * (rear - front))).toBeGreaterThan(0);
+    expect(hits(front + wire.push_mm + 0.25 * (rear - front))).toBe(0);
     // Wound to the end, it reaches past its place at the rear, and not yet to its front.
     show({ wind: 1, push: 0 });
     expect(hits(rear + wire.push_mm / 2)).toBeGreaterThan(0);

@@ -39,16 +39,16 @@ const sceneOf = (steps: Steps): ScenePattern => {
 const nymph = sceneOf(STEPS);
 const { layers, timeline, steps } = nymph;
 const layerOf = <K extends SceneLayer["kind"]>(kind: K, step: number, from = nymph) => from.layers.find((layer): layer is Extract<SceneLayer, { kind: K }> => layer.kind === kind && layer.step === step)!;
-/** Steps 9, 10 and 11 of the nymph: the herl, the wing case, and the whip finish. */
-const [herl, wing, turns] = [layerOf("body", 8), layerOf("wing_case", 9), layerOf("thread", 10)];
+/** Steps 10, 11 and 12 of the nymph: the herl, the wing case, and the whip finish. */
+const [herl, wing, turns] = [layerOf("body", 9), layerOf("wing_case", 10), layerOf("thread", 11)];
 const whipOf = ({ steps }: ScenePattern, at: number) => {
   const outcome = steps[at];
   if (outcome?.status !== "built" || outcome.kind !== "whip") throw new Error(`step ${at + 1} is a whip finish`);
   return outcome;
 };
-const built = whipOf(nymph, 10);
-const case_ = steps[9]!;
-if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's tenth step is its wing case");
+const built = whipOf(nymph, 11);
+const case_ = steps[10]!;
+if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's eleventh step is its wing case");
 const { wingCase } = case_;
 
 /** Where the fibers of the thorax are drawn, and those of the wing case. */
@@ -165,7 +165,7 @@ describe("the turns of a whip finish made ready to draw", () => {
     const [first, last] = [front - 0.15, rear - 0.05];
     expect([first, last].map((x_mm) => drawn.reachAt(x_mm, { wind: 0.25 }))).toEqual([turns.radiusAt(first), 0]);
     expect([first, last].map((x_mm) => drawn.reachAt(x_mm, { wind: 1 }))).toEqual([turns.radiusAt(first), turns.radiusAt(last)]);
-    expect(turns.radiusAt(last)).toBeCloseTo(1.213, 3);
+    expect(turns.radiusAt(last)).toBeCloseTo(1.2235, 3);
     for (const x_mm of [front - 0.25, rear + 0.15]) expect(drawn.reachAt(x_mm, { wind: 1 })).toBe(0);
     drawn.dispose();
   });
@@ -173,8 +173,8 @@ describe("the turns of a whip finish made ready to draw", () => {
 
 describe("the legs under a whip finish", () => {
   it("are the wing case's, which goes on drawing them: it knows the step that holds them, and gives them with so much of the turns on", () => {
-    expect(built.holds).toBe(9);
-    expect(wing.changedBy).toEqual([10]);
+    expect(built.holds).toBe(10);
+    expect(wing.changedBy).toEqual([11]);
     for (const wind of [0.1, 0.4, 1]) {
       const [held, made] = [wing.at(WING_DONE, wind), wingCaseAt(wingCase, WING_DONE, { by: built.whip, wound: 4 * wind })];
       expect(same(held.fibers.barbs.positions, made.fibers.barbs.positions) && same(held.fibers.barbules.positions, made.fibers.barbules.positions), `${wind}`).toBe(true);
@@ -203,7 +203,7 @@ describe("the legs under a whip finish", () => {
 
   it("are left alone where no whip finish holds them", () => {
     const without = sceneOf(STEPS.filter(({ op }) => op !== "whip_finish"));
-    const alone = layerOf("wing_case", 9, without);
+    const alone = layerOf("wing_case", 10, without);
     expect(alone).not.toHaveProperty("changedBy");
     expect(same(alone.at(WING_DONE, 1).fibers.barbs.positions, wingCase.fibers.barbs.positions)).toBe(true);
   });
@@ -214,7 +214,7 @@ describe("the herl beside a whip finish", () => {
 
   it("goes on from where the wing case left it, hardly moved, as its own tie-off holds it down there already, and finished it is what the runner made", () => {
     // Its own step is the first of them, for the turns that tie it off.
-    expect(herl.changedBy).toEqual([8, 9, 10]);
+    expect(herl.changedBy).toEqual([9, 10, 11]);
     expect(herl.presses).toHaveLength(3);
     expect(byWhip!.poseOf({ wind: 0.4 })).toEqual([0.4]);
     const left = byCase!.at(1, 1);
@@ -224,7 +224,7 @@ describe("the herl beside a whip finish", () => {
       expect(furthest(laid.barbules.positions, left.barbules.positions), `${wind}`).toBeLessThan(0.02);
     }
     const [end, runners] = [byWhip!.at(1), built.presses[0]!];
-    expect(runners.step).toBe(8);
+    expect(runners.step).toBe(9);
     expect(same(end.barbules.positions, runners.fibers.barbules.positions) && same(end.barbs.positions, runners.fibers.barbs.positions)).toBe(true);
     // The finished one is made once.
     expect(byWhip!.at(1)).toBe(end);
@@ -263,8 +263,8 @@ describe("the herl beside a whip finish", () => {
     const own = STEPS.filter(({ id }) => !["wingcase_tiein", "wingcase"].includes(id));
     const last = own.at(-1)!;
     const scene = sceneOf([...own, { ...last, id: "again", params: { ...last.params, turns: 6 } }]);
-    const [body, first, second] = [layerOf("body", 7, scene), whipOf(scene, 8), whipOf(scene, 9)];
-    expect(body.changedBy).toEqual([7, 8, 9]);
+    const [body, first, second] = [layerOf("body", 8, scene), whipOf(scene, 9), whipOf(scene, 10)];
+    expect(body.changedBy).toEqual([8, 9, 10]);
     const left = pressedByTurns(first.whip, body.presses![0]!.at(1), 4);
     expect(same(body.presses![1]!.at(1).barbules.positions, left.barbules.positions)).toBe(true);
     expect(same(body.presses![2]!.at(0.5).barbules.positions, pressedByTurns(second.whip, left, 3).barbules.positions)).toBe(true);
@@ -286,26 +286,26 @@ describe("the herl beside a whip finish", () => {
 
   it("follows a rib alone where a wing case is folded over the same body after it, a known limit, and its own tie-off and the whip finish all the same", () => {
     const over = { id: "over_herl", op: "rib_helix", params: { material: "copper_wire_small", from: 0.4, to: 0.1, turns: 3 } };
-    const scene = sceneOf([...STEPS.slice(0, 9), over, ...STEPS.slice(9)]);
-    const [body, rib, folded] = [layerOf("body", 8, scene), scene.steps[9]!, scene.steps[10]!];
+    const scene = sceneOf([...STEPS.slice(0, 10), over, ...STEPS.slice(10)]);
+    const [body, rib, folded] = [layerOf("body", 9, scene), scene.steps[10]!, scene.steps[11]!];
     if (rib.status !== "built" || rib.kind !== "rib" || folded.status !== "built" || folded.kind !== "wing_case") throw new Error("the rib and the wing case should be built");
-    expect([rib, folded].map(({ presses }) => presses.some(({ step }) => step === 8))).toEqual([true, true]);
-    expect(body.changedBy).toEqual([8, 9, 11]);
+    expect([rib, folded].map(({ presses }) => presses.some(({ step }) => step === 9))).toEqual([true, true]);
+    expect(body.changedBy).toEqual([9, 10, 12]);
     expect(body.presses).toHaveLength(3);
   });
 });
 
 describe("the fly as its whip finish is played", () => {
   const drawn = playLayers(layers, timeline, null);
-  const { start_s, end_s } = timeline.parts[10]!;
+  const { start_s, end_s } = timeline.parts[11]!;
   const showAt = (time_s: number) => {
     showLayers(drawn, revealAt(timeline, progressAt(timeline, time_s)));
     return [herlOf(drawn[layers.indexOf(herl)]!), legsOf(drawn[layers.indexOf(wing)]!)] as const;
   };
 
   it("nothing of the herl or the legs moves between the end of the wing case and the first turn, and none of it jumps as that begins", () => {
-    const before = showAt(timeline.parts[9]!.end_s).map((at) => at.slice()) as [Float32Array, Float32Array];
-    for (const time_s of [timeline.parts[9]!.end_s + 0.3, start_s]) showAt(time_s).forEach((at, k) => expect(same(at, before[k]!)).toBe(true));
+    const before = showAt(timeline.parts[10]!.end_s).map((at) => at.slice()) as [Float32Array, Float32Array];
+    for (const time_s of [timeline.parts[10]!.end_s + 0.3, start_s]) showAt(time_s).forEach((at, k) => expect(same(at, before[k]!)).toBe(true));
     // A thousandth of a second on, no point has gone further than a hundredth of a millimetre.
     showAt(start_s + 0.001).forEach((at, k) => expect(furthest(at, before[k]!)).toBeLessThan(0.01));
     // And half way the legs have, while the herl stays where the turns that tie the thorax off hold it.

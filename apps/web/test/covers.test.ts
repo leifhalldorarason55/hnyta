@@ -121,7 +121,8 @@ describe("the threads of the library's flies", () => {
   });
 
   it("go over the loose end again in a second layer, and those turns count as well", () => {
-    const two = (json: Parameters<typeof coversOf>[0]) => coversOf(json, ({ op }) => (op === "thread_wrap" ? { layers: 2 } : {}))[0]!;
+    // The nymph's base is too short for two layers that lie apart, so it goes on to the bend here.
+    const two = (json: Parameters<typeof coversOf>[0]) => coversOf(json, ({ op }) => (op === "thread_wrap" ? { layers: 2, ...(json === nymphJson ? { to: 1 } : {}) } : {}))[0]!;
     for (const json of [nymphJson, francesJson]) {
       const { covers, turns } = two(json);
       const [first, second, ...rest] = inTurns(covers, turns!) as [number, number][];
@@ -179,8 +180,8 @@ describe("the threads of the library's flies", () => {
   });
 
   it("cover what any earlier step tied on, as far as it goes, whatever kind of step that is", () => {
-    // The nymph without its lead, on a thread base that is no more than a few turns at the rear, and so far tied: then a thread over all of it.
-    const steps = nymphJson.steps.filter(({ op }) => op !== "wire_wrap").map((step) => (step.op === "thread_wrap" ? { ...step, params: { ...step.params, from: 0.96, pitch_mm: 0.12 } } : step));
+    // The nymph without its lead and the base for its thorax, with the wing case's bunch tied in in front of its rib's tie-off, on a thread base that is no more than a few turns at the rear and with a tail pinned there alone, and so far tied: then a thread over all of it.
+    const steps = nymphJson.steps.filter(({ op, id }) => op !== "wire_wrap" && id !== "thorax_base").map((step) => step.id === "wingcase_tiein" ? { ...step, params: { ...step.params, station: 0.42 } } : (step.op === "thread_wrap" ? { ...step, params: { ...step.params, from: 0.96, to: 1, pitch_mm: 0.12 } } : step.op === "tail_tie_in" ? { ...step, params: { ...step.params, tagTo: undefined } } : step));
     const over = { id: "over", op: "thread_wrap", params: { material: "thread_8_0_black", from: 0.12, to: 1 }, text: { en: "Over it all." } };
     /** Where the glass begins after so many steps, as a station. It goes on from there to the rear end. */
     const beginsAfter = (many: number): number => {
@@ -193,14 +194,14 @@ describe("the threads of the library's flies", () => {
     // The turns that pin a tail go on in front of the station it is tied in at, and the wire's as far as its tag.
     expect(tail).toBeLessThan(base - 0.02);
     expect(wire).toBeLessThan(0.52);
-    // The front of the abdomen is at 0.52, and the turns that tie it off go on from there to 0.48, further than the wire's tag. Those that tie its rib off go on from there to 0.45.
-    expect(abdomen).toBeLessThan(0.49);
+    // The front of the abdomen is at 0.48, and the turns that tie it off go on from there to 0.44, further than the wire's tag. Those that tie its rib off go on to 0.36.
+    expect(abdomen).toBeLessThan(0.45);
     expect(abdomen).toBeLessThan(wire);
-    expect(rib).toBeLessThan(abdomen - 0.03);
-    expect(rib).toBeLessThan(0.46);
-    // The turns that bind the wing case's bunch go on to 0.44.
-    expect(bunch).toBeLessThan(0.45);
-    expect(bunch).toBeLessThan(rib);
+    expect(rib).toBeLessThan(abdomen - 0.06);
+    expect(rib).toBeLessThan(0.38);
+    // The turns that bind the wing case's bunch go on to 0.34 here.
+    expect(bunch).toBeLessThan(0.35);
+    expect(bunch).toBeLessThan(rib - 0.01);
     expect(thorax).toBeCloseTo(0.12, 6);
   });
 

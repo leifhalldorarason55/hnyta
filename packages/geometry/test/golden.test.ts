@@ -55,6 +55,41 @@
  * The thread in hand came after all of them and moved none: what it lays between
  * the steps' own turns raises no surface that a step is built on.
  *
+ * Nine tests of the nymph's were recorded again when its lead came to be wound
+ * forward to the bead, where it was wound away from it. The coil lies between the
+ * same two places and leaves the same surface, but its turns slope the other way,
+ * so the thread that is taken over it to the bead lies up to 0.05 mm elsewhere
+ * between them. What is built on that, the thorax, the wing case and the whip
+ * finish, moved by less than a millionth of a millimetre.
+ *
+ * Four made-up ribs were recorded again when the free end of a wire that lies
+ * on the bare hook at its bend stopped going straight down for its first
+ * 0.09 mm. A rib sets off along that end.
+ *
+ * Seventeen tests of the nymph's were recorded again when its base came to stop
+ * after 7 turns, its tail to be bound along the shank from there, and its wire to
+ * be bound by a thread that goes out and comes back. The base, the tail, the wire,
+ * what ties the abdomen in and the thread in hand are others. The rib sets off
+ * from the bend 0.03 mm nearer to the shank, for there is one thread less under it
+ * there. From the wing case's fibers on nothing that is drawn moved: the
+ * fingerprints of those steps hold the whole surface too, and that differs by a
+ * thousandth of a millimetre at eight samples at the bend. The one long way is
+ * another too: it was the one forward to the lead.
+ *
+ * All tests of the nymph's from its abdomen on were recorded again when that
+ * came to be wound with eight flat fibers in nine turns over the rear end of the
+ * lead, with its bind laid back from where the thread hangs, its fibers and herl
+ * the one way round and its rib the other, that tied off on the lead, and a base
+ * of thread laid under the thorax. The abdomen and its rib are others. The herl
+ * goes round as often between the same places, the other way about: a point of it
+ * is up to 2.1 mm from where it was, across the hook. It lies 0.03 mm further out
+ * at the bead, and the thread that binds the wing case's fibers up to 0.27 where
+ * it lies on the abdomen now. The wing case is up to 0.12 mm higher where it is
+ * folded, for that, and the tips of its legs are up to 0.14 from where they were.
+ * The turns that tie it down and the whip finish moved by 0.026 mm at the most,
+ * and the drop by 0.01. There are three long ways: none back to the bend, but one
+ * ahead of the rib and one to the bead.
+ *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
  */
@@ -271,7 +306,8 @@ function wrapFingerprint(result: ThreadWrapResult): string {
  * entry is a new record, of the step the pattern has now.
  */
 const WRAPS: Record<string, string> = {
-  "pheasant-tail-nymph-bh base": "5afd9b3cd1606b37",
+  "pheasant-tail-nymph-bh base": "f7bd2bf2fc801492",
+  "pheasant-tail-nymph-bh thorax_base": "76a77ceca4373839",
   "red-frances-tube base": "e3887d2d25471393",
   "bead-then-thread base": "264ebd86e15e8129",
 };
@@ -285,7 +321,7 @@ describe("recorded thread", () => {
   it("has a recorded fingerprint for every library thread step and for the made-up pattern's, and none left over", () => {
     expect(Object.keys(WRAPS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
     expect(new Set(Object.values(WRAPS)).size).toBe(wrapCases.length);
-    expect(wrapCases).toHaveLength(3);
+    expect(wrapCases).toHaveLength(4);
   });
 });
 
@@ -413,7 +449,8 @@ describe("recorded bead", () => {
  * differs: it keeps the bead and the coil.
  */
 const STACKED_WRAPS: Record<string, string> = {
-  "pheasant-tail-nymph-bh base": "29fa1058f1f07a98",
+  "pheasant-tail-nymph-bh base": "e722580a25a02bb3",
+  "pheasant-tail-nymph-bh thorax_base": "190659453e37a270",
   "red-frances-tube base": "e3887d2d25471393",
   "bead-then-thread base": "e125a74b6a33e842",
 };
@@ -466,7 +503,7 @@ function wireFingerprint(result: WireWrapResult): string {
  * Recorded in task 14, when the wire came.
  */
 const WIRES: Record<string, string> = {
-  "pheasant-tail-nymph-bh weight": "8dd4e3cd6a60b7f7",
+  "pheasant-tail-nymph-bh weight": "86024fccc82fc80c",
 };
 
 /**
@@ -476,7 +513,7 @@ const WIRES: Record<string, string> = {
  * the one above. Recorded in task 14.
  */
 const STACKED_WIRES: Record<string, string> = {
-  "pheasant-tail-nymph-bh weight": "7cf1c3334b887509",
+  "pheasant-tail-nymph-bh weight": "c9eab52f40f555e8",
 };
 
 /** Made-up coils, for what the library's one does not have: the counter sense, turns that are given, a tube, and a surface that changes under it. */
@@ -554,8 +591,8 @@ function shellFingerprint(result: ShellResult): string {
  * shells came.
  */
 const SHELLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh abdomen": "29c250a5a593f1a4",
-  "pheasant-tail-nymph-bh thorax": "b4f3bf07543aa02e",
+  "pheasant-tail-nymph-bh abdomen": "c12eb4bbb3d6c011",
+  "pheasant-tail-nymph-bh thorax": "17efedf0f6189fc2",
 };
 
 /**
@@ -570,8 +607,8 @@ const SHELLS: Record<string, string> = {
  * And once more when they came to be tied in: they lie on that.
  */
 const STACKED_SHELLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh abdomen": "ec28560aa186f7e6",
-  "pheasant-tail-nymph-bh thorax": "c60648a85a1491d0",
+  "pheasant-tail-nymph-bh abdomen": "802c424f00d8f0ac",
+  "pheasant-tail-nymph-bh thorax": "fdbfba74a77186ce",
 };
 
 /** Made-up shells, for what the library's two do not have: the other profile types, ends between two samples, growing toward the rear, a tube, and a surface that is higher than the profile on part of the way. */
@@ -661,23 +698,23 @@ function tailFingerprint({ material, wrap, span, held_mm, length_mm, over }: Tai
 
 /** Each library tail this package builds, as the step runner builds it: its fibers, and the rest of it. Recorded in task 12, when the fibers came. */
 const STACKED_TAILS: Record<string, readonly [fibers: string, rest: string]> = {
-  "pheasant-tail-nymph-bh tail": ["4de099711db0241f", "05527290690770f6"],
+  "pheasant-tail-nymph-bh tail": ["bf07c832f44e2fc7", "4d0d9b65c42be773"],
 };
 
 /** The fibers of each library fiber_wrap, as the step runner builds them. Recorded in task 12, again when the wire came that the abdomen lies on at the bend, again when the bodies came to be tied off, and again when they came to be tied in. */
 const STACKED_FIBERS: Record<string, string> = {
-  "pheasant-tail-nymph-bh abdomen": "3a796b446c5e1665",
+  "pheasant-tail-nymph-bh abdomen": "b89461bc0cb3bc27",
 };
 
 /** The herl of each library herl_wrap, as the step runner builds it. Recorded when the flue came, in task 12, part 2, again when the rib came that the thorax begins on, again when the bodies came to be tied off, and again when they came to be tied in. */
 const STACKED_HERLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh thorax": "3c21a865525dd833",
+  "pheasant-tail-nymph-bh thorax": "3f9b474d06d7200d",
 };
 
 /** Each library tie_in of fibers and wing_case, as the step runner builds it: its fibers, and the rest of it. Recorded when they came, in task 12, part 2, again when the rib came: the bunch leaves over the front of that. And again when the bodies came to be tied off: it is bound on the abdomen's turns. And again when they came to be tied in: the bunch is where it was, but the abdomen it leaves over is higher at the bend, and the wing case is tied down over herl that is held on more thread. And the bunch again when the rib came to be tied off: its fibers are the same, and its turns go over the end of the rib's wire. 50 of their 242 vertices are up to 0.095 mm further out for that, all of them under the hook. */
 const STACKED_FOLDS: Record<string, readonly [fibers: string, rest: string]> = {
-  "pheasant-tail-nymph-bh wingcase_tiein": ["0adee804d4d17c5c", "d1300e70dfd31384"],
-  "pheasant-tail-nymph-bh wingcase": ["0333136b083a0c09", "e1f363d6eb95fef0"],
+  "pheasant-tail-nymph-bh wingcase_tiein": ["80f68788d3f4ec7e", "ae8b35459a59f31a"],
+  "pheasant-tail-nymph-bh wingcase": ["2990268173f3f540", "fd7f6a880c8e8504"],
 };
 
 /** Made-up tails, for what the library's does not have: no splay of its own, a tail in the middle of the hook that lies over what is behind it, many fibers all the way round, whose lowest go round the bend, and a tube. */
@@ -700,26 +737,32 @@ const MADE_TAIL_PRINTS: Record<string, readonly [fibers: string, rest: string]> 
   "thick stems on the 25 mm round tube": ["441bfad040d149d5", "7c9312704c8861bd"],
 };
 
-/** The fibers of the made-up shells above, which are not twisted, and of a twisted band toward the rear. */
+/** The fibers of the made-up shells above, which are not twisted, of a twisted band toward the rear, of the same band the other way round, and of a band whose fibers are counted out. */
 const MADE_FIBERS: typeof MADE_SHELLS = [
   ...MADE_SHELLS,
   { name: "a twisted band on the size 14 hook, toward the rear", armature: nymph, size: "14", params: { material: "pt_fibers_natural", from: 0.25, to: 0.85, turns: 5.5, profile: { type: "bulb", rMax_mm: 0.9 }, twistFibers: true } },
+  { name: "the twisted band the other way round", armature: nymph, size: "14", params: { material: "pt_fibers_natural", from: 0.25, to: 0.85, turns: 5.5, profile: { type: "bulb", rMax_mm: 0.9 }, twistFibers: true, direction: "counter" } },
+  { name: "eight fibers by count in nine turns on the size 14 hook, the other way round", armature: nymph, size: "14", params: { material: "pt_fibers_natural", from: 1, to: 0.48, turns: 9, profile: { type: "linear", r0_mm: 0.48, r1_mm: 0.7 }, count: 8, direction: "counter" } },
 ];
 const MADE_FIBER_PRINTS: Record<string, string> = {
   "a cigar on the 25 mm round tube, toward the rear": "2bf7acd1767b1214",
   "a spline on the size 14 hook, both ends between two samples": "1735fcb95839eff8",
   "a constant body on the size 14 hook, over one higher than it from station 0.3 to 0.45": "528a00606375cc91",
   "a twisted band on the size 14 hook, toward the rear": "dc19b53856fece82",
+  "the twisted band the other way round": "bca9b6afe4428ff9",
+  "eight fibers by count in nine turns on the size 14 hook, the other way round": "ecac871cd494c969",
 };
 
-/** Made-up herls, for what the library's does not have: one strand and many, ends between two samples, and toward the rear on a tube. */
+/** Made-up herls, for what the library's does not have: one strand and many, ends between two samples, toward the rear on a tube, and the other way round. */
 const MADE_HERLS: readonly { name: string; armature: Armature; size: string; params: HerlWrapParams }[] = [
   { name: "one herl on the size 14 hook, both ends between two samples", armature: nymph, size: "14", params: { material: "peacock_herl", from: 0.8765, to: 0.2345, turns: 7.5, profile: { type: "spline", points: [[0, 0.5], [0.4, 0.9], [1, 0.6]] }, strands: 1 } },
   { name: "eight herls on the 25 mm round tube, toward the rear", armature: plasticTube, size: "25mm", params: { material: "peacock_herl", from: 0.1, to: 0.5, turns: 5, profile: { type: "cigar", rMax_mm: 2.4 }, strands: 8 } },
+  { name: "two herls on the size 14 hook, the other way round", armature: nymph, size: "14", params: { material: "peacock_herl", from: 0.5, to: 0.2, turns: 4, profile: { type: "bulb", rMax_mm: 1.1 }, strands: 2, direction: "counter" } },
 ];
 const MADE_HERL_PRINTS: Record<string, string> = {
   "one herl on the size 14 hook, both ends between two samples": "5cd996941085d7c6",
   "eight herls on the 25 mm round tube, toward the rear": "e893dfff556415f1",
+  "two herls on the size 14 hook, the other way round": "64cc86c0f0384190",
 };
 
 /** Made-up bunches, for what the library's does not have: a tag, pointing to the front, one fiber, and an edge to climb. */
@@ -851,7 +894,7 @@ describe("recorded fibers", () => {
     // Parting the legs moves only the legs and the tips that are cut off them, not the herl, so of the made-up cases only the fibers that are kept have to differ from each other.
     prints.push(...Object.values(MADE_CASE_PRINTS).map(([kept]) => kept));
     expect(new Set(prints).size).toBe(prints.length);
-    expect(prints).toHaveLength(2 + 1 + 1 + 2 * 2 + 2 * 4 + 4 + 2 + 2 * 4 + 5);
+    expect(prints).toHaveLength(2 + 1 + 1 + 2 * 2 + 2 * 4 + 6 + 3 + 2 * 4 + 5);
   });
 
   it("notices one number that has changed, in any buffer of either set, and a tail's own numbers", () => {
@@ -904,13 +947,13 @@ function ribFingerprint({ material, span, totalTurns, over, low, motion }: RibRe
 
 /** Each library tie_in of wire and rib_helix, as the step runner builds it: its tube, the rest of it, and for a rib the fibers it catches. Recorded when they came, and the rib again when the bodies came to be tied off: its front end lies beside the abdomen's turns. And again when they came to be tied in: it starts on an abdomen that is higher at the bend. And again when its wire, as it stands before it is taken up, came to be laid clear of the hook's bend. And again when it came to be tied off: its last quarter turn goes on under the hook to the turns that do that, so its end is at 5.13 mm along the zone, where it was at 6.06, and the fibers beside it lie down there. */
 const STACKED_RIBS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh rib_tiein": ["24d74d0d603f5dd5", "24c84da9791c91f4"],
-  "pheasant-tail-nymph-bh rib": ["8b76b75a6707fc4d", "5e76c2bd53b3c12d", "c5683867935a3e55"],
+  "pheasant-tail-nymph-bh rib_tiein": ["2a15becf539ca828", "d68075e95a6dcb5e"],
+  "pheasant-tail-nymph-bh rib": ["fa953ce80785db9f", "6d597b1dae594028", "abdb7c2936213e1f"],
 };
 
 /** What ties each library rib off, as the step runner builds it: the turns, the surface they and the rib leave, all round and on top, and the wire while it is held, in its circles and once it has parted. Recorded when it came. */
 const STACKED_RIB_TIES: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh rib": ["1b1daf5ec7c3da5c", "b29bc43a489a0a16", "1230b5d50304ee6d", "c8037ff2a25b35df", "bfcc81dc6130046f", "0c2ee93294e6deb2", "db9852b6c9fa424d"],
+  "pheasant-tail-nymph-bh rib": ["c30314c045540034", "5fd239237ed70feb", "063d4fc87c9803d4", "7525685c324c206d", "ad66f291ab9d95c0", "3f6ff3cb4e50bc07", "8ecb55666c462880"],
 };
 const RIB_TIE_POSES: readonly RibPose[] = [{ take: 1, wind: 0.98, break: 0 }, { take: 1, wind: 1, break: 0 }, { take: 1, wind: 1, break: 0.5 }, { take: 1, wind: 1, break: 0.92 }];
 
@@ -923,10 +966,10 @@ const MADE_RIBS: readonly { name: string; armature: Armature; size: string; tie:
   { name: "7.5 turns toward the rear of the 25 mm round tube, without a tied-in wire", armature: plasticTube, size: "25mm", tie: false, params: { material: "lead_wire_0_38", from: 0.3, to: 0.9, turns: 7.5, direction: "counter", embed: 0.6 } },
 ];
 const MADE_RIB_PRINTS: Record<string, readonly [tube: string, rest: string, caught: string]> = {
-  "five turns the standard way on the size 14 hook": ["09d0fbc388e77370", "98718e4bfe86e2e5", "8797c269f0fadb83"],
-  "the five turns, their wire half taken": ["1de97a210843567d", "98718e4bfe86e2e5", "29a4f9ca3dabd272"],
-  "the five turns, half wound": ["6830fb2139a49594", "98718e4bfe86e2e5", "5b226355b5c68cd0"],
-  "12 close turns, so close that a fiber is caught by the next one too": ["daba23c3a768a1b4", "d3fd4d7362d2bcac", "879ed4da20d60fb3"],
+  "five turns the standard way on the size 14 hook": ["5de197b074b8ee75", "02f1a633972bff84", "ab357f440b9bf43c"],
+  "the five turns, their wire half taken": ["28f501d43e657dca", "02f1a633972bff84", "96285d00e8a11958"],
+  "the five turns, half wound": ["a40c61422d0e663a", "02f1a633972bff84", "add047c3f0a3b508"],
+  "12 close turns, so close that a fiber is caught by the next one too": ["b9bb63ad0ef3aaf3", "109615237633ac30", "2ffee0a474da94c5"],
   "7.5 turns toward the rear of the 25 mm round tube, without a tied-in wire": ["f365e8ccff7c3ee0", "143de6eaa4549d01", "8aa8156b281f639a"],
 };
 
@@ -1006,8 +1049,8 @@ function whipFingerprint(result: WhipFinishResult): string {
 
 /** The turns that tie each library body off, as the step runner builds them, with the surface the body and they leave, and its fibers as they were wound. Recorded when they came, and again when the bodies came to be tied in: the thorax's turns lie on the thread that is led there. */
 const STACKED_TIE_OFFS: Record<string, readonly [turns: string, over: string, wound: string]> = {
-  "pheasant-tail-nymph-bh abdomen": ["0bcae5fe892320e3", "8277c88c6be328e6", "e1d2ef2210c955c8"],
-  "pheasant-tail-nymph-bh thorax": ["d70d79de494a25b5", "33c5a758255ce27b", "fbac43a24ab7ae12"],
+  "pheasant-tail-nymph-bh abdomen": ["81c8d6f2b53211cf", "527b106e40275846", "86ce90900485e955"],
+  "pheasant-tail-nymph-bh thorax": ["8c382a9d6a62f9d8", "e47ab18a4da3ae18", "828c3085978b5cfe"],
 };
 
 describe("recorded tie-offs", () => {
@@ -1047,8 +1090,8 @@ const strandFingerprints = (strand: Strand): readonly string[] => strandPoses(st
 
 /** What ties each library body in, as the step runner builds it, and its free end in some poses. Recorded when they came. The thread that ties the thorax in was recorded again when the rib came to be tied off: 50 of its 514 vertices, all of them under the hook, go over the end of the rib's wire there, up to 0.095 mm further out. */
 const STACKED_TIE_INS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh abdomen": ["ec0ffd0ae16d60d2", "7828909b6cf8deb4", "5b9fd6dec0069f3b", "7783ee5c88dc0bd0", "2a120f90101b137a", "2117e6b3c288f393", "558b06262677874e", "fee67fa5c887398e"],
-  "pheasant-tail-nymph-bh thorax": ["4ab9dd55322037ae", "82eb295b6986ba04", "b74a34de94aca76e", "94c4a440789396ba", "bd4f3a5e2f3ac54e", "eb045515dbea5dd8", "cab9d022522f76a0", "125495d3de3e08a3"],
+  "pheasant-tail-nymph-bh abdomen": ["35a32e488504f536", "89a4b4a874ad5ea4", "cc1890797e32bb66", "744efdce9a73f065", "213c34bf88b8f73d", "ede8898df21191b2", "5c5bf182bb605f61", "f24767be14530613"],
+  "pheasant-tail-nymph-bh thorax": ["c4ed0dc5afa60534", "79692228adea05dc", "fc2ae4f4119f91ba", "df71226478458a16", "d07b2536828a964e", "ca8e27085b5c5c07", "d05ac2119585149e", "40c910a6afa63527"],
 };
 
 describe("recorded tie-ins and free ends", () => {
@@ -1097,7 +1140,7 @@ const endFingerprint = ({ cord, radius_mm, heldPieces, leaves_mm }: ThreadEnd): 
 
 /** Each library whip_finish, as the step runner builds it: the thread, and then the fibers of the wing case it holds and of each body it presses, when it is done and with 1.4 of its turns on. Recorded when the whip finish came, and again when the bodies came to be tied off: its turns are where they were, but the surface under them is not. And again when they came to be tied in, for the same reason: the foot of its first turn, inside the bead, goes down no further than the thread led there. */
 const STACKED_WHIPS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh whip": ["e3d975a5f49ba4b5", "8503970ea63e51b5", "2b88f100dbe97089", "d0ab93a1d7e49977", "7c7ad2ce6d882ed4"],
+  "pheasant-tail-nymph-bh whip": ["c9bf1b9009cd96c9", "b54a2a0a3f74db48", "285baf7e8602e140", "398e866b45c4ec0f", "14dfd010cb476067"],
   "red-frances-tube head": ["dc97c02144381cca"],
 };
 
@@ -1139,7 +1182,10 @@ describe("recorded whip finishes, and the end the thread starts with", () => {
     expect(whipFingerprint(whipFinish(params, g, bareRadiusProfile(g), 0, materials, "thread_8_0_red", undefined, legs_mm))).toBe(MADE_WHIP_PRINTS[name]);
   });
 
-  it.each(wrapCases)("$name: the loose end it is started over is bit for bit what was recorded", ({ name, armature, size, step }) => {
+  /** The first thread of each pattern: a later one goes on with it, and is started over nothing. */
+  const firstThreads = wrapCases.filter(({ step }) => threadPatterns.some(({ steps }) => steps.find(({ op }) => op === "thread_wrap") === step));
+
+  it.each(firstThreads)("$name: the loose end it is started over is bit for bit what was recorded", ({ name, armature, size, step }) => {
     const pattern = threadPatterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
     const outcome = stackSteps(pattern, buildArmature(armature, size), materials).steps.find((candidate) => candidate.step === step);
     if (outcome?.status !== "built" || outcome.kind !== "thread" || !outcome.start) throw new Error(`${name} should be built, over a loose end`);
@@ -1149,7 +1195,8 @@ describe("recorded whip finishes, and the end the thread starts with", () => {
   it("has a recorded fingerprint for every library whip_finish and every first thread, and none left over, and no two are the same", () => {
     expect(whipCases).toHaveLength(2);
     expect(Object.keys(STACKED_WHIPS).sort()).toEqual(whipCases.map(({ name }) => name).sort());
-    expect(Object.keys(THREAD_ENDS).sort()).toEqual(wrapCases.map(({ name }) => name).sort());
+    expect(firstThreads.length).toBeLessThan(wrapCases.length);
+    expect(Object.keys(THREAD_ENDS).sort()).toEqual(firstThreads.map(({ name }) => name).sort());
     const prints = [STACKED_WHIPS, MADE_WHIP_PRINTS, THREAD_ENDS].flatMap((recorded) => Object.values(recorded).flat());
     expect(new Set(prints).size).toBe(prints.length);
     expect(prints).toHaveLength(5 + 1 + 3 + 3);
@@ -1191,7 +1238,7 @@ function cementFingerprints(result: CementResult): string[] {
 
 /** Each library head_cement as the step runner builds it, and one on three turns on the flats of a hex tube: the finished film, the drop half way to the thread, and the film 0.4 of the way on. Recorded when they came. */
 const CEMENTS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh cement": ["af4b8ed4d75e5ba3", "e27858c33bd179b2", "f1fe0765a6725f23"],
+  "pheasant-tail-nymph-bh cement": ["8aa80519806d7096", "e7f08833be895791", "352374087fb472b1"],
   "three turns on a hex tube": ["3250da099242ae32", "033add2377c40417", "feeda48591062f90"],
 };
 
@@ -1247,11 +1294,11 @@ function handFingerprints({ pieces, laid, ...rest }: ThreadInHand): readonly str
   ];
 }
 const HANDS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh": ["6644500f6b0020d5", "a82bd00535cd35dd", "a33845b44d4f3ce4"],
+  "pheasant-tail-nymph-bh": ["219e0def5b7fd905", "65e9e9d38d61cdea", "7e2712dd7b0b1ffc"],
   "red-frances-tube": ["5fed7be466ff0b96", "a4a3ff0310173c85", "1b3ab4349776e70d"],
 };
-/** The nymph's one long way: the turns that take the thread to the lead before the wire is tied in there. */
-const WAY = "b60ea15c8de52c49";
+/** The nymph's long ways: the turn that takes the thread out of the way of its rib, and those to the bead, where the base for its thorax starts. */
+const WAYS = { rib: "72febf4d5e571176", thorax_base: "be51d6d692afe48c" };
 
 describe("recorded threads in hand", () => {
   const handsOf = (pattern: (typeof patterns)[number]) => {
@@ -1266,14 +1313,14 @@ describe("recorded threads in hand", () => {
     expect(handFingerprints(hands[0]!)).toEqual(HANDS[pattern.id]);
   });
 
-  it("the nymph's long way is bit for bit what was recorded, and is on the outcome of the one step it leads to", () => {
+  it("the nymph's long ways are bit for bit what was recorded, each on the outcome of the step it leads to, and no other step has one", () => {
     const ways = patterns.flatMap((pattern) => handsOf(pattern).steps.flatMap((outcome) => (outcome.status === "built" && "ahead" in outcome && outcome.ahead ? [[outcome.step.id, wrapFingerprint(outcome.ahead)]] : [])));
-    expect(ways).toEqual([["rib_tiein", WAY]]);
+    expect(ways).toEqual(Object.entries(WAYS));
   });
 
   it("has recorded fingerprints for every pattern and none left over, no two the same, and notices one number that has changed", () => {
     expect(Object.keys(HANDS).sort()).toEqual(patterns.map(({ id }) => id).sort());
-    expect(new Set([...Object.values(HANDS).flat(), WAY]).size).toBe(2 * 3 + 1);
+    expect(new Set([...Object.values(HANDS).flat(), ...Object.values(WAYS)]).size).toBe(2 * 3 + 2);
     const [hand] = handsOf(patterns[0]!).hands;
     const prints = handFingerprints(hand!);
     expect(handFingerprints(structuredClone(hand!))).toEqual(prints);

@@ -1,8 +1,10 @@
 /**
  * Thread that is pulled tight as it goes along the armature, over whatever is
- * tied on there. Two are laid so: the thread that ties in a body and is led on
- * under it (hold.ts), and the open turns that the thread in hand makes on a long
- * way from one step's turns to the next one's (stack.ts, THE THREAD IN HAND).
+ * tied on there. Three are laid so: the thread that ties in a body and is led on
+ * under it (hold.ts), the thread that goes out over a wire that is tied in and
+ * comes back over it (wiretie.ts, E8), and the open turns that the thread in hand
+ * makes on a long way from one step's turns to the next one's (stack.ts, THE
+ * THREAD IN HAND).
  *
  * HOW IT LIES
  * Each place of it is as far from the axis as what is under it there: a wire
@@ -23,7 +25,7 @@
  */
 import type { MaterialLibrary } from "@hnyta/schema";
 import { materialOf, roundUnder, UNDERSIDE_COS } from "./bind";
-import { highestBetween, sampleAtOrAfter, sampleAtOrBefore, whereOver } from "./surface";
+import { highestBetween, highestOnStretch, sampleAtOrAfter, sampleAtOrBefore, whereOver } from "./surface";
 import { sinCos } from "./trig";
 import type { RadiusProfile, WrapGeometry } from "./types";
 import { put3, putTriangle, type Vec3 } from "./vec3";
@@ -164,8 +166,8 @@ export interface TightWay {
   readonly rear: number;
   /** How far from the axis it comes at the most, which says how finely it is cut. */
   readonly widest_mm: number;
-  /** What else lies under it than the runner knows of: how far out that reaches at a place along the zone, this way from the axis, as a cosine and a sine, or `height_mm` where that is more. */
-  readonly over?: (along_mm: number, c: number, s: number, height_mm: number) => number;
+  /** What else lies under it than the runner knows of: how far out that reaches at a place along the zone, this way from the axis, as a cosine and a sine, or `height_mm` where that is more. `gone` is how many of its turns are on by there, for a thread that comes back over itself. */
+  readonly over?: (along_mm: number, c: number, s: number, height_mm: number, gone: number) => number;
 }
 
 /** A thread laid tight. */
@@ -203,8 +205,8 @@ export function layTight(
 
   // What is under each place of it.
   const bed = withoutCoils(flank, coils, materials);
-  const onTop = whereOver(top, flank);
-  const underHook = whereOver(below, flank);
+  const onTop = highestOnStretch(whereOver(top, flank));
+  const underHook = highestOnStretch(whereOver(below, flank));
   const reaches = coils.map((coil) => coilReach(coil, width_mm / 2));
   const heightAt = (k: number): number => {
     const along_mm = alongAt(k / perTurn);
@@ -212,15 +214,15 @@ export function layTight(
     const [a, b] = underSection(way, along_mm, width_mm, zone_mm);
     let height_mm = highestBetween(bed, a, b);
     for (const reach of reaches) height_mm = Math.max(height_mm, reach(along_mm, ((first + k) % perTurn) / perTurn));
-    if (c >= UNDERSIDE_COS) height_mm = Math.max(height_mm, highestBetween(onTop, a, b));
+    if (c >= UNDERSIDE_COS) height_mm = Math.max(height_mm, onTop(a, b));
     // The wire under the hook is round, and lies on what is to its sides or is sunk into it.
-    const lowest_mm = c < 0 ? highestBetween(underHook, a, b) : 0;
+    const lowest_mm = c < 0 ? underHook(a, b) : 0;
     if (lowest_mm > 0) {
       const beside_mm = highestBetween(flank, a, b);
       const radius_mm = roundUnder(beside_mm, lowest_mm, ridge_mm);
       height_mm = Math.max(height_mm, circleReach(lowest_mm - radius_mm, radius_mm, -c, s));
     }
-    return over === undefined ? height_mm : over(along_mm, c, s, height_mm);
+    return over === undefined ? height_mm : over(along_mm, c, s, height_mm, k / perTurn);
   };
   const under_mm = new Float64Array(perTurn * turns + 1);
   for (let k = 0; k < under_mm.length; k++) under_mm[k] = heightAt(k);
@@ -236,7 +238,7 @@ export function layTight(
     const c = round[(PLACES * k) % perTurn]![1];
     if (Math.abs(c) < UNDERSIDE_COS) continue;
     const [a, b] = underSection(way, alongs_mm[k]!, width_mm, zone_mm);
-    if (highestBetween(c > 0 ? onTop : underHook, a, b) > 0) sides[k] = c > 0 ? 1 : -1;
+    if ((c > 0 ? onTop : underHook)(a, b) > 0) sides[k] = c > 0 ? 1 : -1;
   }
   return { geometry: ribbonOf(alongs_mm, outs_mm, width_mm, Array.from({ length: sections }, (_, m) => round[PLACES * m]!)), alongs_mm, outs_mm, sides };
 }

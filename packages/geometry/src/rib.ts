@@ -30,7 +30,7 @@
  *   wire's diameters, rest on the highest as far as the next section. So where
  *   the surface changes along its length the wire is nowhere sunk in deeper.
  *   It never sinks into the armature itself. On the nymph the wire stands
- *   0.105 mm over the abdomen, whose fibers reach up to 0.089 mm over it.
+ *   0.105 mm over the abdomen, whose fibers reach up to 0.072 mm over it.
  * - R4. Its start. The wire comes from under the body. It goes out past `from`
  *   as far as it has to go up, bends round and over the body's edge, and is on
  *   the helix LEAD_TURNS of a turn on. On the nymph it bends no tighter than
@@ -54,10 +54,10 @@
  *   turns, as those that tie the body off do, it is drawn tight and lies one
  *   thickness of the thread deeper. Where what is in front is lower than the
  *   body it goes down to it at about FALLS, and has no corner. On the
- *   nymph its outside is 0.76 mm from the axis at the body's front end, 0.765
- *   over the abdomen's turns, and 0.725 where it is cut. It bends no tighter
- *   there than 1.5 times its own radius on size 14, and 1.4 times on size 16, so
- *   no side of it folds back into itself.
+ *   nymph its outside is 0.805 mm from the axis at the body's front end, 0.799
+ *   over the abdomen's turns, and 0.725 on the lead, to where it is cut. It bends
+ *   no tighter there than 1.5 times its own radius on size 14, and 1.3 times on
+ *   size 16, so no side of it folds back into itself.
  *   Its end, not tied off. Over the last TUCK_TURNS of a turn the wire goes down
  *   into the body, until it is wholly under what is in front of `to` and under
  *   the body's own surface, TUCKED_MM below the lower of the two. So nothing
@@ -71,7 +71,7 @@
  *   wire's outside is within half a diameter and one sample of it. So later
  *   steps rest on its crests, and not in the valleys between them, as on a
  *   coil (W5). At `to` the wire has gone down into the body, and in front of
- *   that the surface is as it was: on the nymph 0.65 mm. It is the same for a
+ *   that the surface is as it was: on the nymph the lead's 0.62 mm. It is the same for a
  *   rib that is tied off: where its turns come out even, or nearly so, the end of
  *   its wire is under the hook alone, and on top and to the sides nothing is
  *   there (tieoff.ts, O8). `low` is `over` with that end on it, past `to`. What is
@@ -86,7 +86,7 @@
  *   until nothing is left at `to`. It keeps most of its length until the last
  *   turn, because a wire that runs to a tier's hand looks as long all the way,
  *   and is then gone. Its way round the edge is taken from the free end's own
- *   length, and on the nymph that leaves 3.37 mm of 5. When the winding starts
+ *   length, and on the nymph that leaves 3.28 mm of 5. When the winding starts
  *   at least FREE_LEFT of it still stands free, for a tier has more wire in hand
  *   than is drawn. A rib without a tied-in wire has FREE_MM of it, as if it had
  *   been tied in.
@@ -135,7 +135,7 @@ import { isWithin, materialOf } from "./bind";
 import { clearOf, laidClear, pointClear, roomPast } from "./clear";
 import type { FiberBundle, FiberSet } from "./fibers";
 import { figure, shown } from "./shown";
-import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore, WALL_MM } from "./surface";
+import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore, senseOf, WALL_MM } from "./surface";
 import { FALLS } from "./tieoff";
 import { sinCos, turnOf } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
@@ -361,8 +361,7 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
   const { from, to, turns, embed = DEFAULT_EMBED } = params;
   if (from === to) throw new Error(`from and to are the same station (${figure(from)}), so there is nothing to wind`);
   positive(turns, "turns");
-  const direction = params.direction ?? "standard";
-  if (direction !== "standard" && direction !== "counter") throw new Error(`direction is "standard" or "counter", got ${shown(params.direction)}`);
+  const sense = senseOf(params.direction);
   if (!(typeof embed === "number" && embed >= 0 && embed <= 1)) throw new Error(`embed is from 0 to 1, got ${shown(embed)}`);
   checkProfile(under, geometry);
 
@@ -402,7 +401,6 @@ export function ribHelix(params: RibHelixParams, geometry: ArmatureGeometry, und
   /** How far from the axis the wire's middle would be if its end did not go down, and how far it goes down from there. */
   const ridesAt = (gone: number): number => middleOver(restAt(alongAt(gone), near_mm));
   const downAt = (gone: number, rides_mm: number): number => Math.max(0, rides_mm - tucked_mm) * smooth((gone - (turns - TUCK_TURNS)) / TUCK_TURNS);
-  const sense = direction === "standard" ? 1 : -1;
   /** A place on the wire: so far along the zone, so many turns on from under the hook, and so far from the axis. */
   const placeAt = (along_mm: number, gone: number, radius_mm: number): Vec3 => {
     const [s, c] = sinCos(TWO_PI * (gone - Math.floor(gone)));

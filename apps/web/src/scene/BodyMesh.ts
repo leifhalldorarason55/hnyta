@@ -1,4 +1,4 @@
-import type { FiberBundle, StrandPose } from "@hnyta/geometry";
+import type { BandPace, FiberBundle, StrandPose } from "@hnyta/geometry";
 import { BufferAttribute, FrontSide, Group, MeshStandardMaterial } from "three";
 import { isOn, segmentsFor, type Reveal } from "../play";
 import { toBufferGeometry } from "./buffers";
@@ -11,7 +11,7 @@ import { onChange, strandPoseOf, tiePoseOf, type Pressing } from "./poses";
 import { isWound, woundSpans } from "./reach";
 import { giveLines, insertLines, type Shaders } from "./reveal";
 import type { SceneShell } from "./ShellMesh";
-import { heldAt, wideAt } from "./TailMesh";
+import { heldAt, trimmedWideAt, wideAt } from "./TailMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
 import { addWindingFront, BEGINS, coveredAt, flatAt, frontOf, reachedAt, settledAt, SHELL_BEHIND, woundAt, type BodyEnds } from "./windingFront";
 
@@ -31,6 +31,10 @@ export interface SceneBody extends Omit<SceneShell, "kind" | "look"> {
   readonly fibers: SceneFibers;
   /** How many times the fibers go round. */
   readonly turns: number;
+  /** How they go along the armature meanwhile, where that is not at one pace. */
+  readonly pace?: BandPace;
+  /** Which way round they go: 1 the thread's way, and -1 the other. */
+  readonly sense: 1 | -1;
   /** How far from the armature's axis the surface under the shell is, at a place along it. */
   readonly underAt: (x_mm: number) => number;
   /** The same without what earlier steps tied in on one side of the armature alone, and with the body's own tie-in: what its front comes down to while it is wound. */
@@ -55,15 +59,6 @@ export interface DrawnBody extends Drawn {
  * going through a hook's point or bend, however the body is wound.
  */
 export const HELD_MM: V3 = [0, -1.2, -1.4];
-
-/** From where on in its trimming what is left of a free end gets thinner, until it is gone. */
-const TRIM_THINS = 0.4;
-
-/** How wide the free end's fibers are drawn when so much of the trimming is done, as a share of their own width. */
-export const trimmedWideAt = (trimmed: number): number => {
-  const gone = Math.max(0, (trimmed - TRIM_THINS) / (1 - TRIM_THINS));
-  return 1 - gone * gone * (3 - 2 * gone);
-};
 
 /**
  * Makes a body of wound fibers ready to draw: the fibers, and under them the
@@ -95,9 +90,9 @@ export const trimmedWideAt = (trimmed: number): number => {
  * turns of a whip finish beside its end.
  */
 export function makeBody(layer: SceneBody): DrawnBody {
-  const { shell, turns, underAt, coreAt, ends, ties: { hold, strand, off } = {} } = layer;
+  const { shell, turns, pace, sense, underAt, coreAt, ends, ties: { hold, strand, off } = {} } = layer;
   const { u, ringCount, sides, positions } = shell;
-  const front = frontOf(turns, ends);
+  const front = frontOf(turns, sense, ends, pace);
   /** The shell's own: the same front, and its end flat a little further. */
   const shellFront = { ...front, tied: { value: front.tied.value } };
   const geometry = toBufferGeometry(shell);
@@ -159,7 +154,7 @@ export function makeBody(layer: SceneBody): DrawnBody {
       mesh.visible = all.visible && (reveal.grow ?? 1) > 0;
       const { wound, settled } = windingOf(reveal);
       front.wound.value = wound;
-      for (const [{ tied }, flat] of [[front, off?.flat], [shellFront, off?.shellFlat]] as const) tied.value = [strand ? BEGINS : 0, settled, flatAt(tiePoseOf(reveal), flat ?? 0)];
+      for (const [{ tied }, flat] of [[front, off?.flat], [shellFront, off?.shellFlat]] as const) tied.value = [strand ? sense * BEGINS : 0, settled, flatAt(tiePoseOf(reveal), flat ?? 0)];
       bound?.show(boundAt(reveal));
       tiedOff?.show(tiedOffAt(reveal));
       const laid = reveal.lay ?? 1;
@@ -175,12 +170,12 @@ export function makeBody(layer: SceneBody): DrawnBody {
         if (all.visible && trim < 1) poseFree(take, on, tie, trim);
       }
       // The indices hold the disc at the start, then the side piece by piece, then the disc at the end. What of them is past the front the shader leaves out.
-      const reached = reachedAt(wound, turns);
+      const reached = reachedAt(wound, turns, pace);
       geometry.setDrawRange(0, reached < 1 ? 3 * (sides - 2) + 6 * sides * segmentsFor(u, ringCount, reached, sides) : shell.indices.length);
     },
     reachAt: (x_mm, reveal) => {
       const { wound, settled } = windingOf(reveal);
-      const body_mm = isWound(spans, segmentsFor(u, ringCount, coveredAt(wound, turns, settled), sides), x_mm) ? layer.radiusAt(x_mm) : 0;
+      const body_mm = isWound(spans, segmentsFor(u, ringCount, coveredAt(wound, turns, settled, pace), sides), x_mm) ? layer.radiusAt(x_mm) : 0;
       return Math.max(body_mm, bound?.reachAt(x_mm, boundAt(reveal)) ?? 0, tiedOff?.reachAt(x_mm, tiedOffAt(reveal)) ?? 0);
     },
     // The films lie over each other as what they stand for does: the thread that ties it in, the body over it, and the thread over the body's end. What the thread holds is solid, and so is the free end.

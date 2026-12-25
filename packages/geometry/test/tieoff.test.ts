@@ -208,15 +208,16 @@ describe("the runner", () => {
   it("ties off both bodies of the nymph: the abdomen past its end on the lead, and the thorax in a notch behind the bead", () => {
     const [abdomen, thorax] = [offOf(bodyOf(own.steps, "abdomen")), offOf(bodyOf(own.steps, "thorax"))];
     expect(abdomen.past).toBe(true);
-    // The abdomen ends at 5.98 mm, between samples 132 and 133, and the turns end at the sample in front of those. The lead is 0.38 mm of wire on a hook of 0.24.
-    expect(abdomen.wrap.band_mm).toEqual([expect.closeTo(131 * SAMPLE - 3 * W, 6), expect.closeTo(131 * SAMPLE, 6)]);
+    // The abdomen ends at 5.52 mm, between samples 122 and 123, and the turns end at the sample in front of those. The lead is 0.38 mm of wire on a hook of 0.24.
+    expect(abdomen.wrap.band_mm).toEqual([expect.closeTo(121 * SAMPLE - 3 * W, 6), expect.closeTo(121 * SAMPLE, 6)]);
     expect(abdomen.wrap.level_mm).toBeCloseTo(0.62, 9);
-    expect(abdomen.over.radii_mm[126]).toBeCloseTo(0.69, 6);
+    // The lead, the end of the fibers pressed flat under the thread, to 0.0437 mm, and the thread.
+    expect(abdomen.over.radii_mm[116]).toBeCloseTo(0.62 + 0.043693 + 0.03, 6);
     expect(thorax.past).toBe(false);
     // The bead keeps the zone as far as sample 51.
     expect(thorax.wrap.band_mm).toEqual([expect.closeTo(51 * SAMPLE, 6), expect.closeTo(51 * SAMPLE + 3 * W, 6)]);
-    // On the thread that was led ahead over the lead.
-    expect(thorax.wrap.level_mm).toBeCloseTo(0.62 + T, 7);
+    // On the thread of the base over the lead, and the thread that was led ahead over that.
+    expect(thorax.wrap.level_mm).toBeCloseTo(0.62 + 2 * T, 7);
   });
 
   it("gives what comes after the tied off body: its surface with the turns, and its fibers under them, while `wound` keeps them as they were wound", () => {
@@ -321,12 +322,13 @@ describe("O6: where a rib's turns lie", () => {
   if (rib.status !== "built" || rib.kind !== "rib" || !rib.off) throw new Error("the nymph's rib is tied off");
   const { wrap } = rib.off;
 
-  it("on the nymph three of the thread in hand, touching, on the lead, one sample clear of those that tie the abdomen off: from 5.14 to 5.50 mm", () => {
+  it("on the nymph three of the thread in hand, touching, on the lead, right past the rib's end, and well clear of those that tie the abdomen off: from 4.19 to 4.55 mm", () => {
     expect([wrap.turns, wrap.totalTurns, wrap.material, wrap.level_mm]).toEqual([3, 3, NYMPH_THREAD, expect.closeTo(0.62, 9)]);
     const [front] = offOf(bodyOf(own.steps, "abdomen")).wrap.band_mm;
-    const edge = (Math.floor(front / SAMPLE) - 1) * SAMPLE;
-    expect(wrap.band_mm).toEqual([expect.closeTo(edge - 3 * W, 6), expect.closeTo(edge, 6)]);
-    expect(wrap.band_mm.map((x) => x.toFixed(2))).toEqual(["5.14", "5.50"]);
+    // The rib ends at 4.6 mm, between samples 101 and 102.
+    expect(wrap.band_mm).toEqual([expect.closeTo(101 * SAMPLE - 3 * W, 6), expect.closeTo(101 * SAMPLE, 6)]);
+    expect(wrap.band_mm.map((x) => x.toFixed(2))).toEqual(["4.19", "4.55"]);
+    expect(front - wrap.band_mm[1]).toBeGreaterThan(0.5);
   });
 
   it("right past the rib's end where nothing else is tied off there, as past a body's", () => {
@@ -535,10 +537,10 @@ describe("O8: what a rib's turns leave", () => {
   const { wrap, over, top } = rib.off;
   const inside = Array.from({ length: PROFILE_SAMPLES }, (_, i) => i).filter((i) => i * SAMPLE > wrap.band_mm[0] && i * SAMPLE < wrap.band_mm[1]);
 
-  it("on the nymph 0.785 mm under the hook and 0.65 on top, round, and that is the surface the rib leaves", () => {
+  it("on the nymph 0.755 mm under the hook and 0.65 on top, round, and that is the surface the rib leaves", () => {
     expect(inside.length).toBe(7);
     for (const i of inside) {
-      expect(over.radii_mm[i]).toBeCloseTo(0.785, 3);
+      expect(over.radii_mm[i]).toBeCloseTo(0.755, 3);
       expect(top.radii_mm[i]).toBeCloseTo(0.65, 9);
       expect([over.cornerRadii_mm[i], top.cornerRadii_mm[i]]).toEqual([over.radii_mm[i], top.radii_mm[i]]);
     }
@@ -581,7 +583,7 @@ describe("O8: what a rib's turns leave", () => {
 describe("what the nymph's next steps wind over the end of its rib", () => {
   it.each(["14", "16"])("size %s: the turns that bind the wing case's fibers go over the rib's turns and its wire, and the thread that ties the herl in goes over all of those, under the hook and all round", (size) => {
     const { steps, zone_mm } = nymphWith(NYMPH_BEAD, size);
-    const [rib, bunch, thorax] = [steps[6]!, steps[7]!, steps[8]!];
+    const [rib, bunch, thorax] = ["rib", "wingcase_tiein", "thorax"].map((id) => steps.find(({ step }) => step.id === id)!) as [StepOutcome, StepOutcome, StepOutcome];
     if (rib.status !== "built" || rib.kind !== "rib" || !rib.off || bunch.status !== "built" || bunch.kind !== "tie_in" || thorax.status !== "built" || thorax.kind !== "shell") throw new Error("the nymph's rib, its bunch and its thorax are built");
     const layers = [rib.rib.geometry, rib.off.wrap.geometry, bunch.tieIn.wrap.geometry, thorax.ties!.hold!.wrap.geometry];
     const least = [Infinity, Infinity];
@@ -636,8 +638,14 @@ describe("what the nymph's next steps wind over the end of its rib", () => {
  * thorax that is not tied off. The front edge is where the thread ends on the bead it
  * climbs, and that is where it would show: a whip finish that finds the bead's
  * own sample raised stops at its band's edge, 0.2 mm short. The last six are
- * beads that stand so little over the body's end that a thread's thickness more
- * at that sample, which the thread led ahead would leave there, hides the climb.
+ * beads that stand so little over what is beside them that a thread's thickness
+ * more at that sample, which the thread led ahead would leave there, hides the
+ * climb.
+ *
+ * Worked out again when the thread was laid under the thorax, with the step
+ * runner made to leave the tie-off out: 0.03 mm of thread is under the herl
+ * since, and the band's level is 0.0014 to 0.011 mm higher. Four of the last six
+ * beads were let stand lower than that thread, and have a wider bore now.
  */
 describe("the whip finish over a tied off body is where it was without the tie-off", () => {
   const beads = withBeads({
@@ -648,28 +656,28 @@ describe("the whip finish over a tied off body is where it was without the tie-o
     plain_3_5: { od_mm: 3.5, bore_mm: 1.1 },
     sunk_1_75: { od_mm: 1.75, bore_mm: 1.1, boreStyle: "countersunk" },
     sunk_1_8: { od_mm: 1.8, bore_mm: 1.1, boreStyle: "countersunk" },
-    plain_2_8: { od_mm: 2.8, bore_mm: 1.1 },
-    plain_3_0: { od_mm: 3, bore_mm: 1.1 },
-    plain_2_45: { od_mm: 2.45, bore_mm: 1.1 },
-    plain_3_25: { od_mm: 3.25, bore_mm: 1.1 },
+    plain_2_8: { od_mm: 2.8, bore_mm: 1.2 },
+    plain_2_9: { od_mm: 2.9, bore_mm: 1.2 },
+    plain_3_0: { od_mm: 3, bore_mm: 1.2 },
+    plain_3_2: { od_mm: 3.2, bore_mm: 1.2 },
   });
   it.each([
-    { size: "14", bead: NYMPH_BEAD, front_mm: 2.07450986, level_mm: 1.10328793 },
-    { size: "14", bead: LIBRARY_BEAD, front_mm: 2.34509802, level_mm: 1.11150529 },
-    { size: "14", bead: "sunk_2_0", front_mm: 1.44313729, level_mm: 1.07804175 },
-    { size: "14", bead: "sunk_2_5", front_mm: 1.84901965, level_mm: 1.09368593 },
-    { size: "14", bead: "sunk_3_5", front_mm: 2.93137264, level_mm: 1.14212365 },
-    { size: "14", bead: "plain_2_5", front_mm: 2.34509802, level_mm: 1.10529556 },
-    { size: "14", bead: "plain_3_5", front_mm: 3.337255, level_mm: 1.15866898 },
-    { size: "16", bead: NYMPH_BEAD, front_mm: 2.07529402, level_mm: 1.14625324 },
-    { size: "16", bead: LIBRARY_BEAD, front_mm: 2.26745105, level_mm: 1.15885092 },
-    { size: "16", bead: "sunk_2_5", front_mm: 1.84470594, level_mm: 1.13228685 },
-    { size: "14", bead: "sunk_1_75", front_mm: 1.082353, level_mm: 1.0656452 },
-    { size: "14", bead: "plain_3_0", front_mm: 2.57058835, level_mm: 1.12718324 },
-    { size: "14", bead: "plain_3_25", front_mm: 2.84117651, level_mm: 1.14212365 },
-    { size: "16", bead: "sunk_1_8", front_mm: 1.15294123, level_mm: 1.09668474 },
-    { size: "16", bead: "plain_2_8", front_mm: 2.34431362, level_mm: 1.16415284 },
-    { size: "16", bead: "plain_2_45", front_mm: 1.96000004, level_mm: 1.1391206 },
+    { size: "14", bead: NYMPH_BEAD, front_mm: 2.07450986, level_mm: 1.11347772 },
+    { size: "14", bead: LIBRARY_BEAD, front_mm: 2.29999995, level_mm: 1.12099479 },
+    { size: "14", bead: "sunk_2_0", front_mm: 1.44313729, level_mm: 1.07983223 },
+    { size: "14", bead: "sunk_2_5", front_mm: 1.84901965, level_mm: 1.09509266 },
+    { size: "14", bead: "sunk_3_5", front_mm: 2.93137264, level_mm: 1.1488112 },
+    { size: "14", bead: "plain_2_5", front_mm: 2.34509802, level_mm: 1.11531623 },
+    { size: "14", bead: "plain_3_5", front_mm: 3.337255, level_mm: 1.16371391 },
+    { size: "16", bead: NYMPH_BEAD, front_mm: 2.07529402, level_mm: 1.15347072 },
+    { size: "16", bead: LIBRARY_BEAD, front_mm: 2.26745105, level_mm: 1.16488724 },
+    { size: "16", bead: "sunk_2_5", front_mm: 1.84470594, level_mm: 1.14075273 },
+    { size: "14", bead: "sunk_1_75", front_mm: 1.082353, level_mm: 1.06768353 },
+    { size: "14", bead: "plain_3_0", front_mm: 2.52549028, level_mm: 1.13314178 },
+    { size: "14", bead: "plain_3_2", front_mm: 2.75098038, level_mm: 1.14415608 },
+    { size: "16", bead: "sunk_1_8", front_mm: 1.15294123, level_mm: 1.09910877 },
+    { size: "16", bead: "plain_2_8", front_mm: 2.30588245, level_mm: 1.16726549 },
+    { size: "16", bead: "plain_2_9", front_mm: 2.42117643, level_mm: 1.17459807 },
   ])("size $size, $bead", ({ size, bead, front_mm, level_mm }) => {
     const { steps } = nymphWith(bead, size, beads);
     expect(offOf(bodyOf(steps, "thorax")).past).toBe(false);

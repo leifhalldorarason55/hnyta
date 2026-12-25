@@ -12,9 +12,9 @@
  *   and evenly spaced round the armature, the first of them starting on top.
  *   A step that does not say has DEFAULT_STRANDS. More than MAX_STRANDS are
  *   drawn as that many.
- * - H2. The way it goes. Every herl goes round `turns` times, in the standard
- *   sense (types.ts, FRAMES), at an even pace along the axis from `from` to
- *   `to`. A point's `u` is the shell's `u` at the point's own place, so herl
+ * - H2. The way it goes. Every herl goes round `turns` times, the way
+ *   `direction` says, as a fiber does (winding.ts, A2), at an even pace along
+ *   the axis from `from` to `to`. A point's `u` is the shell's `u` at the point's own place, so herl
  *   and shell can be cut at one place.
  * - H3. The quill. `strandRadius_mm` is its radius. The shell's radius is the
  *   body's outer radius without the flue (shell.ts, S2), so the quills lie in
@@ -56,7 +56,7 @@
  */
 import type { Material } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
-import { barbulesOn, roomFor, write, writeCombined, type BarbulePlace, type BarbulePose, type FiberBand, type FiberBundle } from "./fibers";
+import { barbulesOn, goingRound, roomFor, write, writeCombined, type BarbulePlace, type BarbulePose, type FiberBand, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { clearOfWalls, WALL_MM } from "./surface";
 import { sinCos } from "./trig";
@@ -131,6 +131,8 @@ export interface Rope {
   readonly to: number;
   readonly turns: number;
   readonly strands: number;
+  /** Which way round it goes (surface.ts, senseOf). */
+  readonly sense: 1 | -1;
   /** The surface the shell leaves. Between the two stations it is the shell's own outline. */
   readonly over: RadiusProfile;
 }
@@ -158,7 +160,7 @@ export const bandOf = ({ turns, strands }: Pick<Rope, "turns" | "strands">, mate
 });
 
 /** The herl wound on a shell. The shell's step is already checked, and so is the material. */
-export function woundHerl({ from, to, turns, strands, over }: Rope, geometry: ArmatureGeometry, material: HerlMaterial, seed: number): FiberBundle {
+export function woundHerl({ from, to, turns, strands, sense, over }: Rope, geometry: ArmatureGeometry, material: HerlMaterial, seed: number): FiberBundle {
   const zone_mm = geometry.tyingZone.length_mm;
   const { count, radius_mm } = bandOf({ turns, strands }, material);
   const pieces = piecesOf(turns);
@@ -185,7 +187,7 @@ export function woundHerl({ from, to, turns, strands, over }: Rope, geometry: Ar
   const [shortest, longest] = FLUE_FREE;
   const kind = { perMm: FLUE_PER_MM, length_mm: [shortest * material.flueLength_mm, longest * material.flueLength_mm], radius_mm: FLUE_RADIUS_MM, tip: FLUE_TIP, loose: LOOSE, darker: 0 } as const;
   const flue: Flue = { over, zone_mm, front_mm: Math.min(from, to) * zone_mm, rear_mm: Math.max(from, to) * zone_mm, seed, tufts: [] };
-  return { barbs, barbules: barbulesOn(barbs, kind, 0, childSeed(seed, BARBULES), flue, standsInTuft, bentOut) };
+  return goingRound(sense, { barbs, barbules: barbulesOn(barbs, kind, 0, childSeed(seed, BARBULES), flue, standsInTuft, bentOut) });
 }
 
 /** What the barbules of the flue need to know: the body they stand on, which is the surface with it and where it begins and ends along the zone, and their tufts. */

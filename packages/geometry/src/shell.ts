@@ -22,9 +22,9 @@
  * of a disc is a crease. A disc always has area, because the surface a shell
  * lies on is never thinner than the armature. Every edge is shared by exactly
  * two triangles.
- * The Pheasant Tail Nymph's abdomen, as the step runner builds it, has 124
- * rings: 6048 vertices and 11900 triangles. Its thorax has 81 rings: 3984
- * vertices and 7772 triangles.
+ * The Pheasant Tail Nymph's abdomen, as the step runner builds it, has 134
+ * rings: 6528 vertices and 12860 triangles. Its thorax has 83 rings: 4080
+ * vertices and 7964 triangles.
  *
  * DRAWING IT PART OF THE WAY
  * The indices hold the disc at the start first, then the side, 6 * SHELL_SIDES
@@ -91,7 +91,8 @@
  *   paces the player: it is `totalTurns`. The front moves evenly along the
  *   axis as it goes on. The shape does not show separate turns, and is the
  *   same whatever `turns` is. The fibers on it do (winding.ts, A1 and A2), and
- *   the herl (flue.ts, H2). `strands` is read there too (H1).
+ *   the herl (flue.ts, H2). `count` and `strands` are read there too (A1 and
+ *   H1), and so is `direction`: a shell has no way round.
  * - S7. What is tied in under it. The fibers are tied in where the body starts,
  *   and the thread is led on to where it ends. A caller that lays them there
  *   gives `floorOf`, which is told the body's outline and the fibers it is
@@ -118,6 +119,10 @@
  * - R7. The shell would have more than MAX_SHELL_RINGS rings.
  * - R8. The shell has no thickness at any of its rings, so nothing would show.
  * - R9. `strands` is given and is not a whole number from 1 up.
+ * - R10. `direction` is given and is neither "standard" nor "counter".
+ * - R11. `count` is given and is not a whole number from 1 to MAX_BUNCH_FIBERS,
+ *   or `twistFibers` is given with it: a twisted band has as many fibers as its
+ *   ropes take.
  *
  * WHAT IT DOES NOT DO YET
  * - A hex surface. A body on a hex tube follows its flats and corners. That
@@ -131,10 +136,11 @@
  */
 import type { MaterialLibrary, Profile, Step } from "@hnyta/schema";
 import { frameAtStation, profileRadiusAt } from "./armature";
+import { checkCount } from "./bind";
 import { fiberBundleNamed, type FiberBand, type FiberBundle } from "./fibers";
 import { bandOf as herlBandOf, DEFAULT_STRANDS, woundHerl } from "./flue";
 import { figure, shown } from "./shown";
-import { checkEnds, checkProfile, checkRound, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
+import { checkEnds, checkProfile, checkRound, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore, senseOf } from "./surface";
 import { sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { bandOf, woundFibers } from "./winding";
@@ -189,6 +195,8 @@ export interface ShellResult {
   readonly over: RadiusProfile;
   /** How many times the material goes round. A player paces the shell by it. */
   readonly totalTurns: number;
+  /** Which way round the material goes: 1 the thread's way, and -1 the other. A player winds it on that way. */
+  readonly sense: 1 | -1;
   /** Whether the shell lies on the surface under it, with no thickness, at two rings next to each other. An end that only starts or stops there does not count. */
   readonly level: boolean;
   /** The fibers or herls that are wound side by side. */
@@ -231,10 +239,15 @@ const TWO_PI = 2 * Math.PI;
  */
 export function fiberWrap(params: FiberWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, seed: number, materials: MaterialLibrary, floorOf?: FloorOf): ShellResult {
   const material = fiberBundleNamed(params.material, materials, "fiber_wrap winds fibers");
-  const { from, to, turns, twistFibers } = params;
+  const { from, to, turns, twistFibers, count: asked } = params;
   const twist = twistFibers === true;
-  const built = shell("fiber_wrap", params, geometry, under, (over) => bandOf({ from, to, turns, twist, over }, geometry, material), floorOf);
-  return { ...built, fibers: woundFibers({ from, to, turns, twist, over: built.over }, built.band.count, geometry, material, seed) };
+  // R11.
+  if (asked !== undefined) {
+    checkCount(asked);
+    if (twist) throw new Error("count is of fibers that lie side by side, and a band with twistFibers has as many as its ropes take, so there can be only one of the two");
+  }
+  const built = shell("fiber_wrap", params, geometry, under, (over) => bandOf({ from, to, turns, twist, asked, over }, geometry, material), floorOf);
+  return { ...built, fibers: woundFibers({ from, to, turns, twist, asked, sense: built.sense, over: built.over }, built.band, geometry, material, seed) };
 }
 
 /** Winds herl on the armature: the shape it builds up, and the surface after it. The contract is fiberWrap's, with a herl for the material. */
@@ -247,7 +260,7 @@ export function herlWrap(params: HerlWrapParams, geometry: ArmatureGeometry, und
   // R9.
   if (!(typeof strands === "number" && Number.isInteger(strands) && strands >= 1)) throw new Error(`strands is a whole number of herls from 1 up, got ${shown(strands)}`);
   const built = shell("herl_wrap", params, geometry, under, () => herlBandOf({ turns, strands }, material), floorOf);
-  return { ...built, fibers: woundHerl({ from, to, turns, strands, over: built.over }, geometry, material, seed) };
+  return { ...built, fibers: woundHerl({ from, to, turns, strands, sense: built.sense, over: built.over }, geometry, material, seed) };
 }
 
 /** The shell of either operation, its material already looked up. `found` is the surface the step finds, and `bandFor` says what is wound on it once it leaves so much. */
@@ -259,6 +272,8 @@ function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWra
   // R3: its turns.
   positive(turns, "turns");
   if (turns > MAX_WRAP_TURNS) throw new Error(`this step makes ${figure(turns)} turns, more than the ${MAX_WRAP_TURNS} one step may make`);
+  // R10: which way round.
+  const sense = senseOf(params.direction);
   // R4: its shape.
   const shape = shapeOf(params.profile);
   // R5: the surface.
@@ -343,6 +358,7 @@ function shell(op: "fiber_wrap" | "herl_wrap", params: FiberWrapParams | HerlWra
     under,
     over: under === found ? plain : surfaceAfter(under, rings),
     totalTurns: turns,
+    sense,
     level: thin.some((none, k) => none && thin[k + 1] === true),
     band,
   };

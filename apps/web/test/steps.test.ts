@@ -28,15 +28,15 @@ function outcomesOf(pattern: Pattern, steps: readonly Step[] = pattern.steps): r
 const nymph = Pattern.parse(nymphJson);
 const frances = Pattern.parse(francesJson);
 const [nymphBead, nymphLead, nymphBase, nymphTail] = outcomesOf(nymph) as [StepOutcome, StepOutcome, StepOutcome, StepOutcome];
-const [nymphAbdomen, nymphThorax] = [outcomesOf(nymph)[5]!, outcomesOf(nymph)[8]!];
+const [nymphAbdomen, nymphThorax] = [outcomesOf(nymph)[5]!, outcomesOf(nymph)[9]!];
 /** The lines of a pattern's steps, with the names the app gives them. */
 const linesOf = (pattern: Pattern, timeline: Timeline, words: Words) => stepLines(pattern, outcomesOf(pattern), materials, timeline, stepNames(pattern.steps, materials, words), words);
 /** The fibers its wing case is folded from, tied in, and the wing case, which the pattern ends under the bead, as it does its thorax. */
-const [nymphBunch, nymphCase] = [outcomesOf(nymph)[7]!, outcomesOf(nymph)[9]!];
+const [nymphBunch, nymphCase] = [outcomesOf(nymph)[8]!, outcomesOf(nymph)[10]!];
 /** Its whip finish, which the pattern puts under the bead too. */
-const nymphWhip = outcomesOf(nymph)[10]!;
+const nymphWhip = outcomesOf(nymph)[11]!;
 /** The head cement on that, which is not moved: it goes where the whip finish is. */
-const nymphCement = outcomesOf(nymph)[11]!;
+const nymphCement = outcomesOf(nymph)[12]!;
 /** A hackle, a step that no generator builds yet. */
 const hackle: Step = { id: "hackle", op: "hackle_collar", params: { material: "hackle_cock_ginger", station: 0.3, turns: 3 } };
 const [notBuilt] = outcomesOf(nymph, [hackle]) as [StepOutcome];
@@ -122,9 +122,9 @@ describe("the count of steps drawn", () => {
     expect(drawnCount([notBuilt, nymphBase, movedThenRefused, nymphBead, notBuilt])).toEqual({ drawn: 2, total: 5 });
   });
 
-  it("counts every one of the nymph's twelve steps, and the Red Frances's thread and whip finish", () => {
-    expect(drawnCount(outcomesOf(nymph))).toEqual({ drawn: 12, total: nymph.steps.length });
-    expect(nymph.steps).toHaveLength(12);
+  it("counts every one of the nymph's thirteen steps, and the Red Frances's thread and whip finish", () => {
+    expect(drawnCount(outcomesOf(nymph))).toEqual({ drawn: 13, total: nymph.steps.length });
+    expect(nymph.steps).toHaveLength(13);
     expect(drawnCount(outcomesOf(frances))).toEqual({ drawn: 2, total: frances.steps.length });
   });
 });
@@ -267,6 +267,7 @@ describe("the nymph's list, line by line", () => {
       ["Tie-in", "Copper wire, small"],
       ["Fiber wrap", "Pheasant tail fibers, natural"],
       ["Rib", "Copper wire, small"],
+      ["Thread wrap", "Thread 8/0, dark brown"],
       ["Tie-in", "Pheasant tail fibers, natural"],
       ["Herl wrap", "Peacock herl", CATALOGS.en["step.seated.bead"]],
       ["Wing case", CATALOGS.en["step.seated.bead"]],
@@ -302,12 +303,12 @@ describe("the nymph's list, line by line", () => {
     // Split where a phone may break it onto a second line: the count stays whole, and so does what it counts.
     const lines = (text: string) => text.split(" ").map((line) => line.replaceAll("\u00a0", " "));
     expect([en, is].map((words) => lines(listWords(outcomesOf(frances), words)))).toEqual([["Steps drawn:", "2 of 9"], ["Teiknuð skref:", "2 af 9"]]);
-    expect(lines(listWords([...outcomesOf(nymph), notBuilt], en))).toEqual(["Steps drawn:", "12 of 13"]);
+    expect(lines(listWords([...outcomesOf(nymph), notBuilt], en))).toEqual(["Steps drawn:", "13 of 14"]);
   });
 });
 
 describe("the name of a step", () => {
-  it("is its operation, and its material too where another step has the same operation with another material: the nymph's two tie-ins", () => {
+  it("is its operation, and its material too where another step has the same operation with another material: the nymph's two tie-ins, and not its two thread wraps", () => {
     const names = (locale: Locale, steps: readonly Step[] = nymph.steps) => stepNames(steps, materials, wordsOf(locale)).map(({ operation, material }) => (material === undefined ? operation : `${operation} ${material}`));
     expect(names("en")).toEqual([
       "Bead",
@@ -317,15 +318,16 @@ describe("the name of a step", () => {
       "Tie-in (Copper wire, small)",
       "Fiber wrap",
       "Rib",
+      "Thread wrap",
       "Tie-in (Pheasant tail fibers, natural)",
       "Herl wrap",
       "Wing case",
       "Whip finish",
       "Head cement",
     ]);
-    expect([4, 7].map((step) => names("is")[step])).toEqual(["Festing (Koparvír, fínn)", "Festing (Fasanafanir, náttúrulegar)"]);
+    expect([4, 8].map((step) => names("is")[step])).toEqual(["Festing (Koparvír, fínn)", "Festing (Fasanafanir, náttúrulegar)"]);
     // Where the material is the same it would tell them apart no better, and a step that names none has none to say.
-    const [base, whip] = [nymph.steps[2]!, nymph.steps[10]!];
+    const [base, whip] = [nymph.steps[2]!, nymph.steps[11]!];
     expect(names("en", [base, { ...base, id: "again" }])).toEqual(["Thread wrap", "Thread wrap"]);
     expect(names("en", [whip, { id: "red", op: "whip_finish", params: { station: 0.1, material: "thread_8_0_red" } }])).toEqual(["Whip finish", expect.stringMatching(/^Whip finish \(.+\)$/)]);
     expect(names("en", [])).toEqual([]);
@@ -338,43 +340,45 @@ describe("the step being tied", () => {
   it("is given by its place in the pattern, its name without its material, the library's own label of what it is made with, and the pattern's own text as its actions, in English", () => {
     const lines = linesOf(nymph, timeline, wordsOf("en"));
     expect(lines.map(({ step, place, material, gap }) => ({ step, place, material, gap }))).toEqual([
-      { step: 0, place: "Step 1 of 12: Bead", material: "Material: Tungsten bead, matte copper, 2.8 mm" },
-      { step: 1, place: "Step 2 of 12: Wire wrap", material: "Material: Lead wire, 0.38 mm" },
-      { step: 2, place: "Step 3 of 12: Thread wrap", material: "Material: Thread 8/0, dark brown" },
-      { step: 3, place: "Step 4 of 12: Tail tie-in", material: "Material: Pheasant tail fibers, natural" },
-      { step: 4, place: "Step 5 of 12: Tie-in", material: "Material: Copper wire, small" },
-      { step: 5, place: "Step 6 of 12: Fiber wrap", material: "Material: Pheasant tail fibers, natural" },
-      { step: 6, place: "Step 7 of 12: Rib", material: "Material: Copper wire, small" },
-      { step: 7, place: "Step 8 of 12: Tie-in", material: "Material: Pheasant tail fibers, natural" },
-      { step: 8, place: "Step 9 of 12: Herl wrap", material: "Material: Peacock herl" },
+      { step: 0, place: "Step 1 of 13: Bead", material: "Material: Tungsten bead, matte copper, 2.8 mm" },
+      { step: 1, place: "Step 2 of 13: Wire wrap", material: "Material: Lead wire, 0.38 mm" },
+      { step: 2, place: "Step 3 of 13: Thread wrap", material: "Material: Thread 8/0, dark brown" },
+      { step: 3, place: "Step 4 of 13: Tail tie-in", material: "Material: Pheasant tail fibers, natural" },
+      { step: 4, place: "Step 5 of 13: Tie-in", material: "Material: Copper wire, small" },
+      { step: 5, place: "Step 6 of 13: Fiber wrap", material: "Material: Pheasant tail fibers, natural" },
+      { step: 6, place: "Step 7 of 13: Rib", material: "Material: Copper wire, small" },
+      { step: 7, place: "Step 8 of 13: Thread wrap", material: "Material: Thread 8/0, dark brown" },
+      { step: 8, place: "Step 9 of 13: Tie-in", material: "Material: Pheasant tail fibers, natural" },
+      { step: 9, place: "Step 10 of 13: Herl wrap", material: "Material: Peacock herl" },
       // These two name no material. A wing case is made with the bunch it folds, and a whip finish with the thread in hand.
-      { step: 9, place: "Step 10 of 12: Wing case", material: "Material: Pheasant tail fibers, natural" },
-      { step: 10, place: "Step 11 of 12: Whip finish", material: "Material: Thread 8/0, dark brown" },
-      { step: 11, place: "Step 12 of 12: Head cement", material: "Material: Head cement, clear" },
+      { step: 10, place: "Step 11 of 13: Wing case", material: "Material: Pheasant tail fibers, natural" },
+      { step: 11, place: "Step 12 of 13: Whip finish", material: "Material: Thread 8/0, dark brown" },
+      { step: 12, place: "Step 13 of 13: Head cement", material: "Material: Head cement, clear" },
     ]);
     // One action for each line of the text, in its order.
-    expect(lines.map(({ actions }) => actions.length)).toEqual([4, 4, 5, 5, 5, 8, 5, 5, 7, 5, 5, 4]);
+    expect(lines.map(({ actions }) => actions.length)).toEqual([4, 4, 4, 5, 5, 7, 5, 4, 5, 7, 5, 5, 4]);
     expect(lines.map(({ actions }) => actions.join("\n"))).toEqual(nymph.steps.map((step) => step.text!.en));
     expect(lines[0]!.actions[1]).toBe("Slide the 2.8 mm matte copper tungsten bead over the point of the hook, small hole first.");
-    expect(lines[6]!.actions[1]).toBe("Wind it forward over the abdomen in 6 evenly spaced turns, the other way round: up the far side and toward you over the top. Wound against the fibers, the wire crosses every one of them and guards it.");
-    expect(lines[11]!.actions.at(-1)).toBe("Let it dry. The fly is finished.");
+    expect(lines[6]!.actions[1]).toBe("Take the free end of the copper wire. Wind it forward over the abdomen in 6 evenly spaced turns, the same way round as the thread. The fibers lie the other way, so the wire crosses every one of them and guards it.");
+    expect(lines[12]!.actions.at(-1)).toBe("Let it dry. The fly is finished.");
   });
 
   it("and in Icelandic", () => {
     const lines = linesOf(nymph, timeline, wordsOf("is"));
     expect(lines.map(({ place }) => place)).toEqual([
-      "Skref 1 af 12: Kúla",
-      "Skref 2 af 12: Vírvafningur",
-      "Skref 3 af 12: Tvinnavafningur",
-      "Skref 4 af 12: Stélfesting",
-      "Skref 5 af 12: Festing",
-      "Skref 6 af 12: Trefjavafningur",
-      "Skref 7 af 12: Vöf",
-      "Skref 8 af 12: Festing",
-      "Skref 9 af 12: Fanavafningur",
-      "Skref 10 af 12: Vængslíður",
-      "Skref 11 af 12: Endahnútur",
-      "Skref 12 af 12: Hauslakk",
+      "Skref 1 af 13: Kúla",
+      "Skref 2 af 13: Vírvafningur",
+      "Skref 3 af 13: Tvinnavafningur",
+      "Skref 4 af 13: Stélfesting",
+      "Skref 5 af 13: Festing",
+      "Skref 6 af 13: Trefjavafningur",
+      "Skref 7 af 13: Vöf",
+      "Skref 8 af 13: Tvinnavafningur",
+      "Skref 9 af 13: Festing",
+      "Skref 10 af 13: Fanavafningur",
+      "Skref 11 af 13: Vængslíður",
+      "Skref 12 af 13: Endahnútur",
+      "Skref 13 af 13: Hauslakk",
     ]);
     expect(lines.map(({ material }) => material)).toEqual([
       "Efni: Tungstenkúla, mattur kopar, 2,8 mm",
@@ -384,6 +388,7 @@ describe("the step being tied", () => {
       "Efni: Koparvír, fínn",
       "Efni: Fasanafanir, náttúrulegar",
       "Efni: Koparvír, fínn",
+      "Efni: Tvinni 8/0, dökkbrúnn",
       "Efni: Fasanafanir, náttúrulegar",
       "Efni: Páfuglsfanir",
       "Efni: Fasanafanir, náttúrulegar",
@@ -460,7 +465,7 @@ describe("numbers with decimals", () => {
 
 describe("the stations a step is tied at", () => {
   it("are its span from the front to the rear, whichever way it is wound, or its one station twice, and a head cement's are those of the whip finish it goes on", () => {
-    expect(nymph.steps.map((step) => stationsOf(step, nymph.steps))).toEqual([[0, 0], [0.08, 0.5], [0.51, 1], [1, 1], [0.51, 1], [0.52, 1], [0.52, 1], [0.52, 0.52], [0.1, 0.51], [0.1, 0.52], [0.08, 0.08], [0.08, 0.08]]);
+    expect(nymph.steps.map((step) => stationsOf(step, nymph.steps))).toEqual([[0, 0], [0.08, 0.5], [0.51, 0.61], [0.51, 1], [0.51, 1], [0.48, 1], [0.4, 1], [0.2, 0.51], [0.52, 0.52], [0.1, 0.52], [0.1, 0.52], [0.08, 0.08], [0.08, 0.08]]);
     const cement: Step = { id: "cement", op: "head_cement", params: { material: "head_cement_clear", on: "second" } };
     const finished = (id: string, station: number): Step => ({ id, op: "whip_finish", params: { station } });
     expect(stationsOf(cement, [finished("first", 0.1), finished("second", 0.3), cement])).toEqual([0.3, 0.3]);
@@ -480,23 +485,23 @@ describe("what is read out when a button moves the tying", () => {
   it("is the step's place, its material and the pattern's own text, each action with its number, on the way on and on the way back, whether the step repeats or is shown still", () => {
     const [bead, lead] = [press(bare, 1), press(press(bare, 1), 1)];
     expect(says(bead)).toBe(
-      "Step 1 of 12: Bead. Material: Tungsten bead, matte copper, 2.8 mm. 1. Hold the hook in your fingers. It is not in the vise yet. 2. Slide the 2.8 mm matte copper tungsten bead over the point of the hook, small hole first. 3. Push it round the bend and along the shank, the straight part of the hook, until it stops at the eye. The wide hole now faces the bend. 4. Now fix the hook in the vise, so that the jaws grip it at the bend.",
+      "Step 1 of 13: Bead. Material: Tungsten bead, matte copper, 2.8 mm. 1. Hold the hook in your fingers. It is not in the vise yet. 2. Slide the 2.8 mm matte copper tungsten bead over the point of the hook, small hole first. 3. Push it round the bend and along the shank, the straight part of the hook, until it stops at the eye. The wide hole now faces the bend. 4. Now fix the hook in the vise, so that the jaws grip it at the bend.",
     );
     /** A text as it is read out: each of its lines with its number before it. */
     const numbered = (text: string) => text.split("\n").map((line, i) => `${i + 1}. ${line}`).join(" ");
-    expect(says(lead)).toBe(`Step 2 of 12: Wire wrap. Material: Lead wire, 0.38 mm. ${numbered(nymph.steps[1]!.text!.en!)}`);
+    expect(says(lead)).toBe(`Step 2 of 13: Wire wrap. Material: Lead wire, 0.38 mm. ${numbered(nymph.steps[1]!.text!.en!)}`);
     expect(says(press(lead, -1))).toBe(says(bead));
-    expect(says(lead, "is")).toBe(`Skref 2 af 12: Vírvafningur. Efni: Blývír, 0,38 mm. ${numbered(nymph.steps[1]!.text!.is!)}`);
+    expect(says(lead, "is")).toBe(`Skref 2 af 13: Vírvafningur. Efni: Blývír, 0,38 mm. ${numbered(nymph.steps[1]!.text!.is!)}`);
     // No line break is read out, and no step is without its numbers.
-    for (const locale of LOCALES) for (let n = 1, state = bead; n <= 12; n++, state = press(state, 1)) expect(says(state, locale)).toMatch(/^[^\n]+\. 1\. [^\n]+ 2\. [^\n]+$/);
+    for (const locale of LOCALES) for (let n = 1, state = bead; n <= 13; n++, state = press(state, 1)) expect(says(state, locale)).toMatch(/^[^\n]+\. 1\. [^\n]+ 2\. [^\n]+$/);
     const playedLead = press(start, 1, false);
     expect(playedLead.playing).toBe(true);
     expect(says(playedLead)).toBe(says(lead));
     expect(says(press(playedLead, -1, false))).toBe(says(bead));
     // Of the two tie-ins it says which, by their materials.
-    const [wire, bunch] = [5, 8].map((presses) => Array(presses).fill(1).reduce<PlayState>((state) => press(state, 1), bare)) as [PlayState, PlayState];
-    expect(says(wire)).toBe(`Step 5 of 12: Tie-in. Material: Copper wire, small. ${numbered(nymph.steps[4]!.text!.en!)}`);
-    expect(says(bunch)).toBe(`Step 8 of 12: Tie-in. Material: Pheasant tail fibers, natural. ${numbered(nymph.steps[7]!.text!.en!)}`);
+    const [wire, bunch] = [5, 9].map((presses) => Array(presses).fill(1).reduce<PlayState>((state) => press(state, 1), bare)) as [PlayState, PlayState];
+    expect(says(wire)).toBe(`Step 5 of 13: Tie-in. Material: Copper wire, small. ${numbered(nymph.steps[4]!.text!.en!)}`);
+    expect(says(bunch)).toBe(`Step 9 of 13: Tie-in. Material: Pheasant tail fibers, natural. ${numbered(nymph.steps[8]!.text!.en!)}`);
   });
 
   it("after the last step, is that the fly is finished, or how much of it is drawn so far, and back from there the last step's again", () => {
@@ -511,9 +516,9 @@ describe("what is read out when a button moves the tying", () => {
     expect(finishedWords(one, wordsOf("is"))).toBe("Flugan hingað til. Teiknuð skref: 1 af 2");
     expect(finishedWords(one, wordsOf("en"))).toBe("The fly so far, with 1 of its 2 steps drawn");
     expect(says(press(rest, -1, false))).toBe(says(last));
-    expect(says(last)).toMatch(/^Step 12 of 12: /);
+    expect(says(last)).toMatch(/^Step 13 of 13: /);
     // One step that is not drawn, and it is not finished.
-    expect(finishedWords([...outcomesOf(nymph), notBuilt], wordsOf("en"))).toBe("The fly so far, with 12 of its 13 steps drawn");
+    expect(finishedWords([...outcomesOf(nymph), notBuilt], wordsOf("en"))).toBe("The fly so far, with 13 of its 14 steps drawn");
   });
 
   it("says which steps Next went past, between the step's place and its text", () => {
@@ -538,7 +543,7 @@ describe("what is read out when a button moves the tying", () => {
   });
 
   it("while the fly plays from the start, is the first step's: that is the one going on", () => {
-    expect(says(start)).toMatch(/^Step 1 of 12: Bead\. /);
+    expect(says(start)).toMatch(/^Step 1 of 13: Bead\. /);
   });
 
   it("is the step's place alone when it has no text, and nothing when nothing is drawn", () => {
@@ -552,7 +557,7 @@ describe("what is read out when a button moves the tying", () => {
 
   it("is gone when the page changes its language, and is not said again in the new one", () => {
     const [en, is] = [wordsOf("en"), wordsOf("is")];
-    const said: Said = { id: 1, words: en, text: "Step 1 of 12: Bead" };
+    const said: Said = { id: 1, words: en, text: "Step 1 of 13: Bead" };
     expect(stillSaid(said, en)).toBe(said);
     expect(stillSaid(said, is)).toBeNull();
     expect(stillSaid(null, en)).toBeNull();
@@ -564,53 +569,59 @@ describe("what the progress slider says", () => {
   const NAMES: { readonly [L in Locale]: readonly StepName[] } = { en, is };
   const timeline = timelineOf(outcomesOf(nymph));
   const says = (time_s: number, locale: (typeof LOCALES)[number], of: Timeline = timeline) => progressWords(whereAt(of, time_s / of.total_s)!, NAMES[locale], wordsOf(locale));
-  const [, lead, thread, tail, wire, abdomen, rib, bunch, thorax, wing, whip, cement] = timeline.parts;
+  const [, lead, thread, tail, wire, abdomen, rib, base, bunch, thorax, wing, whip, cement] = timeline.parts;
 
-  it("names the step, and says how far it is: a share for what slides, is pushed, laid on, brought or taken up, folded over, set in place, trimmed, broken off, brought to the thread or spread round it, a turn for what is wound, built up, tied in, taken ahead or tied down", () => {
-    expect(says(0, "en")).toBe("Step 1 of 12, Bead: 0% of the way on");
-    expect(says(1, "en")).toBe("Step 1 of 12, Bead: 50% of the way on");
-    expect(says(2.3, "en")).toBe("Step 1 of 12, Bead: 100% of the way on");
-    expect(says(lead!.start_s + 1.5, "en")).toBe("Step 2 of 12, Wire wrap: turn 5 of 11");
-    expect(says(lead!.end_s - 0.4, "en")).toBe("Step 2 of 12, Wire wrap: 50% pushed in");
-    expect(says(thread!.start_s + 1.1, "en")).toBe("Step 3 of 12, Thread wrap: turn 6 of 37");
-    expect(says(thread!.end_s, "en")).toBe("Step 3 of 12, Thread wrap: turn 37 of 37");
-    expect(says(tail!.start_s + 0.6, "en")).toBe("Step 4 of 12, Tail tie-in: fibers laid in place, 50%");
-    expect(says(tail!.start_s + 1.2 + 0.5, "en")).toBe("Step 4 of 12, Tail tie-in: turn 3 of 5");
-    expect(says(wire!.start_s + 0.6, "en")).toBe("Step 5 of 12, Tie-in (Copper wire, small): wire laid in place, 50%");
-    expect(says(wire!.start_s + 1.2 + 0.5, "en")).toBe("Step 5 of 12, Tie-in (Copper wire, small): turn 3 of 19");
-    expect(says(rib!.start_s + 0.3, "en")).toBe("Step 7 of 12, Rib: free end taken up, 50%");
-    expect(says(rib!.start_s + 0.6 + 1.2, "en")).toBe("Step 7 of 12, Rib: turn 3 of 6");
-    expect(says(rib!.start_s + 0.6 + 3, "en")).toBe("Step 7 of 12, Rib: turn 6 of 6");
-    expect(says(rib!.start_s + 3.6 + 0.4, "en")).toBe("Step 7 of 12, Rib: tied down, turn 2 of 3");
-    expect(says(rib!.start_s + 4.5 + 0.9, "en")).toBe("Step 7 of 12, Rib: wire broken off, 50%");
-    expect(says(rib!.end_s, "en")).toBe("Step 7 of 12, Rib: wire broken off, 100%");
+  it("names the step, and says how far it is: a share for what slides, is nipped off, pushed, laid on, brought or taken up, folded over, set in place, trimmed, broken off, brought to the thread or spread round it, a turn for what is wound, built up, tied in, taken ahead or tied down", () => {
+    expect(says(0, "en")).toBe("Step 1 of 13, Bead: 0% of the way on");
+    expect(says(1, "en")).toBe("Step 1 of 13, Bead: 50% of the way on");
+    expect(says(2.3, "en")).toBe("Step 1 of 13, Bead: 100% of the way on");
+    expect(says(lead!.start_s + 1.5, "en")).toBe("Step 2 of 13, Wire wrap: turn 5 of 11");
+    expect(says(lead!.end_s - 0.8 - 0.4, "en")).toBe("Step 2 of 13, Wire wrap: ends nipped off, 75%");
+    expect(says(lead!.end_s - 0.4, "en")).toBe("Step 2 of 13, Wire wrap: 50% pushed in");
+    expect(says(thread!.start_s + 1.1, "en")).toBe("Step 3 of 13, Thread wrap: turn 6 of 7");
+    expect(says(thread!.end_s - 0.7, "en")).toBe("Step 3 of 13, Thread wrap: turn 7 of 7");
+    expect(says(thread!.end_s - 0.3, "en")).toBe("Step 3 of 13, Thread wrap: excess trimmed, 50%");
+    expect(says(tail!.start_s + 0.6, "en")).toBe("Step 4 of 13, Tail tie-in: fibers laid in place, 50%");
+    expect(says(tail!.start_s + 1.2 + 0.5, "en")).toBe("Step 4 of 13, Tail tie-in: turn 3 of 30");
+    expect(says(tail!.start_s + 1.2 + 5.9, "en")).toBe("Step 4 of 13, Tail tie-in: turn 30 of 30");
+    expect(says(tail!.end_s - 0.6 - 0.3, "en")).toBe("Step 4 of 13, Tail tie-in: butts lifted, 50%");
+    expect(says(tail!.end_s - 0.3, "en")).toBe("Step 4 of 13, Tail tie-in: excess trimmed, 50%");
+    expect(says(wire!.start_s + 0.6, "en")).toBe("Step 5 of 13, Tie-in (Copper wire, small): wire laid in place, 50%");
+    expect(says(wire!.start_s + 1.2 + 0.5, "en")).toBe("Step 5 of 13, Tie-in (Copper wire, small): turn 3 of 19");
+    expect(says(rib!.start_s + 0.6, "en")).toBe("Step 7 of 13, Rib: free end taken up, 50%");
+    expect(says(rib!.start_s + 1.2 + 1.2, "en")).toBe("Step 7 of 13, Rib: turn 3 of 6");
+    expect(says(rib!.start_s + 1.2 + 3, "en")).toBe("Step 7 of 13, Rib: turn 6 of 6");
+    expect(says(rib!.start_s + 4.2 + 0.4, "en")).toBe("Step 7 of 13, Rib: tied down, turn 2 of 3");
+    expect(says(rib!.start_s + 5.1 + 0.9, "en")).toBe("Step 7 of 13, Rib: wire broken off, 50%");
+    expect(says(rib!.end_s, "en")).toBe("Step 7 of 13, Rib: wire broken off, 100%");
+    expect(says(base!.start_s + 0.5, "en")).toBe("Step 8 of 13, Thread wrap: turn 3 of 29");
     const inAbdomen = (time_s: number) => says(abdomen!.start_s + time_s, "en");
-    expect(inAbdomen(0)).toBe("Step 6 of 12, Fiber wrap: fibers laid in place, 0%");
-    expect(inAbdomen(1.2 + 0.3)).toBe("Step 6 of 12, Fiber wrap: tied in, turn 2 of 5");
-    expect(inAbdomen(2.2 + 0.3)).toBe("Step 6 of 12, Fiber wrap: thread taken ahead, turn 2 of 5");
-    expect(inAbdomen(3.2 + 0.3)).toBe("Step 6 of 12, Fiber wrap: free end taken up, 50%");
-    expect(inAbdomen(3.8 + 0.7)).toBe("Step 6 of 12, Fiber wrap: body built up, turn 2 of 8");
-    expect(inAbdomen(8.6)).toBe("Step 6 of 12, Fiber wrap: body built up, turn 8 of 8");
-    expect(inAbdomen(9.4)).toBe("Step 6 of 12, Fiber wrap: tied down, turn 3 of 3");
-    expect(inAbdomen(9.5 + 0.3)).toBe("Step 6 of 12, Fiber wrap: excess trimmed, 50%");
-    expect(says(abdomen!.end_s, "en")).toBe("Step 6 of 12, Fiber wrap: excess trimmed, 100%");
-    expect(says(thorax!.start_s + 0.6, "en")).toBe("Step 9 of 12, Herl wrap: fibers laid in place, 50%");
-    expect(says(thorax!.start_s + 2.3, "en")).toBe("Step 9 of 12, Herl wrap: thread taken ahead, turn 1 of 3");
-    expect(says(thorax!.start_s + 3.4 + 0.1, "en")).toBe("Step 9 of 12, Herl wrap: body built up, turn 1 of 4");
-    expect(says(bunch!.start_s + 0.6, "en")).toBe("Step 8 of 12, Tie-in (Pheasant tail fibers, natural): fibers laid in place, 50%");
-    expect(says(bunch!.end_s, "en")).toBe("Step 8 of 12, Tie-in (Pheasant tail fibers, natural): turn 5 of 5");
-    expect(says(thorax!.start_s + 5.8, "en")).toBe("Step 9 of 12, Herl wrap: body built up, turn 4 of 4");
-    expect(says(thorax!.start_s + 5.8 + 0.1, "en")).toBe("Step 9 of 12, Herl wrap: tied down, turn 1 of 3");
-    expect(says(wing!.start_s + 0.75, "en")).toBe("Step 10 of 12, Wing case: folded over the body, 50%");
-    expect(says(wing!.start_s + 1.5 + 0.1, "en")).toBe("Step 10 of 12, Wing case: tied down, turn 1 of 2");
-    expect(says(wing!.start_s + 2.1 + 0.5, "en")).toBe("Step 10 of 12, Wing case: tips set in place and trimmed, 50%");
-    expect(says(wing!.end_s, "en")).toBe("Step 10 of 12, Wing case: tips set in place and trimmed, 100%");
-    expect(says(whip!.start_s, "en")).toBe("Step 11 of 12, Whip finish: turn 0 of 4");
-    expect(says(whip!.start_s + 1, "en")).toBe("Step 11 of 12, Whip finish: turn 2 of 4");
-    expect(says(whip!.end_s, "en")).toBe("Step 11 of 12, Whip finish: turn 4 of 4");
-    expect(says(cement!.start_s + 0.4, "en")).toBe("Step 12 of 12, Head cement: drop brought to the thread, 50%");
-    expect(says(cement!.start_s + 0.8 + 0.9, "en")).toBe("Step 12 of 12, Head cement: drop spreading round the thread, 50%");
-    expect(says(timeline.total_s, "en")).toBe("Step 12 of 12, Head cement: drop spreading round the thread, 100%");
+    expect(inAbdomen(0)).toBe("Step 6 of 13, Fiber wrap: fibers laid in place, 0%");
+    expect(inAbdomen(1.2 + 0.3)).toBe("Step 6 of 13, Fiber wrap: tied in, turn 2 of 10");
+    expect(inAbdomen(3.2 + 0.3)).toBe("Step 6 of 13, Fiber wrap: thread taken ahead, turn 2 of 6");
+    expect(inAbdomen(4.4 + 0.3)).toBe("Step 6 of 13, Fiber wrap: free end taken up, 50%");
+    expect(inAbdomen(5 + 0.7)).toBe("Step 6 of 13, Fiber wrap: body built up, turn 2 of 9");
+    expect(inAbdomen(10.4)).toBe("Step 6 of 13, Fiber wrap: body built up, turn 9 of 9");
+    expect(inAbdomen(11.2)).toBe("Step 6 of 13, Fiber wrap: tied down, turn 3 of 3");
+    expect(inAbdomen(11.3 + 0.3)).toBe("Step 6 of 13, Fiber wrap: excess trimmed, 50%");
+    expect(says(abdomen!.end_s, "en")).toBe("Step 6 of 13, Fiber wrap: excess trimmed, 100%");
+    expect(says(thorax!.start_s + 0.6, "en")).toBe("Step 10 of 13, Herl wrap: fibers laid in place, 50%");
+    expect(says(thorax!.start_s + 2.3, "en")).toBe("Step 10 of 13, Herl wrap: thread taken ahead, turn 1 of 3");
+    expect(says(thorax!.start_s + 3.4 + 0.1, "en")).toBe("Step 10 of 13, Herl wrap: body built up, turn 1 of 4");
+    expect(says(bunch!.start_s + 0.6, "en")).toBe("Step 9 of 13, Tie-in (Pheasant tail fibers, natural): fibers laid in place, 50%");
+    expect(says(bunch!.end_s, "en")).toBe("Step 9 of 13, Tie-in (Pheasant tail fibers, natural): turn 5 of 5");
+    expect(says(thorax!.start_s + 5.8, "en")).toBe("Step 10 of 13, Herl wrap: body built up, turn 4 of 4");
+    expect(says(thorax!.start_s + 5.8 + 0.1, "en")).toBe("Step 10 of 13, Herl wrap: tied down, turn 1 of 3");
+    expect(says(wing!.start_s + 0.75, "en")).toBe("Step 11 of 13, Wing case: folded over the body, 50%");
+    expect(says(wing!.start_s + 1.5 + 0.1, "en")).toBe("Step 11 of 13, Wing case: tied down, turn 1 of 2");
+    expect(says(wing!.start_s + 2.1 + 0.5, "en")).toBe("Step 11 of 13, Wing case: tips set in place and trimmed, 50%");
+    expect(says(wing!.end_s, "en")).toBe("Step 11 of 13, Wing case: tips set in place and trimmed, 100%");
+    expect(says(whip!.start_s, "en")).toBe("Step 12 of 13, Whip finish: turn 0 of 4");
+    expect(says(whip!.start_s + 1, "en")).toBe("Step 12 of 13, Whip finish: turn 2 of 4");
+    expect(says(whip!.end_s, "en")).toBe("Step 12 of 13, Whip finish: turn 4 of 4");
+    expect(says(cement!.start_s + 0.4, "en")).toBe("Step 13 of 13, Head cement: drop brought to the thread, 50%");
+    expect(says(cement!.start_s + 0.8 + 0.9, "en")).toBe("Step 13 of 13, Head cement: drop spreading round the thread, 50%");
+    expect(says(timeline.total_s, "en")).toBe("Step 13 of 13, Head cement: drop spreading round the thread, 100%");
   });
 
   it("at rest after the last step, says what the panel says, and not that the last step is still going on", () => {
@@ -632,42 +643,44 @@ describe("what the progress slider says", () => {
       { step: 0, stretches: [slideOn()] },
       { step: 5, stretches: [windOn(6, THREAD_TURNS_PER_SECOND)] },
     ]);
-    expect(says(gap.total_s, "en", gap)).toBe("Step 6 of 12, Fiber wrap: turn 6 of 6");
-    expect(says(gap.total_s, "is", gap)).toBe("Skref 6 af 12, Trefjavafningur: vafningur 6 af 6");
+    expect(says(gap.total_s, "en", gap)).toBe("Step 6 of 13, Fiber wrap: turn 6 of 6");
+    expect(says(gap.total_s, "is", gap)).toBe("Skref 6 af 13, Trefjavafningur: vafningur 6 af 6");
   });
 
   it("says the same in Icelandic", () => {
-    expect(says(lead!.start_s + 1.5, "is")).toBe("Skref 2 af 12, Vírvafningur: vafningur 5 af 11");
-    expect(says(thread!.start_s + 1.1, "is")).toBe("Skref 3 af 12, Tvinnavafningur: vafningur 6 af 37");
-    expect(says(1, "is")).toMatch(/^Skref 1 af 12, Kúla: 50\s?% af leiðinni$/);
-    expect(says(lead!.end_s - 0.4, "is")).toMatch(/^Skref 2 af 12, Vírvafningur: ýtt inn, 50\s?%$/);
-    expect(says(tail!.start_s + 0.6, "is")).toMatch(/^Skref 4 af 12, Stélfesting: fanir lagðar á sinn stað, 50\s?%$/);
-    expect(says(tail!.start_s + 1.2 + 0.5, "is")).toBe("Skref 4 af 12, Stélfesting: vafningur 3 af 5");
-    expect(says(wire!.start_s + 0.6, "is")).toMatch(/^Skref 5 af 12, Festing \(Koparvír, fínn\): vír lagður á sinn stað, 50\s?%$/);
-    expect(says(rib!.start_s + 0.3, "is")).toMatch(/^Skref 7 af 12, Vöf: lausi endinn tekinn upp, 50\s?%$/);
-    expect(says(rib!.start_s + 0.6 + 1.2, "is")).toBe("Skref 7 af 12, Vöf: vafningur 3 af 6");
-    expect(says(rib!.start_s + 3.6 + 0.4, "is")).toBe("Skref 7 af 12, Vöf: hnýtt niður, vafningur 2 af 3");
-    expect(says(rib!.start_s + 4.5 + 0.9, "is")).toMatch(/^Skref 7 af 12, Vöf: vír brotinn af, 50\s?%$/);
-    expect(says(abdomen!.start_s + 1.2 + 0.3, "is")).toBe("Skref 6 af 12, Trefjavafningur: hnýtt inn, vafningur 2 af 5");
-    expect(says(abdomen!.start_s + 2.2 + 0.3, "is")).toBe("Skref 6 af 12, Trefjavafningur: tvinninn færður fram, vafningur 2 af 5");
-    expect(says(abdomen!.start_s + 9.5 + 0.3, "is")).toMatch(/^Skref 6 af 12, Trefjavafningur: afgangur klipptur, 50\s?%$/);
-    expect(says(abdomen!.start_s + 3.8 + 0.7, "is")).toBe("Skref 6 af 12, Trefjavafningur: búkur byggður upp, vafningur 2 af 8");
-    expect(says(thorax!.start_s + 5.8, "is")).toBe("Skref 9 af 12, Fanavafningur: búkur byggður upp, vafningur 4 af 4");
-    expect(says(thorax!.start_s + 6.7, "is")).toBe("Skref 9 af 12, Fanavafningur: hnýtt niður, vafningur 3 af 3");
-    expect(says(wing!.start_s + 0.75, "is")).toMatch(/^Skref 10 af 12, Vængslíður: lagt fram yfir búkinn, 50\s?%$/);
-    expect(says(wing!.start_s + 1.5 + 0.1, "is")).toBe("Skref 10 af 12, Vængslíður: hnýtt niður, vafningur 1 af 2");
-    expect(says(wing!.end_s, "is")).toMatch(/^Skref 10 af 12, Vængslíður: oddum komið fyrir og þeir snyrtir, 100\s?%$/);
-    expect(says(whip!.end_s, "is")).toBe("Skref 11 af 12, Endahnútur: vafningur 4 af 4");
-    expect(says(cement!.start_s + 0.4, "is")).toMatch(/^Skref 12 af 12, Hauslakk: dropi borinn að tvinnanum, 50\s?%$/);
-    expect(says(timeline.total_s, "is")).toMatch(/^Skref 12 af 12, Hauslakk: dropinn dreifist um tvinnann, 100\s?%$/);
+    expect(says(lead!.start_s + 1.5, "is")).toBe("Skref 2 af 13, Vírvafningur: vafningur 5 af 11");
+    expect(says(thread!.start_s + 1.1, "is")).toBe("Skref 3 af 13, Tvinnavafningur: vafningur 6 af 7");
+    expect(says(1, "is")).toMatch(/^Skref 1 af 13, Kúla: 50\s?% af leiðinni$/);
+    expect(says(lead!.end_s - 0.8 - 0.4, "is")).toMatch(/^Skref 2 af 13, Vírvafningur: endar klipnir af, 75\s?%$/);
+    expect(says(lead!.end_s - 0.4, "is")).toMatch(/^Skref 2 af 13, Vírvafningur: ýtt inn, 50\s?%$/);
+    expect(says(tail!.start_s + 0.6, "is")).toMatch(/^Skref 4 af 13, Stélfesting: fanir lagðar á sinn stað, 50\s?%$/);
+    expect(says(tail!.start_s + 1.2 + 5.9, "is")).toBe("Skref 4 af 13, Stélfesting: vafningur 30 af 30");
+    expect(says(tail!.end_s - 0.6 - 0.3, "is")).toMatch(/^Skref 4 af 13, Stélfesting: rótarendum lyft, 50\s?%$/);
+    expect(says(wire!.start_s + 0.6, "is")).toMatch(/^Skref 5 af 13, Festing \(Koparvír, fínn\): vír lagður á sinn stað, 50\s?%$/);
+    expect(says(rib!.start_s + 0.6, "is")).toMatch(/^Skref 7 af 13, Vöf: lausi endinn tekinn upp, 50\s?%$/);
+    expect(says(rib!.start_s + 1.2 + 1.2, "is")).toBe("Skref 7 af 13, Vöf: vafningur 3 af 6");
+    expect(says(rib!.start_s + 4.2 + 0.4, "is")).toBe("Skref 7 af 13, Vöf: hnýtt niður, vafningur 2 af 3");
+    expect(says(rib!.start_s + 5.1 + 0.9, "is")).toMatch(/^Skref 7 af 13, Vöf: vír brotinn af, 50\s?%$/);
+    expect(says(abdomen!.start_s + 1.2 + 0.3, "is")).toBe("Skref 6 af 13, Trefjavafningur: hnýtt inn, vafningur 2 af 10");
+    expect(says(abdomen!.start_s + 3.2 + 0.3, "is")).toBe("Skref 6 af 13, Trefjavafningur: tvinninn færður fram, vafningur 2 af 6");
+    expect(says(abdomen!.start_s + 11.3 + 0.3, "is")).toMatch(/^Skref 6 af 13, Trefjavafningur: afgangur klipptur, 50\s?%$/);
+    expect(says(abdomen!.start_s + 5 + 0.7, "is")).toBe("Skref 6 af 13, Trefjavafningur: búkur byggður upp, vafningur 2 af 9");
+    expect(says(thorax!.start_s + 5.8, "is")).toBe("Skref 10 af 13, Fanavafningur: búkur byggður upp, vafningur 4 af 4");
+    expect(says(thorax!.start_s + 6.7, "is")).toBe("Skref 10 af 13, Fanavafningur: hnýtt niður, vafningur 3 af 3");
+    expect(says(wing!.start_s + 0.75, "is")).toMatch(/^Skref 11 af 13, Vængslíður: lagt fram yfir búkinn, 50\s?%$/);
+    expect(says(wing!.start_s + 1.5 + 0.1, "is")).toBe("Skref 11 af 13, Vængslíður: hnýtt niður, vafningur 1 af 2");
+    expect(says(wing!.end_s, "is")).toMatch(/^Skref 11 af 13, Vængslíður: oddum komið fyrir og þeir snyrtir, 100\s?%$/);
+    expect(says(whip!.end_s, "is")).toBe("Skref 12 af 13, Endahnútur: vafningur 4 af 4");
+    expect(says(cement!.start_s + 0.4, "is")).toMatch(/^Skref 13 af 13, Hauslakk: dropi borinn að tvinnanum, 50\s?%$/);
+    expect(says(timeline.total_s, "is")).toMatch(/^Skref 13 af 13, Hauslakk: dropinn dreifist um tvinnann, 100\s?%$/);
   });
 
   it("has a message of its own for each way a step goes on, in every language, and leaves none of its placeholders showing", () => {
-    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["ahead", "bind", "break", "bring", "cut", "fold", "grow", "hang", "lay", "lead", "over", "push", "reach", "rest", "set", "slide", "spread", "take", "tie", "touch", "trim", "wind"]);
+    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["ahead", "bind", "break", "bring", "cut", "fold", "grow", "hang", "lay", "lead", "lift", "nip", "over", "push", "reach", "rest", "set", "slide", "spread", "take", "tie", "touch", "trim", "wind"]);
     // The two ways ahead are said alike, and so are the two times the thread is let hang.
     expect([MOVE_TEXT.ahead, MOVE_TEXT.hang]).toEqual([MOVE_TEXT.lead, MOVE_TEXT.rest]);
     for (const locale of LOCALES) {
-      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(20);
+      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(22);
       for (let i = 0; i <= 200; i++) expect(says((timeline.total_s * i) / 200, locale)).not.toMatch(/[{}]|NaN|undefined/);
     }
   });

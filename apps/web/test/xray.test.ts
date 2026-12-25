@@ -248,7 +248,7 @@ describe("the films", () => {
         read.add(name);
       }
     }
-    expect([...read].sort()).toEqual(["ends", "p", "tied", "turns", "wound"]);
+    expect([...read].sort()).toEqual(["ends", "p", "pace", "sense", "tied", "turns", "wound"]);
   });
 
   it("are each in their own layer's colour, a body's in that of its fibers and not of the dark between them, and the turns' that tie it in and off in the thread's", () => {

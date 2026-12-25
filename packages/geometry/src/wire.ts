@@ -100,8 +100,10 @@
  * - A hex surface. A wire on a hex tube runs straight across the flats and
  *   bends at the corners. That waits for a pattern that needs one, and until
  *   then the step is refused (V6).
- * - The tag ends, which the tier pinches off, and the way soft lead flattens
- *   where it is pressed. The wire is round from end to end.
+ * - The way soft lead flattens where it is pressed. The wire is round from end
+ *   to end. Its two ends past the coil, which the tier nips off, are not part of
+ *   it: they are built by themselves, in any pose until they are gone
+ *   (coilends.ts).
  * - A climb drawn at full thickness. Every cross-section is cut across the
  *   turn the wire would make on a level surface. Where `under` rises or falls
  *   steeply under the coil, the tube is therefore drawn thinner across its
@@ -125,7 +127,7 @@
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { frameAtStation, profileRadiusAt } from "./armature";
 import { figure, shown } from "./shown";
-import { checkEnds, checkProfile, checkRound, materialNamed, positive } from "./surface";
+import { checkEnds, checkProfile, checkRound, materialNamed, positive, senseOf } from "./surface";
 import { sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { cross, normalize, type Vec3 } from "./vec3";
@@ -314,9 +316,7 @@ export function wireWrap(params: WireWrapParams, geometry: ArmatureGeometry, und
   checkEnds(params);
   if (params.from === params.to) throw new Error(`from and to are the same station (${figure(params.from)}), so there is nothing to wind`);
   if (params.turns !== undefined) positive(params.turns, "turns");
-  // The schema allows only these. Anything else reached here without being parsed.
-  const sense = params.direction ?? "standard";
-  if (sense !== "standard" && sense !== "counter") throw new Error(`direction is "standard" or "counter", got ${shown(params.direction)}`);
+  const turning = senseOf(params.direction);
   // V7: the surface.
   checkProfile(under, geometry);
 
@@ -383,7 +383,6 @@ export function wireWrap(params: WireWrapParams, geometry: ArmatureGeometry, und
 
   // One turn's places round the armature, tabulated once, so every turn passes the same ones: [sin, cos] from +Y toward +Z.
   const round = Array.from({ length: WIRE_SECTIONS_PER_TURN }, (_, m) => sinCos((TWO_PI * m) / WIRE_SECTIONS_PER_TURN));
-  const turning = sense === "standard" ? 1 : -1;
   const middle: MiddlePoint[] = [];
   for (let k = 0; k < sectionCount; k++) {
     const gone = goneAt(k);
@@ -417,6 +416,9 @@ export function wireWrap(params: WireWrapParams, geometry: ArmatureGeometry, und
   };
 }
 
+/** How much further than its wire a coil is still asked what is there, in millimetres: for rounding only. */
+const HAIR_MM = 1e-9;
+
 /**
  * How far from the axis a coil's wire reaches at a place, which is what
  * something wound over the coil there lies on. The surface the coil leaves is
@@ -438,8 +440,13 @@ export function coilReach({ geometry: { positions, sides, sectionCount }, totalT
   const radius_mm = Math.sqrt(across[0]! * across[0]! + across[1]! * across[1]! + across[2]! * across[2]!);
   // The first section is on top. The next one says which way the wire goes round from there (W3).
   const standard = middle(1, 2) > 0;
+  // Past its two ends there is none of it, and no turn has to be asked.
+  const reach = within_mm + radius_mm + HAIR_MM;
+  const front_mm = alongs_mm.reduce((a, b) => Math.min(a, b)) - reach;
+  const rear_mm = alongs_mm.reduce((a, b) => Math.max(a, b)) + reach;
   return (along_mm, round) => {
     let reach_mm = 0;
+    if (along_mm < front_mm || along_mm > rear_mm) return reach_mm;
     for (let gone = standard || round === 0 ? round : 1 - round; gone <= totalTurns; gone++) {
       const k = Math.min(sectionCount - 2, Math.floor(gone * WIRE_SECTIONS_PER_TURN));
       const from = k / WIRE_SECTIONS_PER_TURN;
