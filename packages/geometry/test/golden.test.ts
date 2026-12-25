@@ -28,7 +28,7 @@
  * fly, with the legs under them and the herl beside them on the way and at the
  * end, the loose end the thread starts with, the head cement on those last
  * turns, with two of its poses, and the thread in hand of both flies, with the
- * open turns of its one long way.
+ * open turns of its long ways, and the second half that the nymph had once.
  *
  * The nymph's own steps were recorded again when its numbers changed to match
  * a video of the fly, and so was every made-up case that is tied with the
@@ -90,6 +90,38 @@
  * and the drop by 0.01. There are three long ways: none back to the bend, but one
  * ahead of the rib and one to the bead.
  *
+ * The second half of the nymph's steps was recorded again when its third bunch
+ * came to be bound all along the thorax with its tips over the bead, and its
+ * wing case to be folded from the butts of that. The bunch, the wing case, the
+ * turns that hold that down, the whip finish and what follows are others. Of the
+ * thorax the herl is as many turns of as many herls, but between the abdomen and
+ * the tips, where it went up to the bead, and it is tied off behind those. What
+ * its steps gave before stands at the end, byte for byte what it was: a wing case
+ * folded from tips is made as ever, and no pattern in `content` has one now
+ * (fromTips.ts). The first seven steps and the base for the thorax did not move.
+ *
+ * The base for the nymph's thorax was recorded again when a thread that is wound
+ * up to a bead with a coil in it came to go on into the bead's hole. It has three
+ * turns more, from 0.37 mm further forward, and on the bare armature it starts
+ * where the pattern says now, at 0.1. With it changed the ways of the thread to
+ * the bead and back to the thorax, the thread that binds the third bunch over it,
+ * all of them by less than a hundred thousandth of a millimetre, and the thread in
+ * hand, which goes in there too. A thread in hand says besides where the holes of
+ * the fly's beads are, which is all that is new in the nymph whose wing case is
+ * folded from tips, and why its first print is another. The surface that later
+ * steps lie on, and all of them from the thorax on, are the same.
+ *
+ * Four tests of the nymph's thorax were recorded again when its herls came to be
+ * twisted up with a loop of the thread: the herls, which are those the turns
+ * that tie them off press down, what ties them in with their free end, and the
+ * thread in hand. They are bound along the whole thorax, with 9 turns where it
+ * was 5 at its rear end, so the surface they are wound on is up to 0.26 mm
+ * higher, and in the rope each goes round the others, so a point of one is up to
+ * 1.87 mm from where it was, round the hook and along it. Its outline is that of
+ * before to the last bit, and so are the turns that tie it off, the wing case, the
+ * whip finish and the drop. The thread hangs where the herls' bind begins, so it
+ * has no long way back to the abdomen, and there are two such ways and not three.
+ *
  * If a change to the output is intended, run the tests and paste the values
  * they report over the ones below, in the same commit as the change.
  */
@@ -140,6 +172,7 @@ import {
   type RibPose,
   type RibResult,
   type ShellResult,
+  type StepOutcome,
   type Strand,
   type StrandPose,
   type TailResult,
@@ -161,6 +194,7 @@ import {
   type WireWrapResult,
 } from "../src/index";
 import { armatureCases, beadCases, cementCases, foldCases, hexTube, library, LIBRARY_CEMENT, materials, nymph, patterns, plasticTube, ribCases, shellCases, tailCases, threadPatterns, whipCases, wireCases, withBeads, wrapCases } from "./fixtures";
+import { fromTips } from "./fromTips";
 
 /** A fingerprint of a geometry and of everything the package makes from it: 16 hex digits over every byte, number and name. */
 function fingerprint(g: ArmatureGeometry): string {
@@ -307,7 +341,7 @@ function wrapFingerprint(result: ThreadWrapResult): string {
  */
 const WRAPS: Record<string, string> = {
   "pheasant-tail-nymph-bh base": "f7bd2bf2fc801492",
-  "pheasant-tail-nymph-bh thorax_base": "76a77ceca4373839",
+  "pheasant-tail-nymph-bh thorax_base": "daa5961b69da4c91",
   "red-frances-tube base": "e3887d2d25471393",
   "bead-then-thread base": "264ebd86e15e8129",
 };
@@ -450,7 +484,7 @@ describe("recorded bead", () => {
  */
 const STACKED_WRAPS: Record<string, string> = {
   "pheasant-tail-nymph-bh base": "e722580a25a02bb3",
-  "pheasant-tail-nymph-bh thorax_base": "190659453e37a270",
+  "pheasant-tail-nymph-bh thorax_base": "a4a2f993a79457f1",
   "red-frances-tube base": "e3887d2d25471393",
   "bead-then-thread base": "e125a74b6a33e842",
 };
@@ -592,7 +626,7 @@ function shellFingerprint(result: ShellResult): string {
  */
 const SHELLS: Record<string, string> = {
   "pheasant-tail-nymph-bh abdomen": "c12eb4bbb3d6c011",
-  "pheasant-tail-nymph-bh thorax": "17efedf0f6189fc2",
+  "pheasant-tail-nymph-bh thorax": "e65b994434d0dcea",
 };
 
 /**
@@ -608,7 +642,7 @@ const SHELLS: Record<string, string> = {
  */
 const STACKED_SHELLS: Record<string, string> = {
   "pheasant-tail-nymph-bh abdomen": "802c424f00d8f0ac",
-  "pheasant-tail-nymph-bh thorax": "fdbfba74a77186ce",
+  "pheasant-tail-nymph-bh thorax": "570e370467e73671",
 };
 
 /** Made-up shells, for what the library's two do not have: the other profile types, ends between two samples, growing toward the rear, a tube, and a surface that is higher than the profile on part of the way. */
@@ -708,13 +742,13 @@ const STACKED_FIBERS: Record<string, string> = {
 
 /** The herl of each library herl_wrap, as the step runner builds it. Recorded when the flue came, in task 12, part 2, again when the rib came that the thorax begins on, again when the bodies came to be tied off, and again when they came to be tied in. */
 const STACKED_HERLS: Record<string, string> = {
-  "pheasant-tail-nymph-bh thorax": "3f9b474d06d7200d",
+  "pheasant-tail-nymph-bh thorax": "37a0a2239a979f28",
 };
 
-/** Each library tie_in of fibers and wing_case, as the step runner builds it: its fibers, and the rest of it. Recorded when they came, in task 12, part 2, again when the rib came: the bunch leaves over the front of that. And again when the bodies came to be tied off: it is bound on the abdomen's turns. And again when they came to be tied in: the bunch is where it was, but the abdomen it leaves over is higher at the bend, and the wing case is tied down over herl that is held on more thread. And the bunch again when the rib came to be tied off: its fibers are the same, and its turns go over the end of the rib's wire. 50 of their 242 vertices are up to 0.095 mm further out for that, all of them under the hook. */
-const STACKED_FOLDS: Record<string, readonly [fibers: string, rest: string]> = {
-  "pheasant-tail-nymph-bh wingcase_tiein": ["80f68788d3f4ec7e", "ae8b35459a59f31a"],
-  "pheasant-tail-nymph-bh wingcase": ["2990268173f3f540", "fd7f6a880c8e8504"],
+/** Each library tie_in of fibers and wing_case, as the step runner builds it: its fibers, and the rest of it. Of a bunch that is bound by its middle, the same of its butts. Of a wing case folded from those, the turns that hold their stubs down too, and its fibers as the tips are parted, as they are stroked back, with the ends lifted, and as those are cut. Recorded when they came, in task 12, part 2, again when the rib came: the bunch leaves over the front of that. And again when the bodies came to be tied off: it is bound on the abdomen's turns. And again when they came to be tied in: the bunch is where it was, but the abdomen it leaves over is higher at the bend, and the wing case is tied down over herl that is held on more thread. And the bunch again when the rib came to be tied off: its fibers are the same, and its turns go over the end of the rib's wire. 50 of their 242 vertices are up to 0.095 mm further out for that, all of them under the hook. */
+const STACKED_FOLDS: Record<string, readonly string[]> = {
+  "pheasant-tail-nymph-bh wingcase_tiein": ["9260196a3f779a80", "ad9054ca4803c236", "51240455363d71d6", "3562b3b3c462dc62"],
+  "pheasant-tail-nymph-bh wingcase": ["6ba69817cd01d127", "7ab3df0750d0e66f", "81ee11808f8ae36c", "5ce39a35728b518d", "750576367c7df74c", "049b8e7300c84e22", "a8e5a29fecab8396", "edd914357b805377", "db77d52998176b91", "9fc31b20576e4a49"],
 };
 
 /** Made-up tails, for what the library's does not have: no splay of its own, a tail in the middle of the hook that lies over what is behind it, many fibers all the way round, whose lowest go round the bend, and a tube. */
@@ -817,6 +851,25 @@ function caseFingerprint({ material, spare, wrap, span, line_mm, over }: WingCas
   return hash.digest("hex").slice(0, 16);
 }
 
+const bunchPrints = ({ butts, ...tips }: TieInResult): readonly string[] => [tips, ...(butts ? [butts] : [])].flatMap((end) => [fiberFingerprint(end.fibers), bunchFingerprint(end)]);
+
+/** The poses that a wing case has more of when it is folded from butts. In the last its ends are on their way off, and what is kept is as it will stay. */
+const BUTTS_POSES: readonly WingPose[] = [
+  { fold: 0, collar: 0, sweep: 0, part: 0.5, lift: 0, trim: 0 },
+  { fold: 1, collar: 0, sweep: 0.5, part: 1, lift: 0, trim: 0 },
+  { ...WING_DONE, lift: 0.5, trim: 0 },
+  { ...WING_DONE, lift: 1, trim: 0.5 },
+];
+const casePrints = (made: WingCaseResult): readonly string[] => {
+  const prints = [fiberFingerprint(made.fibers), caseFingerprint(made)];
+  if (!made.fromButts) return prints;
+  const posed = BUTTS_POSES.flatMap((pose) => {
+    const { fibers, spare } = wingCaseAt(made, pose);
+    return (pose.trim === 0 ? [fibers, spare] : [spare]).map(fiberFingerprint);
+  });
+  return [...prints, wrapFingerprint(made.fromButts.secure), ...posed];
+};
+
 describe("recorded fibers", () => {
   /** What the step runner built of one step of a library pattern. */
   const built = (name: string, armature: Armature, size: string) => {
@@ -860,8 +913,8 @@ describe("recorded fibers", () => {
 
   it.each(foldCases)("$name: as the step runner builds it, it is bit for bit what was recorded", ({ name, armature, size }) => {
     const outcome = built(name, armature, size);
-    if (outcome.kind === "tie_in") expect([fiberFingerprint(outcome.tieIn.fibers), bunchFingerprint(outcome.tieIn)]).toEqual(STACKED_FOLDS[name]);
-    else if (outcome.kind === "wing_case") expect([fiberFingerprint(outcome.wingCase.fibers), caseFingerprint(outcome.wingCase)]).toEqual(STACKED_FOLDS[name]);
+    if (outcome.kind === "tie_in") expect(bunchPrints(outcome.tieIn)).toEqual(STACKED_FOLDS[name]);
+    else if (outcome.kind === "wing_case") expect(casePrints(outcome.wingCase)).toEqual(STACKED_FOLDS[name]);
     else throw new Error(`${name} should be a bunch or a wing case`);
   });
 
@@ -894,7 +947,7 @@ describe("recorded fibers", () => {
     // Parting the legs moves only the legs and the tips that are cut off them, not the herl, so of the made-up cases only the fibers that are kept have to differ from each other.
     prints.push(...Object.values(MADE_CASE_PRINTS).map(([kept]) => kept));
     expect(new Set(prints).size).toBe(prints.length);
-    expect(prints).toHaveLength(2 + 1 + 1 + 2 * 2 + 2 * 4 + 6 + 3 + 2 * 4 + 5);
+    expect(prints).toHaveLength(2 + 1 + 1 + 4 + 10 + 2 * 4 + 6 + 3 + 2 * 4 + 5);
   });
 
   it("notices one number that has changed, in any buffer of either set, and a tail's own numbers", () => {
@@ -1050,18 +1103,23 @@ function whipFingerprint(result: WhipFinishResult): string {
 /** The turns that tie each library body off, as the step runner builds them, with the surface the body and they leave, and its fibers as they were wound. Recorded when they came, and again when the bodies came to be tied in: the thorax's turns lie on the thread that is led there. */
 const STACKED_TIE_OFFS: Record<string, readonly [turns: string, over: string, wound: string]> = {
   "pheasant-tail-nymph-bh abdomen": ["81c8d6f2b53211cf", "527b106e40275846", "86ce90900485e955"],
-  "pheasant-tail-nymph-bh thorax": ["8c382a9d6a62f9d8", "e47ab18a4da3ae18", "828c3085978b5cfe"],
+  "pheasant-tail-nymph-bh thorax": ["a42ae7a5520a706c", "4eb8118bbd71c329", "1d76e54c351fddf9"],
 };
+
+type Outcome = StepOutcome | undefined;
+type Built = Extract<StepOutcome, { readonly status: "built" }>;
+function tieOffPrints(outcome: Outcome): readonly string[] {
+  if (outcome?.status !== "built" || outcome.kind !== "shell" || !outcome.ties?.off || !outcome.wound) throw new Error("it should be a body that is built, and tied off");
+  const { wrap, over, flat_mm, past } = outcome.ties.off;
+  const left = createHash("sha256").update(JSON.stringify(past));
+  for (const array of [over.radii_mm, over.cornerRadii_mm, Float64Array.of(flat_mm)]) left.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
+  return [whipFingerprint(wrap), left.digest("hex").slice(0, 16), fiberFingerprint(outcome.wound)];
+}
 
 describe("recorded tie-offs", () => {
   it.each(shellCases)("$name: the turns that tie it off, and its fibers before them, are bit for bit what was recorded", ({ name, armature, size, step }) => {
     const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
-    const outcome = stackSteps(pattern, buildArmature(armature, size), materials).steps.find((candidate) => candidate.step === step);
-    if (outcome?.status !== "built" || outcome.kind !== "shell" || !outcome.ties?.off || !outcome.wound) throw new Error(`${name} should be built, and tied off`);
-    const { wrap, over, flat_mm, past } = outcome.ties.off;
-    const left = createHash("sha256").update(JSON.stringify(past));
-    for (const array of [over.radii_mm, over.cornerRadii_mm, Float64Array.of(flat_mm)]) left.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
-    expect([whipFingerprint(wrap), left.digest("hex").slice(0, 16), fiberFingerprint(outcome.wound)]).toEqual(STACKED_TIE_OFFS[name]);
+    expect(tieOffPrints(stackSteps(pattern, buildArmature(armature, size), materials).steps.find((candidate) => candidate.step === step))).toEqual(STACKED_TIE_OFFS[name]);
   });
 
   it("has a recorded fingerprint for every library body, and none left over, and no two are the same", () => {
@@ -1091,15 +1149,18 @@ const strandFingerprints = (strand: Strand): readonly string[] => strandPoses(st
 /** What ties each library body in, as the step runner builds it, and its free end in some poses. Recorded when they came. The thread that ties the thorax in was recorded again when the rib came to be tied off: 50 of its 514 vertices, all of them under the hook, go over the end of the rib's wire there, up to 0.095 mm further out. */
 const STACKED_TIE_INS: Record<string, readonly string[]> = {
   "pheasant-tail-nymph-bh abdomen": ["35a32e488504f536", "89a4b4a874ad5ea4", "cc1890797e32bb66", "744efdce9a73f065", "213c34bf88b8f73d", "ede8898df21191b2", "5c5bf182bb605f61", "f24767be14530613"],
-  "pheasant-tail-nymph-bh thorax": ["c4ed0dc5afa60534", "79692228adea05dc", "fc2ae4f4119f91ba", "df71226478458a16", "d07b2536828a964e", "ca8e27085b5c5c07", "d05ac2119585149e", "40c910a6afa63527"],
+  "pheasant-tail-nymph-bh thorax": ["a6d1a0eff23edf5c", "06d383c2fc72124c", "d847c551b119a19d", "eaf3a0e5278720fa", "b12f7298a84ffd40", "66e9eed37ff5b7a8", "3381a61f8bf5bb81", "557bf0183e990ad4"],
 };
+
+function heldBy(outcome: Outcome): { readonly hold: Hold; readonly strand: Strand } {
+  if (outcome?.status !== "built" || outcome.kind !== "shell" || !outcome.ties?.hold || !outcome.ties.strand) throw new Error("it should be a body that is built, tied in, and has a free end");
+  return { hold: outcome.ties.hold, strand: outcome.ties.strand };
+}
 
 describe("recorded tie-ins and free ends", () => {
   const tiesOf = (name: string, armature: Armature, size: string): { readonly hold: Hold; readonly strand: Strand } => {
     const pattern = patterns.find((candidate) => name.startsWith(`${candidate.id} `))!;
-    const outcome = stackSteps(pattern, buildArmature(armature, size), materials).steps.find((candidate) => name === `${pattern.id} ${candidate.step.id}`);
-    if (outcome?.status !== "built" || outcome.kind !== "shell" || !outcome.ties?.hold || !outcome.ties.strand) throw new Error(`${name} should be built, tied in, and have a free end`);
-    return { hold: outcome.ties.hold, strand: outcome.ties.strand };
+    return heldBy(stackSteps(pattern, buildArmature(armature, size), materials).steps.find((candidate) => name === `${pattern.id} ${candidate.step.id}`));
   };
 
   it.each(shellCases)("$name: what ties it in, and its free end in six poses, are bit for bit what was recorded", ({ name, armature, size }) => {
@@ -1138,9 +1199,9 @@ const endFingerprint = ({ cord, radius_mm, heldPieces, leaves_mm }: ThreadEnd): 
     .digest("hex")
     .slice(0, 16);
 
-/** Each library whip_finish, as the step runner builds it: the thread, and then the fibers of the wing case it holds and of each body it presses, when it is done and with 1.4 of its turns on. Recorded when the whip finish came, and again when the bodies came to be tied off: its turns are where they were, but the surface under them is not. And again when they came to be tied in, for the same reason: the foot of its first turn, inside the bead, goes down no further than the thread led there. */
+/** Each library whip_finish, as the step runner builds it: the thread, and then the fibers of the wing case it holds and of each body it presses, when it is done and with 1.4 of its turns on. The nymph's thorax ends behind its turns now, so it presses none. Recorded when the whip finish came, and again when the bodies came to be tied off: its turns are where they were, but the surface under them is not. And again when they came to be tied in, for the same reason: the foot of its first turn, inside the bead, goes down no further than the thread led there. */
 const STACKED_WHIPS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh whip": ["c9bf1b9009cd96c9", "b54a2a0a3f74db48", "285baf7e8602e140", "398e866b45c4ec0f", "14dfd010cb476067"],
+  "pheasant-tail-nymph-bh whip": ["450031de49c107a8", "034aba2577756113", "3852c1d83936473e"],
   "red-frances-tube head": ["dc97c02144381cca"],
 };
 
@@ -1163,18 +1224,22 @@ const THREAD_ENDS: Record<string, string> = {
   "bead-then-thread base": "efa68c734982113e",
 };
 
+/** The turns, the legs under them and the herl beside them, done and with 1.4 turns on, of the whip finish at this place among the steps. */
+function whipPrints(steps: readonly StepOutcome[], at: number): readonly string[] {
+  const outcome = steps[at]!;
+  if (outcome.status !== "built" || outcome.kind !== "whip") throw new Error("it should be a whip finish that is built");
+  const { whip, holds, presses } = outcome;
+  const folded = holds === undefined ? undefined : steps[holds];
+  const held = [whip.turns, 1.4].flatMap((wound) => (folded?.status === "built" && folded.kind === "wing_case" ? [fiberFingerprint(wingCaseAt(folded.wingCase, WING_DONE, { by: whip, wound }).fibers)] : []));
+  const pressed = presses.flatMap(({ step: of, fibers }) => [fibers, pressedByTurns(whip, fibersNow(steps.slice(0, at), of)!, 1.4)].map(fiberFingerprint));
+  return [whipFingerprint(whip), ...held, ...pressed];
+}
+
 describe("recorded whip finishes, and the end the thread starts with", () => {
   it.each(whipCases)("$name: as the step runner builds it, with the legs under it and the herl beside it, it is bit for bit what was recorded", ({ name, armature, size, step }) => {
     const pattern = patterns.find((candidate) => name === `${candidate.id} ${step.id}`)!;
     const { steps } = stackSteps(pattern, buildArmature(armature, size), materials);
-    const at = steps.findIndex((candidate) => candidate.step === step);
-    const outcome = steps[at]!;
-    if (outcome.status !== "built" || outcome.kind !== "whip") throw new Error(`${name} should be built`);
-    const { whip, holds, presses } = outcome;
-    const folded = holds === undefined ? undefined : steps[holds];
-    const held = [whip.turns, 1.4].flatMap((wound) => (folded?.status === "built" && folded.kind === "wing_case" ? [fiberFingerprint(wingCaseAt(folded.wingCase, WING_DONE, { by: whip, wound }).fibers)] : []));
-    const pressed = presses.flatMap(({ step: of, fibers }) => [fibers, pressedByTurns(whip, fibersNow(steps.slice(0, at), of)!, 1.4)].map(fiberFingerprint));
-    expect([whipFingerprint(whip), ...held, ...pressed]).toEqual(STACKED_WHIPS[name]);
+    expect(whipPrints(steps, steps.findIndex((candidate) => candidate.step === step))).toEqual(STACKED_WHIPS[name]);
   });
 
   it.each(MADE_WHIPS)("$name: bit for bit what was recorded", ({ name, armature, size, params, legs_mm }) => {
@@ -1199,7 +1264,7 @@ describe("recorded whip finishes, and the end the thread starts with", () => {
     expect(Object.keys(THREAD_ENDS).sort()).toEqual(firstThreads.map(({ name }) => name).sort());
     const prints = [STACKED_WHIPS, MADE_WHIP_PRINTS, THREAD_ENDS].flatMap((recorded) => Object.values(recorded).flat());
     expect(new Set(prints).size).toBe(prints.length);
-    expect(prints).toHaveLength(5 + 1 + 3 + 3);
+    expect(prints).toHaveLength(3 + 1 + 3 + 3);
   });
 
   it("notices one number that has changed, in the turns and in the loose end", () => {
@@ -1238,7 +1303,7 @@ function cementFingerprints(result: CementResult): string[] {
 
 /** Each library head_cement as the step runner builds it, and one on three turns on the flats of a hex tube: the finished film, the drop half way to the thread, and the film 0.4 of the way on. Recorded when they came. */
 const CEMENTS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh cement": ["8aa80519806d7096", "e7f08833be895791", "352374087fb472b1"],
+  "pheasant-tail-nymph-bh cement": ["0d0eda495d02b4b9", "4b19080a00523471", "f4116329feefd353"],
   "three turns on a hex tube": ["3250da099242ae32", "033add2377c40417", "feeda48591062f90"],
 };
 
@@ -1294,11 +1359,11 @@ function handFingerprints({ pieces, laid, ...rest }: ThreadInHand): readonly str
   ];
 }
 const HANDS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh": ["219e0def5b7fd905", "65e9e9d38d61cdea", "7e2712dd7b0b1ffc"],
+  "pheasant-tail-nymph-bh": ["a72f20368a92259d", "af71f1ebe2fa6941", "b17d05d48ee285aa"],
   "red-frances-tube": ["5fed7be466ff0b96", "a4a3ff0310173c85", "1b3ab4349776e70d"],
 };
-/** The nymph's long ways: the turn that takes the thread out of the way of its rib, and those to the bead, where the base for its thorax starts. */
-const WAYS = { rib: "72febf4d5e571176", thorax_base: "be51d6d692afe48c" };
+/** The nymph's long ways: the turn that takes the thread out of the way of its rib, those to the bead, where the base for its thorax starts, and those from the bead back to where that is tied in. */
+const WAYS = { rib: "72febf4d5e571176", thorax_base: "1e5fa839762c6454" };
 
 describe("recorded threads in hand", () => {
   const handsOf = (pattern: (typeof patterns)[number]) => {
@@ -1328,5 +1393,50 @@ describe("recorded threads in hand", () => {
     moved.laid.positions[7]! += 1e-3;
     expect(handFingerprints(longer)[0]).not.toBe(prints[0]);
     expect(handFingerprints(moved)).toEqual([prints[0], expect.not.stringMatching(prints[1]!), prints[2]]);
+  });
+});
+
+/**
+ * The second half that the nymph had until its wing case came to be folded from
+ * the butts of its third bunch (fromTips.ts), as it was recorded in the tables
+ * above while it was the library's: the bunch, the thorax with its herl, its
+ * tie-off and its tie-in, the wing case, the whip finish, the head cement and the
+ * thread in hand. A pattern that has such steps gets the same fly as ever.
+ */
+const FROM_TIPS = {
+  bunch: ["80f68788d3f4ec7e", "ae8b35459a59f31a"],
+  thorax: ["fdbfba74a77186ce", "3f9b474d06d7200d"],
+  tieOff: ["8c382a9d6a62f9d8", "e47ab18a4da3ae18", "828c3085978b5cfe"],
+  tieIn: ["c4ed0dc5afa60534", "79692228adea05dc", "fc2ae4f4119f91ba", "df71226478458a16", "d07b2536828a964e", "ca8e27085b5c5c07", "d05ac2119585149e", "40c910a6afa63527"],
+  wingcase: ["2990268173f3f540", "fd7f6a880c8e8504"],
+  whip: ["c9bf1b9009cd96c9", "b54a2a0a3f74db48", "285baf7e8602e140", "398e866b45c4ec0f", "14dfd010cb476067"],
+  cement: ["8aa80519806d7096", "e7f08833be895791", "352374087fb472b1"],
+  hand: ["b61935a8630f9183", "65e9e9d38d61cdea", "7e2712dd7b0b1ffc"],
+};
+
+describe("recorded second half of a nymph whose wing case is folded from tips", () => {
+  const pattern = fromTips(patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!);
+  const geometry = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
+  const { steps } = stackSteps(pattern, geometry, materials);
+  const nth = (id: string): number => steps.findIndex(({ step }) => step.id === id);
+  const built = <K extends Built["kind"]>(id: string, kind: K): Extract<Built, { readonly kind: K }> => {
+    const outcome = steps[nth(id)]!;
+    if (outcome.status !== "built" || outcome.kind !== kind) throw new Error(`${id} should be a built ${kind}`);
+    return outcome as Extract<Built, { readonly kind: K }>;
+  };
+
+  it("is bit for bit what was recorded", () => {
+    const thorax = built("thorax", "shell");
+    const { hold, strand } = heldBy(thorax);
+    expect({
+      bunch: bunchPrints(built("wingcase_tiein", "tie_in").tieIn),
+      thorax: [shellFingerprint(thorax.shell), fiberFingerprint(thorax.shell.fibers!)],
+      tieOff: tieOffPrints(thorax),
+      tieIn: [...holdFingerprint(hold), ...strandFingerprints(strand)],
+      wingcase: casePrints(built("wingcase", "wing_case").wingCase),
+      whip: whipPrints(steps, nth("whip")),
+      cement: cementFingerprints(built("cement", "cement").cement),
+      hand: threadsInHand(steps, geometry, materials).flatMap(handFingerprints),
+    }).toEqual(FROM_TIPS);
   });
 });

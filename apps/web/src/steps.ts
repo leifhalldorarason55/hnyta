@@ -46,10 +46,13 @@ export const STATE_TEXT: { readonly [Status in StepOutcome["status"]]: MessageKe
   refused: "step.refused",
 };
 
-/** What the list says of a step that was moved: to rest against a bead, or into a bead's bore. A new place to move one to fails to compile until it has a message. */
+/** What the list says of a step that was moved: to rest against a bead, into a bead's bore, on into its hole over the wire in there, to leave room behind a bead, or to end behind the tips of a bunch. A new place to move one to fails to compile until it has a message. */
 export const SEATED_TEXT: { readonly [Against in Seated["against"]]: MessageKey } = {
   bead: "step.seated.bead",
   bore: "step.seated.bore",
+  hole: "step.seated.hole",
+  room: "step.seated.room",
+  tips: "step.seated.tips",
 };
 
 /**
@@ -289,7 +292,10 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   lay: "play.at.lay",
   bring: "play.at.bring",
   take: "play.at.take",
+  loop: "play.at.loop",
+  twist: "play.at.twist",
   grow: "play.at.grow",
+  part: "play.at.part",
   fold: "play.at.fold",
   tie: "play.at.tie",
   set: "play.at.set",

@@ -2,13 +2,16 @@
  * The tie_in operation, for a bundle of fibers: a flat bunch laid on top of
  * the armature, pinned there with the thread in hand, and left lying to the
  * rear or to the front for a later step to use. A wing case folds it over
- * (wingcase.ts). A tie_in of a wire is made in wiretie.ts.
+ * (wingcase.ts). A tie_in of a wire is made in wiretie.ts, and one of fibers
+ * that has a `buttLength`, whose two ends are both left free, in waist.ts.
  *
  * WHAT IT MAKES
  * The fibers, as a FiberBundle (fibers.ts), and the turns that pin them, as a
  * thread_wrap makes them (wrap.ts). A fiber starts at its butt, under the
- * thread, and ends at its tip. The Pheasant Tail Nymph's bunch, as the step
- * runner builds it, is 12 fibers of 27 points each.
+ * thread, and ends at its tip. The example below, "the nymph", is the Pheasant
+ * Tail Nymph as it was tied until its steps followed the reference video
+ * (test/fromTips.ts): its bunch is 12 fibers of 27 points each. The library's own
+ * nymph has its bunch bound by the middle, which is made in waist.ts.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
@@ -36,11 +39,12 @@
  *   leaves has the thread's height one sample further, so in the picture of that
  *   surface the fibers come out from 0.085 mm under it, over 0.06 mm.
  * - B4. How many. A step that does not say has DEFAULT_TIE_IN_COUNT fibers.
- * - B5. How long. The schema has no length for a tie_in, and the step does not
- *   know what will be made of it. So a fiber is as long as the middle of the
- *   material's `fiberLength_mm`, butt and all, or up to TIE_IN_VARIES less,
- *   and the longest is exactly that. On the nymph that is 12 mm, of which 10.6
- *   to 11.1 stand free. Whoever uses the bunch trims it.
+ * - B5. How long. A step with a `length` says how much of the longest fiber
+ *   stands free, from the station to its tip. A step without one does not know
+ *   what will be made of the bunch, so a fiber is then as long as the middle of
+ *   the material's `fiberLength_mm`, butt and all: 12 mm for one of pheasant
+ *   tail, of which up to 11.1 stand free. The others are up to TIE_IN_VARIES of
+ *   a whole fiber shorter. Whoever uses the bunch trims it.
  * - B6. The free fibers. They leave flat and side by side, and bend up over
  *   the first BEND_UP_MM until they rise as RISES_DEG says, and less toward
  *   their tips. So they are out of the way of what is wound in front of them.
@@ -75,19 +79,21 @@
  *   or none for one turn between the station and `tagTo`.
  * - `count` is not a whole number from 1 up to MAX_BUNCH_FIBERS, or so many
  *   butts do not fit side by side round the armature.
+ * - `length` is not more than nothing, or the longest fiber would be longer
+ *   than the longest the material comes in with it.
  * - So much of a fiber would be tied down that less than LEAST_FREE_MM of it
  *   stands free.
  * - `under` is not a profile the armature could have.
  * The step runner refuses one more: a bunch that would be held under a bead
  * (seating.ts, heldClear).
  */
-import type { MaterialLibrary, Step } from "@hnyta/schema";
+import type { Length, MaterialLibrary, Step } from "@hnyta/schema";
 import { BIND_PITCH, bindLength, BIND_TURNS, checkCount, drawnTightOver, isStation, materialOf, nearerDown, overWire, pinningWidth, sideBySide, undersideOf, type UnderHook } from "./bind";
 import { barbuleClear, clearOf, laidClear, turnedRound, turnRound, type Clear, type Pointing } from "./clear";
 import { BARBULE_RADIUS_MM, barbulesOf, barbulesOn, FIBER_TIP, fiberBundleNamed, ownShade, roomFor, shadeAt, writeCombined, type BarbulePlace, type BarbulePose, type FiberBundle } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
-import { checkProfile, checkRound, highestBetween, isRoundAt, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
+import { checkProfile, checkRound, highestBetween, isRoundAt, positive, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { combine, cross, normalize, put3, squareTo, type Vec3 } from "./vec3";
@@ -126,6 +132,12 @@ export interface TieInResult {
   readonly over: RadiusProfile;
   /** How high that surface really is under the hook, where no fiber lies, as a tail's is (tail.ts, T6). */
   readonly below: RadiusProfile;
+  /**
+   * The other end of the fibers, where the step leaves that free too (waist.ts):
+   * the same fibers from the turns to their butts, as a bunch of its own. It has
+   * the same turns, and leaves the same surface.
+   */
+  readonly butts?: TieInResult;
 }
 
 /** How many fibers a bunch has whose step does not say. */
@@ -152,15 +164,15 @@ const FANS_DEG = 3.5;
 const FANS_BY_DEG = 1.5;
 
 /** How high over its place a bunch is held, as a share of the length of its free fibers. */
-const HELD_UP = 0.3;
+export const HELD_UP = 0.3;
 
 /** How many pieces a fiber is drawn in, under the thread and past the station. */
 const BUTT_PIECES = 3;
-const FREE_PIECES = 22;
+export const FREE_PIECES = 22;
 
 /** The crowding where the fibers leave, as depth, and how far past the station it is gone, in millimetres. */
-const ROOT_DEPTH = 0.6;
-const CROWDED_MM = 0.6;
+export const ROOT_DEPTH = 0.6;
+export const CROWDED_MM = 0.6;
 
 /** How far a barbule opens from its fiber at its root and at its tip, in degrees: at least. And how much more than that it may. */
 const OPENS_DEG: readonly [root: number, tip: number] = [9, 7];
@@ -170,10 +182,10 @@ const OPENS_BY_DEG = 7;
 const LEVEL_DEG = 25;
 
 /** How freely a barbule bends aside, beside those of a wound fiber (fibers.ts). */
-const LOOSE = 0.4;
+export const LOOSE = 0.4;
 
 /** How far past the station the first barbule stands, in millimetres. */
-const CLEAR_MM = 0.05;
+export const CLEAR_MM = 0.05;
 
 /** The streams of random numbers a bunch draws from, apart from the fibers' own. */
 const LENGTHS = 3_000_000;
@@ -311,11 +323,13 @@ export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: Ra
 
   // How long each fiber is, whole.
   const [shortest_mm, longest_mm] = material.fiberLength_mm;
-  const whole_mm = (shortest_mm + longest_mm) / 2;
+  const held_mm = butt_mm + climb_mm;
+  const asked_mm = params.length && lengthIn(params.length, zone_mm, "length");
+  if (asked_mm !== undefined && !(asked_mm + held_mm <= longest_mm)) throw new Error(tooLong(params.material, asked_mm, held_mm, longest_mm));
+  const whole_mm = asked_mm === undefined ? (shortest_mm + longest_mm) / 2 : asked_mm + held_mm;
   const longer = Array.from({ length: count }, (_, j) => randomFrom(childSeed(childSeed(seed, LENGTHS), j))());
   const most = Math.max(...longer);
   const lengths = longer.map((each) => whole_mm * (1 - TIE_IN_VARIES * (most - each)));
-  const held_mm = butt_mm + climb_mm;
   if (!(Math.min(...lengths) - held_mm >= LEAST_FREE_MM)) {
     throw new Error(
       `a fiber of ${shown(params.material)} is ${figure(Math.min(...lengths))} mm long here, and ${figure(held_mm)} mm of it would be tied down, which leaves less than ${LEAST_FREE_MM} mm free; move tagTo nearer to the station`,
@@ -360,21 +374,15 @@ export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: Ra
     const leaves: Vec3 = climbs ? [out_mm / climb_mm, (up_mm / climb_mm) * c, (up_mm / climb_mm) * s] : [1, 0, 0];
     let gone_mm = 0;
     for (let k = 1; k <= FREE_PIECES; k++) {
-      // Pieces grow toward the tip: the bend is near the thread.
-      const share = k / FREE_PIECES;
-      const next_mm = free_mm * share * (0.25 + 0.75 * share);
-      const half_mm = (gone_mm + next_mm) / 2;
-      const [up, on] = sinCos((RISES_DEG[0] + (RISES_DEG[1] - RISES_DEG[0]) * (half_mm / free_mm) + rises) * DEG_TO_RAD);
-      const bent = Math.min(1, half_mm / BEND_UP_MM);
-      const way = normalize(combine(leaves, 1 - bent, [on, up, fans], bent));
-      at = laidClear(at, way, next_mm - gone_mm, radius_mm, clear);
+      const next_mm = free_mm * endsAt(k);
+      at = laidClear(at, standsAt((gone_mm + next_mm) / 2, free_mm, leaves, RISES_DEG, BEND_UP_MM, rises, fans), next_mm - gone_mm, radius_mm, clear);
       gone_mm = next_mm;
       put(at, held_mm + gone_mm);
     }
   }
 
   const stands: number[] = [];
-  const barbules = barbulesOn(barbs, barbulesOf(material, LOOSE), held_mm + CLEAR_MM, childSeed(seed, BARBULES), { stands, clear, toFront }, standsBeside, movedOut);
+  const barbules = barbulesOn(barbs, barbulesOf(material, LOOSE), held_mm + CLEAR_MM, childSeed(seed, BARBULES), { stands, clear, toFront, toTip: 1 }, standsBeside, movedOut);
 
   // The turns. They are wound over the round surface that holds the butts, which gives the surface they leave, and then drawn tight.
   const span = toFront ? { from: 1 - place.to, to: 1 - place.from } : { from: place.from, to: place.to };
@@ -406,26 +414,51 @@ export function tieIn(params: TieInParams, geometry: ArmatureGeometry, under: Ra
   return { fibers: { barbs, barbules }, material: params.material, wrap, span, station: params.station, pointing, around, leaves_mm, leavesAt, stands: Float64Array.from(stands), held_mm: [0, HELD_UP * length_mm, 0], length_mm, over, below };
 }
 
-/** What the barbules of a bunch need to know: where each stands on its fiber (TieInResult.stands), which they fill in, and what none may lie in, seen the way the tips point. */
-interface Fuzz {
+/** A length a step gives, in millimetres. Refused where it is not more than nothing. */
+export function lengthIn(length: Length, zone_mm: number, name: string): number {
+  const length_mm = "mm" in length ? length.mm : length.ratio * zone_mm;
+  positive(length_mm, `the bunch's ${name}`);
+  return length_mm;
+}
+
+/** Why a bunch cannot have its `length`: it would take a longer fiber than there is. */
+export const tooLong = (material: string, length_mm: number, held_mm: number, longest_mm: number): string =>
+  `a bunch that stands ${figure(length_mm)} mm free needs a fiber of ${figure(length_mm + held_mm)} mm, with ${figure(held_mm)} mm of it bound, and ${shown(material)} comes no longer than ${figure(longest_mm)} mm`;
+
+/** Where the pieces that the free part of a fiber is drawn in end, as a share of it: they grow away from the thread, for the bend is there. */
+export function endsAt(k: number): number {
+  const share = k / FREE_PIECES;
+  return share * (0.25 + 0.75 * share);
+}
+
+/** The way a free fiber goes so far from where it leaves, seen the way the bunch points (B6): from the way it `leaves`, it bends up within `bend_mm` until it rises as `rises_deg` says, there and at its end, `rises` more, and `fans` aside. */
+export function standsAt(gone_mm: number, free_mm: number, leaves: Vec3, rises_deg: readonly [leaving: number, tip: number], bend_mm: number, rises: number, fans: number): Vec3 {
+  const [up, on] = sinCos((rises_deg[0] + (rises_deg[1] - rises_deg[0]) * (gone_mm / free_mm) + rises) * DEG_TO_RAD);
+  const bent = Math.min(1, gone_mm / bend_mm);
+  return normalize(combine(leaves, 1 - bent, [on, up, fans], bent));
+}
+
+/** What the barbules of a bunch need to know: where each stands on its fiber (TieInResult.stands), which they fill in, and what none may lie in, seen the way the bunch points. A barbule points to its fiber's tip, which is the way the points of the fiber go, 1, or the other way, -1. */
+export interface Fuzz {
   readonly stands: number[];
   readonly clear: Clear;
   readonly toFront: boolean;
+  readonly toTip: 1 | -1;
 }
 
 /** Stands a barbule on its fiber. It is level beside it, to one side of it or the other, so that a flat bunch is a flat sheet. */
-function standsBeside({ stands }: Fuzz, { tangent, side, along, on }: BarbulePlace, random: () => number, { out, way }: BarbulePose): boolean {
+export function standsBeside({ stands, toTip }: Fuzz, { tangent, side, along, on }: BarbulePlace, random: () => number, { out, way }: BarbulePose): boolean {
   stands.push(on);
   const up = squareTo(tangent);
   const [s, c] = sinCos(LEVEL_DEG * (2 * random() - 1) * DEG_TO_RAD);
   writeCombined(out, up, s, cross(tangent, up), side * c);
   const [ls, lc] = sinCos((OPENS_DEG[0] + (OPENS_DEG[1] - OPENS_DEG[0]) * along + OPENS_BY_DEG * random()) * DEG_TO_RAD);
-  writeCombined(way, tangent, lc, out, ls);
+  writeCombined(way, tangent, toTip * lc, out, ls);
   return true;
 }
 
 /** Moves a barbule's points out of the armature and of what is on it. */
-function movedOut({ clear, toFront }: Fuzz, points: Float64Array): void {
+export function movedOut({ clear, toFront }: Fuzz, points: Float64Array): void {
   if (toFront) turnRound(points, clear.zone_mm);
   barbuleClear(clear, points, BARBULE_RADIUS_MM);
   if (toFront) turnRound(points, clear.zone_mm);

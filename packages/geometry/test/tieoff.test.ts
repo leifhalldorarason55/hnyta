@@ -33,7 +33,7 @@ import {
   type TieOff,
 } from "../src/index";
 import { ribBandAt, tiedOver } from "../src/tieoff";
-import { accepted, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_WIRE, materials, nymph, NYMPH_BEAD, NYMPH_THREAD, NYMPH_TO_WHIP as NYMPH, plasticTube, reachOut, vec, withBeads, withWires } from "./fixtures";
+import { accepted, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_WIRE, materials, nymph, NYMPH_BEAD, NYMPH_THREAD, NYMPH_FROM_TIPS as NYMPH, plasticTube, reachOut, vec, withBeads, withWires } from "./fixtures";
 
 const THREAD = "thread_8_0_black";
 /** The size 14 hook's tying length and bare radius, the thread's width and thickness, a fiber's radius, and how far apart two samples of the surface are. */

@@ -132,7 +132,7 @@
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { isWithin, materialOf } from "./bind";
-import { clearOf, laidClear, pointClear, roomPast } from "./clear";
+import { clearOf, laidClear, outOfWires, roomPast } from "./clear";
 import type { FiberBundle, FiberSet } from "./fibers";
 import { figure, shown } from "./shown";
 import { checkEnds, checkProfile, checkRound, highestBetween, isRoundAt, materialNamed, positive, sampleAtOrAfter, sampleAtOrBefore, senseOf, WALL_MM } from "./surface";
@@ -626,7 +626,7 @@ function clearPast(geometry: ArmatureGeometry, under: RadiusProfile, sign: 1 | -
     for (let moves = 0; moves < MOST_CLEARS; moves++) {
       const [x, y, z] = placeAt(radius_mm);
       const at: Vec3 = [sign < 0 ? x : zone_mm - x, y, z];
-      const out = at[0] > zone_mm ? pointClear(clear, at, half, 0) : at;
+      const out = at[0] > zone_mm ? outOfWires(clear, at, half) : at;
       if (out === at) break;
       // The nearest way out may go aside, and the wire goes straight out from the axis: further, by as much as the two ways differ.
       const deep = sub(out, at);

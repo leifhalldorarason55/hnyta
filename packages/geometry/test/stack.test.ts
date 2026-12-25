@@ -35,6 +35,7 @@ import {
   threadWrap,
   tieIn as tieFibersIn,
   tieOffAt,
+  waistTieIn,
   whipFinish,
   wingCase as foldWingCase,
   wireTieIn,
@@ -74,6 +75,7 @@ import {
   materials,
   middlesOf,
   nymph,
+  NYMPH_FROM_TIPS,
   NYMPH_THREAD,
   patterns,
   type BeadStep,
@@ -543,7 +545,11 @@ describe("the library's patterns", () => {
     const before = kept.steps[7]!.left;
     expect(before.top.radii_mm[96]).toBeCloseTo(outcome.off!.top.radii_mm[96]! + 0.03, 9);
     expect(wound.material).toBe(NYMPH_THREAD);
-    expect(plainBunch(builtBunch(steps[8]))).toEqual(plainBunch(tieFibersIn(bunch.params, geometry, before.top, stepSeed(pattern.seed, bunch.id), materials, NYMPH_THREAD, { heights: whereOver(before.below, before.top), radius_mm: 0.075 + 2 * 0.03 })));
+    // A wire of 0.15 mm with two layers of thread round it, and half a piece of a turn of the second (ridge.ts, thickens). The thread hangs half a width in front of the end of that base.
+    expect(before.ridge_mm).toBeCloseTo(0.075 + 2 * 0.03 + 0.0985, 4);
+    const { along_mm } = hangsAfter(steps[7]!, undefined)!;
+    expect(along_mm).toBeCloseTo(0.51 * 11.5 - 0.06, 6);
+    expect(plainBunch(builtBunch(steps[8]))).toEqual(plainBunch(waistTieIn(bunch.params, geometry, before.top, stepSeed(pattern.seed, bunch.id), materials, NYMPH_THREAD, along_mm, { heights: whereOver(before.below, before.top), radius_mm: before.ridge_mm })));
   });
 
   it("Pheasant Tail Nymph: the abdomen is not moved, and is the generator's own on the surface the wire left, tied off, fibers and all: 134 rings from the bend to station 0.48", () => {
@@ -588,8 +594,8 @@ describe("the library's patterns", () => {
     }
   });
 
-  it("Pheasant Tail Nymph: the abdomen ends over the rear end of the lead wire, and the thorax covers the lead everywhere it lies on it, by 0.12 mm and more behind the turns that tie the thorax off, and lies on it at the bead's back, under those", () => {
-    const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
+  it("Pheasant Tail Nymph with a thorax up to the bead (fromTips.ts): the abdomen ends over the rear end of the lead wire, and the thorax covers the lead everywhere it lies on it, by 0.12 mm and more behind the turns that tie the thorax off, and lies on it at the bead's back, under those", () => {
+    const { pattern, geometry } = { ...byId("pheasant-tail-nymph-bh"), pattern: NYMPH_FROM_TIPS };
     const { surface: before } = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 3) }, geometry, materials);
     const { steps } = stackSteps(pattern, geometry, materials);
     const [abdomen, thorax] = [builtShell(steps[nth(pattern, "abdomen")]), builtShell(steps[nth(pattern, "thorax")])];
@@ -613,8 +619,29 @@ describe("the library's patterns", () => {
     }
   });
 
-  it("Pheasant Tail Nymph: the thorax, which the pattern ends under the bead, is seated to end at the bead's back, and keeps its whole shape between there and the abdomen", () => {
+  it("Pheasant Tail Nymph: its own thorax is not moved, and ends behind the tips of the bunch that is bound under it, tied off there; between it and the bead the thread that binds the bunch covers the lead", () => {
     const { pattern, geometry } = byId("pheasant-tail-nymph-bh");
+    const { steps, keepOuts } = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 10) }, geometry, materials);
+    const step = pattern.steps[9]!;
+    if (step.op !== "herl_wrap") throw new Error("the nymph's tenth step is its thorax");
+    expect(step.params).toEqual({ material: LIBRARY_HERL, strands: 3, from: 0.52, to: 0.226, turns: 4, profile: { type: "bulb", rMax_mm: 1.17 }, direction: "counter", twistWithThread: true });
+    expect(steps[9]).not.toHaveProperty("seated");
+    const [bunch, thorax] = [builtBunch(steps[8]), builtShell(steps[9])];
+    const before = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 9) }, geometry, materials).surface;
+    // Its tie-off keeps behind the tips as behind a bead: the bead alone would let it go 0.3 mm further forward, over them.
+    const tips: KeepOut = { by: "wingcase_tiein", front: null, rear: bunch.span.from, tips: true };
+    expect(plainShell(thorax)).toEqual(plainShell(tiedOff(herlWrap(step.params, geometry, before, stepSeed(pattern.seed, step.id), materials, onItsHold(thorax)), step.params, geometry, [...keepOuts, tips], NYMPH_THREAD)));
+    const off = steps[9]!;
+    if (off.status !== "built" || off.kind !== "shell") throw new Error("the nymph's thorax is built");
+    expect(off.ties!.off!.wrap.band_mm[0]).toBeGreaterThan(bunch.station * 11.5);
+    expect(thorax.span).toEqual({ from: 0.226, to: 0.52 });
+    expect(thorax.totalTurns).toBe(4);
+    // The lead's crest is at 0.62 mm all the way to the bead's back at sample 51, and what lies on it is the base of thread, the 12 fibers and their thread.
+    for (let i = 52; i < 0.226 * 255; i++) expect(before.radii_mm[i]! - 0.62, `sample ${i}`).toBeGreaterThan(i > 0.221 * 255 ? 0.13 : 0.029);
+  });
+
+  it("Pheasant Tail Nymph with a thorax up to the bead (fromTips.ts): the thorax, which the pattern ends under the bead, is seated to end at the bead's back, and keeps its whole shape between there and the abdomen", () => {
+    const { pattern, geometry } = { ...byId("pheasant-tail-nymph-bh"), pattern: NYMPH_FROM_TIPS };
     // As far as the thorax: the wing case after it is folded over it.
     const { steps, surface: after, keepOuts } = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 10) }, geometry, materials);
     const step = pattern.steps[9]!;
@@ -859,9 +886,9 @@ describe("stacking", () => {
     for (let i = 0; i < ribbon.length; i += 3) expect(Math.hypot(ribbon[i + 1]!, ribbon[i + 2]!)).toBeCloseTo(0.24 + 0.03, 6);
   });
 
-  it("a thread seated behind a bead on top of a coil: it builds, sinks into nothing, and leaves the coil by a clean step", () => {
-    // A made-up pattern. The nymph's own thread starts behind its lead and never lies on it. Here the thread starts under
-    // the bead, as the nymph's did before the lead wire, and is seated at the keep-out's edge, where the coil already lies.
+  it("a thread wound up to a bead that holds a coil: it goes on into the bead's hole over the wire, sinks into nothing, and leaves the coil by a clean step", () => {
+    // A made-up pattern. The nymph's first thread starts behind its lead and never lies on it. Here it starts under the bead.
+    // Until a thread went on into the hole of such a bead (hole.test.ts) this one rested at the keep-out's edge, station 55 / 255.
     const weight = lead("weight", 0.08, 0.54);
     const base = thread("base", { from: 0.08, to: 1, pitch_mm: 0.15 });
     const pattern = accepted({ model: "nymph_2xl_2xh", size: "14" }, [beadAt(0), weight, base]);
@@ -869,13 +896,18 @@ describe("stacking", () => {
     expect(steps.map((outcome) => (outcome.status === "built" ? outcome.kind : outcome.status))).toEqual(["bead", "wire", "thread"]);
     const outcome = steps[2]!;
     if (outcome.status !== "built" || outcome.kind !== "thread") throw new Error("the thread is built");
-    expect(outcome.seated).toEqual([{ field: "from", asked: 0.08, at: 55 / 255, against: "bead", by: "bead" }]);
-    // It is the generator's own thread from the seat, on the surface the bead and the coil left.
-    const under = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 2) }, g, materials).surface;
-    const expected = threadWrap({ ...base.params, from: 55 / 255 }, g, under, pattern.seed, materials);
+    const from = outcome.seated![0]!.at;
+    expect(outcome.seated).toEqual([{ field: "from", asked: 0.08, at: from, against: "hole", by: "bead" }]);
+    // The bead's rear rim is 2.467 mm along the zone, and 1.05 mm in radius.
+    expect(from * 11.5).toBeCloseTo(2.467 - Math.sqrt(1.05 ** 2 - 0.65 ** 2) / 2, 3);
+    // It is the generator's own thread from there, on the surface inside the bead with the coil on it.
+    const before = stackSteps({ seed: pattern.seed, steps: pattern.steps.slice(0, 2) }, g, materials);
+    const under = builtWire(before.steps[1]).over;
+    const expected = threadWrap({ ...base.params, from }, g, under, pattern.seed, materials);
     expect(plain(outcome.wrap)).toEqual(plain(expected));
-    expect(surface(after)).toEqual(surface(expected.over));
-    expect(outcome.wrap.totalTurns).toBeCloseTo(59.33, 2);
+    // Outside the bead it leaves what that leaves, and the bead is as it was.
+    for (const of of ["radii_mm", "cornerRadii_mm"] as const) expect(Array.from(after[of])).toEqual(Array.from(expected.over[of], (value, i) => (i < 55 ? before.surface[of][i]! : value)));
+    expect(outcome.wrap.totalTurns).toBeCloseTo(((1 - from) * 11.5 - 0.12) / 0.15, 9);
     // It sinks into nothing: every vertex is one thickness or more above the surface under it at its own station, and so is
     // the middle of every edge between two sections, less the quarter of a thickness a straight edge may dip.
     const { positions, vertexCount, segmentCount } = outcome.wrap.geometry;
@@ -919,7 +951,7 @@ describe("stacking", () => {
     const times: number[] = [];
     for (let k = 0; k < 9; k++) {
       const started = performance.now();
-      threadWrap({ ...base.params, from: 55 / 255 }, g, under, pattern.seed, materials);
+      threadWrap({ ...base.params, from }, g, under, pattern.seed, materials);
       times.push(performance.now() - started);
     }
     times.sort((x, y) => x - y);
@@ -1281,6 +1313,8 @@ describe("a wing case", () => {
     expect(kindsOf(run([base, wireAt("wire", 0.5)]).steps)).toEqual(["thread", "wire_tie_in"]);
     expect(why("wire", base, wireAt("wire", 0.5))).toBe('a wing case folds fibers, and the step "wire" ties in a wire');
     expect(why("bunch", bunch)).toBe('the step "bunch", whose fibers it folds, was refused, so there are none');
+    // The butts of one that points to the front are cut in front of it, unless the step leaves them free.
+    expect(why("ahead", base, bunchAt("ahead", 0.5, { pointing: "front" }))).toBe('the tips of "ahead" point to the front and its butts are cut, so there is nothing to fold back over the body; give it a buttLength');
     expect(why("bunch", base, bunch, { ...over, id: "first" })).toBe('the fibers of the step "bunch" are folded already, by the wing case "first"');
     // One that comes later is no step before it.
     expect(reasonOf(run([base, over, bunch]).steps[1])).toContain("no step before it has the id");

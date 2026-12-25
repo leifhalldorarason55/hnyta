@@ -1,11 +1,14 @@
 import { armatureMesh, bareRadiusProfile, beadFrameAt, buildArmature, cementAt, profileRadiusAt, ribAt, stackSteps, wingCaseAt, wingLineAt, type FiberBundle, type Frame, type WingCaseResult, type WingPose } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern } from "@hnyta/schema";
+import { readFileSync } from "node:fs";
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
+import { fromTips } from "../../../packages/geometry/test/fromTips";
+import { liftEnds, partTips, turnedIn } from "../src/play";
 import {
   approach,
   boundsOf,
@@ -38,6 +41,7 @@ import {
   stationUnderTap,
   surfaceReach,
   SWING_MARGIN,
+  turnedPlaces,
   TAP_SLOP_PX,
   UPRIGHT_ASPECT,
   viewBox,
@@ -127,6 +131,8 @@ function flyOf(json: unknown, through = Infinity) {
   const fibers: V3[] = [];
   const held: V3[] = [];
   const passing: V3[] = [];
+  /** Every point of the tips of a bunch that is bound by its middle, which stand in front of its turns until a wing case makes legs of them. */
+  const standing: V3[] = [];
   const free: V3[] = [];
   /** Every point of a drop of head cement, held out from the thread, on its way to it, and sinking. */
   const drops: V3[] = [];
@@ -153,10 +159,12 @@ function flyOf(json: unknown, through = Infinity) {
       case "tail":
       case "tie_in": {
         const { wrap, held_mm, fibers: laid } = outcome.kind === "tail" ? outcome.tail : outcome.tieIn;
+        const butts = outcome.kind === "tie_in" && outcome.tieIn.butts;
+        if (butts) standing.push(...pointsOf(laid));
         const at = wrap.geometry.positions;
         for (let i = 0; i < at.length; i += 3) points.push([at[i]!, at[i + 1]!, at[i + 2]!]);
         const [x, y, z] = held_mm;
-        const tail = pointsOf(laid);
+        const tail = [laid, ...(butts ? [butts.fibers] : [])].flatMap(pointsOf);
         const over = tail.map((p): V3 => [p[0] + x, p[1] + y, p[2] + z]);
         // On the finished fly a bunch that is folded over is where its wing case has it.
         if (stack.steps.some((other) => other.status === "built" && other.kind === "wing_case" && stack.steps[other.folds] === outcome)) passing.push(...over);
@@ -230,10 +238,12 @@ function flyOf(json: unknown, through = Infinity) {
   const scene = scenePatternOf({ ok: true, file: pattern.id, pattern: { ...pattern, steps: pattern.steps.slice(0, through) }, armature: library[pattern.armature.model]!, warnings: [] }, materials);
   const framed = sceneBox(scene.armature, scene.layers, surfaceReach(scene.surface), FOV);
   const viewAt = (aspect: number): Box => viewBox(framed, FOV, aspect);
-  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, framed, viewAt, drawn, beads, coils, wings, pointsOf, fibers, held, passing, free, drops, layers: scene.layers };
+  return { name: pattern.id, geometry, L, r: geometry.bareRadius_mm, surface: stack.surface, reach, bare, wound, box, ways, framed, viewAt, drawn, beads, coils, wings, pointsOf, fibers, held, passing, standing, free, drops, layers: scene.layers };
 }
 
 const NYMPH = flyOf(nymphJson);
+/** The nymph as its wing case was once folded from the tips of a bunch tied in behind the thorax (fromTips.ts), which is how a bunch with no buttLength is folded still. */
+const FROM_TIPS = flyOf(fromTips(nymphJson));
 /**
  * A fly that ends at its thread: the nymph's first three steps and no more, its bead, its lead and its thread, which goes all
  * the way to the bend here so that it covers the shank behind the lead. What the camera
@@ -440,10 +450,10 @@ describe("whether a step is in the picture", () => {
   };
 
   it("with a station focused, is so for the steps tied near it and for no other", () => {
-    // Focused near the front, the thread, the tail and the body behind it are out of sight.
-    expect(inFocus(0.1)).toEqual([0, 1, 7, 9, 10, 12]);
+    // Focused near the front, the thread, the tail and the body behind it are out of sight. The wing case's bunch is bound almost to the bead.
+    expect(inFocus(0.1)).toEqual([0, 1, 7, 8, 9, 10, 12]);
     // A little behind the bead the front end of the abdomen comes into the picture, on the rear of the lead.
-    expect(inFocus(0.25)).toEqual([1, 5, 7, 9, 10, 12]);
+    expect(inFocus(0.25)).toEqual([1, 5, 7, 8, 9, 10, 12]);
     // In the middle, the bead in front and the tail at the bend.
     expect(inFocus(0.5)).toEqual([1, 2, 3, 5, 7, 8, 9, 10]);
     expect(inFocus(1)).toEqual([3, 5]);
@@ -605,8 +615,8 @@ describe("the whole fly's box", () => {
     expect(tip).toBeGreaterThan(NYMPH.wound.max[0] + 5);
     // The hook's bend is still its lowest point and the bead its front.
     expect([NYMPH.box.min[0], NYMPH.box.min[1], NYMPH.box.max[0]]).toEqual([NYMPH.wound.min[0], NYMPH.wound.min[1], tip]);
-    // On top, away from the tier and toward the tier.
-    expect([NYMPH.box.max[1] - BEAD.R, -NYMPH.box.min[2] - BEAD.R, NYMPH.box.max[2] - BEAD.R]).toEqual([expect.closeTo(0.326, 3), expect.closeTo(0.287, 3), expect.closeTo(0.277, 3)]);
+    // On top, away from the tier and toward the tier. It was 0.33, 0.29 and 0.29 while the herls lay beside each other: those of a rope lie deeper.
+    expect([NYMPH.box.max[1] - BEAD.R, -NYMPH.box.min[2] - BEAD.R, NYMPH.box.max[2] - BEAD.R]).toEqual([expect.closeTo(0.150, 3), expect.closeTo(0.172, 3), expect.closeTo(0.278, 3)]);
     // Without the thorax the bead is the widest: the abdomen's fibers and the tail lie inside its breadth.
     const before = flyOf(nymphJson, 8);
     expect(before.box).toEqual({ min: before.wound.min, max: [tip, before.wound.max[1], before.wound.max[2]] });
@@ -766,10 +776,10 @@ describe("the box the view holds", () => {
   /** An iPhone 14 Pro's view upright in an app with bars of its own, upright on the whole screen in the two languages, and on its side, with and without bars; and a desktop window's. */
   const VIEWS = [393 / 244, 393 / 352, 393 / 374, 465 / 287, 528 / 340, 1280 / 576];
 
-  /** Where the nymph's wing case and its legs are in a pose, and what is cut away while there is any of it. */
-  const wingAt = (pose: WingPose): V3[] => {
-    const { fibers, spare } = wingCaseAt(NYMPH.wings[0]!, pose);
-    return [...NYMPH.pointsOf(fibers), ...(pose.sweep < 1 ? NYMPH.pointsOf(spare) : [])];
+  /** Where a nymph's wing case and its legs are in a pose, and what is cut away while there is any of it. */
+  const wingAt = ({ wings, pointsOf }: typeof NYMPH, pose: WingPose): V3[] => {
+    const { fibers, spare } = wingCaseAt(wings[0]!, pose);
+    return [...pointsOf(fibers), ...(pose.sweep < 1 ? pointsOf(spare) : [])];
   };
 
   /** Where a place is seen in the whole-fly view in a window of this shape: -1 to 1 across the picture and up it. */
@@ -790,8 +800,10 @@ describe("the box the view holds", () => {
     expect(before.wings).toHaveLength(0);
     expect(before.framed.held).toEqual(before.ways.reduce(boxOfBoth, before.box));
     expect(before.framed.passing).toEqual(before.framed.held);
-    // The tail is held higher than anything on the fly.
-    expect(NYMPH.framed.held.max[1] - NYMPH.box.max[1]).toBeCloseTo(1.44, 2);
+    // The tail is held higher than anything on the fly, until the tips of a bunch stand over the bead: they are in front of that, and higher.
+    expect(before.framed.held.max[1] - before.box.max[1]).toBeCloseTo(1.77, 2);
+    expect(FROM_TIPS.framed.held.max[1] - FROM_TIPS.box.max[1]).toBeCloseTo(1.44, 2);
+    expect(NYMPH.framed.held.max[1] - before.framed.held.max[1]).toBeCloseTo(0.89, 2);
     const at = BEAD.geometry.mesh.positions;
     for (const aspect of VIEWS) {
       const seen = seenIn(NYMPH, aspect);
@@ -807,16 +819,16 @@ describe("the box the view holds", () => {
     }
   });
 
-  it("draws the nymph at most a twentieth smaller for the tips that swing over it, in every window, and gives them all the room that leaves", () => {
+  it("draws a nymph at most a twentieth smaller for the tips that a wing case is folded from and that swing over it, in every window, and gives them all the room that leaves", () => {
     expect(PASSING_SMALLER).toBe(0.05);
     const before = flyOf(nymphJson, 8);
     // The fold is looked at in 100 moments, which finds how high the tips come to 0.0001 of half the picture and how far aside to
     // 0.001, as 400 moments show. In 24 moments they were missed by 0.002 and by 0.003.
-    const swinging = Array.from({ length: 100 }, (_, i) => wingAt({ fold: i / 99, collar: 0, sweep: 0 })).flat();
-    const done = wingAt({ fold: 1, collar: 1, sweep: 1 });
+    const swinging = Array.from({ length: 100 }, (_, i) => wingAt(FROM_TIPS, { fold: i / 99, collar: 0, sweep: 0 })).flat();
+    const done = wingAt(FROM_TIPS, { fold: 1, collar: 1, sweep: 1 });
     for (const aspect of VIEWS) {
-      const seen = seenIn(NYMPH, aspect);
-      const size = sizeIn(NYMPH.viewAt(aspect), NYMPH.framed.held, aspect);
+      const seen = seenIn(FROM_TIPS, aspect);
+      const size = sizeIn(FROM_TIPS.viewAt(aspect), FROM_TIPS.framed.held, aspect);
       let [highest, aside] = [-1, 0];
       for (const point of swinging) {
         const [x, y] = seen(point);
@@ -825,7 +837,7 @@ describe("the box the view holds", () => {
       }
       expect(size, `aspect ${aspect}`).toBeGreaterThan(0.9499);
       // The legs and the flue of the thorax are why it is more beside the fly before it had the bunch: 6.5 percent at the most.
-      expect(sizeIn(NYMPH.viewAt(aspect), before.viewAt(aspect), aspect), `aspect ${aspect}`).toBeGreaterThan(0.935);
+      expect(sizeIn(FROM_TIPS.viewAt(aspect), before.viewAt(aspect), aspect), `aspect ${aspect}`).toBeGreaterThan(0.935);
       // What there is no room for goes out at the top, and nowhere else, in the widest window too.
       expect(aside, `aspect ${aspect}`).toBeLessThan(1);
       if (highest > 1) {
@@ -841,10 +853,84 @@ describe("the box the view holds", () => {
       // and this is what it leaves. It is 1.369, 1.382 and 1.288 of half the height. With the longer tail that the fly had
       // before, it was drawn smaller, and they were 1.215, 1.228 and 1.140.
       if (aspect < 2) expect(highest, `aspect ${aspect}`).toBeLessThan(1.385);
-      if (aspect < 2) for (const point of NYMPH.passing) expect(Math.max(...seen(point).map(Math.abs)), `aspect ${aspect}, the held bunch`).toBeLessThan(0.95);
+      if (aspect < 2) for (const point of FROM_TIPS.passing) expect(Math.max(...seen(point).map(Math.abs)), `aspect ${aspect}, the held bunch`).toBeLessThan(0.95);
       // Finished, it is as far from the edge as the rest of the fly is.
       const finished = Math.max(...done.map((point) => Math.max(...seen(point).map(Math.abs))));
       expect(finished, `aspect ${aspect}`).toBeLessThan(1 / FIT_MARGIN + 0.01);
+    }
+  });
+
+  it("has the tips that stand over the nymph's bead for three steps well inside every view, and draws the fly at most a twentieth smaller for the butts that are folded over it, which are in it all the way over", () => {
+    const before = flyOf(nymphJson, 8);
+    const tiedIn = { part: 0, fold: 0, sweep: 0, collar: 0, lift: 0, trim: 0 };
+    const shares = Array.from({ length: 21 }, (_, i) => i / 20);
+    // Every pose of it, with the fly turned toward the tier as far as it is then (play.ts).
+    const moves = {
+      part: shares.map((part) => ({ pose: { ...tiedIn, part }, turned_deg: turnedIn(partTips().turning!, part) })),
+      fold: shares.map((fold) => ({ pose: { ...tiedIn, part: 1, fold }, turned_deg: 40 })),
+      set: shares.map((sweep) => ({ pose: { ...tiedIn, part: 1, fold: 1, sweep }, turned_deg: 40 })),
+      lift: shares.map((lift) => ({ pose: { ...tiedIn, part: 1, fold: 1, sweep: 1, collar: 1, lift }, turned_deg: turnedIn(liftEnds().turning!, lift) })),
+    };
+    const placesIn = (poses: (typeof moves)["part"]): V3[] =>
+      poses.flatMap(({ pose, turned_deg }) => {
+        const { fibers, spare } = wingCaseAt(NYMPH.wings[0]!, pose);
+        return [fibers, spare].flatMap(({ barbs, barbules }) => [barbs, barbules]).flatMap(({ positions }) => {
+          const at = turnedPlaces(positions, turned_deg);
+          return Array.from({ length: at.length / 3 }, (_, i): V3 => [at[3 * i]!, at[3 * i + 1]!, at[3 * i + 2]!]);
+        });
+      });
+    const swinging = Object.entries(moves).map(([move, poses]) => [move, placesIn(poses)] as const);
+    expect(NYMPH.standing.length).toBeGreaterThan(500);
+    for (const aspect of VIEWS) {
+      const seen = seenIn(NYMPH, aspect);
+      const furthest = (points: readonly V3[]) => points.reduce((most, point) => Math.max(most, ...seen(point).map(Math.abs)), 0);
+      // 1 is the edge.
+      expect(furthest(NYMPH.standing), `aspect ${aspect}, the tips`).toBeLessThan(0.88);
+      expect(sizeIn(NYMPH.viewAt(aspect), NYMPH.framed.held, aspect), `aspect ${aspect}`).toBeGreaterThan(0.9499);
+      // The tips in front of the bead are most of why it is more beside the fly before it had the bunch: 6.6 percent on a phone held upright,
+      // and 10.6 in the wide window, where the height is what holds the view back.
+      expect(sizeIn(NYMPH.viewAt(aspect), before.viewAt(aspect), aspect), `aspect ${aspect}`).toBeGreaterThan(aspect < 2 ? 0.934 : 0.894);
+      expect(furthest(NYMPH.passing), `aspect ${aspect}, the held bunch`).toBeLessThan(aspect < 2 ? 0.88 : 1);
+      for (const [move, points] of swinging) {
+        // The butts roll over, so they stay in the picture in the wide window too. While they swung over nearly straight they went out at its top, to 1.26 of half the height.
+        // The far tips touch its top edge there while they are parted.
+        expect(furthest(points), `aspect ${aspect}, ${move}`).toBeLessThan(aspect >= 2 && move !== "fold" ? 1.01 : 0.98);
+      }
+      // Finished, it is as far from the edge as the rest of the fly is.
+      expect(furthest(wingAt(NYMPH, { fold: 1, collar: 1, sweep: 1 })), `aspect ${aspect}`).toBeLessThan(1 / FIT_MARGIN + 0.01);
+    }
+  });
+
+  it("has next to nothing of either fly under the buttons in its top left corner, on a phone, on a tablet and in a wide window", () => {
+    // The style sheet puts them there: 8 pixels from the side and 4 from the top, 44 high, and 87 wide with the longest word there is for them.
+    expect(readFileSync(new URL("../src/app.css", import.meta.url), "utf8")).toMatch(/\.inside \{ [^}]*align-self: start; justify-self: start; [^}]*padding: 4px 8px;/);
+    const [across, down] = [8 + 87, 4 + 44];
+    const shares = Array.from({ length: 11 }, (_, i) => i / 10);
+    const poses = [...shares.map((fold) => ({ part: 1, fold, sweep: 0, collar: 0, lift: 0, trim: 0 })), ...shares.map((sweep) => ({ part: 1, fold: 1, sweep, collar: 1, lift: sweep, trim: 0 }))];
+    const tiedOn = (fly: typeof NYMPH): V3[] => {
+      const sliding = fly.beads.flatMap((bead) => shares.flatMap((share) => bead.points.map((p): V3 => p.map((v, a) => v + beadFrameAt(fly.geometry, bead, share).position[a]! - bead.centre[a]!) as unknown as V3)));
+      const wings = fly.wings.flatMap((wing) => poses.flatMap((pose) => Object.values(wingCaseAt(wing, pose)).flatMap(fly.pointsOf)));
+      return [...corners(fly.bare), ...fly.drawn, ...fly.fibers, ...fly.standing, ...fly.passing, ...fly.free, ...fly.drops, ...sliding, ...wings];
+    };
+    /** How many pixels the lowest button lies over any of these places, in a view of this size. `at` says how far in from its side a place is, as a share of half the width. */
+    const covered = (places: readonly V3[], fly: typeof NYMPH, [wide, high]: readonly [number, number], at: (x: number) => number = (x) => 1 + x): number => {
+      const seen = seenIn(fly, wide / high);
+      return places.reduce((most, place) => {
+        const [x, y] = seen(place);
+        return (at(x) * wide) / 2 < across ? Math.max(most, down - ((1 - y) * high) / 2) : most;
+      }, 0);
+    };
+    for (const fly of [NYMPH, FRANCES]) {
+      const on = tiedOn(fly);
+      for (const size of [[320, 180], [393, 186], [430, 212], [528, 340], [768, 356], [1280, 299]] as const) {
+        const shown = `${fly.name} in ${size.join(" by ")}`;
+        // The upper corner of the bare tube comes within half a pixel of it on one phone, at either end alike.
+        expect(covered(on, fly, size), shown).toBeLessThan(fly === FRANCES ? 1 : 0.01);
+        // There the tail's ends are 4 or 5 pixels under it for the moment they are held over the hook.
+        expect(covered(fly.held, fly, size), `${shown}, the held tail`).toBeLessThan(size[0] === 393 ? 5 : 0.01);
+        // In the other corner, where the buttons were, the ends of the tips that a tier is to judge the length of lie under them.
+        if (fly === NYMPH && size[0] === 393) expect(covered(fly.standing, fly, size, (x) => 1 - x), `${shown}, the tips and the other corner`).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -914,16 +1000,28 @@ describe("the box the view holds", () => {
     }
   });
 
-  it("looks at enough of a wing case's poses: with ten times as many it would hold hardly more", () => {
-    const [wing] = NYMPH.wings;
-    const seen = boundsOf(wingWay({ lineAt: (pose) => wingLineAt(wing!, pose) }));
-    const poses = [...Array.from({ length: 101 }, (_, i) => ({ fold: i / 100, collar: 0, sweep: 0 })), ...Array.from({ length: 41 }, (_, i) => ({ fold: 1, collar: 1, sweep: i / 40 }))];
-    const all = poses.map((pose) => wingCaseAt(wing!, pose))
-      .flatMap(({ fibers, spare }) => [boundsOf(fibers.barbs.positions), boundsOf(spare.barbs.positions)])
-      .reduce(boxOfBoth);
-    for (const k of [0, 1, 2] as const) {
-      expect(seen.min[k] - all.min[k], `axis ${k}`).toBeLessThan(0.1);
-      expect(all.max[k] - seen.max[k], `axis ${k}`).toBeLessThan(0.1);
+  it("looks at enough of a wing case's poses, folded from tips or from butts: with ten times as many it would hold hardly more", () => {
+    const shares = (count: number) => Array.from({ length: count }, (_, i) => i / (count - 1));
+    const tiedIn = { part: 0, fold: 0, sweep: 0, collar: 0, lift: 0, trim: 0 };
+    const fromTipsPoses = [...shares(101).map((fold) => ({ fold, collar: 0, sweep: 0, turned_deg: 0 })), ...shares(41).map((sweep) => ({ fold: 1, collar: 1, sweep, turned_deg: 0 }))];
+    // One that is folded from butts parts its tips first, sets them as legs before they are tied down, and lifts its ends, on a fly that is turned meanwhile.
+    const fromButtsPoses = [
+      ...shares(61).map((part) => ({ ...tiedIn, part, turned_deg: turnedIn(partTips().turning!, part) })),
+      ...shares(101).map((fold) => ({ ...tiedIn, part: 1, fold, turned_deg: 40 })),
+      ...shares(61).map((sweep) => ({ ...tiedIn, part: 1, fold: 1, sweep, turned_deg: 40 })),
+      ...shares(41).map((lift) => ({ ...tiedIn, part: 1, fold: 1, sweep: 1, collar: 1, lift, turned_deg: turnedIn(liftEnds().turning!, lift) })),
+    ];
+    for (const [fly, poses] of [[FROM_TIPS, fromTipsPoses], [NYMPH, fromButtsPoses]] as const) {
+      const wing = fly.layers.find((layer) => layer.kind === "wing_case");
+      if (wing?.kind !== "wing_case") throw new Error("both have a wing case");
+      const seen = boundsOf(wingWay(wing));
+      const all = poses.map(({ turned_deg, ...pose }) => [wingCaseAt(fly.wings[0]!, pose), turned_deg] as const)
+        .flatMap(([{ fibers, spare }, deg]) => [boundsOf(turnedPlaces(fibers.barbs.positions, deg)), boundsOf(turnedPlaces(spare.barbs.positions, deg))])
+        .reduce(boxOfBoth);
+      for (const k of [0, 1, 2] as const) {
+        expect(seen.min[k] - all.min[k], `${fly === NYMPH ? "butts" : "tips"}, axis ${k}`).toBeLessThan(0.1);
+        expect(all.max[k] - seen.max[k], `${fly === NYMPH ? "butts" : "tips"}, axis ${k}`).toBeLessThan(0.1);
+      }
     }
   });
 
@@ -1052,15 +1150,22 @@ describe("the box the view holds", () => {
     }
   });
 
-  it("does not take the bunch a wing case is folded from for a part of the finished fly: a nymph without its tail is no higher than its thorax and its case", () => {
-    const { pattern } = { pattern: Pattern.parse(nymphJson) };
-    const steps = pattern.steps.filter(({ op }) => op !== "tail_tie_in");
-    const scene = scenePatternOf({ ok: true, file: "no-tail", pattern: { ...pattern, steps }, armature: library[pattern.armature.model]!, warnings: [] }, materials);
-    const { held, passing } = sceneBox(scene.armature, scene.layers, surfaceReach(scene.surface), FOV);
-    expect(scene.layers.filter(({ kind }) => kind === "tail")).toHaveLength(1);
-    expect(held.max[1]).toBeGreaterThan(1.4);
-    expect(held.max[1]).toBeCloseTo(NYMPH.box.max[1], 6);
-    expect(passing.max[1]).toBeGreaterThan(8);
+  it("does not take the bunch a wing case is folded from for a part of the finished fly: a nymph without its tail is no higher than its thorax and its case, or than the tips that stand over the bead until they are legs", () => {
+    const boxesOf = (pattern: Pattern) => {
+      const steps = pattern.steps.filter(({ op }) => op !== "tail_tie_in");
+      const scene = scenePatternOf({ ok: true, file: "no-tail", pattern: { ...pattern, steps }, armature: library[pattern.armature.model]!, warnings: [] }, materials);
+      expect(scene.layers.filter(({ kind }) => kind === "tail")).toHaveLength(1);
+      return sceneBox(scene.armature, scene.layers, surfaceReach(scene.surface), FOV);
+    };
+    const tips = boxesOf(fromTips(Pattern.parse(nymphJson)));
+    expect(tips.held.max[1]).toBeGreaterThan(1.4);
+    expect(tips.held.max[1]).toBeCloseTo(FROM_TIPS.box.max[1], 6);
+    expect(tips.passing.max[1]).toBeGreaterThan(8);
+    // The tips stand up to 4.4 mm over the axis, and the view has room for them. The butts, on their way over, only swing past.
+    const butts = boxesOf(Pattern.parse(nymphJson));
+    expect(Math.max(...NYMPH.standing.map(([, y]) => y))).toBeCloseTo(4.4, 1);
+    expect(butts.held.max[1]).toBeCloseTo(4, 2);
+    expect(butts.passing.max[1]).toBeGreaterThan(butts.held.max[1] + 1.5);
   });
 });
 
@@ -1236,24 +1341,24 @@ describe("focus on the nymph's bead", () => {
     for (const aspect of PHONE) {
       const at = (station: number, way: 1 | -1) => firstInside(NYMPH, station, aspect, way);
       // At the bead's front rim, turned to the rear, and just behind the bead, turned to the front. The ring round the rim
-      // holds the camera at 1.73 mm at the first, and the ring round the cement on the whip finish at 2.555 mm at the other, and not at the bead's 1.68.
+      // holds the camera at 1.73 mm at the first, and the ring round the cement on the whip finish at 2.488 mm at the other, and not at the bead's 1.68.
       expect(focusedAt(0, aspect).minDistance).toBeCloseTo(1.733, 3);
       expect(at(0, -1)).toEqual({ deg: 38, of: "bead" });
-      expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.5555, 3);
-      expect(at(0.22, 1)).toEqual({ deg: 75, of: "bead" });
+      expect(focusedAt(0.22, aspect).minDistance).toBeCloseTo(2.4878, 3);
+      expect(at(0.22, 1)).toEqual({ deg: 70, of: "bead" });
       // In the middle of the thorax the bead is still what the camera meets first. At its rear end it is the wing case, for the
       // ring there goes round the thorax beside it, and holds the camera far enough out to pass the bead.
       expect(at(0.36, 1)).toEqual({ deg: 61, of: "bead" });
       expect(at(0.51, 1)).toEqual({ deg: 58, of: "body" });
       // Along the abdomen it is the body: right behind the thorax the wing case over it, which stands high, and then the body
       // itself with the crests of its rib, seen more and more nearly end on towards the rear, where it is thinner.
-      expect(at(0.54, 1)).toEqual({ deg: 48, of: "body" });
+      expect(at(0.54, 1)).toEqual({ deg: 46, of: "body" });
       expect(at(0.7, 1)).toEqual({ deg: 65, of: "body" });
       expect(at(1, 1)).toEqual({ deg: 69, of: "body" });
-      // Those are the least turns: from no stop of the slider is the camera inside the bead before 38 degrees or the body before 48.
+      // Those are the least turns: from no stop of the slider is the camera inside the bead before 38 degrees or the body before 46.
       const all = Array.from({ length: 101 }, (_, k) => [at(k / 100, 1), at(k / 100, -1)]).flat();
       const least = (what: "bead" | "body") => Math.min(...all.flatMap((met) => (met?.of === what ? [met.deg] : [])));
-      expect([least("bead"), least("body")]).toEqual([38, 48]);
+      expect([least("bead"), least("body")]).toEqual([38, 46]);
     }
   });
 

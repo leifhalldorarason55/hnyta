@@ -41,7 +41,7 @@ import {
   type WingCaseResult,
   type WingPose,
 } from "../src/index";
-import { LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, materials, norm, nymph, NYMPH_TO_WHIP, plasticTube, sub, vec, withFibers } from "./fixtures";
+import { LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, materials, norm, nymph, NYMPH_FROM_TIPS, plasticTube, sub, vec, withFibers } from "./fixtures";
 
 /** Float32 numbers a dozen millimetres from 0 are good to about a millionth. */
 const EPS = 2e-6;
@@ -77,7 +77,7 @@ const fold = (changes: Partial<WingCaseParams> = {}, { under = bodied(), tied = 
 
 /** The nymph as the step runner builds it: its thorax and its wing case. Its thorax is given with its herl as it was wound, and `tiedOff` is that herl under the turns that tie it off. Its thorax may be given another thickness, and it may be tied on another size of the hook. */
 const nymphs = (seed?: number, { size = "14", thorax_mm = undefined as number | undefined, further = undefined as number | undefined } = {}) => {
-  const own = NYMPH_TO_WHIP;
+  const own = NYMPH_FROM_TIPS;
   const pattern = structuredClone(seed === undefined ? own : { ...own, seed });
   for (const step of pattern.steps) if (thorax_mm !== undefined && step.op === "herl_wrap" && step.params.profile.type === "bulb") step.params.profile.rMax_mm = thorax_mm;
   // The bunch tied in further to the front, at the station given, with the body behind it and the thorax and its base in front, and its case arched by a quarter of the thorax.
@@ -829,7 +829,7 @@ describe("W6: the herl under it", () => {
     // The legs press nothing.
     expect(same(at({ fold: 1, collar: 1, sweep: 0 }), pressed)).toBe(true);
     // The runner's own is made from the herl as the thorax's tie-off left it. That is nowhere higher than this one.
-    expect(whole.presses.map(({ step }) => step)).toEqual([NYMPH_TO_WHIP.steps.findIndex(({ id }) => id === "thorax")]);
+    expect(whole.presses.map(({ step }) => step)).toEqual([NYMPH_FROM_TIPS.steps.findIndex(({ id }) => id === "thorax")]);
     const own = whole.presses[0]!.fibers;
     expect(same(own, pressedUnder(made, tiedOff, WING_DONE))).toBe(true);
     for (let p = 0; p < own.barbules.pointCount; p++) expect(offAxis(vec(own.barbules.positions, p))).toBeLessThan(offAxis(vec(pressed.barbules.positions, p)) + EPS);
@@ -1045,7 +1045,7 @@ describe("W8: under later turns", () => {
     { name: "with no bead, one turn", size: "14", station: 0.12, turns: 1, from: 0 },
     { name: "with no bead, six turns, which come to the legs in the third and the fourth", size: "14", station: 0.14, turns: 6, from: 2 },
   ])("goes as smoothly wherever the turns begin: $name", ({ size, station, turns, from }) => {
-    const own = NYMPH_TO_WHIP;
+    const own = NYMPH_FROM_TIPS;
     const steps = own.steps.filter(({ op }) => op !== "bead").map((step) => (step.op === "whip_finish" ? { ...step, params: { station, turns } } : step));
     const outcomes = stackSteps({ seed: own.seed, steps }, buildArmature(nymph, size), materials).steps;
     const last = outcomes.at(-1)!;
@@ -1076,7 +1076,7 @@ describe("W8: under later turns", () => {
   });
 
   it("each leg of six on either side goes down on the side it was swept to", () => {
-    const own = NYMPH_TO_WHIP;
+    const own = NYMPH_FROM_TIPS;
     const steps = own.steps.map((step) => (step.op === "wing_case" ? { ...step, params: { ...step.params, legsFromTips: 6 } } : step));
     const outcomes = stackSteps({ seed: own.seed, steps }, hook, materials).steps;
     const [case_, last] = [outcomes.at(-2)!, outcomes.at(-1)!];
@@ -1096,7 +1096,7 @@ describe("W8: under later turns", () => {
   });
 
   it("turns that lie over the case behind its collar hold nothing of it: which ones do is by the groove and the collar alone (a known limit)", () => {
-    const own = NYMPH_TO_WHIP;
+    const own = NYMPH_FROM_TIPS;
     const holds = (station: number, turns: number) => {
       const steps = own.steps.filter(({ op }) => op !== "bead").map((step) => (step.op === "whip_finish" ? { ...step, params: { station, turns } } : step));
       const last = stackSteps({ seed: own.seed, steps }, hook, materials).steps.at(-1)!;

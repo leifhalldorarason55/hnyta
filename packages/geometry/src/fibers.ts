@@ -295,6 +295,22 @@ export function roomFrom(starts: Uint32Array): FiberSet {
   };
 }
 
+/** Two sets as one: the fibers of the first, and after them those of the second. */
+function setsJoined(a: FiberSet, b: FiberSet): FiberSet {
+  const starts = new Uint32Array(a.fiberCount + b.fiberCount + 1);
+  starts.set(a.starts);
+  for (let f = 0; f <= b.fiberCount; f++) starts[a.fiberCount + f] = a.pointCount + b.starts[f]!;
+  const set = roomFrom(starts);
+  for (const name of ["positions", "radii_mm", "u", "along", "shade", "depth"] as const) {
+    set[name].set(a[name]);
+    set[name].set(b[name], a[name].length);
+  }
+  return set;
+}
+
+/** Two bundles of one material as one, for whoever draws them together. */
+export const joined = (a: FiberBundle, b: FiberBundle): FiberBundle => ({ barbs: setsJoined(a.barbs, b.barbs), barbules: setsJoined(a.barbules, b.barbules) });
+
 /**
  * The barbules of some barbs, spaced as F2 says from `clear_mm` along each
  * barb to its tip.

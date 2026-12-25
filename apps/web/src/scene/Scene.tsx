@@ -1,9 +1,9 @@
 import { type Mesh, type RadiusProfile } from "@hnyta/geometry";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
-import { Quaternion, Vector3, type DirectionalLight, type PerspectiveCamera } from "three";
+import { Quaternion, Vector3, type DirectionalLight, type Group, type PerspectiveCamera } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { countFrame, frameGap_s, holdLeft_s, isMoving, isSameHold, nextPlay, revealAt, type FrameCount, type PlayState, type Timeline } from "../play";
+import { countFrame, frameGap_s, holdLeft_s, isMoving, isSameHold, nextPlay, revealAt, turnedAt, type FrameCount, type PlayState, type Timeline } from "../play";
 import type { View } from "../view";
 import { ArmatureMesh } from "./ArmatureMesh";
 import {
@@ -18,6 +18,7 @@ import {
   stationPoint,
   stationUnderTap,
   surfaceReach,
+  towardTier,
   withinLimits,
   viewBox,
   type Framed,
@@ -449,9 +450,12 @@ function CameraRig({
  * clock that plays it. While a step plays, every frame moves it on and asks for
  * the next frame. While it stays finished before it starts again, and paused,
  * frames are drawn only when something changes, and a timer ends the hold. A
- * tap on any layer is a tap on the fly.
+ * tap on any layer is a tap on the fly. It also turns the fly where a step has
+ * it turned (play.ts, Turning): stations are along the axis that goes round, so
+ * a tap still finds the right one.
  */
 function Layers({
+  fly,
   layers,
   timeline,
   player,
@@ -461,6 +465,8 @@ function Layers({
   focus,
   onClick,
 }: {
+  /** All that is drawn of the fly, the armature too. */
+  fly: RefObject<Group | null>;
   layers: readonly SceneLayer[];
   timeline: Timeline;
   player: PlayerLink;
@@ -576,6 +582,7 @@ function Layers({
     }
     const reveals = revealAt(timeline, state.progress);
     showLayers(drawn, reveals);
+    if (fly.current) fly.current.rotation.x = towardTier(turnedAt(timeline, reveals));
     setXray(drawn, view === "xray");
     // The ring goes round what is on at the station and right beside it now, so on a bead it goes round the bead, once the bead is there.
     if (focus) {
@@ -599,6 +606,7 @@ export function Scene({ armature, layers, timeline, surface, player, view, focus
   const reach = useMemo(() => surfaceReach(surface), [surface]);
   const framed = useMemo(() => sceneBox(armature, layers, reach, FOV_DEG), [armature, layers, reach]);
   const gestures = useRef<GestureLog>({ count: 0, tapped: false });
+  const fly = useRef<Group>(null);
   /** The last tap on the armature or on anything tied on it, and which gesture it was. */
   const lastTap = useRef<{ readonly tap: Tap; readonly gesture: number } | null>(null);
 
@@ -632,8 +640,10 @@ export function Scene({ armature, layers, timeline, surface, player, view, focus
       <hemisphereLight args={[HEMISPHERE.sky, HEMISPHERE.ground, HEMISPHERE.intensity]} />
       <directionalLight position={[-20, 30, -40]} intensity={1.6} />
       <directionalLight position={[30, -10, 30]} intensity={0.6} />
-      <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onFlyClick} />
-      <Layers layers={layers} timeline={timeline} player={player} view={view} armature={armature} surface={surface} focus={focus} onClick={onFlyClick} />
+      <group ref={fly}>
+        <ArmatureMesh mesh={armature.mesh} look={armature.look} onClick={onFlyClick} />
+        <Layers fly={fly} layers={layers} timeline={timeline} player={player} view={view} armature={armature} surface={surface} focus={focus} onClick={onFlyClick} />
+      </group>
       <CameraRig
         framed={framed}
         armature={armature}

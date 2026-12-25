@@ -69,20 +69,20 @@ describe("what the thread does between a step's own moves", () => {
       "ahead take wind over tie break",
       "ahead reach wind rest",
       "lay reach wind rest",
-      "lay reach bind lead rest take grow over tie trim",
-      "fold over tie set",
+      "lay reach bind loop lead rest twist take grow over tie trim",
+      "part fold set over tie lift trim reach wind rest",
       "reach wind cut",
       "touch spread",
     ]);
     expect(frances.timeline.parts.map(({ step }) => movesOf(frances.timeline, step + 1).join(" "))).toEqual(["wind rest", "reach wind cut"]);
   });
 
-  it("takes 9.1 s more of the nymph's, 81.8 in all: 0.3 to be taken up, 0.5 to hang, 0.9 to be cut, and the way ahead at the thread's own pace with a turn's time at either end", () => {
+  it("takes 9.9 s more of the nymph's, 93.5 in all: 0.3 to be taken up, 0.5 to hang, 0.9 to be cut, and the way ahead at the thread's own pace with a turn's time at either end", () => {
     const own = timelineOf(ptn.steps);
-    expect([own.total_s, timeline.total_s]).toEqual([expect.closeTo(72.74, 2), expect.closeTo(81.84, 2)]);
+    expect([own.total_s, timeline.total_s]).toEqual([expect.closeTo(83.59, 2), expect.closeTo(93.49, 2)]);
     const lengths = new Map(timeline.parts.flatMap(({ stretches }) => stretches.map(({ move, duration_s, turns, eased, notches }) => [move, [duration_s, turns, eased, notches]] as const)));
     expect([lengths.get("reach"), lengths.get("over"), lengths.get("rest"), lengths.get("cut")]).toEqual([[0.3, 0, true, 1], [0.3, 0, true, 1], [0.5, 0, true, 1], [0.9, 0, true, 1]]);
-    // One turn ahead of the rib, and two ahead of the base for the thorax.
+    // One turn ahead of the rib, and two ahead of the base for the thorax. The thorax's herls are bound from where the thread hangs then.
     const ways = timeline.parts.flatMap(({ step, stretches }) => stretches.filter(({ move }) => move === "ahead").map(({ duration_s, turns, eased, notches }) => [step, duration_s, turns, eased, notches]));
     expect(ways).toEqual([[6, expect.closeTo(3 / 5, 9), expect.closeTo(1, 5), false, undefined], [7, expect.closeTo(4 / 5, 9), expect.closeTo(2, 5), false, undefined]]);
   });
@@ -126,7 +126,7 @@ describe("when it is there", () => {
     for (const time_s of [over, partOf(13).start_s + 1, timeline.total_s]) expect(freeAt(time_s)!.gone, `${time_s} s`).toBe(1);
   });
 
-  it("hangs still at the end of every step from the third to the eleventh, where reduced motion stops, and while anything else is brought, taken up, wound, folded or broken", () => {
+  it("hangs still at the end of every step from the third to the eleventh, where reduced motion stops, and while anything else is brought, taken up, wound, parted, folded, set or broken", () => {
     let state = initialPlay(true);
     const stops: number[] = [];
     for (let i = 0; i < 13; i++) {
@@ -135,8 +135,8 @@ describe("when it is there", () => {
     }
     const at = stops.reverse().slice(2, 11).map((time_s) => freeAt(time_s)!);
     expect(at.map(({ held, long_mm }) => [held, long_mm])).toEqual(Array(9).fill([0, HANGS_MM]));
-    expect(at.map(({ at: [x] }) => Number(x.toFixed(2)))).toEqual([6.95, 11.44, 9.95, 5.4, 4.49, 5.8, 5.92, 2.6, 2.48]);
-    for (const [step, move] of [[4, "lay"], [5, "bring"], [6, "lay"], [6, "take"], [6, "grow"], [7, "take"], [9, "lay"], [10, "grow"], [11, "fold"]] as const) {
+    expect(at.map(({ at: [x] }) => Number(x.toFixed(2)))).toEqual([6.95, 11.44, 9.95, 5.4, 4.49, 5.8, 2.6, 2.9, 2.69]);
+    for (const [step, move] of [[4, "lay"], [5, "bring"], [6, "lay"], [6, "take"], [6, "grow"], [7, "take"], [9, "lay"], [10, "grow"], [11, "part"], [11, "fold"], [11, "set"]] as const) {
       const [from_s, to_s] = spanOf(step, move);
       for (const share of [0.01, 0.5, 0.99]) expect(freeAt(from_s + share * (to_s - from_s)), `step ${step}, ${move}`).toEqual(freeAt(from_s));
       expect(freeAt(from_s)!.held).toBe(0);
@@ -146,8 +146,8 @@ describe("when it is there", () => {
     for (const share of [0.01, 0.5, 0.99]) expect(freeAt(from_s + share * (to_s - from_s)), `the rib, ${share}`).toMatchObject({ held: 0, long_mm: HANGS_MM, at: freeAt(from_s)!.at });
   });
 
-  it("is let hang in the first half of what comes after a tie: the trimming, the wire breaking, the legs being set", () => {
-    for (const [step, move] of [[6, "trim"], [7, "break"], [10, "trim"], [11, "set"]] as const) {
+  it("is let hang in the first half of what comes after a tie: the trimming, the wire breaking, the ends being lifted", () => {
+    for (const [step, move] of [[6, "trim"], [7, "break"], [10, "trim"], [11, "lift"]] as const) {
       const [from_s, to_s] = spanOf(step, move);
       expect([freeAt(from_s)!.held, freeAt((from_s + to_s) / 2)!.held], `step ${step}`).toEqual([1, 0]);
     }
@@ -369,6 +369,11 @@ function apart(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3): number {
 
 describe("it goes through nothing", () => {
   const ON_SHANK = "tail on the shank";
+  /** The same of the wing case's bunch, which lies bound along the whole thorax, and the point of each of its fibers where the turns end: of its tips first, and then of its butts. */
+  const BUNCH_ON_SHANK = "bunch on the shank";
+  const bunch = ptn.steps[8]!;
+  if (bunch.status !== "built" || bunch.kind !== "tie_in" || !bunch.tieIn.butts) throw new Error("the bunch is bound by its middle");
+  const { leavesAt, fibers: tips, butts } = bunch.tieIn;
   const BEND_MM = buildArmature(ArmatureLibraryFile.parse(armaturesJson).armatures[nymphJson.armature.model]!, nymphJson.armature.size).tyingZone.length_mm;
   /** Whatever stands free of the hook in a moment, as lines of points with a radius for each, by name. */
   const thingsAt = (reveals: (step: number) => Reveal): readonly { readonly name: string; readonly step: number; readonly lines: readonly { readonly points: readonly Vec3[]; readonly radius_mm: (k: number) => number }[] }[] => {
@@ -389,7 +394,11 @@ describe("it goes through nothing", () => {
       const named = (name: string, lines: ReturnType<typeof ofFibers>) => [{ name, step: layer.step, lines }];
       if (layer.kind === "tail" && !taken) {
         const lines = ofFibers(layer.fibers.bundle.barbs, held(layer.held_mm, own.lay));
-        if (layer.step !== 3) return named("bunch", lines);
+        if (layer.step !== 3) {
+          const ends = lines.map((_, fiber) => (fiber < tips.barbs.fiberCount ? leavesAt : butts.leavesAt));
+          const [bound, free] = [lines.map((line, fiber) => ({ ...line, points: line.points.slice(0, ends[fiber]! + 1) })), lines.map(({ points, radius_mm }, fiber) => ({ points: points.slice(ends[fiber]!), radius_mm: (k: number) => radius_mm(ends[fiber]! + k) }))];
+          return [...named("bunch", free), ...named(BUNCH_ON_SHANK, bound)];
+        }
         // As far as the bend the tail lies bound on the shank, and is what every later turn is wound on. Behind it, it stands free.
         const free = lines.map(({ points, radius_mm }) => {
           const from = points.findIndex(([x]) => x > BEND_MM);
@@ -432,7 +441,7 @@ describe("it goes through nothing", () => {
           const [a, b] = [on(0.12), on(Math.min(free.long_mm, 30))];
           let grazed = false;
           for (const { name, step: of, lines } of thingsAt(ptn.revealsAt(time_s))) {
-            const [to, key] = [(of === step || name === ON_SHANK) && free.held > 0 ? bound : least, `${name} in step ${step + 1}`];
+            const [to, key] = [(of === step || name === ON_SHANK || name === BUNCH_ON_SHANK) && free.held > 0 ? bound : least, `${name} in step ${step + 1}`];
             for (const { points, radius_mm } of lines) {
               for (let p = 1; p < points.length; p++) {
                 const room_mm = apart(a, b, points[p - 1]!, points[p]!) - hand.radius_mm - radius_mm(p - 1);
@@ -460,43 +469,59 @@ describe("it goes through nothing", () => {
     expect(Math.min(...bound.values())).toBeLessThan(0);
   }, 30_000);
 
-  it("but for the free end of a body's fibers, a known limit: each time it comes past them where they hang straight down it goes through them, for less than a tenth of a second, and as it is let hang once they are tied off for less than two", () => {
+  it("hangs where the herls are bound while a loop of it is drawn out beside them, and is held before and after that", () => {
+    const [start_s, end_s] = spanOf(10, "loop");
+    const at = (share: number) => {
+      const time_s = start_s + share * (end_s - start_s);
+      const { loop } = strandPoseOf(ptn.revealsAt(time_s)(9), 4, true);
+      const { at: [x], way, held, long_mm } = freeAt(time_s)!;
+      return { loop: loop!, x, down: -way[1], held, long_mm };
+    };
+    expect([at(0.001).held, at(0.999).held]).toEqual([expect.closeTo(1, 2), expect.closeTo(1, 2)]);
+    for (const share of [0.25, 0.3, 0.5, 0.7, 0.75]) expect(at(share), `${share}`).toMatchObject({ held: 0, long_mm: 200, x: expect.closeTo(5.65, 2), down: expect.closeTo(1, 2) });
+    expect([0, 0.25, 0.5, 0.75, 1].map((share) => at(share).loop)).toEqual([0, 0, 0.5, 1, 1].map((share) => expect.closeTo(share, 9)));
+  });
+
+  it("nor through the free end of a body's fibers, at any sixtieth of a second: that is held aside while the thread is wound past it, and is upright again before it is taken up", () => {
     const { hand } = ptn.hands[0]!;
-    /** How long it is in them at a time during a move of a step, how often, and how many of them it goes through. */
-    const inside = (step: number, move: Move): readonly [seconds: number, times: number, fibers: number] => {
-      const [from_s, to_s] = spanOf(step, move);
-      const [many, met] = [Math.ceil((to_s - from_s) * 400), new Set<number>()];
-      let [run, longest, times] = [0, 0, 0];
-      for (let k = 0; k <= many; k++) {
-        const time_s = from_s + ((to_s - from_s) * k) / many;
+    for (const step of [6, 10]) {
+      const body = ptn.layers.find((layer): layer is Extract<SceneLayer, { kind: "body" }> => layer.kind === "body" && layer.step === step - 1)!;
+      let [least_mm, most, moments] = [Infinity, 0, 0];
+      const [from_s, to_s] = [spanOf(step, "reach")[0], spanOf(step, "trim")[1]];
+      for (let time_s = from_s + 1e-6; time_s < to_s; time_s += 1 / 60) {
         const free = freeAt(time_s)!;
         const on = (mm: number): Vec3 => [0, 1, 2].map((axis) => free.at[axis]! + mm * free.way[axis]!) as unknown as Vec3;
-        const [a, b] = [on(0.3), on(Math.min(free.long_mm, 30))];
-        const { lines } = thingsAt(ptn.revealsAt(time_s)).find(({ name, step: of }) => name === "strand" && of === step - 1) ?? { lines: [] };
-        // More than a graze: a fifth of the way through the two of them.
-        const through = lines.flatMap(({ points, radius_mm }, fiber) => (points.some((at, p) => p > 0 && apart(a, b, points[p - 1]!, at) < 0.8 * (hand.radius_mm + radius_mm(p - 1))) ? [fiber] : []));
-        for (const fiber of through) met.add(fiber);
-        run = through.length > 0 ? run + 1 : 0;
-        if (run === 1) times++;
-        longest = Math.max(longest, run);
+        // From beyond the turns it goes into, which the fibers go under, to below all there is.
+        const [a, b] = [on(0.5), on(Math.min(free.long_mm, 30))];
+        const { lines } = thingsAt(ptn.revealsAt(time_s)).find(({ name, step: of }) => name === "strand" && of === step - 1)!;
+        expect(lines).toHaveLength(step === 6 ? 8 : 3);
+        // What of it is free: the first 8 points of each lie on the body.
+        for (const { points, radius_mm } of lines) for (let p = 9; p < points.length; p++) least_mm = Math.min(least_mm, apart(a, b, points[p - 1]!, points[p]!) - hand.radius_mm - radius_mm(p - 1));
+        moments++;
+        most = Math.max(most, strandPoseOf(ptn.revealsAt(time_s)(step - 1), body.turns, true).aside!);
       }
-      return [(longest * (to_s - from_s)) / many, times, met.size];
-    };
-    // Nearly all of the 8 that go round in the abdomen's strand, in two of the turns that bind them, and in each of the three turns that tie them off.
-    // The thorax's 3 herls hang where its thread is taken up as well, and meet it once more as they come over to its turns.
-    for (const [step, move, times, fibers] of [[6, "bind", 2, 7], [6, "tie", 3, 7], [10, "reach", 1, 3], [10, "bind", 2, 2], [10, "tie", 4, 3]] as const) {
-      const [seconds, many, met] = inside(step, move);
-      expect([many, met], `step ${step}, ${move}`).toEqual([times, fibers]);
-      expect(seconds, `step ${step}, ${move}`).toBeLessThan(0.1);
+      expect(moments).toBeGreaterThan(300);
+      // The turn that goes over the ends of the loop, in step 10, comes 0.03 mm past the herls where they leave the hook.
+      expect(least_mm, `step ${step}`).toBeGreaterThan(step === 6 ? 0.05 : 0.03);
+      expect(most).toBe(1);
+      const asideAt = (move: Move, share: number): number => {
+        const [start_s, end_s] = spanOf(step, move);
+        return strandPoseOf(ptn.revealsAt(start_s + share * (end_s - start_s))(step - 1), body.turns, true).aside!;
+      };
+      // Upright until the thread comes, from the middle of the way ahead on, as it is taken up and wound, and until the thread comes again.
+      for (const [move, share] of [["lay", 1], ["reach", 0], ["lead", 0.5], ["lead", 1], ["rest", 0.5], ["take", 0], ["take", 1], ["grow", 0.5], ["over", 0]] as const) expect(asideAt(move, share), `step ${step}, ${move} ${share}`).toBeCloseTo(0, 9);
+      for (const [move, share] of [["bind", 0], ["bind", 1], ["tie", 0], ["tie", 1], ["trim", 0], ["trim", 0.9]] as const) expect(asideAt(move, share), `step ${step}, ${move} ${share}`).toBeCloseTo(1, 9);
+      expect(asideAt("reach", 0.5)).toBeCloseTo(0.5, 9);
+      expect(asideAt("lead", 0.25)).toBeCloseTo(0.5, 9);
     }
-    // Let hang, it goes back a quarter of a turn, down past them again.
-    for (const [step, fibers] of [[6, 2], [10, 1]] as const) {
-      const [seconds, many, met] = inside(step, "trim");
-      expect([many, met], `step ${step}`).toEqual([1, fibers]);
-      expect(seconds, `step ${step}`).toBeLessThan(0.2);
-    }
-    for (const [step, move] of [[6, "reach"], [6, "lead"], [6, "take"], [6, "over"], [10, "lead"], [10, "take"]] as const) expect(inside(step, move), `step ${step}, ${move}`).toEqual([0, 0, 0]);
   }, 30_000);
+
+  it("a body whose thread is not led on has it let down as the thread is let hang there, and one that nothing binds or ties never has it held aside", () => {
+    const asideOf = (reveal: Reveal): number => strandPoseOf(reveal, 4, true).aside!;
+    expect([0, 0.5, 1].map((rest) => asideOf({ lay: 1, reach: 1, bind: 1, rest, take: 0, grow: 0 }))).toEqual([1, 0.5, 0]);
+    expect(asideOf({ lay: 1, reach: 1, bind: 0.3, rest: 0 })).toBe(1);
+    expect([{ take: 0.5, grow: 0 }, { take: 1, grow: 1, tie: 0.5 }, {}].map(asideOf)).toEqual([0, 0, 0]);
+  });
 });
 
 describe("a pose of it", () => {

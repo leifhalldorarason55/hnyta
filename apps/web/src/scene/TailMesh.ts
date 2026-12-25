@@ -21,6 +21,8 @@ export interface SceneTail {
   readonly thread: SceneThread;
   /** Its butts in front of those turns, which are lifted and cut once it is bound, if it has any there: how they lie and stand, in any pose. */
   readonly buttsAt?: Butts["at"];
+  /** Its other end stands in front of the turns, from its own step until a wing case makes legs of it: too long for the view to have no room for it. */
+  readonly standsInFront?: true;
   /** The index of the wing case step that folds the fibers over, alone in its list, if one does. */
   readonly changedBy?: readonly number[];
 }

@@ -57,7 +57,7 @@ describe("the head cement of the nymph", () => {
     // Before it begins it is not drawn, whatever its draw range was.
     expect(seen.map(([visible]) => visible)).toEqual([false, true, true, true, true]);
     expect(seen.slice(1).map(([, start, count]) => [start, count])).toEqual([[0, ALL], [0, ALL], [0, ALL], [0, FILM]]);
-    expect([FILM / 3, ALL / 3]).toEqual([2160, 2160 + 528]);
+    expect([FILM / 3, ALL / 3]).toEqual([2040, 2040 + 528]);
   });
 
   it("is drawn where the geometry package says it is in every pose, and writes to nothing of the package's", () => {

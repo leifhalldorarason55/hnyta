@@ -26,6 +26,7 @@ import {
   type Step,
 } from "@hnyta/schema";
 import type { Vec3, WireGeometry } from "../src/index";
+import { fromTips } from "./fromTips";
 
 export type Hook = Extract<Armature, { kind: "hook" }>;
 export type Tube = Extract<Armature, { kind: "tube" }>;
@@ -46,6 +47,8 @@ export const patterns: readonly Pattern[] = readdirSync(patternsDir)
 
 /** The Pheasant Tail Nymph as far as its whip finish, for the tests of that step and of those before it: the head cement that comes after it has tests of its own (cement.test.ts). */
 export const NYMPH_TO_WHIP: Pattern = ((nymph) => ({ ...nymph, steps: nymph.steps.filter(({ op }) => op !== "head_cement") }))(patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!);
+/** The same with a wing case folded from the tips of its bunch, and a thorax right up to the bead (fromTips.ts). */
+export const NYMPH_FROM_TIPS: Pattern = fromTips(NYMPH_TO_WHIP);
 
 export type ThreadWrapStep = Extract<Step, { op: "thread_wrap" }>;
 export type BeadStep = Extract<Step, { op: "bead" }>;

@@ -11,8 +11,8 @@
  */
 import type { MaterialLibrary, Step } from "@hnyta/schema";
 import { describe, expect, it } from "vitest";
-import { buildArmature, profileRadiusAt, PROFILE_SAMPLES, restack, samplePath, stackSteps, strandAt, STRAND_POINTS, type ArmatureGeometry, type RadiusProfile, type StepOutcome, type StrandPose } from "../src/index";
-import { accepted, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, materials, nymph, patterns, plasticTube, withFibers, type FiberWrapStep, type HerlWrapStep, type TieInStep, type WingCaseStep } from "./fixtures";
+import { buildArmature, profileRadiusAt, PROFILE_SAMPLES, restack, samplePath, stackSteps, strandAt, type ArmatureGeometry, type RadiusProfile, type StepOutcome, type StrandPose } from "../src/index";
+import { accepted, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, materials, nymph, NYMPH_FROM_TIPS, patterns, plasticTube, withFibers, type FiberWrapStep, type HerlWrapStep, type TieInStep, type WingCaseStep } from "./fixtures";
 
 const ZONE = 11.5;
 const THREAD = "thread_8_0_black";
@@ -229,9 +229,9 @@ describe("a step that is built from what a later one says: restack", () => {
 
 describe("the nymph's two bodies", () => {
   const NYMPH = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
-  const at = (size: string) => {
+  const at = (size: string, fly: Pick<typeof NYMPH, "steps"> = NYMPH) => {
     const geometry = buildArmature(library[NYMPH.armature.model]!, size);
-    const steps = accepted({ ...NYMPH.armature, size }, NYMPH.steps).steps;
+    const steps = accepted({ ...NYMPH.armature, size }, fly.steps).steps;
     const zone_mm = geometry.tyingZone.length_mm;
     const before = (id: string): Step[] => steps.slice(0, steps.findIndex((step) => step.id === id));
     /** What goes all round where a body is tied in, without what lies on one side alone: a body of 0.2 mm, which has no room for a tie-in of its own, says it of all the zone. */
@@ -243,6 +243,8 @@ describe("the nymph's two bodies", () => {
     return { geometry, zone_mm, steps: stackSteps({ seed: NYMPH.seed, steps }, geometry, materials).steps, foundBy: (id: string): RadiusProfile => stackSteps({ seed: NYMPH.seed, steps: before(id) }, geometry, materials).surface, coreFoundBy };
   };
   const SIZES = ["14", "16"].map((size) => ({ size, ...at(size) }));
+  /** The same fly with a thorax that goes right up to the bead (fromTips.ts). The library's own ends behind the tips of a bunch. */
+  const TO_BEAD = ["14", "16"].map((size) => ({ size, ...at(size, NYMPH_FROM_TIPS) }));
 
   it.each(SIZES)("size $size: each ties its own in, though the wing case's fibers are of the abdomen's material, is tied off, and has a free end", ({ steps }) => {
     for (const id of ["abdomen", "thorax"]) {
@@ -251,7 +253,20 @@ describe("the nymph's two bodies", () => {
     }
   });
 
-  it.each(SIZES)("size $size: the thread led ahead ends no more than one thread over what goes all round there, also right behind the bead, and under the turns that tie the body off", ({ steps, zone_mm, foundBy, coreFoundBy }) => {
+  it.each(SIZES)("size $size: behind the tips of a bunch the thorax's thread ends on the fibers on top, one thread over them and no more", ({ steps, foundBy, coreFoundBy, zone_mm }) => {
+    const { shell } = bodyOf(steps, "thorax");
+    const first = Math.round(shell.span.from * last);
+    const [onTop_mm, round_mm] = [foundBy("thorax").radii_mm[first]!, coreFoundBy("thorax").radii_mm[first]!];
+    // The 12 fibers lie there, 0.08 mm thick, on what goes all round.
+    expect(onTop_mm - round_mm).toBeCloseTo(0.08, 4);
+    const edges = lastEdges(bodyOf(steps, "thorax"));
+    const far = Math.max(...edges.map(([, y, z]) => Math.hypot(y, z)));
+    expect(far).toBeLessThan(onTop_mm + T + EPS);
+    expect(far).toBeGreaterThan(onTop_mm - 0.05);
+    expect(Math.min(...edges.map(([x]) => x))).toBeCloseTo(shell.span.from * zone_mm, 5);
+  });
+
+  it.each(TO_BEAD)("size $size: the thread led ahead ends no more than one thread over what goes all round there, also right behind the bead, and under the turns that tie the body off", ({ steps, zone_mm, foundBy, coreFoundBy }) => {
     for (const id of ["abdomen", "thorax"]) {
       const { shell, ties, step } = bodyOf(steps, id);
       const to = id === "thorax" ? shell.span.from : (step as FiberWrapStep).params.to;
@@ -302,7 +317,7 @@ describe("the nymph's two bodies", () => {
       const { barbs } = strandAt(ties!.strand!, { take: 1, wound: shell.totalTurns, tie: 1, trim: 0 });
       const { level_mm, band_mm } = ties!.off!.wrap;
       for (let f = 0; f < barbs.fiberCount; f++) {
-        const p = STRAND_POINTS * f + 7;
+        const p = barbs.starts[f]! + 7;
         expect(Math.hypot(barbs.positions[3 * p + 1]!, barbs.positions[3 * p + 2]!)).toBeLessThan(level_mm + EPS);
         expect(barbs.positions[3 * p]!).toBeGreaterThan(band_mm[0] - EPS);
         expect(barbs.positions[3 * p]!).toBeLessThan(band_mm[1] + EPS);
@@ -329,7 +344,7 @@ describe("the nymph's two bodies", () => {
         const { barbs } = strandAt(ties!.strand!, pose);
         for (let p = 0; p < barbs.pointCount; p++) {
           const [x, y, z] = [barbs.positions[3 * p]!, barbs.positions[3 * p + 1]!, barbs.positions[3 * p + 2]!];
-          if (p % STRAND_POINTS >= 8) for (const { at, r } of wire) nearest = Math.min(nearest, Math.hypot(x - at[0]!, y - at[1]!, z - at[2]!) - r - barbs.radii_mm[p]!);
+          if (p % barbs.starts[1]! >= 8) for (const { at, r } of wire) nearest = Math.min(nearest, Math.hypot(x - at[0]!, y - at[1]!, z - at[2]!) - r - barbs.radii_mm[p]!);
           if (x < rim_mm && Math.hypot(x - middle, y, z) < ball_mm) throw new Error(`${id}: a point of the free end is in the bead, at ${JSON.stringify(pose)}`);
         }
       }

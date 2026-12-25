@@ -15,6 +15,8 @@ export interface BodyParts {
   /** What the thread holds where the body starts, and its free end, each as the body's own fibers are. */
   readonly held?: readonly [solid: Drawable, faint: Drawable];
   readonly free?: readonly [solid: Drawable, faint: Drawable];
+  /** The loop of thread that a rope is twisted with. */
+  readonly loop?: readonly [solid: Drawable, faint: Drawable];
 }
 
 export function bodyParts({ mesh }: Pick<Drawn, "mesh">, { ties }: Pick<SceneBody, "ties">): BodyParts {
@@ -27,8 +29,8 @@ export function bodyParts({ mesh }: Pick<Drawn, "mesh">, { ties }: Pick<SceneBod
   const both = () => [next(), next()] as const;
   const shell = next();
   const [bound, tiedOff] = [ties?.hold && next(), ties?.off && next()];
-  const [held, free] = [ties?.hold && both(), ties?.strand && both()];
+  const [held, free, loop] = [ties?.hold && both(), ties?.strand && both(), ties?.strand?.loop && both()];
   if (left.length > 0) throw new Error("the body's group has more meshes than its ties need");
   if (shell.children.length !== 2) throw new Error("the shell has something under it that is not its fibers");
-  return { shell, wound: shell.children as unknown as readonly [Drawable, Drawable], ...(bound && { bound }), ...(tiedOff && { tiedOff }), ...(held && { held }), ...(free && { free }) };
+  return { shell, wound: shell.children as unknown as readonly [Drawable, Drawable], ...(bound && { bound }), ...(tiedOff && { tiedOff }), ...(held && { held }), ...(free && { free }), ...(loop && { loop }) };
 }

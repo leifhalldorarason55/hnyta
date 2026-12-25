@@ -149,6 +149,27 @@ for (const [label, change] of [
   expect(`1.3.0: ${label}`, r.ok && r.issues.length === 0, show(r.issues));
 }
 
+/* ---------- what 1.4.0 lets a pattern say, each on the Pheasant Tail ---------- */
+
+const TWO_ENDED = (p: any) => {
+  step(p, "wingcase_tiein").params = { material: "pt_fibers_natural", station: 0.221, tagTo: 0.52, count: 12, pointing: "front", length: { ratio: 0.58 }, buttLength: { ratio: 0.56 } };
+  Object.assign(step(p, "wingcase").params, { from: 0.52, to: 0.1, legsFromTips: 6 });
+};
+const ONE_ENDED = (p: any) => { step(p, "wingcase_tiein").params = { material: "pt_fibers_natural", station: 0.52, count: 12, pointing: "rear", length: { ratio: 0.9 } }; };
+const ROPE = (p: any) => { step(p, "thorax").params.twistWithThread = true; };
+
+for (const [label, change] of [
+  ["a bunch with its tips to the front and its butts left free for a wing case", TWO_ENDED],
+  ["a bunch with its tips to the rear and how long they are", ONE_ENDED],
+  ["a wing case of butts with 5 legs on each side of 12 tips", (p: any) => { TWO_ENDED(p); step(p, "wingcase").params.legsFromTips = 5; }],
+  ["a wing case of butts with no word of its legs", (p: any) => { TWO_ENDED(p); delete step(p, "wingcase").params.legsFromTips; }],
+  ["a thorax wound as a rope of herls and thread", ROPE],
+  ["a thorax that says it is not wound as a rope", (p: any) => { step(p, "thorax").params.twistWithThread = false; }],
+] as const) {
+  const r = variant(PTN, change);
+  expect(`1.4.0: ${label}`, r.ok && r.issues.length === 0, show(r.issues));
+}
+
 /* ---------- inputs that must be rejected ---------- */
 
 function rejects(label: string, file: string, change: (p: any) => void, needle: string): void {
@@ -195,6 +216,18 @@ rejects("a count of 0 fibers", PTN, (p) => { FLAT_BAND(p); step(p, "abdomen").pa
 rejects("a count of 7.5 fibers", PTN, (p) => { FLAT_BAND(p); step(p, "abdomen").params.count = 7.5; }, `${at("abdomen")}.params.count`);
 rejects("an abdomen wound in a direction that is neither of the two", PTN, (p) => { step(p, "abdomen").params.direction = "backwards"; }, `${at("abdomen")}.params.direction`);
 rejects("a thorax wound in a direction that is neither of the two", PTN, (p) => { step(p, "thorax").params.direction = "forward"; }, `${at("thorax")}.params.direction`);
+rejects("a length on a wire", PTN, (p) => { step(p, "rib_tiein").params.length = { mm: 5 }; }, `${at("rib_tiein")}.params.length length is for a bunch of fibers, and "copper_wire_small" is a wire`);
+rejects("a buttLength on a wire", PTN, (p) => { step(p, "rib_tiein").params.buttLength = { mm: 5 }; }, `${at("rib_tiein")}.params.buttLength buttLength is for a bunch of fibers, and "copper_wire_small" is a wire`);
+rejects("a buttLength without a tagTo", PTN, (p) => { TWO_ENDED(p); delete step(p, "wingcase_tiein").params.tagTo; }, `${at("wingcase_tiein")}.params.buttLength the butts are left free past the turns that bind the bunch, so the step needs a tagTo`);
+rejects("a buttLength on a bunch that points to the rear", PTN, (p) => { TWO_ENDED(p); Object.assign(step(p, "wingcase_tiein").params, { station: 0.52, tagTo: 0.221, pointing: "rear" }); }, `${at("wingcase_tiein")}.params.buttLength only a bunch whose tips point to the front`);
+rejects("a buttLength on a bunch that does not say which way it points", PTN, (p) => { TWO_ENDED(p); delete step(p, "wingcase_tiein").params.pointing; }, `${at("wingcase_tiein")}.params.buttLength only a bunch whose tips point to the front`);
+rejects("butts bound in front of the tips they belong to", PTN, (p) => { TWO_ENDED(p); step(p, "wingcase_tiein").params.tagTo = 0.1; }, `${at("wingcase_tiein")}.params.tagTo the butts of a bunch that points to the front are bound down behind it: tagTo 0.1 has to be more than station 0.221`);
+rejects("butts bound to the station of their own tips", PTN, (p) => { TWO_ENDED(p); step(p, "wingcase_tiein").params.tagTo = 0.221; }, `${at("wingcase_tiein")}.params.tagTo the butts of a bunch`);
+rejects("a bunch with a length of nothing", PTN, (p) => { TWO_ENDED(p); step(p, "wingcase_tiein").params.length = { ratio: 0 }; }, `${at("wingcase_tiein")}.params.length`);
+rejects("butts with a length of nothing", PTN, (p) => { TWO_ENDED(p); step(p, "wingcase_tiein").params.buttLength = { mm: 0 }; }, `${at("wingcase_tiein")}.params.buttLength`);
+rejects("more legs than the tips of a bunch have", PTN, (p) => { TWO_ENDED(p); step(p, "wingcase").params.legsFromTips = 7; }, `${at("wingcase")}.params.legsFromTips 7 legs on each side take 14 tips, and "wingcase_tiein" has 12 fibers`);
+rejects("legs from the tips of a bunch that does not say how many it has", PTN, (p) => { TWO_ENDED(p); delete step(p, "wingcase_tiein").params.count; }, `${at("wingcase")}.params.legsFromTips the legs are the tips of "wingcase_tiein", which does not say how many fibers it has`);
+rejects("a rope of herls before there is a thread", PTN, (p) => { ROPE(p); p.steps = p.steps.filter((s: any) => s.op !== "thread_wrap"); }, `.params.twistWithThread the herls are twisted up with a loop of the thread in hand, and no thread is on the armature yet`);
 rejects(
   "bead whose bore is smaller than the tube",
   FRANCES,

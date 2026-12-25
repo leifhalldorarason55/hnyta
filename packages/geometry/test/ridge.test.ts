@@ -67,6 +67,32 @@ describe("the highest of what stands out on one side alone", () => {
   });
 });
 
+describe("how high a surface is between two stations", () => {
+  // Level, a rise, a peak of one sample, a dip and a fall.
+  const heights = [2, 2, 2, 3, 4, 4, 7, 4, 1, 1, 5, 3, 2];
+  const samples = heights.length - 1;
+  const profile = { radii_mm: Float64Array.from(heights) };
+
+  it("is what is highest of its samples there and of its two ends, wherever those are between two samples", () => {
+    const at = (sample: number): number => {
+      const i = Math.min(samples - 1, Math.floor(sample));
+      return heights[i]! + (heights[i + 1]! - heights[i]!) * (sample - i);
+    };
+    let atAnEnd = 0;
+    for (let from = 0; from <= samples; from += 0.25) for (let to = from; to <= samples; to += 0.25) {
+      const inside = heights.filter((_, i) => i >= from && i <= to);
+      const ends = Math.max(at(from), at(to));
+      expect(highestBetween(profile, from / samples, to / samples), `${from} to ${to}`).toBeCloseTo(Math.max(ends, ...inside), 12);
+      if (inside.length > 0 && ends > Math.max(...inside)) atAnEnd++;
+    }
+    expect(atAnEnd).toBeGreaterThan(50);
+  });
+
+  it("is not asked past either end of the armature", () => {
+    for (const [from, to] of [[-0.001, 0.5], [0.5, 1.001], [NaN, 0.5], [0.5, NaN]] as const) expect(() => highestBetween(profile, from, to), `${from} to ${to}`).toThrow(/a station runs from 0 to 1/);
+  });
+});
+
 describe("how thick what is under the hook is taken to be, and where thread over it lies", () => {
   it("no less than would lie on the surface, no less than what is known of it, and for that no thicker than the armature", () => {
     expect(roundUnder(0.3, 0.44, 0)).toBeCloseTo(0.07, 12);

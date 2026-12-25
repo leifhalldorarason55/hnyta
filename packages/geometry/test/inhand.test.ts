@@ -82,12 +82,27 @@ describe("H2 and H3: where the thread hangs", () => {
       [7, "rest", "tie", 4.49],
       [8, "ahead", "wind", 2.36],
       [8, "rest", "wind", 5.8],
-      [9, "rest", "wind", 5.92],
-      [10, "rest", "lead", 2.36],
-      [10, "rest", "tie", 2.6],
-      [11, "rest", "tie", 2.48],
+      [9, "rest", "wind", 2.6],
+      // Where the herls are bound, while a loop of it is made.
+      [10, "rest", "loop", 5.65],
+      [10, "rest", "lead", 2.66],
+      [10, "rest", "tie", 2.9],
+      [11, "rest", "tie", 2.51],
+      [11, "rest", "wind", 2.69],
       [12, "rest", "wind", 2.72],
     ]);
+  });
+
+  it("H13: where a loop of it is made for a rope it hangs where the herls are bound meanwhile, and then goes once round there before it is led on, and a body whose herls are not twisted has none of that", () => {
+    const at = HAND.pieces.findIndex(({ step, run }) => step === 9 && run === "loop");
+    const [bind, rest, over, lead] = HAND.pieces.slice(at - 1, at + 3);
+    expect([bind, rest, over, lead].map((piece) => [piece!.kind, piece!.run])).toEqual([["turns", "bind"], ["rest", "loop"], ["reach", "loop"], ["turns", "lead"]]);
+    expect(turnsOf(rest!) + turnsOf(over!)).toBeCloseTo(1, 5);
+    expect(offAxis(placeOf(rest!, -1))).toBeCloseTo(placeOf(rest!, -1)[2], 5);
+    // Where one piece ends the next begins, and the lead starts where the bind ended.
+    for (const [a, b] of [[bind, rest], [rest, over], [over, lead], [bind, lead]] as const) expect(Math.hypot(...placeOf(a!, -1).map((v, axis) => v - placeOf(b!, 0)[axis]!))).toBeLessThan(0.001);
+    const loose = NYMPH.steps.map((step): Step => (step.op === "herl_wrap" ? { ...step, params: { ...step.params, twistWithThread: false } } : step));
+    expect(tie(loose).hands[0]!.pieces.some(({ run }) => run === "loop")).toBe(false);
   });
 
   it("follows what is built, and no list of places: with a longer lead and a shorter abdomen it hangs further back there", () => {
@@ -236,9 +251,14 @@ describe("H5 and H10: a long way", () => {
     // The nymph's rib and the base for its thorax come after in both (below).
     expect(ledIn(led)).toEqual(["rib_tiein", "rib", "thorax_base"]);
     // The nymph's thread hangs over the point of the hook then, inside its abdomen, and the turns that bind that start from there. It is taken
-    // ahead of the rib, one turn, and from the turns that tie that off to the bead, where the base for the thorax starts, two.
+    // ahead of the rib, one turn, and from the turns that tie that off to the bead, where the base for the thorax starts, two. The third bunch is
+    // bound from the abdomen to the bead, and the thorax's herls, which are to be a rope, from there back to the abdomen, so they need no way.
     expect(ledIn(ptn)).toEqual(["rib", "thorax_base"]);
     expect(["rib", "thorax_base"].map((id) => aheadOf(ptn.outcomes, id)!.totalTurns)).toEqual([1, 2]);
+    // Herls that are wound beside each other are bound where the thorax starts, and the thread goes back there first, over that bind, three.
+    const beside = tie(NYMPH.steps.map((step): Step => (step.op === "herl_wrap" ? { ...step, params: { ...step.params, twistWithThread: false } } : step)));
+    expect(ledIn(beside)).toEqual(["rib", "thorax_base", "thorax"]);
+    expect(aheadOf(beside.outcomes, "thorax")!.totalTurns).toBe(3);
   });
 
   it("is made where the next turns start more than an open turn away, and is not where they start nearer", () => {
@@ -464,7 +484,7 @@ function apart(p: Vec3, q: Vec3, a: Vec3, b: Vec3): number {
 }
 
 describe("H7, H8 and H9: the free thread", () => {
-  it("is 4 mm long while it is wound, and leans along the hook as the turns do, by no more than half a millimetre for each out, and not where a piece begins or ends", () => {
+  it("is 4 mm long while it is wound, and leans along the hook as the turns do, by no more than half a millimetre for each out, and not where a piece begins or ends, but in a bead's hole, where it leans out past the rim", () => {
     expect(HAND.held_mm).toBe(AT_HAND_MM);
     let most = 0;
     for (const { own, share, now } of posesOf(HAND, 24)) {
@@ -476,9 +496,12 @@ describe("H7, H8 and H9: the free thread", () => {
       expect(Math.abs(now.way[1] * y + now.way[2] * z)).toBeLessThan(1e-9);
       expect(now.way[2] * y - now.way[1] * z).toBeGreaterThan(0);
       const leans = Math.abs(now.way[0]) / Math.hypot(now.way[1], now.way[2]);
-      expect(leans).toBeLessThanOrEqual(0.5 + 1e-12);
-      if (share === 0 || share === 1) expect(leans).toBeLessThan(1e-9);
-      most = Math.max(most, leans);
+      // The base for the thorax begins in the hole of the nymph's bead, whose rim is at 2.287 mm and 0.98 mm in radius: there it leans as hole.test.ts says.
+      const [deep_mm, across_mm] = [HAND.radius_mm + 2.2867 - now.at[0], Math.sqrt(0.98 ** 2 - y * y - z * z)];
+      const past = deep_mm > 0 ? deep_mm / across_mm : 0;
+      expect(leans).toBeLessThanOrEqual(Math.max(0.5, past + 1e-3));
+      if (share === 0 || share === 1) expect(leans).toBeLessThan(past > 0 ? past + 1e-3 : 1e-9);
+      if (!(past > 0)) most = Math.max(most, leans);
     }
     expect(most).toBeGreaterThan(0.3);
   });

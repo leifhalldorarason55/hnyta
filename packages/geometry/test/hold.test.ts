@@ -187,6 +187,48 @@ describe("G1, G3 and G4: a thread that hangs in the body", () => {
   });
 });
 
+describe("G6: herls that are to be a rope", () => {
+  const roped = (hangs_mm: number | undefined, from_mm: number, to_mm: number): Hold | undefined => holdAt({ from: at(from_mm), to: at(to_mm) }, hook, plain(bare), thick, { count: 3, radius_mm: 0.12, along: [0, 1], shaded: false }, 7, materials, THREAD, hangs_mm, true);
+  /** Where the middle of each of a bind's turns is, in millimetres into the body from its start. */
+  const turnsIn = (hold: Hold, from_mm: number, onward: number): number[] => sectionsOf(hold).filter(({ gone }) => Math.abs(gone - Math.round(gone)) < 1e-4 && gone < hold.bindTurns + 1e-4).map(({ along_mm }) => onward * (along_mm - from_mm));
+
+  it.each([
+    { name: "to the front", from_mm: 9, to_mm: 5 },
+    { name: "to the rear", from_mm: 4, to_mm: 8 },
+  ])("a body wound $name has them bound all along it: from 4 widths behind its end where the thread hangs there or further on, and from where it hangs where that is inside, back to its start in open turns", ({ from_mm, to_mm }) => {
+    const onward = Math.sign(to_mm - from_mm);
+    const long_mm = 4;
+    const into = (mm: number): number => from_mm + onward * mm;
+    for (const [hangs, begins] of [[into(long_mm + W / 2), long_mm - 4 * W], [into(long_mm - W), long_mm - 4 * W], [into(long_mm / 2 + 0.7), long_mm / 2 + 0.7 + W / 2], [into(1.5), 1.5 + W / 2]] as const) {
+      const hold = roped(hangs, from_mm, to_mm)!;
+      const turns = turnsIn(hold, from_mm, onward);
+      expect(turns).toHaveLength(hold.bindTurns + 1);
+      // The first and the last of them, each with its outer edge where the bind begins and at the body's start.
+      expect(turns[0]).toBeCloseTo(begins - W / 2, 4);
+      expect(turns.at(-1)).toBeCloseTo(W / 2, 4);
+      const paces = turns.slice(1).map((mm, k) => (turns[k]! - mm) / W);
+      for (const pace of paces) expect(pace).toBeCloseTo(paces[0]!, 2);
+      expect(Math.abs(paces[0]! - 2.5)).toBeLessThan(0.3);
+      // The herls lie under all of it, and the rest of the thread goes on over it to the body's end.
+      const lies = fibersOf(hold).flat().map(({ x }) => onward * (x - from_mm));
+      expect(Math.min(...lies)).toBeCloseTo(0, 5);
+      expect(Math.max(...lies)).toBeLessThan(begins + EPS);
+      expect(Math.max(...lies)).toBeGreaterThan(begins - 0.4);
+      expect(sectionsOf(hold).at(-1)!.along_mm).toBeCloseTo(to_mm - (onward * W) / 2, 4);
+    }
+  });
+
+  it("are bound from the body's start as any other where the thread hangs there, in no known place, or outside the body on that side, and other fibers are not bound any further than before", () => {
+    for (const hangs of [undefined, 9, 9.5]) {
+      const hold = roped(hangs, 9, 5)!;
+      const turns = turnsIn(hold, 9, -1);
+      expect(turns[0]).toBeCloseTo(W / 2, 4);
+      turns.slice(1).forEach((mm, k) => expect((mm - turns[k]!) / W).toBeCloseTo(2.5, 2));
+    }
+    expect(holdOn(9, 5, plain(bare), thick, BAND, materials, THREAD, 5 - W / 2)!.bindTurns).toBe(5);
+  });
+});
+
 describe("G2: the held fibers", () => {
   const cases = [
     { name: "24 on the bare hook, in layers", hold: holdOn(8, 4)!, rest: BARE, count: 24, thick: FIBER },
@@ -311,8 +353,15 @@ describe("G3: where the bind lies", () => {
     expect(into(holdOn(8, 4, plain(bare), () => 0.3)!)).toBe(0);
   });
 
-  it.each(["14", "16"].flatMap((size) => [1.1, 1.17].map((rMax_mm) => ({ size, rMax_mm }))))("in the nymph, size $size with a thorax of $rMax_mm mm: all of the thorax's is inside it as it is drawn, and all of the abdomen's, which has no more than the tail's thread and the wire's there", ({ size, rMax_mm }) => {
-    const steps = NYMPH.steps.map((step) => (step.id === "thorax" && step.op === "herl_wrap" ? { ...step, params: { ...step.params, profile: { type: "bulb" as const, rMax_mm } } } : step));
+  // The nymph's herls are a rope, bound along the whole thorax: it hides that at its own 1.17 mm, and at 1.1 all but 0.05 mm of it at its front end. Beside each other they are bound at the start alone, and both hide that.
+  const THORAXES = [
+    { rMax_mm: 1.1, twisted: false, shows_mm: 0.005 },
+    { rMax_mm: 1.17, twisted: false, shows_mm: 0.005 },
+    { rMax_mm: 1.17, twisted: true, shows_mm: 0.005 },
+    { rMax_mm: 1.1, twisted: true, shows_mm: 0.05 },
+  ] as const;
+  it.each(["14", "16"].flatMap((size) => THORAXES.map((thorax) => ({ size, ...thorax }))))("in the nymph, size $size with a thorax of $rMax_mm mm, a rope of herls $twisted: all of the thorax's is inside it as it is drawn, or all but $shows_mm mm, and all of the abdomen's, which has no more than the tail's thread and the wire's there", ({ size, rMax_mm, twisted, shows_mm }) => {
+    const steps = NYMPH.steps.map((step) => (step.id === "thorax" && step.op === "herl_wrap" ? { ...step, params: { ...step.params, twistWithThread: twisted, profile: { type: "bulb" as const, rMax_mm } } } : step));
     const geometry = buildArmature(library[NYMPH.armature.model]!, size);
     const zone_mm = geometry.tyingZone.length_mm;
     const built = stackSteps(accepted({ ...NYMPH.armature, size }, steps), geometry, materials).steps;
@@ -332,9 +381,9 @@ describe("G3: where the bind lies", () => {
       return { hold: ties!.hold!, from_mm: from * zone_mm, drawnAt };
     };
     const [thorax, abdomen] = [bodyOf("thorax"), bodyOf("abdomen")];
-    for (const { hold, from_mm, drawnAt } of [thorax, abdomen]) {
+    for (const [{ hold, from_mm, drawnAt }, most_mm] of [[thorax, shows_mm], [abdomen, 0.005]] as const) {
       expect(hold.exit_mm).toBeLessThan(from_mm);
-      for (const i of samplesOf(hold)) expect(hold.wrap.over.radii_mm[i]).toBeLessThanOrEqual(drawnAt(i) + 0.005 + 1e-9);
+      for (const i of samplesOf(hold)) expect(hold.wrap.over.radii_mm[i]).toBeLessThanOrEqual(drawnAt(i) + most_mm + 1e-9);
     }
     // The abdomen's is moved in by 0.054 mm, for the turns there are one on another no more than twice.
     expect(abdomen.from_mm - abdomen.hold.exit_mm).toBeCloseTo(0.054, 3);

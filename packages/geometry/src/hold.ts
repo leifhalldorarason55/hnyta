@@ -41,7 +41,8 @@
  *   body, by as little as keeps all of it within SHOWS_MM of the outline the
  *   body is drawn with, and by half its own length at the most, or half of
  *   BIND_TURNS turns' where it goes back: there its other end stays where the
- *   thread hangs. Where nothing does, it stays at the start. All of it is every
+ *   thread hangs. Where nothing does, it stays at the start, and one for a rope
+ *   (G6) where it shows least. All of it is every
  *   sample of the surface it raises, the one beside either end of it too.
  * - G4. The lead. From the last turn of the bind the thread goes on in open
  *   turns, about OPEN_PITCH of its widths apart, a whole number of them, and
@@ -52,6 +53,17 @@
  *   thread is wide.
  * - G5. The thread is pulled tight, over the held fibers, one by one, and over
  *   what was there: tight.ts has how.
+ * - G6. Herls that are to be twisted up with a loop of the thread are bound all
+ *   along the body, for the rope is wound over them and hides it. Where the
+ *   thread hangs at the body's end or past it, they are laid with their cut ends
+ *   CLEAR_OF_END widths of the thread behind there, so that they stay clear of
+ *   the turns that tie the body off, and are bound from there back to where the
+ *   body starts, in open turns ROPE_PITCH widths apart. Where it hangs further in,
+ *   the bind begins there, however much of the body it takes. And where it hangs
+ *   at the start they are bound as any other, with fewer and wider turns. The loop
+ *   is made where the bind ends (strand.ts, L9), and the lead's first turn locks it.
+ *   On the Pheasant Tail Nymph that is nine turns, from 3.08 back to 5.71 mm along
+ *   the zone, and three more forward to where the thorax ends.
  *
  * WHAT IT LEAVES
  * The thread's `over` is round, and what the body is wound on: the surface one
@@ -81,6 +93,10 @@ import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { put3 } from "./vec3";
 import type { ThreadWrapResult } from "./wrap";
+
+/** How far apart the turns are that bind herls all along a body, and how far behind its end they begin, both in widths of the thread (G6). */
+const ROPE_PITCH = 2.5;
+const CLEAR_OF_END = 4;
 
 /** How far to either side of the middle of the tier's side the held fibers lie, in degrees (G2). */
 const WITHIN_DEG = 45;
@@ -125,9 +141,9 @@ export interface Hold {
 /** How far from a body's start a bunch may have been tied in for the body to be wound with it, in stations: as far as a wire from its rib's (rib.ts). */
 const TAKEN_WITHIN = 0.01;
 
-/** Whether a body is wound with a bunch an earlier step tied in, and so has no tie-in of its own: the same material, tied in where the body starts, and pointing away from where it goes. */
+/** Whether a body is wound with a bunch an earlier step tied in, and so has no tie-in of its own: the same material, tied in where the body starts, and pointing away from where it goes. One whose butts are left free is there for a wing case. */
 export const takesBunch = ({ material, from, to }: { readonly material: string; readonly from: number; readonly to: number }, tied: TieInResult): boolean =>
-  tied.material === material && isWithin(tied.station, from, TAKEN_WITHIN) && tied.pointing === (to < from ? "rear" : "front");
+  tied.material === material && !tied.butts && isWithin(tied.station, from, TAKEN_WITHIN) && tied.pointing === (to < from ? "rear" : "front");
 
 /** How the fibers lie when their bind starts so far into the body: where it is, and how high the fibers and the thread on them are. */
 interface Place {
@@ -151,7 +167,8 @@ interface Place {
  * body is drawn at a station, rounded off at its start (front.ts), and `band`
  * what it is wound with. The seed is the step's, so a held fiber has the shade
  * it has in the body. `hangs_mm` is where along the zone the thread in hand
- * hangs, where that is known (G1). Undefined where the body has no tie-in.
+ * hangs, where that is known (G1), and `rope` whether the body is wound as a rope
+ * with a loop of the thread in it (G6). Undefined where the body has no tie-in.
  */
 export function holdAt(
   { from, to }: { readonly from: number; readonly to: number },
@@ -163,6 +180,7 @@ export function holdAt(
   materials: MaterialLibrary,
   thread: string,
   hangs_mm?: number,
+  rope = false,
 ): Hold | undefined {
   const material = materialOf(thread, materials);
   if (material?.kind !== "thread") return undefined;
@@ -172,12 +190,14 @@ export function holdAt(
   const last = surface.radii_mm.length - 1;
   const onward = to > from ? 1 : -1;
   // G1: how long so many turns are, and how many there are in so much.
-  const longOf = (turns: number): number => (turns * BIND_PITCH + 1) * width_mm;
-  const turnsIn = (long_mm: number): number => (long_mm / width_mm - 1) / BIND_PITCH;
+  const pitch = rope ? ROPE_PITCH : BIND_PITCH;
+  const longOf = (turns: number): number => (turns * pitch + 1) * width_mm;
+  const turnsIn = (long_mm: number): number => (long_mm / width_mm - 1) / pitch;
   const half_mm = (Math.abs(to - from) * zone_mm) / 2;
-  // As far into the body as the turn it hangs from, and whether it goes back from there.
-  const hangsIn_mm = hangs_mm === undefined ? 0 : onward * (hangs_mm - from * zone_mm) + width_mm / 2;
-  const goesBack = hangsIn_mm >= longOf(1) && hangsIn_mm <= half_mm;
+  // As far into the body as the turn it hangs from, and whether it goes back from there. G6: for a rope no nearer to the body's end than that, and from anywhere.
+  const turnAt_mm = hangs_mm === undefined ? 0 : onward * (hangs_mm - from * zone_mm) + width_mm / 2;
+  const hangsIn_mm = rope ? Math.min(turnAt_mm, 2 * half_mm - CLEAR_OF_END * width_mm) : turnAt_mm;
+  const goesBack = hangsIn_mm >= longOf(1) && (rope || hangsIn_mm <= half_mm);
   const bindTurns = goesBack ? Math.round(turnsIn(hangsIn_mm)) : Math.min(BIND_TURNS, Math.floor(turnsIn(half_mm)));
   if (!(bindTurns >= 1 && thickness_mm > 0)) return undefined;
   /** What the bind would be if it had no more turns than one that starts at the body's start. */
@@ -200,12 +220,16 @@ export function holdAt(
     return { start, end, bind_mm, rest_mm, step, each, layers, top_mm: rest_mm + 2 * pressed_mm * layers + (goesBack ? 2 : 1) * thickness_mm };
   };
   // G3.
-  const covered = ({ start, end, top_mm }: Place): boolean => {
-    for (let i = firstOf(start, end); i <= lastOf(start, end); i++) if (!(Math.max(top_mm, surface.radii_mm[i]! + thickness_mm) <= drawnAt(i / last) + SHOWS_MM)) return false;
-    return true;
+  const showsMost = ({ start, end, top_mm }: Place): number => {
+    let most_mm = -Infinity;
+    for (let i = firstOf(start, end); i <= lastOf(start, end); i++) most_mm = Math.max(most_mm, Math.max(top_mm, surface.radii_mm[i]! + thickness_mm) - drawnAt(i / last));
+    return most_mm;
   };
   const tried = Array.from({ length: SHIFTS + 1 }, (_, k) => placeAt(((k / SHIFTS) * usual_mm) / 2));
-  const place = tried.find(covered) ?? tried[0]!;
+  const shows = tried.map(showsMost);
+  const hidden = shows.findIndex((most_mm) => most_mm <= SHOWS_MM);
+  // One for a rope begins near the body's other end too, wherever it stops, so what cannot be hidden there is left out of it: the place that shows the least.
+  const place = tried[hidden >= 0 ? hidden : rope ? shows.indexOf(Math.min(...shows)) : 0]!;
   const { start, end, bind_mm, rest_mm, step, each, layers, top_mm } = place;
 
   // Each fiber: how far round it lies, and how far from the axis and how thick it is so much of the way from its tip.
@@ -216,7 +240,7 @@ export function holdAt(
   });
   const radiusAt = (share: number): number => band.radius_mm * (FIBER_TIP + (PRESSED - FIBER_TIP) * share);
   const middleAt = (layer: number, radius_mm: number): number => rest_mm + (layer === 0 ? radius_mm : pressed_mm * (2 * layer + 1));
-  const uneven = TIPS_UNEVEN * (goesBack ? usual_mm / bind_mm : 1);
+  const uneven = TIPS_UNEVEN * (goesBack ? Math.min(usual_mm, (BIND_TURNS * BIND_PITCH + 1) * width_mm) / bind_mm : 1);
   const held = lies.map(({ layer, angle }, j) => {
     const random = randomFrom(childSeed(seed, j));
     // The first of a fiber's numbers is its shade, as in the body, which draws one more (winding.ts), and its free end the one after that (strand.ts).
@@ -245,7 +269,7 @@ export function holdAt(
 
   // G4: how the thread's middle goes along the zone, by its turns.
   const nearest_mm = start * zone_mm + (onward * width_mm) / 2;
-  const binds_mm = goesBack ? onward * (width_mm - bind_mm) : onward * bindTurns * BIND_PITCH * width_mm;
+  const binds_mm = goesBack ? onward * (width_mm - bind_mm) : onward * bindTurns * pitch * width_mm;
   const starts_mm = goesBack ? nearest_mm - binds_mm : nearest_mm;
   const leads_mm = to * zone_mm - (onward * width_mm) / 2 - (starts_mm + binds_mm);
   const leadTurns = Math.max(1, Math.round(Math.abs(leads_mm) / (OPEN_PITCH * width_mm)));

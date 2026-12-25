@@ -1149,20 +1149,20 @@ describe("the fly around it", () => {
     const wire = from(6.02);
     expect(wire.length).toBeGreaterThan(150);
     const roomsOf = (line: readonly Vec3[], bundles: readonly FiberBundle[]) => bundles.flatMap(({ barbs, barbules }) => [roomOf(line, barbs).least, roomOf(line, barbules).least]);
-    for (const room of roomsOf(wire, [bunch.fibers, folded.presses[0]!.fibers, folded.wingCase.fibers])) expect(room).toBeGreaterThan(0.03);
-    // Right at the thorax's edge one of its three herls is laid down against the wire, and its middle is 0.019 mm in it, over less
-    // than 0.04 mm of the way along the hook (a known limit). The wing case's fibers are clear of it there too.
-    expect(roomOf(from(5.94), folded.presses[0]!.fibers.barbs).least).toBeGreaterThan(-0.02);
-    for (const room of roomsOf(from(5.94), [bunch.fibers, folded.wingCase.fibers])) expect(room).toBeGreaterThan(0.03);
+    for (const room of roomsOf(wire, [bunch.fibers, bunch.butts!.fibers, folded.presses[0]!.fibers, folded.wingCase.fibers])) expect(room).toBeGreaterThan(0.03);
+    // Right at the thorax's edge too: its three herls come together there into one rope, which begins on the wire's near side.
+    for (const room of roomsOf(from(5.94), [bunch.fibers, bunch.butts!.fibers, folded.presses[0]!.fibers, folded.wingCase.fibers])) expect(room).toBeGreaterThan(0.03);
   });
 
   it("nor do the wing case's fibers and the legs on their way", () => {
-    // Under the thread that binds them they lie on it, a fiber's radius of 0.04 mm out from it but for a thousandth, and behind that thread they are clear of it.
+    // Under the thread that binds them they lie on it, a fiber's radius of 0.04 mm out from it but for some thousandths, and behind that thread they are clear of it.
+    // That was one thousandth while the bunch was bound in one place, behind the turns that tie the wire off. It is bound all along the thorax now, and lies
+    // over those turns. It comes down behind each step no steeper than a fiber can (waist.ts, M3), which between two of its points is 0.005 mm nearer to the wire at the most.
     const all = middlesOf(whole.rib.rib.geometry);
     const seen = all.filter(([x]) => x > 5.94);
     for (const pose of [{ fold: 0.1, collar: 0, sweep: 0 }, { fold: 0.5, collar: 0, sweep: 0 }, { fold: 1, collar: 1, sweep: 0 }, { fold: 1, collar: 1, sweep: 0.5 }]) {
       const { fibers, spare } = wingCaseAt(whole.folded.wingCase, pose);
-      for (const set of [fibers.barbs, spare.barbs]) expect([roomOf(all, set).least > 0.0385, roomOf(seen, set).least > 0.1]).toEqual([true, true]);
+      for (const set of [fibers.barbs, spare.barbs]) expect([roomOf(all, set).least > 0.035, roomOf(seen, set).least > 0.1]).toEqual([true, true]);
     }
   });
 });

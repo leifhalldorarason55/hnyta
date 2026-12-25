@@ -32,7 +32,7 @@ import {
 import { overWire } from "../src/bind";
 import { whereOver } from "../src/surface";
 import { tieInWaits } from "../src/tiein";
-import { hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, materials, norm, nymph, patterns, plasticTube, reachOut, sub, vec, withFibers } from "./fixtures";
+import { hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, LIBRARY_HERL, LIBRARY_LEAD, materials, norm, nymph, NYMPH_FROM_TIPS, plasticTube, reachOut, sub, vec, withFibers } from "./fixtures";
 
 const DEG = 180 / Math.PI;
 /** Float32 numbers a dozen millimetres from 0 are good to about a millionth. */
@@ -160,9 +160,8 @@ describe("B1 to B3: the station, the bind and the edge", () => {
     expect(offAxis(vec(tie({}, { under }).fibers.barbs.positions, 0))).toBeCloseTo(0.27 + 0.05 + FIBER_R, 5);
   });
 
-  it("the Pheasant Tail Nymph's: the bind lies on the thread under the thorax and what that goes over, at 0.835 mm from 5.11 to 5.98 mm along the zone, and the fibers leave level with it, over the abdomen's end and its rib", () => {
-    const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
-    const outcome = stackSteps(pattern, hook, materials).steps[8]!;
+  it("on the Pheasant Tail Nymph, where its third bunch is tied in at one place as it once was (fromTips.ts): the bind lies on the thread under the thorax and what that goes over, at 0.835 mm from 5.11 to 5.98 mm along the zone, and the fibers leave level with it, over the abdomen's end and its rib", () => {
+    const outcome = stackSteps(NYMPH_FROM_TIPS, hook, materials).steps[8]!;
     if (outcome.status !== "built" || outcome.kind !== "tie_in") throw new Error("the fibers of the nymph's wing case are tied in");
     const { span, leaves_mm, leavesAt, fibers } = outcome.tieIn;
     // Of each fiber 10.55 to 11.13 mm stand free.
@@ -316,6 +315,17 @@ describe("B5: how long", () => {
       }
       expect(shortest).toBeGreaterThan(0.92 - 1e-6);
       expect(shortest).toBeLessThan(0.94);
+    }
+  });
+
+  it("with a length the longest stands that far free, whichever way it points and however it is bound, and nothing of the bind is changed", () => {
+    for (const changes of [{}, { tagTo: 0.4 }, { pointing: "front" }] as const) {
+      const [plain, made] = [tie(changes), tie({ ...changes, length: { ratio: 0.5 } })];
+      const free = fibersOf(made.fibers.barbs).map((points) => lengthOf(points.slice(made.leavesAt)));
+      expect(Math.max(...free)).toBeCloseTo(0.5 * ZONE, 4);
+      expect(made.length_mm).toBeCloseTo(0.5 * ZONE, 9);
+      expect([made.wrap, made.over, made.below, made.span, made.around]).toEqual([plain.wrap, plain.over, plain.below, plain.span, plain.around]);
+      expect(fibersOf(made.fibers.barbs).map((points) => points.slice(0, made.leavesAt + 1))).toEqual(fibersOf(plain.fibers.barbs).map((points) => points.slice(0, plain.leavesAt + 1)));
     }
   });
 });
@@ -516,6 +526,13 @@ describe("what is refused, each beside one that is built", () => {
     builds({ material: "made", count: 1 }, of(1.88));
     refused({ tagTo: 0, station: 0.9 }, "which leaves less than 1 mm free");
     builds({ tagTo: 0.1, station: 0.9 });
+    refused({ length: { mm: 0.9 } }, "which leaves less than 1 mm free");
+  });
+
+  it("a length that is not more than nothing, and one that with the bind is longer than the material comes in", () => {
+    refused({ length: { mm: 0 } }, "the bunch's length");
+    refused({ length: { mm: 13.2 } }, 'a bunch that stands 13.2 mm free needs a fiber of 14.07 mm, with 0.87 mm of it bound, and "pt_fibers_natural" comes no longer than 14 mm');
+    builds({ length: { mm: 13.1 } });
   });
 
   it("a surface that is not one the armature could have, and one that is not round where they are bound", () => {

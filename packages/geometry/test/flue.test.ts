@@ -119,6 +119,88 @@ describe("H1 and H2: the herls and the way they go", () => {
   });
 });
 
+describe("H7: twisted up with a loop of thread", () => {
+  /** Each quill's points: how many turns the rope is wound there, how far along the body it is, in turns of it from its start, how far in from the furthest out it may be, in millimetres, and its angle. */
+  const placesOf = ({ g, params }: Body, { fibers: { barbs }, over }: Herled) => {
+    const zone_mm = g.tyingZone.length_mm;
+    const turn_mm = ((params.to - params.from) * zone_mm) / params.turns;
+    return fibersOf(barbs).map((points, j) =>
+      points.map((point, k) => ({
+        gone: (k / (points.length - 1)) * params.turns,
+        u: barbs.u[barbs.starts[j]! + k]!,
+        along: (point[0] - params.from * zone_mm) / turn_mm,
+        inward: profileRadiusAt(over, Math.min(1, Math.max(0, point[0] / zone_mm))) - 0.9 * QUILL_R - offAxis(point),
+        off: offAxis(point),
+        angle: angleOf(point),
+      })),
+    );
+  };
+  const roped = (one: Body): Body => ({ ...one, params: { ...one.params, twistWithThread: true } });
+  /** Without the one herl, which has none to go round. */
+  const several = BODIES.filter(({ params }) => params.strands !== 1);
+
+  it.each(BODIES)("$name: the herls go round the body as one, on the same shell, in turns that lie level beside each other and go over to the next at the top", (one) => {
+    const [rope, beside] = [wind(roped(one)), wind(one)];
+    expect({ ...rope, fibers: undefined }).toEqual({ ...beside, fibers: undefined });
+    const { turns } = one.params;
+    const quills = placesOf(one, rope);
+    const steps = Math.ceil(turns) - 1;
+    for (const places of quills) for (const { gone, u, angle } of places) {
+      // All of them at the same place round the body, and each point where the rope is wound that far.
+      expect(nearZero(angle - TAU * gone)).toBeCloseTo(0, 4);
+      expect(u).toBeCloseTo(gone / turns, 6);
+    }
+    // Three evenly round the middle are on the whole at the middle. One alone goes round it, no further than the rest.
+    if (quills.length > 1)
+      quills[0]!.forEach(({ gone }, k) => {
+        const middle = quills.reduce((sum, places) => sum + places[k]!.along / quills.length, 0);
+        const over = Math.abs(gone - Math.round(gone));
+        if (over > 0.21) expect(middle, `${gone} turns`).toBeCloseTo(0.5 + (Math.floor(gone) * (turns - 1)) / steps, 4);
+        else if (Math.round(gone) > 0 && Math.round(gone) < turns && over < 1e-9) expect(middle, `${gone} turns`).toBeCloseTo(0.5 + ((Math.round(gone) - 0.5) * (turns - 1)) / steps, 4);
+      });
+  });
+
+  it.each(several)("$name: they go round each other two and a half times in each turn of the body, evenly apart, 0.32 of the way to the next turn to either side", (one) => {
+    const quills = placesOf(one, wind(roped(one)));
+    const middleAt = (k: number): number => quills.reduce((sum, places) => sum + places[k]!.along / quills.length, 0);
+    quills.forEach((places, j) =>
+      places.forEach(({ gone, along, inward, off }, k) => {
+        const round = TAU * (2.5 * gone + j / quills.length);
+        expect(along - middleAt(k)).toBeCloseTo(0.32 * Math.cos(round), 4);
+        // In as far as it goes round, but never past half way to the axis.
+        if (off > (off + inward + 0.9 * QUILL_R) / 2 + 1e-4) expect(inward).toBeCloseTo(0.35 * QUILL_R * (1 - Math.sin(round)), 5);
+      }),
+    );
+  });
+
+  it.each(BODIES)("$name: no quill is further out than one beside the others, and none past the edge of the body", (one) => {
+    for (const { inward, along } of placesOf(one, wind(roped(one))).flat()) {
+      expect(inward).toBeGreaterThan(-1e-5);
+      expect(along).toBeGreaterThan(-1e-5);
+      expect(along).toBeLessThan(one.params.turns + 1e-5);
+    }
+  });
+
+  it("a herl of a rope has 0.93 of the flue of one that lies beside the others, and no more in all than a step may have", () => {
+    const longOf = ({ fibers: { barbs } }: Herled) => fibersOf(barbs).reduce((sum, points) => sum + lengthOf(points), 0);
+    const perMm = (herled: Herled) => herled.fibers.barbules.fiberCount / longOf(herled);
+    expect(perMm(thorax({ twistWithThread: true })) / perMm(thorax())).toBeCloseTo(0.93, 2);
+    for (const one of BODIES) expect(wind(roped(one)).fibers.barbules.fiberCount).toBeLessThanOrEqual(MAX_BARBULES);
+  });
+
+  it("leaves no bare corner: at every tenth of a turn round a short thorax some quill is within half a turn's width of either edge", () => {
+    const quills = placesOf(BODIES[0]!, thorax({ twistWithThread: true })).flat();
+    for (let tenth = 0; tenth < 10; tenth++) {
+      const here = quills.filter(({ gone }) => Math.abs(gone - tenth / 10 - Math.round(gone - tenth / 10)) < 0.05 + 1e-9).map(({ along }) => along);
+      expect([Math.min(...here) < 0.5, Math.max(...here) > 3.5], `${tenth / 10} of a turn`).toEqual([true, true]);
+    }
+  });
+
+  it("a step that says it is not twisted is one that says nothing", () => {
+    expect(thorax({ twistWithThread: false })).toEqual(thorax());
+  });
+});
+
 describe("H3: the quill", () => {
   it.each(BODIES)("$name: it shows a tenth of its radius over the shell all the way", (body_) => {
     const { fibers, over } = wind(body_);

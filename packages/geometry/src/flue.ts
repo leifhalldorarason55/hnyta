@@ -45,6 +45,25 @@
  *   with the eye, and nothing here does. `depth` is 1 for a quill and at a
  *   barbule's foot, and 0 at its tip.
  *
+ * - H7. Twisted up with a loop of the thread (`twistWithThread`). The herls go
+ *   round as one rope and not side by side, all at one place round the body. Its
+ *   turns lie level beside each other, the first and the last against the body's
+ *   edges, and it goes over to the next as it comes over the top, within
+ *   ROPE_STEPS of a turn: drawn as an even screw it left a bare corner at either
+ *   end, as wide as the way from one turn to the next. Round its middle the herls
+ *   go ROPE_TWISTS times in each turn of the body, evenly spaced, as far to either
+ *   side as ROPE_ASIDE of the way from one turn to the next. That is no whole
+ *   number, so the herls of one turn lie where the next one has gaps. They go
+ *   in and out by ROPE_DEEP of the quill's radius: no quill is further out than
+ *   one wound by itself, and none lies past the body's edge. A herl goes a longer
+ *   way in a rope, and what flue is between the herls does not show, so
+ *   ROPE_FLUE of what they have is made. A point's `u` is how far the rope is
+ *   wound there, and not its own place (H2): the rope is cut across at one place
+ *   where it is wound to. The thread in it is under the flue at any size a fly is
+ *   looked at, so it is not made. The thread that binds the herls goes along the
+ *   whole body then, and most quills lie partly in it: their flue covers it, and
+ *   none of it was seen between them. All of these numbers are guesses.
+ *
  * None of the flue goes into the shell, or into what is beside it. On the body
  * before it the flue lies, and against a bead it bends up.
  *
@@ -60,6 +79,7 @@ import { barbulesOn, goingRound, roomFor, write, writeCombined, type BarbulePlac
 import { childSeed, randomFrom } from "./seed";
 import { clearOfWalls, WALL_MM } from "./surface";
 import { sinCos } from "./trig";
+import { smooth } from "./vec3";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { addScaled, normalize, type Vec3 } from "./vec3";
 
@@ -85,6 +105,26 @@ export const MAX_QUILL_SEGMENTS = 12_000;
 
 /** How deep in the shell a quill's middle lies, as a share of its radius (H3). */
 const QUILL_SUNK = 0.9;
+
+/** How often a rope turns on itself in one turn round the body, how far its herls go to either side of its middle, as a share of the way from one turn to the next, and how far in, as a share of their radius (H7). */
+export const ROPE_TWISTS = 2.5;
+const ROPE_ASIDE = 0.32;
+const ROPE_DEEP = 0.35;
+
+/** Over how much of a turn it goes on from one turn to the next (H7). */
+const ROPE_STEPS = 0.4;
+
+/** How much of a herl's flue is made in a rope (H7). */
+const ROPE_FLUE = 0.93;
+
+/** Where the middle of a rope is after so many of a body's turns, in turns from where the body starts (H7): half a turn in at either end, level all the way round, and over to the next turn as it comes over the top. */
+export function ropeMiddle(gone: number, turns: number): number {
+  const steps = Math.ceil(turns) - 1;
+  const edge = Math.min(0.5, turns / 2);
+  let middle = edge;
+  for (let k = 1; k <= steps; k++) middle += (smooth((gone - k) / ROPE_STEPS + 0.5) * (turns - 2 * edge)) / steps;
+  return middle;
+}
 
 /** Pieces in one turn of a quill. */
 const PIECES_PER_TURN = 32;
@@ -135,6 +175,8 @@ export interface Rope {
   readonly sense: 1 | -1;
   /** The surface the shell leaves. Between the two stations it is the shell's own outline. */
   readonly over: RadiusProfile;
+  /** Whether the herls are twisted up with a loop of thread (H7), and not wound side by side. */
+  readonly twisted?: boolean;
 }
 
 /** One tuft of the flue: five random numbers for all its barbules, and where its middle is along its quill. */
@@ -160,7 +202,7 @@ export const bandOf = ({ turns, strands }: Pick<Rope, "turns" | "strands">, mate
 });
 
 /** The herl wound on a shell. The shell's step is already checked, and so is the material. */
-export function woundHerl({ from, to, turns, strands, sense, over }: Rope, geometry: ArmatureGeometry, material: HerlMaterial, seed: number): FiberBundle {
+export function woundHerl({ from, to, turns, strands, sense, over, twisted = false }: Rope, geometry: ArmatureGeometry, material: HerlMaterial, seed: number): FiberBundle {
   const zone_mm = geometry.tyingZone.length_mm;
   const { count, radius_mm } = bandOf({ turns, strands }, material);
   const pieces = piecesOf(turns);
@@ -168,11 +210,14 @@ export function woundHerl({ from, to, turns, strands, sense, over }: Rope, geome
   for (let j = 0, p = 0; j < count; j++) {
     for (let k = 0; k <= pieces; k++, p++) {
       const share = k / pieces;
-      const station = share === 1 ? to : from + (to - from) * share;
-      const [s, c] = sinCos(TWO_PI * (share * turns + j / count));
+      // H7: how far round the rope's middle this one is, as how far out and how far aside of it.
+      const [up, aside] = twisted ? sinCos(TWO_PI * (ROPE_TWISTS * share * turns + j / count)) : [1, 0];
+      const beside = share === 1 ? to : from + (to - from) * share;
+      const station = twisted ? from + ((to - from) * (ropeMiddle(share * turns, turns) + aside * ROPE_ASIDE)) / turns : beside;
+      const [s, c] = sinCos(TWO_PI * (share * turns + (twisted ? 0 : j / count)));
       const shell_mm = profileRadiusAt(over, station);
       // A quill thicker than what it is wound on lies half way in.
-      const out_mm = Math.max(shell_mm - QUILL_SUNK * radius_mm, shell_mm / 2);
+      const out_mm = Math.max(shell_mm - (QUILL_SUNK + (1 - up) * ROPE_DEEP) * radius_mm, shell_mm / 2);
       barbs.positions[3 * p] = station * zone_mm;
       barbs.positions[3 * p + 1] = out_mm * c;
       barbs.positions[3 * p + 2] = out_mm * s;
@@ -185,7 +230,7 @@ export function woundHerl({ from, to, turns, strands, sense, over }: Rope, geome
   }
 
   const [shortest, longest] = FLUE_FREE;
-  const kind = { perMm: FLUE_PER_MM, length_mm: [shortest * material.flueLength_mm, longest * material.flueLength_mm], radius_mm: FLUE_RADIUS_MM, tip: FLUE_TIP, loose: LOOSE, darker: 0 } as const;
+  const kind = { perMm: twisted ? ROPE_FLUE * FLUE_PER_MM : FLUE_PER_MM, length_mm: [shortest * material.flueLength_mm, longest * material.flueLength_mm], radius_mm: FLUE_RADIUS_MM, tip: FLUE_TIP, loose: LOOSE, darker: 0 } as const;
   const flue: Flue = { over, zone_mm, front_mm: Math.min(from, to) * zone_mm, rear_mm: Math.max(from, to) * zone_mm, seed, tufts: [] };
   return goingRound(sense, { barbs, barbules: barbulesOn(barbs, kind, 0, childSeed(seed, BARBULES), flue, standsInTuft, bentOut) });
 }

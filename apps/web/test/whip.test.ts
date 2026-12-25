@@ -23,10 +23,11 @@ import { scenePatternOf, type ScenePattern } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
 import { makeThread } from "../src/scene/ThreadMesh";
 import { makeWingCase } from "../src/scene/WingCaseMesh";
+import { fromTips } from "../../../packages/geometry/test/fromTips";
 import { bodyParts, type Drawable } from "./bodyParts";
 
 /** The nymph's own steps as far as its whip finish: the head cement on it is another step's, and is refused where these tests leave the whip finish out. */
-const STEPS = nymphJson.steps.filter(({ op }) => op !== "head_cement");
+const STEPS = fromTips(nymphJson).steps.filter(({ op }) => op !== "head_cement");
 
 type Steps = readonly { readonly id: string; readonly op: string; readonly params: object }[];
 /** The nymph with these steps, as the scene draws it. */

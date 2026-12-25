@@ -5,8 +5,10 @@ import armatures from "../../../content/armatures.json";
 import materials from "../../../content/materials.json";
 import ptn from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import frances from "../../../content/patterns/red-frances-tube.json";
+import { fromTips } from "../../../packages/geometry/test/fromTips";
 import { loadContent, type PatternEntry } from "../src/content";
 import type { SceneLayer } from "../src/scene/layers";
+import { wingPoseOf } from "../src/scene/poses";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 
 const PATTERNS = { "red-frances-tube.json": frances, "pheasant-tail-nymph-bh.json": ptn };
@@ -279,9 +281,10 @@ describe("scenePatternOf", () => {
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
     const expected = [
       { drawn: abdomen, step: 5, turns: 9, bound: 10, led: 6 },
-      { drawn: thorax, step: 9, turns: 4, bound: 5, led: 3 },
+      // The thread hangs behind the bead, where the bunch is bound to, and binds the herls from there back to the abdomen. A loop of it is twisted up with them.
+      { drawn: thorax, step: 9, turns: 4, bound: 9, led: 3, twisted: true },
     ];
-    expected.forEach(({ drawn, step, turns, bound, led }) => {
+    expected.forEach(({ drawn, step, turns, bound, led, twisted }) => {
       const built = steps[step]!;
       if (built.status !== "built" || built.kind !== "shell") throw new Error("a body wrap is built, as a shell");
       expect(drawn.step).toBe(step);
@@ -293,8 +296,10 @@ describe("scenePatternOf", () => {
         REACH,
         // The thread that bound the wire hangs right over the point of the hook, and binds the abdomen's fibers from there back to the bend.
         { move: "bind", duration_s: bound / 5, eased: false, turns: bound },
+        ...(twisted ? [{ move: "loop", duration_s: 1.8, eased: false, turns: 0 }] : []),
         { move: "lead", duration_s: led / 5, eased: false, turns: led },
         REST,
+        ...(twisted ? [{ move: "twist", duration_s: 1.4, eased: true, turns: 0 }] : []),
         { move: "take", duration_s: 0.6, eased: true, turns: 0 },
         { move: "grow", duration_s: turns * 0.6, eased: false, turns },
         OVER,
@@ -318,9 +323,15 @@ describe("scenePatternOf", () => {
     expect(abdomen.underAt(0.95 * L)).toBeCloseTo(0.42 + 2 * 0.03, 9);
     expect(abdomen.coreAt(0.95 * L)).toBeCloseTo(0.24 + 3 * 0.03 + 0.0436933367 + 2 * 0.03, 9);
     expect([abdomen.underAt, abdomen.coreAt].map((at) => at(0.6 * L))).toEqual([expect.closeTo(0.48 + 0.03, 9), expect.closeTo(0.24 + 5 * 0.03, 9)]);
-    // The thorax is wound on the base over the lead, over the thread taken ahead, and comes down to that. Further back the turns that tie the rib off are under it too.
-    for (const at of [thorax.underAt, thorax.coreAt]) expect(at(0.3 * L)).toBeCloseTo(0.24 + 0.38 + 2 * 0.03, 6);
-    expect(thorax.underAt(0.4 * L)).toBeGreaterThan(0.24 + 0.38 + 0.15);
+    // In front of the turns that bind its herls the thorax is wound on the base over the lead, on the bunch that is bound over that and on the thread taken ahead, and comes down to what of it goes all round: not to the bunch, 0.08 mm of fibers on top, but to the thread, which comes down there from the turns that bind the herls and is still 0.04 mm out.
+    expect(thorax.underAt(0.24 * L)).toBeCloseTo(0.24 + 0.38 + 0.08 + 3 * 0.03, 6);
+    expect(thorax.coreAt(0.24 * L)).toBeCloseTo(0.24 + 0.38 + 3 * 0.03 + 0.04, 2);
+    expect(thorax.coreAt(0.227 * L)).toBeCloseTo(0.24 + 0.38 + 3 * 0.03, 2);
+    // From 3.08 mm back it is wound on those, as high as they are all the way: on the highest place of the bunch's thread, over the turns that tie the rib off.
+    const held = ofHerl.ties!.hold!.wrap.over;
+    for (const station of [0.28, 0.35, 0.4, 0.49]) expect(thorax.underAt(station * L)).toBeCloseTo(profileRadiusAt(held, station), 9);
+    expect(thorax.underAt(0.28 * L)).toBeCloseTo(1.045, 3);
+    expect(thorax.underAt(0.4 * L)).toBeCloseTo(thorax.underAt(0.28 * L), 9);
     // So are the thorax's herls and their flue.
     expect(thorax.fibers.bundle).toBe(ofHerl.wound);
     expect(thorax.fibers.ramp).toEqual(herl.colorRamp);
@@ -335,8 +346,8 @@ describe("scenePatternOf", () => {
     expect(profileRadiusAt(wound.shell.over, 0.7)).toBeCloseTo(0.541, 3);
     expect(profileRadiusAt(surface, 0.7)).toBeGreaterThan(0.541 + 0.1);
     expect(profileRadiusAt(surface, 0.7)).toBeLessThan(0.541 + 0.15);
-    expect(profileRadiusAt(ofHerl.shell.over, 0.355)).toBeCloseTo(1.17, 3);
-    expect(profileRadiusAt(surface, 0.355)).toBeGreaterThan(1.17 + 0.1);
+    expect(profileRadiusAt(ofHerl.shell.over, 0.355)).toBeCloseTo(1.1675, 4);
+    expect(profileRadiusAt(surface, 0.355)).toBeGreaterThan(1.1675 + 0.1);
   });
 
   it("draws the turns that tie the nymph's bodies off where the runner has them, in the colour of the thread in hand, beside the abdomen's end and on the thorax's, which goes down flat under them", () => {
@@ -357,7 +368,7 @@ describe("scenePatternOf", () => {
       expect(flat).toBeCloseTo((off.flat_mm * built.shell.totalTurns) / Math.abs((built.shell.span.to - built.shell.span.from) * L), 6);
       return { past: off.past, flat };
     });
-    expect(drawn).toEqual([{ past: true, flat: 0 }, { past: false, flat: expect.closeTo(0.391, 3) }]);
+    expect(drawn).toEqual([{ past: true, flat: 0 }, { past: false, flat: expect.closeTo(0.426, 3) }]);
   });
 
   it("draws what the nymph's bodies are wound with as the runner ties it in, coloured as the body is, with the turns that hold it and those that are taken ahead in the colour of the thread in hand, and its free end in any pose", () => {
@@ -443,20 +454,66 @@ describe("scenePatternOf", () => {
     const [tail, bunch, ...others] = layersOf(layers, "tail");
     expect(others).toEqual([]);
     expect(bunch!.step).toBe(8);
-    expect(bunch!.fibers.bundle).toBe(built.tieIn.fibers);
+    // It is bound by its middle, and drawn as its tips and its butts in one.
+    const { fibers, butts } = built.tieIn;
+    if (!butts) throw new Error("the bunch has its butts");
+    const of = (set: "barbs" | "barbules") => [...fibers[set].positions, ...butts.fibers[set].positions];
+    for (const set of ["barbs", "barbules"] as const) expect(Buffer.from(bunch!.fibers.bundle[set].positions.buffer).equals(Buffer.from(Float32Array.from(of(set)).buffer)), set).toBe(true);
     expect(bunch!.fibers.ramp).toEqual(tail!.fibers.ramp);
     expect(bunch!.held_mm).toEqual(built.tieIn.held_mm);
     expect(bunch!.thread.wrap).toBe(built.tieIn.wrap.geometry);
     expect(bunch!.thread.color).toBe(tail!.thread.color);
     expect(timeline.parts[layers.indexOf(bunch!)]!.stretches.map(({ move }) => move)).toEqual(["lay", "reach", "wind", "rest"]);
-    // The wing case folds the bunch. Each body's own step presses its fibers first, where it is tied off. Then the rib lays down those of the abdomen, and the wing case and the whip finish press the herl. The tail stays as it is.
+    // The wing case folds the bunch. Each body's own step presses its fibers first, where it is tied off. Then the rib lays down those of the abdomen, and the wing case presses the herl, which ends behind the turns of the whip finish. The tail stays as it is.
     expect(steps[10]).toMatchObject({ status: "built", kind: "wing_case", folds: 8 });
-    expect([bunch, ...layersOf(layers, "body")].map((layer) => layer!.changedBy)).toEqual([[10], [5, 6], [9, 10, 11]]);
+    expect([bunch, ...layersOf(layers, "body")].map((layer) => layer!.changedBy)).toEqual([[10], [5, 6], [9, 10]]);
     expect(tail!.changedBy).toBeUndefined();
   });
 
-  it("draws the nymph's wing case where the runner has it, in the colours of the bunch it is folded from, and the herl pressed down under it, in every pose", () => {
+  it("draws the nymph's wing case where the runner has it, folded from the butts of its bunch, with the turns that go over it once its ends are cut, and the herl pressed down under it, in every pose", () => {
     const entry = loaded("pheasant-tail-nymph-bh.json");
+    const { layers, timeline, steps } = scenePatternOf(entry, content.materials);
+    const [built, wound] = [steps[10]!, steps[9]!];
+    if (built.status !== "built" || built.kind !== "wing_case" || !built.wingCase.fromButts || wound.status !== "built" || wound.kind !== "shell" || !wound.shell.fibers) throw new Error("the wing case and the thorax are built");
+    const { wingCase } = built;
+    const { secure } = built.wingCase.fromButts;
+    const [bunch, wing, herl] = [layersOf(layers, "tail")[1]!, layersOf(layers, "wing_case")[0]!, layersOf(layers, "body")[1]!];
+    expect([wing.fibers.bundle, wing.spare.bundle]).toEqual([wingCase.fibers, wingCase.spare]);
+    expect([wing.fibers.ramp, wing.spare.ramp]).toEqual([bunch.fibers.ramp, bunch.fibers.ramp]);
+    expect([wing.thread.wrap, wing.secure!.wrap]).toEqual([wingCase.wrap.geometry, secure.geometry]);
+    expect([wing.thread.color, wing.secure!.color]).toEqual([bunch.thread.color, bunch.thread.color]);
+    // The tips are parted first, with the fly turned toward the tier, and it is turned back while the ends are lifted.
+    expect(timeline.parts[layers.indexOf(wing)]!.stretches).toEqual([
+      { move: "part", duration_s: 1, eased: true, turns: 0, turning: { from_deg: 0, to_deg: 40, by: 0.6 } },
+      { move: "fold", duration_s: 1.5, eased: true, turns: 0 },
+      { move: "set", duration_s: 1, eased: true, turns: 0 },
+      OVER,
+      { move: "tie", duration_s: wingCase.wrap.totalTurns * 0.3, eased: false, turns: wingCase.wrap.totalTurns },
+      { move: "lift", duration_s: 0.6, eased: true, turns: 0, turning: { from_deg: 40, to_deg: 0, by: 1 } },
+      { move: "trim", duration_s: 0.6, eased: true, turns: 0 },
+      REACH,
+      { move: "wind", duration_s: secure.totalTurns * 0.3, eased: false, turns: secure.totalTurns },
+      REST,
+    ]);
+    const same = (a: { barbs: { positions: Float32Array }; barbules: { positions: Float32Array } }, b: typeof a) =>
+      ([[a.barbs, b.barbs], [a.barbules, b.barbules]] as const).every(([one, other]) => Buffer.from(one.positions.buffer).equals(Buffer.from(other.positions.buffer)));
+    const start = { part: 0, fold: 0, set: 0, tie: 0, lift: 0, trim: 0, wind: 0 };
+    const early = [{ part: 0.4 }, { part: 1, fold: 0.4 }, { part: 1, fold: 1, set: 0.6 }, { part: 1, fold: 1, set: 1, tie: 0.5 }];
+    const late = [{ lift: 0.7 }, { lift: 1, trim: 0.5 }, { lift: 1, trim: 1, wind: 0.5 }].map((then) => ({ part: 1, fold: 1, set: 1, tie: 1, ...then }));
+    for (const reveal of [...early, ...late].map((then) => ({ ...start, ...then }))) {
+      const pose = { fold: reveal.fold, collar: reveal.tie, sweep: reveal.set, part: reveal.part, lift: reveal.lift, trim: reveal.trim };
+      expect(wingPoseOf(reveal)).toEqual(pose);
+      const [drawn, made] = [wing.at(wingPoseOf(reveal)), wingCaseAt(wingCase, pose)];
+      expect(same(drawn.fibers, made.fibers) && same(drawn.spare, made.spare), JSON.stringify(pose)).toBe(true);
+      const [fold, collar] = herl.presses![1]!.poseOf(reveal);
+      expect(same(herl.presses![1]!.at(fold!, collar!), pressedUnder(wingCase, wound.shell.fibers, pose)), JSON.stringify(pose)).toBe(true);
+    }
+    expect(herl.presses![1]!.at(WING_DONE.fold, WING_DONE.collar)).toBe(built.presses[0]!.fibers);
+  });
+
+  it("draws a wing case that is folded from tips where the runner has it, in the colours of the bunch it is folded from, and the herl pressed down under it, in every pose", () => {
+    const entry = { ...loaded("pheasant-tail-nymph-bh.json") };
+    entry.pattern = fromTips(entry.pattern);
     const { layers, timeline, steps } = scenePatternOf(entry, content.materials);
     const [built, wound] = [steps[10]!, steps[9]!];
     if (built.status !== "built" || built.kind !== "wing_case" || wound.status !== "built" || wound.kind !== "shell") throw new Error("the wing case and the thorax are built");
@@ -467,6 +524,7 @@ describe("scenePatternOf", () => {
     expect([wing.fibers.ramp, wing.spare.ramp]).toEqual([bunch.fibers.ramp, bunch.fibers.ramp]);
     expect(wing.thread.wrap).toBe(built.wingCase.wrap.geometry);
     expect(wing.thread.color).toBe(bunch.thread.color);
+    expect(wing).not.toHaveProperty("secure");
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
     expect(wing.span_mm).toEqual([built.wingCase.span.from * L, built.wingCase.span.to * L]);
     expect(timeline.parts[layers.indexOf(wing)]!.stretches).toEqual([

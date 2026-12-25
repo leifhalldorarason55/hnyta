@@ -11,6 +11,7 @@ import armaturesJson from "../../../content/armatures.json";
 import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
+import { fromTips } from "../../../packages/geometry/test/fromTips";
 import { loadContent } from "../src/content";
 import { ALL_TURNS, coveringTurns, runsOf, TIED_ON_MM, type Span } from "../src/scene/covers";
 import { scenePatternOf } from "../src/scene/sceneArmature";
@@ -180,8 +181,8 @@ describe("the threads of the library's flies", () => {
   });
 
   it("cover what any earlier step tied on, as far as it goes, whatever kind of step that is", () => {
-    // The nymph without its lead and the base for its thorax, with the wing case's bunch tied in in front of its rib's tie-off, on a thread base that is no more than a few turns at the rear and with a tail pinned there alone, and so far tied: then a thread over all of it.
-    const steps = nymphJson.steps.filter(({ op, id }) => op !== "wire_wrap" && id !== "thorax_base").map((step) => step.id === "wingcase_tiein" ? { ...step, params: { ...step.params, station: 0.42 } } : (step.op === "thread_wrap" ? { ...step, params: { ...step.params, from: 0.96, to: 1, pitch_mm: 0.12 } } : step.op === "tail_tie_in" ? { ...step, params: { ...step.params, tagTo: undefined } } : step));
+    // The nymph without its lead and the base for its thorax, with the wing case's bunch tied in at one place, as it once was (fromTips.ts), in front of its rib's tie-off, on a thread base that is no more than a few turns at the rear and with a tail pinned there alone, and so far tied: then a thread over all of it.
+    const steps = fromTips(nymphJson).steps.filter(({ op, id }) => op !== "wire_wrap" && id !== "thorax_base").map((step) => step.id === "wingcase_tiein" ? { ...step, params: { ...step.params, station: 0.42 } } : (step.op === "thread_wrap" ? { ...step, params: { ...step.params, from: 0.96, to: 1, pitch_mm: 0.12 } } : step.op === "tail_tie_in" ? { ...step, params: { ...step.params, tagTo: undefined } } : step));
     const over = { id: "over", op: "thread_wrap", params: { material: "thread_8_0_black", from: 0.12, to: 1 }, text: { en: "Over it all." } };
     /** Where the glass begins after so many steps, as a station. It goes on from there to the rear end. */
     const beginsAfter = (many: number): number => {

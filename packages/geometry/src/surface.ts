@@ -102,15 +102,22 @@ export const isRoundAt = (surface: RadiusProfile, sample: number): boolean => !(
 /**
  * The largest radius of a profile between two stations, the lower one first.
  * The profile runs straight between its samples, so it is largest at one of
- * them or at an end.
+ * them or at an end. At an end only where the sample past it is higher than all
+ * of those: the end itself is read then alone, for this is asked thousands of
+ * times a fly, mostly where the surface is level.
  */
 export function highestBetween(profile: Pick<RadiusProfile, "radii_mm">, from: number, to: number): number {
   if (from === to) return profileRadiusAt(profile, from);
   const { radii_mm } = profile;
   const last = radii_mm.length - 1;
-  const end = Math.min(last, Math.floor(to * last));
-  let highest = Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
-  for (let i = Math.max(0, Math.ceil(from * last)); i <= end; i++) highest = Math.max(highest, radii_mm[i]!);
+  const first = Math.ceil(from * last);
+  const end = Math.floor(to * last);
+  // With no sample between them there are only the two ends. A station that is none is refused there too.
+  if (!(from >= 0 && to <= 1 && first <= end)) return Math.max(profileRadiusAt(profile, from), profileRadiusAt(profile, to));
+  let highest = radii_mm[first]!;
+  for (let i = first + 1; i <= end; i++) highest = Math.max(highest, radii_mm[i]!);
+  if (first > 0 && radii_mm[first - 1]! > highest) highest = Math.max(highest, profileRadiusAt(profile, from));
+  if (end < last && radii_mm[end + 1]! > highest) highest = Math.max(highest, profileRadiusAt(profile, to));
   return highest;
 }
 

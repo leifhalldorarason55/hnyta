@@ -58,6 +58,9 @@ const RISES_DEG = 35;
 /** Where the part that stands out is cut into pieces, as shares of its length: a short one first, so that it is seen to bend where it leaves the turns. */
 const FREE_CUTS: readonly number[] = [0.08, 0.3, 1];
 
+/** The radius of a thread that nothing presses flat, in millimetres: that of a round one with as much in it. */
+export const cordRadius = (width_mm: number, thickness_mm: number): number => Math.sqrt((width_mm * thickness_mm) / Math.PI);
+
 /**
  * The end of the thread that a wrap starts over. `params` are the ones the wrap
  * was built with, `under` the surface before it, and `totalTurns` the wrap's
@@ -66,7 +69,7 @@ const FREE_CUTS: readonly number[] = [0.08, 0.3, 1];
 export function threadStart(params: ThreadWrapParams, geometry: ArmatureGeometry, under: RadiusProfile, materials: MaterialLibrary, { totalTurns }: Pick<ThreadWrapResult, "totalTurns">): ThreadEnd {
   const thread = materialNamed(params.material, materials);
   const [width_mm, thickness_mm] = thread.kind === "thread" ? [thread.flatWidth_mm, thread.thickness_mm] : [0, 0];
-  const radius_mm = Math.sqrt((width_mm * thickness_mm) / Math.PI);
+  const radius_mm = cordRadius(width_mm, thickness_mm);
   const zone_mm = geometry.tyingZone.length_mm;
   const pointing = params.to > params.from ? "rear" : "front";
   // Everything is seen the way the end points, and turned round at the end (clear.ts).

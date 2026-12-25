@@ -26,6 +26,7 @@ import {
   seatSlidSpan,
   seatSpan,
   seatTurns,
+  seatWaist,
   stackSteps,
   threadWrap,
   wireWrap,
@@ -308,6 +309,45 @@ describe("a station something is tied in at, which is not moved", () => {
     expect(heldClear({ from: 0.2, to: 0.3 }, [atRear, atFront])).toContain('the bead "head"');
     expect(heldClear({ from: 0.78, to: 0.81 }, [atRear, atFront])).toContain('the bead "butt"');
     expect(heldClear({ from: 0.22, to: 0.3 }, beads)).toContain('the bead "head"');
+  });
+});
+
+describe("a bunch that is bound by its middle, whose station leaves room behind a bead", () => {
+  const bunch = (station: number) => ({ station, tagTo: 0.6 });
+
+  it("is moved back to that much behind the bead where it leaves less, or is under it, and is left alone from there on", () => {
+    for (const station of [0.21, 0.4, 0.44]) expect(seatWaist(bunch(station), 0.05, [middle])).toEqual({ params: { station: 0.45, tagTo: 0.6 }, seated: [{ field: "station", asked: station, at: 0.45, against: "room", by: "bead" }] });
+    for (const station of [0.45, 0.5, 0.2, 0.1]) {
+      const params = bunch(station);
+      const { params: built, seated } = seatWaist(params, 0.05, [middle, atRear]);
+      expect(built).toBe(params);
+      expect(seated).toEqual([]);
+    }
+  });
+
+  it("behind one bead and too near the next, it goes behind that one too; and what is no number is left for the generator", () => {
+    const next: KeepOut = { by: "next", front: 0.42, rear: 0.5 };
+    expect(seatWaist(bunch(0.3), 0.05, [middle, next])).toEqual({
+      params: { station: 0.55, tagTo: 0.6 },
+      seated: [
+        { field: "station", asked: 0.3, at: 0.45, against: "room", by: "bead" },
+        { field: "station", asked: 0.3, at: 0.55, against: "room", by: "next" },
+      ],
+    });
+    expect(seatWaist(bunch(NaN), 0.05, [middle]).seated).toEqual([]);
+  });
+});
+
+describe("behind the tips that stand in front of a body", () => {
+  const tips: KeepOut = { by: "bunch", front: null, rear: 0.3, tips: true };
+
+  it("a span that would go further ends there, one behind them is left alone, and one all in front of them is refused", () => {
+    expect(seatSpan(span(0.6, 0.1), [tips])).toEqual({ params: span(0.6, 0.3), seated: [{ field: "to", asked: 0.1, at: 0.3, against: "tips", by: "bunch" }] });
+    const behind = span(0.6, 0.31);
+    expect(seatSpan(behind, [tips]).params).toBe(behind);
+    expect(seatSpan(span(0.25, 0.1), [tips]).refused).toBe(
+      'from 0.25 to 0.1 lies under the tips of the bunch "bunch", which keep the tying zone from the front end of the tying zone to station 0.3: nothing is wound in front of them before a wing case is folded, so nothing of this step is left',
+    );
   });
 });
 
@@ -1342,11 +1382,12 @@ describe("a second coil sent at a bead", () => {
     expect(after).toBe(second.bead.over);
   });
 
-  it("a thread after the coil is seated against the bead as before, and lies on the coil", () => {
+  it("a thread after the coil goes on into the bead's hole, and lies on the coil", () => {
     const base = thread(0.08, 0.9);
     const { steps } = stackSteps(accepted(NYMPH_14, [beadStep(LIBRARY_BEAD, 0), wire(0.08, 0.54), base]), hook, materials);
     const outcome = builtThread(steps[2]);
-    expect(outcome.seated).toEqual([{ field: "from", asked: 0.08, at: 55 / 255, against: "bead", by: "bead" }]);
+    // It rested against the bead, at station 55 / 255, until a thread came to cover the wire in there too (hole.test.ts).
+    expect(outcome.seated).toEqual([{ field: "from", asked: 0.08, at: expect.closeTo(0.17865, 5), against: "hole", by: "bead" }]);
     const { positions } = outcome.wrap.geometry;
     let highest = 0;
     for (let i = 0; i < positions.length; i += 3) highest = Math.max(highest, Math.hypot(positions[i + 1]!, positions[i + 2]!));

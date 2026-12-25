@@ -22,10 +22,12 @@ import {
   tailTieIn,
   threadWrap,
   tieIn,
+  waistTieIn,
   whipFinish,
   WING_DONE,
   wingCase,
   wingCaseAt,
+  wingFromButts,
   wireTieIn,
   wireWrap,
   type ArmatureGeometry,
@@ -857,6 +859,21 @@ describe("speed", () => {
     expect(median_ms(() => [wingCaseAt(made, { fold: 0.7, collar: 0, sweep: 0 }), pressedUnder(made, herl.fibers!, { fold: 0.7, collar: 0, sweep: 0 })])).toBeLessThan(10);
   });
 
+  it("binds a bunch by its middle and folds a wing case from its butts, each in well under 50 ms, and makes a frame of any of its moves in a part of a frame", () => {
+    const g = buildArmature(nymph, "14");
+    const under = bareRadiusProfile(g);
+    const bind = () => waistTieIn({ material: LIBRARY_FIBERS, station: 0.3, tagTo: 0.6, pointing: "front", count: 12, length: { ratio: 0.5 }, buttLength: { ratio: 0.56 } }, g, under, 0, materials, TAIL_THREAD);
+    const tied = bind();
+    const herl = herlWrap({ material: LIBRARY_HERL, from: 0.6, to: 0.32, turns: 4, profile: { type: "bulb", rMax_mm: 1 } }, g, tied.over, 0, materials);
+    const fold = () => wingFromButts({ tieIn: "bunch", from: 0.6, to: 0.28, legsFromTips: 6 }, g, herl.over, 0, materials, TAIL_THREAD, tied);
+    const made = fold();
+    expect(median_ms(bind)).toBeLessThan(20);
+    expect(median_ms(fold)).toBeLessThan(25);
+    for (const pose of [{ fold: 0, collar: 0, sweep: 0, part: 0.5 }, { fold: 0.7, collar: 0, sweep: 0 }, { fold: 1, collar: 0, sweep: 0.5 }, { ...WING_DONE, trim: 0.5 }]) {
+      expect(median_ms(() => [wingCaseAt(made, pose), pressedUnder(made, herl.fibers!, pose)])).toBeLessThan(10);
+    }
+  });
+
   it("winds a whip finish in a part of a millisecond or two, and makes a frame of it, with the legs it holds and the herl it presses down, in under 10 ms", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
@@ -898,7 +915,7 @@ describe("speed", () => {
     for (const pose of [{ take: 0.6, wind: 0 }, { take: 1, wind: 0.6 }]) expect(median_ms(() => [ribAt(made, pose), caughtUnder(made, body.fibers!, pose)])).toBeLessThan(10);
   });
 
-  it("the finished nymph's fibers, all of them together, are at most 90,000 triangles as the app draws them, about 80,000; and while the legs are parted, with what is then cut away, about 81,000", () => {
+  it("the finished nymph's fibers, all of them together, are at most 90,000 triangles as the app draws them, about 75,000; and while the butts are cut, with what is then cut away, about 79,000", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const { steps } = stackSteps(pattern, buildArmature(library[pattern.armature.model]!, pattern.armature.size), materials);
     // A piece of a barb is a ridge of four triangles, and one of a barbule a strip of two.
@@ -908,7 +925,7 @@ describe("speed", () => {
     for (const outcome of steps) {
       if (outcome.status !== "built") continue;
       if (outcome.kind === "tail") each.set("tail", triangles(outcome.tail.fibers));
-      if (outcome.kind === "tie_in") each.set("bunch", triangles(outcome.tieIn.fibers));
+      if (outcome.kind === "tie_in") each.set("bunch", triangles(outcome.tieIn.fibers) + triangles(outcome.tieIn.butts!.fibers));
       if (outcome.kind === "shell") each.set(outcome.step.id, triangles(outcome.shell.fibers!));
       // Under the rib the abdomen is drawn from fibers of its own too.
       if (outcome.kind === "rib") expect(outcome.presses.map(({ fibers }) => triangles(fibers))).toEqual([each.get("abdomen")]);
@@ -920,12 +937,14 @@ describe("speed", () => {
     }
     const of = (...names: string[]) => names.reduce((sum, name) => sum + each.get(name)!, 0);
     expect(of("tail", "abdomen", "bunch")).toBeLessThan(of("tail", "abdomen", "thorax", "case and legs"));
-    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeGreaterThan(76_000);
-    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeLessThan(83_000);
+    // It was about 80,000 with a wing case folded from tips. The butts of a bunch have fewer barbules than its tips, and there is one bunch still.
+    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeGreaterThan(74_000);
+    expect(of("tail", "abdomen", "thorax", "case and legs")).toBeLessThan(77_000);
     expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(90_000);
+    expect(of("tail", "abdomen", "thorax", "case and legs", "cut away")).toBeLessThan(81_000);
   });
 
-  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 7,050 of them, the turns that tie its rib off 1,260, its whip finish 1,200 and its head cement 2,160, and the end its thread starts with 236 more until that is trimmed, and the drop of cement 528 until it has sunk in", () => {
+  it("the whole nymph, with everything any step makes drawn at once, is at most 140,000 triangles, its two pieces of copper wire about 7,050 of them, the turns that tie its rib off 1,260, its whip finish 1,200 and its head cement 2,040, and the end its thread starts with 236 more until that is trimmed, and the drop of cement 528 until it has sunk in", () => {
     const pattern = patterns.find(({ id }) => id === "pheasant-tail-nymph-bh")!;
     const g = buildArmature(library[pattern.armature.model]!, pattern.armature.size);
     const triangles = ({ barbs, barbules }: FiberBundle) => 4 * (barbs.pointCount - barbs.fiberCount) + 2 * (barbules.pointCount - barbules.fiberCount);
@@ -940,14 +959,14 @@ describe("speed", () => {
       if (outcome.kind === "wire_tie_in") [all, copper] = [all + outcome.tieIn.wrap.geometry.indices.length / 3, copper + outcome.tieIn.geometry.indices.length / 3];
       if (outcome.kind === "rib") [all, copper] = [all + outcome.off!.wrap.geometry.indices.length / 3, copper + outcome.rib.geometry.indices.length / 3];
       if (outcome.kind === "rib") expect(outcome.off!.wrap.geometry.indices.length / 3).toBe(1260);
-      // The bunch itself is folded into the wing case, which has its fibers. Its turns of thread stay.
+      // The bunch itself is folded into the wing case, which has its fibers, those of its two ends. Its turns of thread stay.
       if (outcome.kind === "tie_in") all += outcome.tieIn.wrap.geometry.indices.length / 3;
-      if (outcome.kind === "wing_case") all += triangles(outcome.wingCase.fibers) + triangles(outcome.wingCase.spare) + outcome.wingCase.wrap.geometry.indices.length / 3;
+      if (outcome.kind === "wing_case") all += triangles(outcome.wingCase.fibers) + triangles(outcome.wingCase.spare) + (outcome.wingCase.wrap.geometry.indices.length + outcome.wingCase.fromButts!.secure.geometry.indices.length) / 3;
       // The legs that go under it and the herl beside it are the wing case's and the thorax's own fibers, in other places.
       if (outcome.kind === "whip") all += outcome.whip.geometry.indices.length / 3;
       if (outcome.kind === "whip") expect(outcome.whip.geometry.indices.length / 3).toBe(1200);
       if (outcome.kind === "cement") all += outcome.cement.indices.length / 3;
-      if (outcome.kind === "cement") expect([outcome.cement.filmIndexCount / 3, outcome.cement.indices.length / 3]).toEqual([2160, 2160 + 528]);
+      if (outcome.kind === "cement") expect([outcome.cement.filmIndexCount / 3, outcome.cement.indices.length / 3]).toEqual([2040, 2040 + 528]);
       if (outcome.kind === "thread" && outcome.start) expect(outcome.start.cord.indices.length / 3).toBe(236);
     }
     expect(copper).toBe(2108 + 4940);

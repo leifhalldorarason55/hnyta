@@ -29,9 +29,10 @@
  *   the body. The turns press those turns down, so they lie on what was under
  *   the body there and not on its outline. They take that much from its length,
  *   so they lie there only where they are at most BODY_SHARE of it. On the
- *   nymph that is the thorax, which ends against the bead: its band is from
- *   2.30 to 2.66 mm, at 0.68 mm from the axis: on the thread that was led ahead
- *   there (hold.ts), and that lies on the base of thread over the lead.
+ *   nymph that is the thorax, which ends against the tips of a bunch that stand
+ *   up in front of it: its band is from 2.60 to 2.96 mm, up to 0.94 mm from the
+ *   axis, on the thread that was led ahead there (hold.ts), and that lies on the
+ *   turns that bind the bunch.
  * - O4. What they hold is one layer of the body's material, pressed to half as
  *   thick as it is: `layer_mm`, a fiber's or a herl's radius. The ends are cut
  *   off flush with the turns, so nothing stands out in front of them.

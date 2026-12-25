@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.3.0",
+  "schemaVersion": "1.4.0",
   "id": "pheasant-tail-nymph-bh",
   "defaultLocale": "en",
   "name": { "en": "Beadhead Pheasant Tail Nymph", "is": "Pheasant Tail með kúluhaus" },
@@ -81,19 +81,27 @@
     {
       "id": "thorax_base",
       "op": "thread_wrap",
-      "params": { "material": "thread_8_0_dark_brown", "from": 0.2, "to": 0.51, "pitch_mm": 0.12, "layers": 1 },
+      "params": { "material": "thread_8_0_dark_brown", "from": 0.1, "to": 0.51, "pitch_mm": 0.12, "layers": 1 },
       "text": {
-        "en": "Wind the thread forward over the lead in 2 open turns, all the way to the bead.\nWind it back in about 29 close turns, each one touching the last, over the lead, the end of the wire and the turns that hold it.\nGo on over the turns that hold the abdomen, and just onto the abdomen's front edge. The lead is covered now, up to the edge of the bead.\nLet the thread hang there. This even layer is the base for the thorax, the thick front part of the body.",
-        "is": "Vefðu tvinnann fram yfir blýið í 2 gisnum vafningum, alveg að kúlunni.\nVefðu hann aftur á bak í um það bil 29 þéttum vafningum, hverjum upp að þeim næsta, yfir blýið, vírendann og vafningana sem halda honum.\nHaltu áfram yfir vafningana sem halda afturbúknum og rétt upp á fremstu brún hans. Nú er blýið hulið, fram að brún kúlunnar.\nLáttu tvinnann hanga þar. Þetta jafna lag er undirlag frambúksins, þykka fremri hluta búksins."
+        "en": "Wind the thread forward over the lead in 2 open turns, all the way to the bead. Let the first turns slip into the wide hole of the bead, as far in as the thread goes.\nWind it back in about 32 close turns, each one touching the last, over the lead, the end of the wire and the turns that hold it.\nGo on over the turns that hold the abdomen, and just onto the abdomen's front edge. The lead is covered now, also in under the edge of the bead.\nLet the thread hang there. This even layer is the base for the thorax, the thick front part of the body.",
+        "is": "Vefðu tvinnann fram yfir blýið í 2 gisnum vafningum, alveg að kúlunni. Láttu fyrstu vafningana renna inn í víða gatið á kúlunni, eins langt og tvinninn kemst.\nVefðu hann aftur á bak í um það bil 32 þéttum vafningum, hverjum upp að þeim næsta, yfir blýið, vírendann og vafningana sem halda honum.\nHaltu áfram yfir vafningana sem halda afturbúknum og rétt upp á fremstu brún hans. Nú er blýið hulið, líka inn undir brún kúlunnar.\nLáttu tvinnann hanga þar. Þetta jafna lag er undirlag frambúksins, þykka fremri hluta búksins."
       }
     },
     {
       "id": "wingcase_tiein",
       "op": "tie_in",
-      "params": { "material": "pt_fibers_natural", "station": 0.52, "count": 12, "pointing": "rear" },
+      "params": {
+        "material": "pt_fibers_natural",
+        "station": 0.221,
+        "tagTo": 0.52,
+        "count": 12,
+        "pointing": "front",
+        "length": { "ratio": 0.58 },
+        "buttLength": { "ratio": 0.56 }
+      },
       "text": {
-        "en": "Cut 12 more pheasant tail fibers. Keep them flat, side by side.\nLay them on top of the shank, with the cut ends on the base you just wound and the tips to the rear, over the abdomen. Behind the base they are about as long as the shank.\nBind them down with 5 tight turns of thread on the rear end of the base, back to the abdomen. Let the thread hang there.\nCut off the ends that stick out in front of the turns.\nLeave the tips standing back. They become the wing case and the legs.",
-        "is": "Klipptu 12 fasanafanir í viðbót og haltu þeim flötum, hlið við hlið.\nLeggðu þær ofan á legginn með afklipptu endana á undirlaginu sem þú varst að vefja og oddana aftur, yfir afturbúkinn. Aftan við undirlagið eiga þær að vera um það bil jafnlangar leggnum.\nFestu þær með 5 föstum vafningum af tvinna á aftari enda undirlagsins, aftur að afturbúknum. Láttu tvinnann hanga þar.\nKlipptu af endana sem standa fram af vafningunum.\nLáttu oddana standa aftur. Þeir verða að vængslíðri og fótum."
+        "en": "Cut 12 more pheasant tail fibers. Even up their tips, and keep the fibers flat, side by side.\nLay them on top of the shank with the tips forward, over the bead. Held flat along the shank, the longest tip should reach about one length of the bead past the eye. The cut ends lie back over the abdomen.\nBind them down on top of the shank with about 22 tight, close turns of thread. Start where the thread hangs, wind forward, and stop just short of the bead: leave room there for two turns of thread. Once they are bound, the tips stand up over the bead.\nLet the thread hang there.\nDo not cut anything off. The tips become the legs. The cut ends become the wing case, the dark shield over the thorax.",
+        "is": "Klipptu 12 fasanafanir í viðbót. Jafnaðu oddana og haltu fönunum flötum, hlið við hlið.\nLeggðu þær ofan á legginn með oddana fram yfir kúluna. Þegar þú heldur þeim flötum meðfram leggnum á lengsti oddurinn að ná um það bil eina kúlulengd fram fyrir augað. Afklipptu endarnir liggja aftur yfir afturbúkinn.\nFestu þær ofan á leggnum með um það bil 22 föstum, þéttum vafningum af tvinna. Byrjaðu þar sem tvinninn hangir, vefðu fram og stansaðu rétt áður en þú kemur að kúlunni: skildu þar eftir pláss fyrir tvo vafninga af tvinna. Þegar þær eru fastar standa oddarnir upp yfir kúlunni.\nLáttu tvinnann hanga þar.\nKlipptu ekkert af. Oddarnir verða að fótum. Afklipptu endarnir verða að vængslíðri, dökku hlífinni yfir frambúknum."
       }
     },
     {
@@ -103,14 +111,15 @@
         "material": "peacock_herl",
         "strands": 3,
         "from": 0.52,
-        "to": 0.1,
+        "to": 0.226,
         "turns": 4,
+        "twistWithThread": true,
         "profile": { "type": "bulb", "rMax_mm": 1.17 },
         "direction": "counter"
       },
       "text": {
-        "en": "Take 3 peacock herls, single strands of a peacock feather. Cut off their thin, brittle tips.\nLay the cut ends against your side of the shank, right in front of the abdomen.\nBind them down with 5 tight turns of thread, winding forward.\nWind the thread forward over the base in 3 open turns, up to the bead. Let it hang there while you wind the herls.\nWind the 3 herls forward together in 4 turns, the other way round: up the far side and toward you over the top. Lay them side by side, up to the bead. This is the thorax, the thick front part of the body.\nTie them off with 3 tight turns of thread, right behind the bead. Let the thread hang there.\nCut off the rest of the herls close to the thread.",
-        "is": "Taktu 3 páfuglsfanir, stakar fanir af páfuglsfjöður. Klipptu grönnu, stökku oddana af þeim.\nLeggðu afklipptu endana að leggnum þín megin, rétt framan við afturbúkinn.\nFestu þá með 5 föstum vafningum af tvinna og vefðu fram á við.\nVefðu tvinnann fram yfir undirlagið í 3 gisnum vafningum, að kúlunni. Láttu hann hanga þar á meðan þú vefur páfuglsfönunum.\nVefðu páfuglsfanirnar 3 saman fram í 4 vafningum, í öfuga átt: upp fjærhliðina og yfir búkinn til þín. Leggðu þær hlið við hlið, alveg að kúlunni. Þetta er frambúkurinn, þykki fremri hluti búksins.\nHnýttu þær niður með 3 föstum vafningum af tvinna, rétt aftan við kúluna. Láttu tvinnann hanga þar.\nKlipptu afganginn af páfuglsfönunum af fast við tvinnann."
+        "en": "Take 3 peacock herls, single strands of a peacock feather. Cut off their thin, brittle tips.\nLay them against your side of the shank with the cut ends forward, close behind the tips that stand over the bead. The rest points back and hangs down.\nBind them down with 9 tight turns of thread, winding back until you meet the abdomen.\nMake a loop of the thread there: pull out a piece, double it back to the shank so that it is a little longer than the herls, and leave the loop hanging beside them. The next turn of thread locks it.\nWind the thread forward over the base in 3 open turns, until it is right behind the tips that stand over the bead. Let it hang there.\nTwist the 3 herls and the loop together into one rope. Twist gently, for herl breaks easily. The thread inside the rope guards it.\nWind the rope forward in 4 turns, the other way round: up the far side and toward you over the top. Fill the space from the abdomen to the tips, but keep the rope behind them. This is the thorax, the thick front part of the body.\nHold the rope back and tie it off with 3 tight turns of thread, right behind the tips. Let the thread hang there.\nPull the rope down and back, and cut it off from below, close to the thread. Take care not to cut the thread.",
+        "is": "Taktu 3 páfuglsfanir, stakar fanir af páfuglsfjöður. Klipptu grönnu, stökku oddana af þeim.\nLeggðu þær að leggnum þín megin með afklipptu endana fram, fast aftan við oddana sem standa yfir kúlunni. Hinn endinn vísar aftur og hangir niður.\nFestu þær með 9 föstum vafningum af tvinna og vefðu aftur á bak þar til þú kemur að afturbúknum.\nGerðu þar lykkju úr tvinnanum: dragðu út spotta, leggðu hann tvöfaldan aftur að leggnum svo að lykkjan verði aðeins lengri en páfuglsfanirnar, og láttu hana hanga við hliðina á þeim. Næsti vafningur af tvinna læsir henni.\nVefðu tvinnann fram yfir undirlagið í 3 gisnum vafningum, þar til hann er rétt aftan við oddana sem standa yfir kúlunni. Láttu hann hanga þar.\nSnúðu páfuglsfönunum 3 og lykkjunni saman í einn streng. Snúðu varlega, því páfuglsfanir slitna auðveldlega. Tvinninn inni í strengnum ver þær.\nVefðu strengnum fram í 4 vafningum, í öfuga átt: upp fjærhliðina og yfir búkinn til þín. Fylltu bilið frá afturbúknum að oddunum, en haltu strengnum aftan við þá. Þetta er frambúkurinn, þykki fremri hluti búksins.\nHaltu strengnum aftur og hnýttu hann niður með 3 föstum vafningum af tvinna, rétt aftan við oddana. Láttu tvinnann hanga þar.\nDragðu strenginn niður og aftur og klipptu hann af neðan frá, fast við tvinnann. Gættu þess að klippa ekki tvinnann."
       }
     },
     {
@@ -118,8 +127,8 @@
       "op": "wing_case",
       "params": { "tieIn": "wingcase_tiein", "from": 0.52, "to": 0.1, "arch": 0.07, "legsFromTips": 6 },
       "text": {
-        "en": "Take the 12 fibers that stand back over the abdomen. Pull them forward over the top of the thorax, flat and tight. They are the wing case.\nTie them down right behind the bead with 2 tight turns of thread. Let the thread hang there. The tips now point forward over the bead.\nPart the tips: 6 to your side and 6 to the far side.\nStroke each group back along its side of the thorax. These are the legs.\nTrim the very tips of the legs.",
-        "is": "Taktu fanirnar 12 sem standa aftur yfir afturbúkinn. Dragðu þær fram yfir frambúkinn ofanverðan, flatar og strekktar. Þær mynda vængslíðrið.\nHnýttu þær niður rétt aftan við kúluna með 2 föstum vafningum af tvinna. Láttu tvinnann hanga þar. Oddarnir vísa nú fram yfir kúluna.\nSkiptu oddunum: 6 þín megin og 6 fjær þér.\nStrjúktu hvorn hóp aftur með sinni hlið frambúksins. Þetta eru fæturnir.\nKlipptu ystu oddana af fótunum."
+        "en": "Part the tips with one firm pinch at their root: 6 to your side and 6 to the far side, straight out from the hook. They are the legs.\nTake the 12 cut ends that lie back over the abdomen. Pull them forward over the top of the thorax and the bead, flat and tight. They are the wing case.\nStroke the legs back along both sides of the thorax, and hold them there.\nWind 2 tight turns of thread right behind the bead. The same turns tie the wing case down and hold the legs back. Let the thread hang there.\nLift the cut ends straight up, and cut them off close to the thread, right behind the bead. Take care not to cut the thread.\nWind 2 more tight turns in the same place, right up against the stubs. Let the thread hang there.",
+        "is": "Skiptu oddunum með einu föstu klipi við rótina: 6 þín megin og 6 fjær þér, beint út frá önglinum. Þetta eru fæturnir.\nTaktu afklipptu endana 12 sem liggja aftur yfir afturbúkinn. Dragðu þá fram yfir frambúkinn ofanverðan og kúluna, flata og strekkta. Þeir mynda vængslíðrið.\nStrjúktu fæturna aftur með báðum hliðum frambúksins og haltu þeim þar.\nVefðu 2 fasta vafninga af tvinna rétt aftan við kúluna. Sömu vafningar hnýta vængslíðrið niður og halda fótunum aftur. Láttu tvinnann hanga þar.\nLyftu afklipptu endunum beint upp og klipptu þá af fast við tvinnann, rétt aftan við kúluna. Gættu þess að klippa ekki tvinnann.\nVefðu 2 fasta vafninga í viðbót á sama stað, alveg upp að stubbunum. Láttu tvinnann hanga þar."
       }
     },
     {
@@ -127,8 +136,8 @@
       "op": "whip_finish",
       "params": { "station": 0.08, "turns": 4 },
       "text": {
-        "en": "Hold the legs back along the sides of the thorax.\nThe whip finish comes now. It is the knot that ends the thread: turns wound over the thread's own end, made with a whip finish tool or with your fingers.\nMake 4 such turns right behind the bead: the first one against the bead and each next one behind it, over the roots of the legs. That locks the legs.\nPull the thread until the knot closes tight.\nCut the thread off close to the knot.",
-        "is": "Haltu fótunum aftur með hliðum frambúksins.\nNú kemur endahnúturinn. Hann er hnúturinn sem festir tvinnann í lokin: vafningar yfir enda tvinnans sjálfs, gerðir með hnútajárni eða fingrunum.\nGerðu 4 slíka vafninga rétt aftan við kúluna: þann fyrsta upp að kúlunni og hvern næsta aftan við hann, yfir rætur fótanna. Það læsir fótunum.\nTogaðu í tvinnann þar til hnúturinn herðist.\nKlipptu tvinnann af fast við hnútinn."
+        "en": "Hold the legs back along the sides of the thorax.\nThe whip finish comes now. It is the knot that ends the thread: turns wound over the thread's own end, made with a whip finish tool or with your fingers.\nMake 4 such turns right behind the bead: the first one against the bead and each next one behind it, over the stubs of the wing case and the turns that hold the legs. Only the roots of the legs go under the thread.\nPull the thread until the knot closes tight.\nCut the thread off close to the knot.",
+        "is": "Haltu fótunum aftur með hliðum frambúksins.\nNú kemur endahnúturinn. Hann er hnúturinn sem festir tvinnann í lokin: vafningar yfir enda tvinnans sjálfs, gerðir með hnútajárni eða fingrunum.\nGerðu 4 slíka vafninga rétt aftan við kúluna: þann fyrsta upp að kúlunni og hvern næsta aftan við hann, yfir stubbana af vængslíðrinu og vafningana sem halda fótunum. Aðeins rætur fótanna fara undir tvinnann.\nTogaðu í tvinnann þar til hnúturinn herðist.\nKlipptu tvinnann af fast við hnútinn."
       }
     },
     {

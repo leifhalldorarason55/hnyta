@@ -129,8 +129,10 @@ describe("what X-ray sees through", () => {
           const [bound, off] = [its !== undefined && each === its.bound, its !== undefined && (each === its.tiedOff || each.parent === its.tiedOff)];
           // A rib's wire is solid all along, its end under the turns that tie it off and its free end too. Those turns, which hang under it with their faces, are seen through.
           const ties = layer.kind === "rib" && k > 0;
+          // The turns that go over a wing case's own once its ends are cut are glass like those.
+          const secures = layer.kind === "wing_case" && layer.secure !== undefined && k === 6;
           const rule = bound ? threadAs((layer as SceneBody).ties!.hold!.thread) : ties ? threadAs(layer.thread!) : ruleFor(layer);
-          expect(drawnAs(each), said).toBe((its ? each === its.shell || bound || off : k === 0 || closes || ties) ? rule : "solid");
+          expect(drawnAs(each), said).toBe((its ? each === its.shell || bound || off : k === 0 || closes || ties || secures) ? rule : "solid");
         });
         expect(xray.xrayOnly, layer.kind).toHaveLength(layer.kind === "thread" && layer.start ? 1 : 0);
       });
@@ -168,8 +170,9 @@ describe("what X-ray sees through", () => {
     const { layers, drawn, timeline } = open(nymph);
     const bodies = layers.flatMap((layer, i) => (layer.kind === "body" ? [{ layer, part: timeline.parts[i]!, drawn: drawn[i]! }] : []));
     expect(bodies).toHaveLength(2);
-    for (const { layer, part, drawn: made } of bodies) {
-      const { shell, wound, bound, tiedOff, held, free } = bodyParts(made, layer);
+    for (const [n, { layer, part, drawn: made }] of bodies.entries()) {
+      const { shell, wound, bound, tiedOff, held, free, loop } = bodyParts(made, layer);
+      expect(loop === undefined).toBe(n === 0);
       const faces = tiedOff!.children[0] as Mesh;
       // The thread that ties it in is under the body, and the one that ties it off over it: the film of each is drawn after what it covers.
       expect(made.xray.glass.map((each) => each.mesh)).toEqual([bound, shell, tiedOff, faces]);
@@ -179,7 +182,8 @@ describe("what X-ray sees through", () => {
         const from_s = part.start_s + part.stretches.slice(0, i).reduce((sum, before) => sum + before.duration_s, 0);
         return [0.5, 1].map((share) => ({ move, share, time_s: from_s + share * duration_s }));
       });
-      expect(moments).toHaveLength(20);
+      // The thorax has two moves more: a loop of thread is made beside its herls, and twisted up with them.
+      expect(moments).toHaveLength([20, 24][n]!);
       for (const { move, share, time_s } of moments) {
         const said = `${move}, ${share}`;
         const at = part.stretches.findIndex((stretch) => stretch.move === move);
@@ -193,6 +197,8 @@ describe("what X-ray sees through", () => {
         setXray(drawn, true);
         const [as, film] = [all.map(drawnAs), (is: boolean) => (is ? "glass" : "hidden")];
         expect(as, said).toEqual([film(on), film(grown), "hidden", "hidden", film(tying), film(closed), "solid", "solid", seen(!trimmed), seen(!trimmed)]);
+        // The loop of a rope is there from when it is drawn out until it is cut with the herls, and X-ray leaves it as it is.
+        if (loop) expect([loop.map(({ visible }) => visible), loop.map(drawnAs)], said).toEqual([Array(2).fill(since("loop") && !trimmed), Array(2).fill(seen(since("loop") && !trimmed))]);
         // Shown again while X-ray is on, as for every frame, nothing of it comes back.
         showLayers(drawn, revealAt(timeline, time_s / timeline.total_s));
         expect(all.map(drawnAs), said).toEqual(as);
