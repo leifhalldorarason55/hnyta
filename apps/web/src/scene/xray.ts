@@ -5,8 +5,10 @@
  * the rib, the fibers of the tail and the wing case, the armature and the turns
  * that lie on it bare stay solid. So the end of the rib's wire is seen under the
  * turns that hold it. A body's own fibers are left out: hundreds of
- * films over each other would be a fog. What it is wound with is solid where the
- * thread holds it under the body, and so is its free end while it has one.
+ * films over each other would be a fog. The side at the front of the turns that
+ * tie a wing case down is left out too: it keeps one from looking in under them.
+ * What a body is wound with is solid where the thread holds it under the body,
+ * and so is its free end while it has one.
  *
  * Each maker says what that comes to for its layer (drawn.ts, XrayParts), and
  * covers.ts which turns of a thread go over something. It is the same at every

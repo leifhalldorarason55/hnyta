@@ -1218,13 +1218,13 @@ const endFingerprint = ({ cord, radius_mm, heldPieces, leaves_mm }: ThreadEnd): 
     .digest("hex")
     .slice(0, 16);
 
-/** Each library whip_finish, as the step runner builds it: the thread, and then the fibers of the wing case it holds and of each body it presses, when it is done and with 1.4 of its turns on. The nymph's thorax ends behind its turns now, so it presses none. Recorded when the whip finish came, and again when the bodies came to be tied off: its turns are where they were, but the surface under them is not. And again when they came to be tied in, for the same reason: the foot of its first turn, inside the bead, goes down no further than the thread led there. */
+/** Each library whip_finish, as the step runner builds it: the thread, and then the fibers of the wing case it holds and of each body it presses, when it is done, with 0.4 of a turn on and with 1.4. The nymph's thorax ends behind its turns now, so it presses none. Recorded when the whip finish came, and again when the bodies came to be tied off: its turns are where they were, but the surface under them is not. And again when they came to be tied in, for the same reason: the foot of its first turn, inside the bead, goes down no further than the thread led there. And again when its turns came to go toward the eye: the moment at 0.4 of a turn came with that, for the first turn at the rear takes the legs down now. The finished turns' outer face is 0.019 mm from where it was at the most and 0.006 on average, the nymph's surface is 0.0035 mm higher in front of the band and else as it was, no leg has moved, and of their barbules one point has, by 0.020 mm: it is right at the end of what the turns press behind them, and that fades out now. */
 const STACKED_WHIPS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh whip": ["450031de49c107a8", "034aba2577756113", "3852c1d83936473e"],
-  "red-frances-tube head": ["dc97c02144381cca"],
+  "pheasant-tail-nymph-bh whip": ["928393fb1ba14e74", "39c1c880753ec454", "7432ab7d171487b0", "799a83a99ac35082"],
+  "red-frances-tube head": ["aecd80a92af4fa29"],
 };
 
-/** Made-up ones on a bare armature, for what the library's do not have: one turn, many turns at the front end, a round tube, the default count. */
+/** Made-up ones on a bare armature, for what the library's do not have: one turn, many turns at the front end, a round tube, the default count. Those of more than one turn were recorded again when the turns came to go toward the eye. One turn goes round in place, and is what it was. */
 const MADE_WHIPS: readonly { name: string; armature: Armature; size: string; params: WhipFinishParams; legs_mm?: number }[] = [
   { name: "one turn at station 0.5 of the size 14 hook", armature: nymph, size: "14", params: { station: 0.5, turns: 1 } },
   { name: "12 turns at the front end of the 10 mm hex tube, over legs", armature: hexTube, size: "10mm", params: { station: 0, turns: 12 }, legs_mm: 0.08 },
@@ -1232,8 +1232,8 @@ const MADE_WHIPS: readonly { name: string; armature: Armature; size: string; par
 ];
 const MADE_WHIP_PRINTS: Record<string, string> = {
   "one turn at station 0.5 of the size 14 hook": "b03ce7e0b14e12b1",
-  "12 turns at the front end of the 10 mm hex tube, over legs": "39d1b56a9407a2ab",
-  "the turns a step gets that gives none, at the rear end of the 25 mm round tube": "89d71ba8dabeda56",
+  "12 turns at the front end of the 10 mm hex tube, over legs": "47bef4b9ab3065d6",
+  "the turns a step gets that gives none, at the rear end of the 25 mm round tube": "3a0cb4839ba723d4",
 };
 
 /** The loose end of the first thread of each library pattern, and of the made-up one's. Recorded when it came. */
@@ -1243,14 +1243,14 @@ const THREAD_ENDS: Record<string, string> = {
   "bead-then-thread base": "efa68c734982113e",
 };
 
-/** The turns, the legs under them and the herl beside them, done and with 1.4 turns on, of the whip finish at this place among the steps. */
+/** The turns, the legs under them and the herl beside them, done, with 0.4 of a turn on and with 1.4, of the whip finish at this place among the steps. */
 function whipPrints(steps: readonly StepOutcome[], at: number): readonly string[] {
   const outcome = steps[at]!;
   if (outcome.status !== "built" || outcome.kind !== "whip") throw new Error("it should be a whip finish that is built");
   const { whip, holds, presses } = outcome;
   const folded = holds === undefined ? undefined : steps[holds];
-  const held = [whip.turns, 1.4].flatMap((wound) => (folded?.status === "built" && folded.kind === "wing_case" ? [fiberFingerprint(wingCaseAt(folded.wingCase, WING_DONE, { by: whip, wound }).fibers)] : []));
-  const pressed = presses.flatMap(({ step: of, fibers }) => [fibers, pressedByTurns(whip, fibersNow(steps.slice(0, at), of)!, 1.4)].map(fiberFingerprint));
+  const held = [whip.turns, 0.4, 1.4].flatMap((wound) => (folded?.status === "built" && folded.kind === "wing_case" ? [fiberFingerprint(wingCaseAt(folded.wingCase, WING_DONE, { by: whip, wound }).fibers)] : []));
+  const pressed = presses.flatMap(({ step: of, fibers }) => [fibers, ...[0.4, 1.4].map((wound) => pressedByTurns(whip, fibersNow(steps.slice(0, at), of)!, wound))].map(fiberFingerprint));
   return [whipFingerprint(whip), ...held, ...pressed];
 }
 
@@ -1283,7 +1283,7 @@ describe("recorded whip finishes, and the end the thread starts with", () => {
     expect(Object.keys(THREAD_ENDS).sort()).toEqual(firstThreads.map(({ name }) => name).sort());
     const prints = [STACKED_WHIPS, MADE_WHIP_PRINTS, THREAD_ENDS].flatMap((recorded) => Object.values(recorded).flat());
     expect(new Set(prints).size).toBe(prints.length);
-    expect(prints).toHaveLength(3 + 1 + 3 + 3);
+    expect(prints).toHaveLength(4 + 1 + 3 + 3);
   });
 
   it("notices one number that has changed, in the turns and in the loose end", () => {
@@ -1320,10 +1320,10 @@ function cementFingerprints(result: CementResult): string[] {
   ];
 }
 
-/** Each library head_cement as the step runner builds it, and one on three turns on the flats of a hex tube: the finished film, the drop half way to the thread, and the film 0.4 of the way on. Recorded when they came. */
+/** Each library head_cement as the step runner builds it, and one on three turns on the flats of a hex tube: the finished film, the drop half way to the thread, and the film 0.4 of the way on. Recorded when they came, and again when the turns under them came to go toward the eye: no point of the nymph's film is more than 0.017 mm from where it was. */
 const CEMENTS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh cement": ["0d0eda495d02b4b9", "4b19080a00523471", "f4116329feefd353"],
-  "three turns on a hex tube": ["3250da099242ae32", "033add2377c40417", "feeda48591062f90"],
+  "pheasant-tail-nymph-bh cement": ["b2ddb6a70610c609", "43dcd6641226b666", "3e5b39fb56708ece"],
+  "three turns on a hex tube": ["e198d8c35a39df49", "af733d04a67ed81e", "9c36689f4c0fadf8"],
 };
 
 describe("recorded head cements", () => {
@@ -1377,9 +1377,10 @@ function handFingerprints({ pieces, laid, ...rest }: ThreadInHand): readonly str
     print(JSON.stringify(poses)),
   ];
 }
+/** Recorded when it came, and again when the turns of a whip finish came to go toward the eye: the thread goes to the rear edge of the band and is cut at its front, 0.36 mm further forward than before on the nymph and 0.48 on the Red Frances. */
 const HANDS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh": ["27e1996585e8e474", "af71f1ebe2fa6941", "46d9e2433cb184de"],
-  "red-frances-tube": ["3b17da45fbf3db3d", "a4a3ff0310173c85", "0b3fc435733c428f"],
+  "pheasant-tail-nymph-bh": ["082780c85bb73fc6", "47250e5410ace07f", "30ae24e0786bd771"],
+  "red-frances-tube": ["392ad2619bf0de19", "d92558f7d3177f5a", "c776f44755f28e79"],
 };
 /** The nymph's long ways: the turn that takes the thread out of the way of its rib, those to the bead, where the base for its thorax starts, and those from the bead back to where that is tied in. */
 const WAYS = { rib: "72febf4d5e571176", thorax_base: "1e5fa839762c6454" };
@@ -1420,7 +1421,11 @@ describe("recorded threads in hand", () => {
  * the butts of its third bunch (fromTips.ts), as it was recorded in the tables
  * above while it was the library's: the bunch, the thorax with its herl, its
  * tie-off and its tie-in, the wing case, the whip finish, the head cement and the
- * thread in hand. A pattern that has such steps gets the same fly as ever.
+ * thread in hand. A pattern that has such steps gets the same fly as ever. Its
+ * whip finish, its cement and its thread were recorded again when the turns of a
+ * whip finish came to go toward the eye. Finished, no point of the case or the
+ * legs has moved, 3 points of the herl have, by 0.013 mm at the most, and the
+ * turns and the film are as near to where they were as the library's nymph's.
  */
 const FROM_TIPS = {
   bunch: ["80f68788d3f4ec7e", "ae8b35459a59f31a"],
@@ -1428,9 +1433,9 @@ const FROM_TIPS = {
   tieOff: ["8c382a9d6a62f9d8", "e47ab18a4da3ae18", "828c3085978b5cfe"],
   tieIn: ["c4ed0dc5afa60534", "79692228adea05dc", "fc2ae4f4119f91ba", "df71226478458a16", "d07b2536828a964e", "ca8e27085b5c5c07", "d05ac2119585149e", "4665db486cf9627b", "9cf5a2a439814c00"],
   wingcase: ["2990268173f3f540", "fd7f6a880c8e8504"],
-  whip: ["c9bf1b9009cd96c9", "b54a2a0a3f74db48", "285baf7e8602e140", "398e866b45c4ec0f", "14dfd010cb476067"],
-  cement: ["8aa80519806d7096", "e7f08833be895791", "352374087fb472b1"],
-  hand: ["908b7ff66b1869ee", "65e9e9d38d61cdea", "42408c3d3d185a0a"],
+  whip: ["8fe4af1a1ea66716", "b54a2a0a3f74db48", "51f5c2fbe2371ba6", "df2cb143b3da5b65", "1dadfd753a6d95c7", "343fafa515456dd8", "1dadfd753a6d95c7"],
+  cement: ["b8bac9aa03822686", "9a08a796e11680f1", "654d741e9fba3ae7"],
+  hand: ["c72540d08eb73fb5", "2d73cb896856c375", "38373f9e1003b93f"],
 };
 
 describe("recorded second half of a nymph whose wing case is folded from tips", () => {
@@ -1460,10 +1465,10 @@ describe("recorded second half of a nymph whose wing case is folded from tips", 
   });
 });
 
-/** Where each end of a library fly is cut, and how the scissors lie there, in the order of its steps, with the thread itself last. */
+/** Where each end of a library fly is cut, and how the scissors lie there, in the order of its steps, with the thread itself last. That was recorded again when the turns of a whip finish came to go toward the eye: it is cut where the last of them is, beside the bead. */
 const CUTS: Record<string, readonly string[]> = {
-  "pheasant-tail-nymph-bh": ["ab673361ad35d4ed", "35643d75578c0fe4", "d59314c0840e58af", "c04c1fb5b1707c41", "f0778d432fdd730e", "875d29fb3e75b3c1"],
-  "red-frances-tube": ["3c31c9b4f0409431", "7c50a97bb8744238"],
+  "pheasant-tail-nymph-bh": ["ab673361ad35d4ed", "35643d75578c0fe4", "d59314c0840e58af", "c04c1fb5b1707c41", "f0778d432fdd730e", "bccbb2e699db9d5d"],
+  "red-frances-tube": ["3c31c9b4f0409431", "4bfe30d4c0751e94"],
 };
 
 describe("recorded cuts", () => {

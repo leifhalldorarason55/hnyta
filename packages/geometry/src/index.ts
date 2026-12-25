@@ -101,7 +101,7 @@ export {
   type ShellGeometry,
   type ShellResult,
 } from "./shell";
-export { fibersNow, restack, stackSteps, type BodyTies, type KeptBuild, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
+export { fibersNow, floorOf, restack, stackSteps, type BodyTies, type KeptBuild, type PressedFibers, type SteppedPattern, type StepOutcome } from "./stack";
 export {
   DEFAULT_SPLAY_DEG,
   LENGTH_VARIES,
@@ -119,7 +119,7 @@ export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";
 export { alongAt, EVEN_PACE, goneAt, type BandPace } from "./pace";
 export { FLATTENS, MAX_BAND_FIBERS, MAX_BAND_SEGMENTS, MAX_OVER_SHELL_MM, MIN_BAND_FIBERS } from "./winding";
-export { DEFAULT_WHIP_TURNS, pressedByTurns, RISES_BESIDE, WHIP_SECTION, whipFinish, whipPlace, type Band, type WhipFinishParams, type WhipFinishResult } from "./whip";
+export { DEFAULT_WHIP_TURNS, pressedByTurns, RISES_BESIDE, WHIP_SECTION, whipFinish, whipPlace, type Band, type Toward, type WhipFinishParams, type WhipFinishResult } from "./whip";
 export {
   COLLAR_TURNS,
   DEFAULT_ARCH,

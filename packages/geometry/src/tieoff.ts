@@ -9,7 +9,8 @@
  *
  * WHAT IT MAKES
  * The turns are a whip finish's, one touching the next and level all the way
- * round (whip.ts, K3 to K6): the same thread, drawn as tight. This file says
+ * round (whip.ts, K3 to K6): the same thread, drawn as tight. They go the other
+ * way along the armature, from their front edge back. This file says
  * where they lie and on what, and what the surface is after them. What they
  * press down of the body's fibers is pressedByTurns' to say.
  *
@@ -45,7 +46,8 @@
  *   climbs it (whip.ts, K5). The body's outline is kept over the notch, though
  *   the turns lie lower: fibers folded over the body follow the surface, and
  *   on the turns' own they would dive into the notch and part from their
- *   barbules.
+ *   barbules. The walls of a thread that is wound over it later do go in to the
+ *   turns (inNotches).
  * - O6. A rib's turns: where. As many as a body's (O1), touching, and level all
  *   round but over the wire. They lie past the rib's end as O2 has it, and past
  *   the turns that tie a body off there, beside it or in a notch, or another rib:
@@ -184,9 +186,10 @@ export function tieOffAt(
   if (!past && !(wide <= BODY_SHARE * Math.abs(to - from) + SAME)) return undefined;
   const place = past ? beside : toFront ? { from: to, to: to + wide } : { from: to - wide, to };
 
+  const lies = past ? body : notched({ over: body, under }, place.from, place.to);
   let wrap: WhipFinishResult;
   try {
-    wrap = whipFinish({ station: to, turns: TIE_OFF_TURNS }, geometry, past ? body : notched({ over: body, under }, place.from, place.to), 0, materials, thread, place, layer_mm);
+    wrap = whipFinish({ station: to, turns: TIE_OFF_TURNS }, geometry, lies, 0, materials, thread, place, layer_mm, lies, 1, "rear");
   } catch {
     return undefined;
   }
@@ -196,6 +199,22 @@ export function tieOffAt(
   const radii_mm = body.radii_mm.map((radius_mm, i) => (inside(i) ? Math.max(radius_mm, wrap.over.radii_mm[i]!) : radius_mm));
   const cornerRadii_mm = body.cornerRadii_mm.map((corner_mm, i) => (inside(i) ? radii_mm[i]! : corner_mm));
   return { wrap, past, flat_mm: wide * zone_mm, over: { radii_mm, cornerRadii_mm } };
+}
+
+/**
+ * What turns that are wound over some bodies find there, for the walls at their
+ * edges to go in to (whip.ts, K5): `on`, but where a body is tied off in a notch
+ * and nothing has been tied over that since, the top of the turns in it and not
+ * the outline that is kept over them (O5). A wall that ended on that would stand
+ * clear of them, and one would see in under it.
+ */
+export function inNotches(on: RadiusProfile, ties: readonly TieOff[]): RadiusProfile {
+  const lower = ties.filter(({ past }) => !past);
+  if (lower.length === 0) return on;
+  const last = on.radii_mm.length - 1;
+  const lies = on.radii_mm.map((radius_mm, i) => lower.findIndex(({ wrap, over }) => i >= sampleAtOrBefore(wrap.span.from, last) && i <= sampleAtOrAfter(wrap.span.to, last) && over.radii_mm[i] === radius_mm && wrap.over.radii_mm[i]! < radius_mm));
+  const pick = (of: "radii_mm" | "cornerRadii_mm"): Float64Array => on[of].map((value, i) => lower[lies[i]!]?.wrap.over[of][i] ?? value);
+  return { radii_mm: pick("radii_mm"), cornerRadii_mm: pick("cornerRadii_mm") };
 }
 
 /** The tie-off of a rib. */
@@ -245,7 +264,7 @@ export function ribBandAt(
   if (lies_mm > ends_mm + stands_mm + SAME || ends_mm - lies_mm > FALLS * middle_mm) return undefined;
   for (let i = sampleAtOrBefore(place.from, last); i <= sampleAtOrAfter(place.to, last); i++) if (!isRoundAt(under, i)) return undefined;
   try {
-    return whipFinish({ station: rib.to, turns: TIE_OFF_TURNS }, geometry, under, 0, materials, thread, place, 0, FINER);
+    return whipFinish({ station: rib.to, turns: TIE_OFF_TURNS }, geometry, under, 0, materials, thread, place, 0, under, FINER, "rear");
   } catch {
     return undefined;
   }

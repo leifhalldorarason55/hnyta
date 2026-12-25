@@ -22,7 +22,7 @@ import { scenePatternOf } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
 import { makeTail, trimmedWideAt } from "../src/scene/TailMesh";
 import { makeWingCase } from "../src/scene/WingCaseMesh";
-import { bodyParts, type Drawable } from "./bodyParts";
+import { bodyParts, wingParts, type Drawable } from "./bodyParts";
 
 const [entry] = loadContent(armaturesJson, materialsJson, { "nymph.json": nymphJson }).patterns;
 if (!entry?.ok) throw new Error("the nymph loads");
@@ -36,7 +36,6 @@ const MOVES = ["part", "fold", "set", "tie", "lift", "trim", "wind"] as const;
 const inMove = (move: (typeof MOVES)[number], share: number): Reveal => Object.fromEntries(MOVES.map((each, i) => [each, i < MOVES.indexOf(move) ? 1 : each === move ? share : 0]));
 const DONE = inMove("wind", 1);
 
-const childrenOf = ({ mesh }: Pick<Drawn, "mesh">) => mesh.children as Drawable[];
 const meshesOf = ({ mesh }: Pick<Drawn, "mesh">): Drawable[] => {
   const all: Drawable[] = [];
   mesh.traverse((each) => each instanceof Mesh && all.push(each as Drawable));
@@ -49,7 +48,7 @@ const isDrawn = (mesh: Object3D): boolean => mesh.visible && (mesh.parent === nu
 
 describe("a wing case folded from butts, made ready to draw", () => {
   const drawn = makeWingCase(wing);
-  const [solid, faint, endsSolid, endsFaint, sheet, secure] = childrenOf(drawn) as [Drawable, Drawable, Drawable, Drawable, Drawable, Drawable];
+  const [solid, faint, endsSolid, endsFaint, sheet, secure] = wingParts(drawn) as [Drawable, Drawable, Drawable, Drawable, Drawable, Drawable];
 
   it("has its fibers and the ends that are cut off where the geometry package says, in the middle of each of its moves and back again", () => {
     const poses: readonly (readonly [Reveal, Required<WingPose>])[] = [
@@ -123,11 +122,12 @@ describe("a wing case folded from butts, made ready to draw", () => {
   it("frees both threads, its fibers and its ends", () => {
     const made = makeWingCase(wing);
     const all = meshesOf(made);
-    expect([all.length, childrenOf(made).indexOf(sheet), childrenOf(made).length]).toEqual([7, -1, 6]);
+    expect([all.length, wingParts(made).indexOf(sheet), wingParts(made).length]).toEqual([9, -1, 6]);
     let freed = 0;
     for (const { geometry, material } of all) for (const part of [geometry, material]) part.addEventListener("dispose", () => freed++);
     made.dispose();
-    expect(freed).toBe(14);
+    // Both threads have a side at their front, in their own material.
+    expect(freed).toBe(18);
   });
 });
 
@@ -151,7 +151,7 @@ describe("the bunch that is bound by its middle", () => {
     const drawn = makeTail(bunch);
     const seen = (later?: Reveal) => {
       drawn.show({ lay: 1, wind: 1 }, ...(later ? [later] : []));
-      return [drawn.mesh.visible, ...childrenOf(drawn).map(({ visible }) => visible)];
+      return [drawn.mesh.visible, ...(drawn.mesh.children as Drawable[]).map(({ visible }) => visible)];
     };
     expect([seen(), seen(inMove("part", 0))]).toEqual(Array(2).fill([true, true, true]));
     for (const later of [inMove("part", 1e-9), inMove("fold", 0.5), DONE]) expect(seen(later)).toEqual([true, false, false]);
@@ -169,7 +169,7 @@ describe("the nymph as it is played", () => {
     const [from, over] = [partOf(8).start_s, partOf(10).start_s];
     for (const time_s of [from, from + 1e-6, over, over + 1e-6, ...Array.from({ length: 121 }, (_, i) => from - 1 + ((timeline.total_s - from + 1) * i) / 120)]) {
       show(time_s);
-      expect([childrenOf(tiedIn).some(isDrawn), childrenOf(folded).some(isDrawn)], `${time_s} s`).toEqual([time_s > from + 1e-9 && time_s <= over + 1e-9, time_s > over + 1e-9]);
+      expect([(tiedIn.mesh.children as Drawable[]).some(isDrawn), wingParts(folded).some(isDrawn)], `${time_s} s`).toEqual([time_s > from + 1e-9 && time_s <= over + 1e-9, time_s > over + 1e-9]);
     }
   });
 
@@ -193,7 +193,7 @@ describe("the nymph as it is played", () => {
         const { wound, held, free, stub } = bodyParts({ mesh }, layer);
         return [wound, held!, free!, stub!].map(([solid]) => solid);
       }
-      if (layer.kind === "wing_case") return [0, 2].map((k) => mesh.children[k] as Drawable);
+      if (layer.kind === "wing_case") return [0, 2].map((k) => wingParts({ mesh })[k]!);
       return layer.kind === "tail" ? (mesh.children as Drawable[]).filter((_, k) => k % 2 === 0) : [];
     };
     let [mostFibers, mostOfAll] = [0, 0];

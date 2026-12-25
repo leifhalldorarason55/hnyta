@@ -43,7 +43,8 @@
  *   pose is a fiber longer or shorter than in another, but for what is cut.
  * - P9. Under later turns. A whip finish that ends at the collar's rear edge
  *   lies on the last turns and holds nothing more. Where it goes on past that,
- *   the legs go back under it to its rear edge and leave from there.
+ *   the legs go back under it to its rear edge and leave from there, from the
+ *   first turn on, for that is the rearmost.
  *
  * WHAT IS REFUSED, with a reason in English for the console
  * - What wingcase.ts refuses of a case: its span, its arch, its thread, its
@@ -64,7 +65,7 @@ import type { TieInResult } from "./tiein";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { add, addScaled, at3, combine, dot, length, normalize, put3, putTurn, smooth, sub, type Vec3 } from "./vec3";
-import { comesDown, comesOver, passesAt, rearEdgeAt, woundTo } from "./whip";
+import { comesDown, comesOver, coveredAt, passesAt } from "./whip";
 import {
   BESIDE_COLLAR,
   COLLAR_REACH_MM,
@@ -72,6 +73,7 @@ import {
   HELD_ASIDE,
   HELD_BEND_MM,
   HELD_LEAD,
+  reachesBehind,
   sweptBack,
   WING_DONE,
   wingCaseAt as foldedAt,
@@ -331,18 +333,23 @@ function tipsOf({ motion, fibers, spare }: FoldedCase, legs: number, geometry: A
   return { tips: { bundle: tied.fibers, leavesAt: tied.leavesAt, isLeg, barbAt, fuzzAt, fuzzOf, goesWith, long_mm, tied: tiedWays, parted, swept, outAt }, fibers: kept, spare: cut };
 }
 
-/** What holds a leg back that comes out at a place under turns a later step winds on past the collar (P9): how far down it is, and the way it goes then from a place on it. Nothing where the turns end in front of that. */
+/** What holds a leg back that comes out at a place under turns a later step winds on past the collar (P9): how far down it is, and the way it goes then from a place on it. Nothing where the turns end in front of that. The first of them comes over it at their rear edge. */
 function heldBack(m: TipsMotion, j: number, at: Vec3, held: Held): { readonly share: number; readonly wayAt: (at: Vec3, swept: Vec3, long: number) => Vec3 } | undefined {
-  const edge_mm = woundTo(held.by, held.wound);
+  const edge_mm = held.by.band_mm[1];
   if (!(held.wound > 0) || at[0] >= edge_mm) return undefined;
   const hand = j < m.isLeg.length / 2 ? -1 : 1;
-  const share = comesDown(comesOver(held.by, at[0], at[1], at[2]), held.wound, HELD_LEAD);
+  /** The way it goes back under the thread: so far round to its own side for each part back. */
+  const backAt = ([, y, z]: Vec3): Vec3 => {
+    const off = Math.sqrt(y * y + z * z);
+    return [1, (-hand * HELD_ASIDE * z) / off, (hand * HELD_ASIDE * y) / off];
+  };
+  const [, y, z] = addScaled(at, backAt(at), edge_mm - at[0]);
+  const share = comesDown(comesOver(held.by, edge_mm, y, z), held.wound, HELD_LEAD);
   return {
     share,
-    wayAt: ([x, y, z], swept, long) => {
-      const off = Math.sqrt(y * y + z * z);
-      const back = normalize([1, (-hand * HELD_ASIDE * z) / off, (hand * HELD_ASIDE * y) / off]);
-      return normalize(combine(back, 1, sub(swept, back), smooth((x - edge_mm + 0.5 * long) / HELD_BEND_MM)));
+    wayAt: (place, swept, long) => {
+      const back = normalize(backAt(place));
+      return normalize(combine(back, 1, sub(swept, back), smooth((place[0] - edge_mm + 0.5 * long) / HELD_BEND_MM)));
     },
   };
 }
@@ -438,8 +445,16 @@ function uncutAt(made: Folded, pose: WingPose, held?: Held): { readonly fibers: 
           }
           if (turnsOn && x < held.by.band_mm[1] + COLLAR_REACH_MM) {
             const passes = passesAt(y, z);
-            const most = held.by.level_mm + thick_mm + BESIDE_COLLAR * Math.max(0, x - rearEdgeAt(held.by, passes, held.wound, HELD_LEAD));
-            out += Math.min(0, most - out) * comesDown(passes, held.wound, HELD_LEAD);
+            const [front, rear] = coveredAt(held.by, passes, held.wound, HELD_LEAD);
+            const flat_mm = held.by.level_mm + thick_mm;
+            let most = flat_mm + BESIDE_COLLAR * Math.max(0, front - x, x - rear);
+            if (p > barbules.starts[f]! && to[3 * b - 3]! < rear && x > rear) {
+              // One that comes out behind the turns rises no faster than that a straight piece of it is as low at their edge as it may be under them.
+              const [last_x, last_y, last_z] = at3(to, b - 1);
+              const last = Math.sqrt(last_y * last_y + last_z * last_z);
+              most = Math.min(most, Math.max(last, last + ((flat_mm - last) * (x - last_x)) / (rear - last_x)));
+            }
+            out += Math.min(0, most - out) * comesDown(passes, held.wound, HELD_LEAD) * reachesBehind(x - held.by.band_mm[1]);
           }
           y *= out / off;
           z *= out / off;

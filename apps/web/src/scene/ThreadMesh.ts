@@ -4,13 +4,14 @@ import { isOn, segmentsFor } from "../play";
 import { toBufferGeometry } from "./buffers";
 import { runsOf, type Span } from "./covers";
 import { layerMesh, NO_XRAY, type DrawnMesh } from "./drawn";
+import { FIBER_CHUNKS, MIRRORS } from "./FiberMesh";
 import { glassOf } from "./glass";
 import { ROUNDED_THREAD_FINISH, THREAD_FINISH, threadGlass } from "./look";
 import { isWound, woundSpans } from "./reach";
-import { addReveal, giveLines, type RevealUniform, type Shaders } from "./reveal";
+import { addReveal, giveLines, insertLines, type RevealUniform, type Shaders } from "./reveal";
 import { makeEnd, type SceneThreadEnd } from "./threadEnd";
 import { makeFaces } from "./threadFaces";
-import { sidesOf } from "./threadSides";
+import { frontSideOf, sidesOf } from "./threadSides";
 
 /** One drawn wrap, as the scene gets it. */
 export interface SceneThread {
@@ -22,6 +23,8 @@ export interface SceneThread {
   readonly wrap: WrapGeometry;
   /** How many turns it makes, where it is wound over what is not level: its turns then have sides where they are seen (threadSides.ts). */
   readonly turns?: number;
+  /** How far from the axis what it was wound over is at a place along the armature, where nothing lies beside it in front and it stands clear of that: it then has a side down to it there (threadSides.ts). */
+  readonly floorAt?: (x_mm: number) => number;
   /** How far from the armature's axis the surface is that the wrap leaves, at a place along it. */
   readonly radiusAt: (x_mm: number) => number;
   /** The thread's colour, from the materials library. */
@@ -68,14 +71,20 @@ export function makeThread(thread: SceneThread): DrawnMesh {
   });
   const lines = rounded ? "reveal lip" : "reveal";
   const cut = (shaders: Shaders) => addReveal(shaders, p, rounded);
-  giveLines(material, lines, cut);
+  // Walls and sides stand square to the armature and are often seen all but edge on. There three.js has anything mirror the light behind it,
+  // and pale marks stood on a dark thread, in the groove beside the bead above all.
+  const walled = rounded || thread.floorAt !== undefined;
+  giveLines(material, walled ? `${lines} walled` : lines, (shaders) => {
+    cut(shaders);
+    if (walled) shaders.fragmentShader = insertLines(shaders.fragmentShader, FIBER_CHUNKS.fragmentLight, `\tmaterial.specularF90 = ${MIRRORS.toFixed(4)};`, "after");
+  });
   const glass = glassOf(material, threadGlass(thread.color), DoubleSide, cut, lines);
   const mesh = layerMesh(geometry, material);
   const spans = woundSpans(wrap.positions, wrap.sectionCount, perSection);
   const end = thread.start && makeEnd(thread.start, thread.color);
   const faces = rounded ? makeFaces(wrap, material) : undefined;
   for (const part of [end, faces]) if (part) mesh.add(part.mesh);
-  const beside = thread.turns === undefined ? undefined : sidesOf(wrap, thread.turns);
+  const beside = thread.turns !== undefined ? sidesOf(wrap, thread.turns) : thread.floorAt && frontSideOf(wrap, thread.floorAt);
   const sides = beside && layerMesh(toBufferGeometry(beside).setAttribute("u", new BufferAttribute(beside.u, 1)), material);
   if (sides) mesh.add(sides);
   if (end) mesh.add(end.kept);
@@ -92,13 +101,15 @@ export function makeThread(thread: SceneThread): DrawnMesh {
       p.value = wound;
       end?.show(wound, reveal.trim);
       faces?.show(wound);
-      if (sides) sides.visible = wound > 0;
+      sides?.geometry.setDrawRange(0, wound > 0 ? Infinity : 0);
       geometry.setDrawRange(0, perSegment * segmentsFor(wrap.u, wrap.sectionCount, wound, perSection));
     },
     reachAt: (x_mm, reveal) => (isWound(spans, segmentsFor(wrap.u, wrap.sectionCount, reveal.wind ?? 1, perSection), x_mm) ? thread.radiusAt(x_mm) : 0),
     xray: {
       ...NO_XRAY,
-      glass: thread.covers.length === 0 ? [] : [{ mesh, solid: material, worn }, ...[faces?.mesh, sides].flatMap((part) => (part ? [{ mesh: part, solid: material, worn: glass }] : []))],
+      glass: thread.covers.length === 0 ? [] : [{ mesh, solid: material, worn }, ...[faces?.mesh, thread.floorAt ? undefined : sides].flatMap((part) => (part ? [{ mesh: part, solid: material, worn: glass }] : []))],
+      // The side at its front is there so that one does not look in under it, and X-ray is for looking in.
+      plainOnly: thread.floorAt && sides ? [sides] : [],
       xrayOnly: end ? [end.kept] : [],
     },
     dispose: () => {

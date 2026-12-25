@@ -39,7 +39,8 @@ import {
   type WhipFinishParams,
   type WhipFinishResult,
 } from "../src/index";
-import { accepted, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, materials, norm, nymph, NYMPH_THREAD, NYMPH_FROM_TIPS, patterns, plasticTube, sub, vec, withBeads } from "./fixtures";
+import { floorUnder } from "../src/wingcase";
+import { accepted, cross, dot, hexTube, library, LIBRARY_BEAD, LIBRARY_FIBERS, materials, norm, nymph, NYMPH_THREAD, NYMPH_FROM_TIPS, NYMPH_TO_WHIP, patterns, plasticTube, sub, vec, withBeads } from "./fixtures";
 
 /** Float32 numbers a dozen millimetres from 0 are good to about a millionth. */
 const EPS = 2e-6;
@@ -260,7 +261,7 @@ describe("K1 and K2: where the turns lie", () => {
 });
 
 describe("K3: the turns", () => {
-  it.each([1, 2, 3, 4, 6, 12])("%i of them are as many widths wide, begin and end under the hook, and touch all the way", (turns) => {
+  it.each([1, 2, 3, 4, 6, 12])("%i of them are as many widths wide, begin and end under the hook, go toward the eye, and touch all the way", (turns) => {
     const whip = finish({ station: 0.5, turns });
     const [front, rear] = whip.band_mm;
     expect(rear - front).toBeCloseTo(turns * W, 9);
@@ -277,17 +278,42 @@ describe("K3: the turns", () => {
       // It is a width wide, and in the last half of the first turn, and the first half of the last, spread to at most half as much again. Two turns do both in one place, under the hook, and are two widths wide there.
       expect(b - a).toBeGreaterThan(W - EPS);
       expect(b - a).toBeLessThan((turns < 3 ? turns : 1.5) * W + 0.08 * W + EPS);
-      // The first turn begins at the band's front edge all the way round, and the last ends at its rear edge.
-      if (wound <= 1) expect(a).toBeCloseTo(front, 5);
-      if (wound >= turns - 1) expect(b).toBeCloseTo(rear, 5);
+      // The first turn begins at the band's rear edge all the way round, and the last ends at its front edge, beside the bead.
+      if (wound <= 1) expect(b).toBeCloseTo(rear, 5);
+      if (wound >= turns - 1) expect(a).toBeCloseTo(front, 5);
       if (k > 0) {
-        expect(a).toBeGreaterThan(sections[k - 1]!.front - EPS);
-        expect(b).toBeGreaterThan(sections[k - 1]!.rear - EPS);
+        expect(a).toBeLessThan(sections[k - 1]!.front + EPS);
+        expect(b).toBeLessThan(sections[k - 1]!.rear + EPS);
       }
       const next = sections[k + perTurn];
       // Where it comes round again it covers the edge of the turn before, by a twelfth of its width or more, and leaves none of it bare.
-      if (next) expect(b - next.front).toBeGreaterThan(0.079 * W);
+      if (next) expect(next.rear - a).toBeGreaterThan(0.079 * W);
       if (next) expect(next.corners[2]!.slice(1)).toEqual(sections[k]!.corners[2]!.slice(1).map((at) => expect.closeTo((at * offAxis(next.corners[2]!)) / offAxis(sections[k]!.corners[2]!), 5)));
+    });
+  });
+
+  it("each lies in front of the one before it, on every fly: the nymph's first on the roots of the legs and its last against the bead, and the Red Frances's from its body to the front of the tube", () => {
+    for (const { whip } of [own, finished(tied({}, FRANCES))]) {
+      const { band_mm, turns, toward } = whip;
+      expect(toward).toBe("front");
+      // Where each turn is on top of the hook, half way round: the middle of what it covers there.
+      const sections = sectionsOf(whip);
+      const middles = Array.from({ length: turns }, (_, turn) => sections.find(({ wound }) => wound >= turn + 0.5 - 1e-6)!).map(({ corners }) => (corners[2]![0] + corners[3]![0]) / 2);
+      middles.forEach((x, turn) => expect(Math.abs(x - (band_mm[1] - (turn + 0.5) * W))).toBeLessThan(0.1 * W));
+    }
+  });
+
+  it("those that tie something off go the other way, from the band's front edge back, and lie in the very same band", () => {
+    const place = { from: 0.5, to: 0.5 + (4 * W) / ZONE };
+    const [ahead, back] = (["front", "rear"] as const).map((toward) => whipFinish({ station: 0.5 }, hook, bare, 0, materials, THREAD, place, 0, bare, 1, toward)) as [WhipFinishResult, WhipFinishResult];
+    expect(back.toward).toBe("rear");
+    expect(back.band_mm).toEqual(ahead.band_mm);
+    const [there, turned] = [sectionsOf(ahead), sectionsOf(back)];
+    expect(turned).toHaveLength(there.length);
+    turned.forEach(({ front, rear, wound }, k) => {
+      expect(front - back.band_mm[0]).toBeCloseTo(back.band_mm[1] - there[k]!.rear, 5);
+      expect(back.band_mm[1] - rear).toBeCloseTo(there[k]!.front - back.band_mm[0], 5);
+      if (wound <= 1) expect(front).toBeCloseTo(back.band_mm[0], 5);
     });
   });
 
@@ -334,26 +360,31 @@ describe("K4: the level they lie on", () => {
 });
 
 describe("K5: the shape of a turn", () => {
-  /** Where the nymph's first turn ends on its bead: at this sample of the surface, 0.23 mm in front of the band. */
+  /** Where the nymph's last turn ends on its bead: at this sample of the surface, 0.23 mm in front of the band. */
   const ON_BEAD = 46;
   const case_ = own.before[nth("wingcase")]!;
   if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
   const under = case_.wingCase.over;
 
-  it("its edges fall by half the thread's thickness from 0.3 of its width in, and it has a wall at each edge down to the surface that was there, but for the first turn's front one, which goes on to the bead", () => {
+  it("its edges fall by half the thread's thickness from 0.3 of its width in, and it has a wall at each edge down to the surface that was there, but for the last turn's front one, which goes on to the bead", () => {
     const { whip } = own;
     expect(WHIP_SECTION).toBe(6);
-    // How steeply the first turn's face falls to its edge on the bead, beside how it would to an edge that does not go on: from the lowest there is of its shoulder, where that is furthest in.
-    const turn = sectionsOf(whip).filter(({ wound }) => wound <= 1);
-    const [low, wide] = [turn[0]!.corners, turn.at(-1)!];
-    const shoulder_mm = 0.3 * (wide.rear - whip.band_mm[0]);
-    const drawnOut = (offAxis(low[2]!) - offAxis(low[1]!)) / (whip.band_mm[0] + shoulder_mm - wide.front) / (T / 2 / shoulder_mm);
+    const under = floorUnder(own.wingCase!);
+    // How steeply the last turn's face falls to its edge on the bead, beside how it would to an edge that does not go on: from where its shoulder ends up, 0.3 of the most a turn is wide in from the band's edge, which is one and a half times the thread's width and what it reaches in under the next.
+    const end = sectionsOf(whip).at(-1)!;
+    const shoulder_mm = 0.3 * 1.58 * W;
+    const drawnOut = (offAxis(end.corners[2]!) - offAxis(end.corners[1]!)) / (whip.band_mm[0] + shoulder_mm - end.front) / (T / 2 / shoulder_mm);
+    // The last turn is the highest, and its edge there lies no further out than the lowest turn's: so it falls a little more than half as steeply.
     expect(drawnOut).toBeGreaterThan(0.2);
-    expect(drawnOut).toBeLessThan(0.6);
+    expect(drawnOut).toBeLessThan(0.7);
     for (const { wound, corners, normals, front: edge_mm, rear } of sectionsOf(whip)) {
       const [frontFoot, frontEdge, frontShoulder, rearShoulder, rearEdge, rearFoot] = corners as [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3];
-      const first = wound <= 1;
-      const front = first ? whip.band_mm[0] : edge_mm;
+      // The last turn's front edge is there from where the turn begins, and goes there evenly in the half turn before.
+      const last = wound >= 3 - 1e-6;
+      const gone = Math.min(1, Math.max(0, 2 * wound - 5));
+      const front = edge_mm + gone * (whip.band_mm[0] - (ON_BEAD / 255) * ZONE);
+      expect(front).toBeGreaterThan(whip.band_mm[0] - EPS);
+      if (last) expect(front).toBeCloseTo(whip.band_mm[0], 5);
       expect(frontShoulder[0] - front).toBeCloseTo(0.3 * (rear - front), 5);
       expect(rear - rearShoulder[0]).toBeCloseTo(0.3 * (rear - front), 5);
       for (const [edge, shoulder, foot] of [
@@ -361,18 +392,24 @@ describe("K5: the shape of a turn", () => {
         [rearEdge, rearShoulder, rearFoot],
       ] as const) {
         expect(foot[0]).toBe(edge[0]);
-        if (first && foot === frontFoot) continue;
+        if (gone > 0 && foot === frontFoot) continue;
         expect(offAxis(shoulder) - offAxis(edge)).toBeCloseTo(T / 2, 5);
         expect(offAxis(foot)).toBeCloseTo(radiusOf(under, foot[0]), 5);
       }
-      if (first) {
+      // On the way there it stands as high as it has come, and its wall goes down to what lies there, or half its thickness where that is higher.
+      if (gone > 0 && !last) {
+        const onBead_mm = under.radii_mm[ON_BEAD]! + T / 2;
+        expect(offAxis(frontEdge)).toBeCloseTo((1 - gone) * (offAxis(frontShoulder) - T / 2) + gone * onBead_mm, 4);
+        expect(offAxis(frontFoot)).toBeCloseTo(Math.min(radiusOf(under, frontFoot[0]), offAxis(frontEdge) - T / 2), 4);
+      }
+      if (last) {
         // It ends where a quarter of its thickness or more still stands out over the bead, and lies on it there as thick as an edge is.
         expect(edge_mm).toBe(Math.fround((ON_BEAD / 255) * ZONE));
         expect(offAxis(frontFoot)).toBeCloseTo(under.radii_mm[ON_BEAD]!, 5);
         expect(offAxis(frontEdge)).toBeCloseTo(under.radii_mm[ON_BEAD]! + T / 2, 5);
       }
       // The walls face along the armature, and the face leans over from its front edge to its rear one. Where it is drawn out on to the bead it is nearly level, and leans by as much less: the light would else find a slope there that is none, and make it pale.
-      const steep = first ? drawnOut : 1;
+      const steep = 1 + (drawnOut - 1) * gone;
       expect(normals.map((n) => n[0])).toEqual([-1, -0.8 * steep, -0.3 * steep, 0.3, 0.8, 1].map((x) => expect.closeTo(x, 5)));
       normals.forEach((n, v) => {
         expect(norm(n)).toBeCloseTo(1, 6);
@@ -393,9 +430,9 @@ describe("K5: the shape of a turn", () => {
     const [behind, inFront] = [{ from: at, to: at + (2 * W) / ZONE }, { from: at - (2 * W) / ZONE, to: at }];
     const wound = (surface: RadiusProfile, place = behind) => sectionsOf(whipFinish({ station: 0.5, turns: 2 }, hook, surface, 0, materials, THREAD, place, LEG));
     const beside = (sample: number): number => Math.fround((sample / 255) * ZONE);
-    const [first, last] = [wound(bare)[0]!, wound(bare, inFront).at(-1)!];
+    const [first, last] = [wound(bare, inFront)[0]!, wound(bare).at(-1)!];
     for (const { corners } of wound(bare)) for (const [foot, edge] of [[0, 1], [5, 4]] as const) expect(corners[foot]![0]).toBe(corners[edge]![0]);
-    // The thread's own edge lies this far out at the first turn. What it holds is 0.32 mm out.
+    // The lowest edge of the thread, the first turn's, lies this far out, and the last turn's goes on no further out than that. What it holds is 0.32 mm out.
     const edge_mm = 0.24 + LEG + T * 0.75 - T / 2;
     for (const { name, stands, sample, edge, foot } of [
       { name: "a low step, level from there", stands: () => 0.31, sample: 99, edge: 0.31 + T / 2, foot: 0.31 },
@@ -405,29 +442,29 @@ describe("K5: the shape of a turn", () => {
       { name: "one that goes down again: to its top", stands: (i: number) => 0.31 - 0.002 * Math.abs(97 - i), sample: 97, edge: 0.31 + T / 2, foot: 0.31 },
       { name: "one so low that the thread would come down on what it holds: a wall goes down to it", stands: () => 0.265, sample: 99, edge: 0.24 + LEG + T * 0.75 - ((T / 2) * (ZONE / 255 + 0.6 * W)) / (0.6 * W), foot: 0.265 },
     ]) {
-      const [start] = wound(with_(80, 99, stands));
-      expect([start!.corners[0]![0], start!.corners[1]![0]], name).toEqual([beside(sample), beside(sample)]);
-      expect(offAxis(start!.corners[1]!), name).toBeCloseTo(edge, 5);
-      expect(offAxis(start!.corners[0]!), name).toBeCloseTo(foot, 5);
-      expect(start!.corners.slice(2)).toEqual(first.corners.slice(2));
-      // It leans as steeply as it falls from the shoulder, which is 0.3 of the two turns behind the band's edge at the furthest: as far as any edge does where it falls as steeply as one, and less where it is drawn out.
-      const steep = ((0.24 + LEG + T * 0.75 - edge) * 0.6 * W) / ((at * ZONE - beside(sample) + 0.6 * W) * (T / 2));
-      expect(steep, name).toBeLessThan(1 + 1e-5);
-      expect(start!.normals.map((n) => n[0]), name).toEqual([-1, -0.8 * steep, -0.3 * steep, 0.3, 0.8, 1].map((x) => expect.closeTo(x, 5)));
+      const end = wound(with_(80, 99, stands)).at(-1)!;
+      expect([end.corners[0]![0], end.corners[1]![0]], name).toEqual([beside(sample), beside(sample)]);
+      expect(offAxis(end.corners[1]!), name).toBeCloseTo(edge, 5);
+      expect(offAxis(end.corners[0]!), name).toBeCloseTo(foot, 5);
+      expect(end.corners.slice(2)).toEqual(last.corners.slice(2));
+      // It leans as steeply as it falls from the last turn's shoulder, which is the highest and 0.3 of the two turns behind the band's edge at the furthest: as far as any edge does where it falls as steeply as one or more so, and less where it is drawn out.
+      const steep = Math.min(1, ((0.24 + LEG + T - edge) * 0.6 * W) / ((at * ZONE - beside(sample) + 0.6 * W) * (T / 2)));
+      expect(end.normals.map((n) => n[0]), name).toEqual([-1, -0.8 * steep, -0.3 * steep, 0.3, 0.8, 1].map((x) => expect.closeTo(x, 5)));
     }
     // Behind the band it goes to the next sample, however much further up there is to go.
     for (const { stands_mm, edge } of [{ stands_mm: 0.31, edge: 0.31 + T / 2 }, { stands_mm: 0.32, edge: edge_mm }]) {
-      const end = wound(with_(101, 120, (i) => stands_mm + 0.001 * (i - 101)), inFront).at(-1)!;
-      expect([end.corners[4]![0], end.corners[5]![0]]).toEqual([beside(101), beside(101)]);
-      expect(offAxis(end.corners[4]!)).toBeCloseTo(edge, 5);
-      expect(end.corners.slice(0, 4)).toEqual(last.corners.slice(0, 4));
-      // The last turn's shoulder is the highest, and its face falls from there, as steeply as to any edge or less.
-      const steep = Math.min(1, ((0.24 + LEG + T - edge) * 0.6 * W) / ((ZONE / 255 + 0.6 * W) * (T / 2)));
-      expect(end.normals.map((n) => n[0])).toEqual([-1, -0.8, -0.3, 0.3 * steep, 0.8 * steep, 1].map((x) => expect.closeTo(x, 5)));
+      const start = wound(with_(101, 120, (i) => stands_mm + 0.001 * (i - 101)), inFront)[0]!;
+      expect([start.corners[4]![0], start.corners[5]![0]]).toEqual([beside(101), beside(101)]);
+      expect(offAxis(start.corners[4]!)).toBeCloseTo(edge, 5);
+      expect(start.corners.slice(0, 4)).toEqual(first.corners.slice(0, 4));
+      // The first turn's shoulder is the lowest, and its face falls from there, less steeply than to any edge.
+      const steep = ((0.24 + LEG + T * 0.75 - edge) * 0.6 * W) / ((ZONE / 255 + 0.6 * W) * (T / 2));
+      expect(steep).toBeLessThan(1);
+      expect(start.normals.map((n) => n[0])).toEqual([-1, -0.8, -0.3, 0.3 * steep, 0.8 * steep, 1].map((x) => expect.closeTo(x, 5)));
     }
   });
 
-  it("nothing is seen between the nymph's first turn and its bead, and there is no ledge: it lies on the bead from its rim on, no more than its own thickness out, and no fiber stands in front of it", () => {
+  it("nothing is seen between the nymph's last turn and its bead, and there is no ledge: it lies on the bead from its rim on, no more than its own thickness out, and no fiber stands in front of it", () => {
     const bead = own.before[0]!;
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the nymph begins with its bead");
     const [front, rear] = own.whip.band_mm;
@@ -451,10 +488,70 @@ describe("K5: the shape of a turn", () => {
     for (const { positions } of fuzz) expect(positions.reduce((least, at, v) => (v % 3 === 0 ? Math.min(least, at) : least), Infinity)).toBeGreaterThan(front - EPS);
   });
 
+  it("over a wing case the walls go on in to what lies lower there under the hook, where the case has no fibers: so one does not see in between the turns and the ones that tie it down", () => {
+    const { whip, wingCase } = own;
+    const collar = wingCase!.wrap.geometry;
+    /** How far out the nearest of some turns' outer faces is under the hook, there where the turns of the band are. */
+    const lowest = Array.from({ length: collar.vertexCount }, (_, v) => vec(collar.positions, v)).filter(([, y, z]) => y < 0 && Math.abs(z) < 0.05).reduce((least, at) => Math.min(least, offAxis(at)), Infinity);
+    expect(lowest).toBeLessThan(whip.level_mm - 0.05);
+    // The first three turns' front walls, as the winding comes by under the hook.
+    const walls = sectionsOf(whip).filter(({ wound }) => wound > 0.5 && wound < 2.5);
+    for (const { corners } of walls) expect(offAxis(corners[0]!)).toBeLessThan(lowest);
+    // Without the case's floor they end on the surface it leaves, which is above that.
+    const place = { from: whip.span.from, to: whip.span.to };
+    const short = whipFinish({ station: whip.span.to, turns: 4 }, hook, under, 0, materials, NYMPH_THREAD, place, 2 * wingCase!.motion.fiber_mm);
+    expect(Math.max(...sectionsOf(short).filter(({ wound }) => wound > 0.5 && wound < 2.5).map(({ corners }) => offAxis(corners[0]!)))).toBeGreaterThan(lowest + 0.05);
+    // Nothing else of the turns differs.
+    expect(short.over).toEqual(whip.over);
+    sectionsOf(short).forEach(({ corners }, k) => expect(corners.slice(1, 5)).toEqual(sectionsOf(whip)[k]!.corners.slice(1, 5)));
+  });
+
+  it("over a body that is tied off in a notch, with no wing case between, the walls go in to the turns that tie it off, which lie lower than the body's outline that is kept over them", () => {
+    const { whip, before } = finished(tied({ without: ["wingcase_tiein", "wingcase"] }));
+    const body = before[nth("thorax") - 1]!;
+    if (body.status !== "built" || body.kind !== "shell" || !body.ties?.off) throw new Error("the nymph's thorax is tied off");
+    const { wrap, past, over: kept } = body.ties.off;
+    expect(past).toBe(false);
+    const look = seen(wrap);
+    // The first two and a half turns' front walls, where the turns that tie the body off lie under them. While those walls ended on the outline, the first turn was a hoop in the air, up to 0.197 mm over them.
+    const walls = sectionsOf(whip).filter(({ wound, front }) => wound < 2.5 && front > wrap.band_mm[0] + 0.01 && front < wrap.band_mm[1] - 0.01);
+    expect(walls.length).toBeGreaterThan(20);
+    let clear_mm = 0;
+    for (const { corners } of walls) {
+      const [x, y, z] = corners[0]!;
+      expect(offAxis([x, y, z]) - look(x, y, z)).toBeLessThan(T + 0.01);
+      clear_mm = Math.max(clear_mm, radiusOf(kept, x) - look(x, y, z));
+    }
+    expect(clear_mm).toBeGreaterThan(0.1);
+    // Only the walls' feet are lower for it: the turns lie on the body, as they did.
+    const place = { from: whip.span.from, to: whip.span.to };
+    const short = whipFinish({ station: whip.span.to, turns: 4 }, hook, kept, 0, materials, NYMPH_THREAD, place);
+    expect(short.over).toEqual(whip.over);
+    sectionsOf(short).forEach(({ corners }, k) => expect(corners.slice(1, 5)).toEqual(sectionsOf(whip)[k]!.corners.slice(1, 5)));
+  });
+
+  it("no piece of a wall is a slanted sheet: each faces nearly the way its foot looks, also where the front edge goes on to the bead", () => {
+    // Where the edge went on to the bead all at once, one piece of the wall stood across the groove there, 44 degrees off, and shone nearly white from below.
+    for (const { geometry } of [own.whip, finished(tied({}, NYMPH_TO_WHIP)).whip]) {
+      const { indices, positions, normals, segmentCount } = geometry;
+      for (let k = 0; k < indices.length / 3; k++) {
+        const corners = [0, 1, 2].map((c) => indices[3 * k + c]!);
+        const across = corners.map((v) => v % WHIP_SECTION);
+        const front = across.every((v) => v < 2);
+        if (!(front || across.every((v) => v > 3)) || corners.some((v) => v >= WHIP_SECTION * (segmentCount + 1))) continue;
+        const [a, b, c] = corners.map((v) => vec(positions, v)) as [Vec3, Vec3, Vec3];
+        const face = cross(sub(b, a), sub(c, a));
+        if (norm(face) < 1e-9) continue;
+        // Its foot looks straight along the armature. Its edge has the normal of the face that begins there.
+        for (const v of corners.filter((_, c) => across[c] === 0 || across[c] === 5)) expect(dot(face, vec(normals, v)) / norm(face)).toBeGreaterThan(0.94);
+      }
+    }
+  });
+
   it.each(["sunk_2_0", "sunk_2_5", "sunk_3_5"])("where the bead is smaller or larger, %s, the thread that goes on to it still lies over what the band holds, from the band's front edge on", (material) => {
     const { whip } = finished(tied({ params: { bead: { material } } }));
     const look = seen(whip);
-    expect(sectionsOf(whip)[0]!.front).toBeLessThan(whip.band_mm[0] - W);
+    expect(sectionsOf(whip).at(-1)!.front).toBeLessThan(whip.band_mm[0] - W);
     for (let k = 0; k < 24; k++) for (const past_mm of [0.0005, 0.01, 0.03]) expect(look(whip.band_mm[0] + past_mm, Math.cos(k + 0.1), Math.sin(k + 0.1))).toBeGreaterThan(whip.level_mm + LEG);
   });
 
@@ -506,7 +603,7 @@ describe("K5: the shape of a turn", () => {
 });
 
 describe("K6: what they leave", () => {
-  it("the last turn's height over the band, to the first sample at or past each edge, the first turn's where that goes on over the bead, and elsewhere what was there", () => {
+  it("the last turn's height over the band, to the first sample at or past each edge, what the last turn leaves where that goes on over the bead, and elsewhere what was there", () => {
     const case_ = own.before[nth("wingcase")]!;
     if (case_.status !== "built" || case_.kind !== "wing_case") throw new Error("the nymph's wing case is built");
     const [under, over] = [case_.wingCase.over, own.whip.over];
@@ -518,12 +615,13 @@ describe("K6: what they leave", () => {
     }
     expect(over.radii_mm[51]).toBeCloseTo(own.whip.level_mm + LEG + T, 6);
     expect(over.radii_mm[51]).toBeCloseTo(1.2235, 3);
-    // In front of the band no triangle of the first turn stands out over it, and it is a tenth of a thread's thickness out from that at most.
+    // In front of the band no triangle of the last turn stands out over it. It is as high as that turn is where it ends, and the turn begins half as wide again and a sixteenth of the thread's thickness lower: so somewhere round the hook it is that much under it, 0.0091 mm, and nowhere more.
     const look = seen(own.whip);
     for (let i = 46; i < 51; i++) {
       const out_mm = [0.1, 1.1, 2.1, 3.1, 4.1, 5.1].map((angle) => over.radii_mm[i]! - look((i / 255) * ZONE + 1e-6, Math.cos(angle), Math.sin(angle)));
       expect(Math.min(...out_mm)).toBeGreaterThan(-EPS);
-      expect(Math.max(...out_mm)).toBeLessThan(0.3 * T);
+      expect(Math.max(...out_mm)).toBeLessThan(0.31 * T);
+      expect(Math.min(...out_mm)).toBeLessThan(0.1 * T);
     }
     expect(whole.surface).toBe(over);
   });
@@ -621,7 +719,7 @@ describe("what goes down beside them", () => {
     const herl = woundAt(before, nth("thorax") - 1);
     expect(pressedByTurns(whip, herl, 0)).toBe(herl);
     const at = (wound: number) => pressedByTurns(whip, herl, wound).barbules.positions;
-    const [quarter, one] = [at(0.25), at(1)];
+    const [quarter, all] = [at(0.25), at(4)];
     let down = 0;
     for (let f = 0; f < herl.barbules.fiberCount; f++) {
       const root = herl.barbules.starts[f]!;
@@ -629,12 +727,57 @@ describe("what goes down beside them", () => {
       for (let p = 3 * root; p < 3 * herl.barbules.starts[f + 1]!; p++) {
         // A quarter turn on, the thread is at the tier's side of the hook. What is on the other side is still as it was.
         if (passes > 0.5) expect(quarter[p]).toBe(herl.barbules.positions[p]);
-        if (passes < 0.2 && herl.barbules.positions[p] !== one[p]) down++;
+        if (passes < 0.2 && herl.barbules.positions[p] !== all[p] && herl.barbules.positions[p] !== quarter[p]) down++;
       }
     }
     expect(down).toBeGreaterThan(20);
     // A body the turns are nowhere near is not touched at all.
     expect(pressedByTurns({ ...whip, band_mm: [9, 9.48] }, herl, 4)).toBe(herl);
+  });
+
+  it.each<{ readonly name: string; readonly outcome: ReturnType<typeof finished>; readonly of: "herl" | "case"; readonly upTo?: number }>([
+    { name: "herl, four turns", outcome: finished(tied({ without: ["wingcase_tiein", "wingcase"] })), of: "herl" },
+    { name: "the flue of a wing case folded from tips, four turns", outcome: own, of: "case" },
+    { name: "the same, nine turns", outcome: finished(tied({ params: { whip: { turns: 9 } } })), of: "case" },
+    // Its legs lie so low that the first turn is all that comes over any of their flue, but where many turns go on past the case's own.
+    { name: "the flue of one folded from butts, twelve turns", outcome: finished(tied({ params: { whip: { turns: 12 } } }, NYMPH_TO_WHIP)), of: "case", upTo: 0.6 },
+  ])("what stands in front of the turns that are on goes down further with each turn that follows, and is not down before: $name", ({ outcome, of, upTo = 6 }) => {
+    const { whip, wingCase, before, presses } = outcome;
+    const at = (wound: number) => (of === "case" ? wingCaseAt(wingCase!, WING_DONE, { by: whip, wound }).fibers : pressedByTurns(whip, woundAt(before, presses[0]!.step), wound)).barbules;
+    const sections = sectionsOf(whip);
+    const each = whip.geometry.segmentCount / whip.turns;
+    /** Where the front edge of the turns is that are on when `turns` whole ones are, there where the thread has gone so far round. */
+    const edgeAt = (turns: number, round: number): number => sections[Math.round((turns - 1 + round) * each)]!.front;
+    const over = ({ positions }: FiberSet, p: number): number => offAxis(vec(positions, p)) - whip.level_mm;
+    for (const wound of [0.6, 1, 2, 3, 4, 5, 6].filter((each) => each < whip.turns - 1 && each <= upTo)) {
+      const [now, next] = [at(wound), at(wound + 1)];
+      let [highest_mm, falls, cut_mm] = [-Infinity, 0, -Infinity];
+      for (let f = 0; f < now.fiberCount; f++) {
+        let [last_mm, there] = [0, 0];
+        for (let p = now.starts[f]!; p < now.starts[f + 1]!; p++) {
+          const [x, y, z] = vec(now.positions, p);
+          const round = roundFromBelow(y, z);
+          const beside = edgeAt(Math.ceil(wound), round) - x;
+          const here_mm = over(now, p);
+          // On the last of the way round the next turn is not far off, and at the first of it that one is there.
+          if (round > 0.45 && round < 0.95) {
+            // Where a barbule goes in under the turns, a straight piece of it is no higher at their edge than the thread is there.
+            if (p > now.starts[f]! && there > 0 && beside < 0) cut_mm = Math.max(cut_mm, here_mm + ((last_mm - here_mm) * beside) / (beside - there));
+            if (beside > W / 2 && x > whip.band_mm[0]) {
+              // The nearer to the turns, the lower.
+              if (wound >= 1) expect(here_mm).toBeLessThan(2 * beside + EPS);
+              highest_mm = Math.max(highest_mm, here_mm);
+              if (over(next, p) < here_mm - 0.02) falls++;
+            }
+          }
+          [last_mm, there] = [here_mm, beside];
+        }
+      }
+      expect(highest_mm, `the highest in front with ${wound} on`).toBeGreaterThan(0.09);
+      expect(falls, `how many the turn after ${wound} takes down`).toBeGreaterThan(10);
+      // The thread is half as thick at its edge. On the first way round it has not come there yet.
+      if (wound >= 1) expect(cut_mm).toBeLessThan(T / 2);
+    }
   });
 });
 
@@ -683,13 +826,26 @@ describe("a whip finish over the middle of a body", () => {
     expect(Math.min(...brought)).toBeGreaterThan(5);
   });
 
+  it("brings one that lies over the one turn that is on, from the one side to the other, to the edge on its root's side: there it stays as the turns after that come on", () => {
+    const high_mm = whip.level_mm + 0.1;
+    /** Where the middle of a barbule of three points is with one turn on, half way round. */
+    const middle = (...xs: readonly number[]) => {
+      const flue = { ...wound.barbules, fiberCount: 1, pointCount: 3, starts: Uint32Array.of(0, 3), radii_mm: Float32Array.of(0.01, 0.01, 0.01), positions: Float32Array.from(xs.flatMap((x) => [x, 0, high_mm])) };
+      return pressedByTurns(whip, { barbs: { ...wound.barbs, fiberCount: 0 }, barbules: flue }, 1).barbules.positions[3]!;
+    };
+    const ahead = rear - W - 0.05;
+    expect(middle(rear + 0.05, rear - 0.06, ahead)).toBeCloseTo(rear, 5);
+    expect(middle(ahead, rear - 0.06, rear + 0.05)).toBeLessThan(rear - 0.9 * W);
+  });
+
   it("presses a long fiber point by point, as the thread comes over each: half a turn on, what is on the far side of the hook is as it was", () => {
     // The herl of the thorax, whose strands go round under the turns: the thread sinks into them.
     // The rule is the one in the title, and it is asked with the turns at eight stations along the thorax. How many points
-    // it is asked of is a figure of this fly and of where its herl lies: at a station by itself as few as 4 have gone down
-    // half a turn on and as few as 7 are still, so the count is taken over all eight, where it is 38 and 94.
+    // it is asked of is a figure of this fly and of where its herl lies: at a station by itself as few as 3 have gone down
+    // half a turn on and as few as 8 are still, so the count is taken over all eight, where it is 37 and 95. Further back
+    // the first turn, at the rear of the band, has no herl on the tier's side to come over.
     let [down, still] = [0, 0];
-    for (const station of [0.32, 0.33, 0.34, 0.35, 0.36, 0.37, 0.38, 0.39]) {
+    for (const station of [0.29, 0.3, 0.31, 0.32, 0.33, 0.34, 0.35, 0.36]) {
       const over = finished(tied({ without: ["bead", "wingcase_tiein", "wingcase"], params: { whip: { station } } }));
       const [herl, done] = [fibersNow(over.before, nth("thorax") - 2)!.barbs, over.presses[0]!.fibers.barbs];
       const half = pressedByTurns(over.whip, fibersNow(over.before, nth("thorax") - 2)!, 0.5).barbs;
@@ -764,6 +920,31 @@ describe("W8: the legs under them", () => {
     expect(outcome.whip.turns).toBe(turns);
     expect(showsThrough(outcome, [0.35, 1.3, turns], 3)).toBe(0);
     if (outcome.wingCase) expect(outOf(outcome.whip, seen(outcome.whip), wingCaseAt(outcome.wingCase, WING_DONE, { by: outcome.whip, wound: turns }).fibers, turns, { every: 7, front: true }).inFront).toBe(0);
+  });
+
+  it("nor does a barbule that is longer than the first turn is wide: with that one on alone it goes under it from the one edge to the other, on a leg and in the herl", () => {
+    const moments = [0.1, 0.3, 0.5, 0.7, 0.9, 1, 1.25];
+    expect(showsThrough(own, moments)).toBe(0);
+    const herl = finished(tied({ params: { ...SHORT, bead: { material: "bead_4_0" } } }));
+    expect(showsThrough(herl, moments)).toBe(0);
+    // There are such barbules in both: their points are on either side of the turn, and none is under it.
+    const reachesPast = ({ whip }: ReturnType<typeof finished>, { barbules: { starts, positions, fiberCount } }: FiberBundle): number => {
+      const [ahead, rear] = [whip.band_mm[1] - 1.08 * W, whip.band_mm[1]];
+      return Array.from({ length: fiberCount }, (_, f) => [starts[f]!, starts[f]! + 1].filter((p) => positions[3 * p]! < ahead && positions[3 * p + 3]! > rear - EPS)).flat().length;
+    };
+    expect(reachesPast(own, wingCaseAt(own.wingCase!, WING_DONE, { by: own.whip, wound: 1 }).fibers)).toBeGreaterThan(0);
+    expect(reachesPast(herl, pressedByTurns(herl.whip, fibersNow(herl.before, nth("thorax"))!, 1))).toBeGreaterThan(0);
+  });
+
+  it("nor does one of the herl that is rooted behind the turns and comes out in front of the ones that are on: it goes in at the edge on its root's side", () => {
+    // On a fly with no bead the herl goes on behind the band. While such a barbule's middle went to the front edge, the piece from its root cut through the thread, up to 0.034 mm.
+    for (const station of [0.16, 0.2]) {
+      const outcome = finished(tied({ without: ["bead", "weight"], params: { wingcase: { to: 0.2 }, whip: { station } } }));
+      expect(outcome.presses.map(({ step }) => step)).toEqual([nth("thorax") - 2]);
+      expect(showsThrough(outcome, [0.4, 0.8, 1.2, 1.6, 2, 2.4, 4])).toBe(0);
+    }
+    // The same with a bead, where the band is over the middle of the herl.
+    expect(showsThrough(finished(tied({ without: ["wingcase_tiein", "wingcase"], params: { whip: { station: 0.35 } } })), [0.4, 0.8, 1.2, 1.6, 2, 2.4, 4])).toBe(0);
   });
 
   it.each([7, 777])("nor with the flue as another seed has it: %i, with the wing case, and on the herl alone", (seed) => {
@@ -873,7 +1054,7 @@ describe("what is refused, each beside one that is built", () => {
 });
 
 describe("the operation contract", () => {
-  it("the runner's is the generator's own, with the place whipPlace finds and the legs' thickness; the same input gives the same bytes, in fresh arrays, and nothing it was given is written to", () => {
+  it("the runner's is the generator's own, with the place whipPlace finds, the legs' thickness and what is under the hook there; the same input gives the same bytes, in fresh arrays, and nothing it was given is written to", () => {
     const step = NYMPH.steps[nth("whip")]!;
     if (step.op !== "whip_finish") throw new Error("the nymph ends with its whip finish");
     const case_ = own.before[nth("wingcase")]!;
@@ -881,7 +1062,7 @@ describe("the operation contract", () => {
     const under = case_.wingCase.over;
     const before = JSON.stringify([step, Array.from(under.radii_mm), hook, materials]);
     const place = whipPlace(step.params, hook, materials, NYMPH_THREAD, 256, whole.keepOuts);
-    const [once, twice] = [0, 1].map(() => whipFinish(step.params, hook, under, stepSeed(NYMPH.seed, step.id), materials, NYMPH_THREAD, place, 2 * case_.wingCase.motion.fiber_mm)) as [WhipFinishResult, WhipFinishResult];
+    const [once, twice] = [0, 1].map(() => whipFinish(step.params, hook, under, stepSeed(NYMPH.seed, step.id), materials, NYMPH_THREAD, place, 2 * case_.wingCase.motion.fiber_mm, floorUnder(case_.wingCase))) as [WhipFinishResult, WhipFinishResult];
     for (const key of ["positions", "normals", "u", "indices"] as const) {
       expect(once.geometry[key]).toEqual(own.whip.geometry[key]);
       expect(once.geometry[key]).not.toBe(twice.geometry[key]);

@@ -5,7 +5,7 @@ import type { Reveal } from "../play";
 export interface XrayParts {
   /** What is seen through, each with what it is drawn with in X-ray. A list of two is for a mesh with groups: glass, then solid. */
   readonly glass: readonly { readonly mesh: Mesh; readonly solid: Material; readonly worn: Material | Material[] }[];
-  /** What the plain view alone draws: a body's fibers. */
+  /** What the plain view alone draws: a body's fibers, and the side at the front of the turns that tie a wing case down. */
   readonly plainOnly: readonly Mesh[];
   /** What X-ray alone draws: the piece of a loose end that is held. */
   readonly xrayOnly: readonly Mesh[];

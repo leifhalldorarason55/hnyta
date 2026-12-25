@@ -116,7 +116,7 @@ export function makeWingCase(layer: SceneWingCase): DrawnMesh {
       return fold >= 1 && x_mm >= front && x_mm <= rear ? layer.thread.radiusAt(x_mm) : thread.reachAt(x_mm, { wind: collar });
     },
     // The case and its legs stay solid, and the turns over them are seen through.
-    xray: secure ? { ...thread.xray, glass: [...thread.xray.glass, ...secure.xray.glass] } : thread.xray,
+    xray: secure ? { ...thread.xray, glass: [...thread.xray.glass, ...secure.xray.glass], plainOnly: [...thread.xray.plainOnly, ...secure.xray.plainOnly] } : thread.xray,
     dispose: () => {
       thread.dispose();
       secure?.dispose();

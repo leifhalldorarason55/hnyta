@@ -100,6 +100,18 @@ describe("O1 and O4: the turns", () => {
     expect(furthest).toBeCloseTo(BARE + FIBER + T, 6);
   });
 
+  it("go to the rear, a body's and a rib's, though a whip finish's go to the front: they begin at the front edge of their band and end at its rear edge", () => {
+    for (const { band_mm, geometry, toward } of [tiedOff(7, 4).off!.wrap, tiedOff(4, 7).off!.wrap, ribTied().off!.wrap]) {
+      expect(toward).toBe("rear");
+      const xs = geometry.positions.filter((_, i) => i % 3 === 0);
+      // The turns come one after another in the mesh, so what is written first is the first turn's and what is written last the last one's.
+      const quarter = Math.floor(xs.length / 4);
+      const middle = (part: Float32Array): number => (part.reduce((least, x) => Math.min(least, x), Infinity) + part.reduce((most, x) => Math.max(most, x), -Infinity)) / 2;
+      expect(middle(xs.slice(0, quarter))).toBeLessThan((band_mm[0] + band_mm[1]) / 2 - W / 2);
+      expect(middle(xs.slice(-quarter))).toBeGreaterThan((band_mm[0] + band_mm[1]) / 2 + W / 2);
+    }
+  });
+
   it("are left out with a material that is no thread, with none by that name, and with a thread whip.ts refuses: the body is there all the same", () => {
     const thin = { ...materials, thin: { ...materials[THREAD]!, thickness_mm: 1e-9 } } as MaterialLibrary;
     expect(tiedOff(7, 4, bare, [], "thin", thin).off).toBeUndefined();

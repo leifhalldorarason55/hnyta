@@ -71,8 +71,8 @@ const MEAN_LIGHT = EDGE_LIGHT + ((QUILL_LIGHT - EDGE_LIGHT) * 8) / 15;
 const QUILL_PALE = 0.55;
 const QUILL_TINT = [1.1, 1, 0.88] as const;
 
-/** How much of the light a fiber mirrors at its edges: what three.js gives anything that is no metal, seen straight on. */
-const MIRRORS = 0.04;
+/** How much of the light a fiber mirrors at its edges, and a thread whose turns have walls: what three.js gives anything that is no metal, seen straight on. */
+export const MIRRORS = 0.04;
 
 /** The attributes that are written again when fibers are moved: what strips.ts writes for a pose. */
 const MOVED = ["position", "normal", "color", "lit"] as const;

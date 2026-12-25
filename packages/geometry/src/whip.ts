@@ -10,7 +10,7 @@
  * case down and the roots of the legs, and the legs leave from their rear edge
  * (wingcase.ts, W8). On the Red Frances five turns are the fly's small head.
  * The turns that tie a wound body or a rib off are made here too, at a place of
- * their own (tieoff.ts).
+ * their own (tieoff.ts). They go the other way: from their front edge back.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
  * schema names these fields but does not say how they are measured, and the
@@ -26,52 +26,68 @@
  *   station 0.08 is under the bead, and the turns lie from 2.30 to 2.78 mm
  *   along the zone. On the Red Frances they lie from 0.03 to 0.63 mm.
  * - K3. The turns. There are `turns` of them, or DEFAULT_WHIP_TURNS, in one
- *   layer, touching, and n turns are n widths of the thread wide. They go from
- *   the front edge back, and begin and end under the hook, where the thread
+ *   layer, touching, and n turns are n widths of the thread wide. They go toward
+ *   the eye: the first is at the rear edge of the band, each next one in front of
+ *   it, and the last at the front edge. That they go this way is the owner's own
+ *   answer, of 2026-12-25. They begin and end under the hook, where the thread
  *   hangs. The first half turn and the last go round in place, so both edges of
- *   the band are square to the armature, and the first turn closes the groove
- *   against a bead: a thread that climbs evenly would leave a wedge of it open.
- *   Each turn reaches OVERLAP of a width in under the next.
+ *   the band are square to the armature. The whole of the last turn reaches the
+ *   front edge, and closes the groove against a bead all the way round: a thread
+ *   that went on evenly to its end would leave a wedge of it open. Each turn
+ *   reaches OVERLAP of a width in under the next.
  * - K4. The band is level all the way round, as the turns that tie a wing case
  *   down are (wingcase.ts, W3). It lies on the highest of what is under it, and
  *   on the legs it holds where there are any: they are as thick as two of a
  *   fiber's radii. On a hexagon it follows the flats. It is not drawn tight
  *   between the legs, for there they would show through it. Over the end of a rib
  *   under the hook, with nothing round that yet, the runner winds it on what is
- *   there on top, and draws it out over the wire (ridge.ts). The first turn lies
- *   FIRST_LOWER of the thread's thickness lower than the last, and those between
- *   go evenly from the one to the other, so that no two that overlap lie at one
- *   height.
+ *   there on top, and draws it out over the wire (ridge.ts). The first turn, at
+ *   the rear, lies FIRST_LOWER of the thread's thickness lower than the last, at
+ *   the front, and those between go evenly from the one to the other, so that no
+ *   two that overlap lie at one height.
  * - K5. The shape of a turn. Pulled tight, a flat thread's two edges lie lower
- *   than its middle: by EDGE_FALLS of its thickness, over SHOULDER of its width
- *   on either side. So the turns can be told apart, and the band's own two edges
- *   are a little rounded. An edge falls no lower than the top of what the band
- *   holds, so nothing shows between two turns. Every turn has a wall at each of
- *   its edges, straight in to the surface below, because until the last one is
- *   on the band is seen from behind. Where the band ends right beside something
- *   that stands up from there, as the rim of a bead does, its edge goes on to
- *   that. A bead's place ends a little behind its rim, and else the lead and the
- *   herl were seen in between. In front it goes on up what stands there, until
- *   that is nearly as high as the thread, or for CLIMBS widths: pulled tight,
- *   the first turn is drawn out on to a bead and leaves no ledge beside it. It
- *   lies no further out from there than a thread's edge does. On the nymph it
- *   ends 0.18 mm in front of the band, and what is seen of the thread is 0.66 mm
- *   long. Over the band it stays as far out as its edge is, so on a bead much
- *   lower than what the turns lie on it ends above the bead, with a wall down to
- *   it. Behind the band it does not go on up, for what the turns hold comes out
- *   there. A face that is drawn out falls less steeply than one to an edge does,
- *   and its normals lean by as much less.
+ *   than its middle: by EDGE_FALLS of its thickness, over SHOULDER of its
+ *   width on either side. So the turns can be told apart, and the band's own
+ *   two edges are a little rounded. An edge falls no lower than the top of
+ *   what the band holds, so nothing shows between two turns. Every turn has
+ *   a wall at each of its edges, straight in to the surface below, because
+ *   until the last one is on the band is seen from in front, past a bead
+ *   that is not much higher. Over a wing case it goes on in to what is there
+ *   under the hook, where there are no fibers (`floor`; wingcase.ts,
+ *   floorUnder): the turns that tie the case down are pulled tight there,
+ *   and lie lower than the surface says. One saw in between the two from
+ *   below. Over a body that is tied off in a notch they go on in to the
+ *   turns that do that, for the same reason (tieoff.ts, inNotches). Where
+ *   the band ends right beside something that stands up from there, as the
+ *   rim of a bead does, its edge goes on to that. A bead's place ends a
+ *   little behind its rim, and else the lead and the herl were seen in
+ *   between. In front it goes on up what stands there, until that is nearly
+ *   as high as the thread, or for CLIMBS widths: pulled tight, the last turn
+ *   is drawn out on to a bead and leaves no ledge beside it. It lies no
+ *   further out there than the edge of the lowest turn does. On the nymph it
+ *   ends 0.18 mm in front of the band, and what is seen of the thread is
+ *   0.66 mm long. Over the band it stays as far out as such an edge is, so
+ *   on a bead much lower than what the turns lie on it ends above the bead,
+ *   with a wall down to it. The edge goes there evenly in the half turn
+ *   before the last turn begins: all at once, a piece of its wall would
+ *   stand slanted across the groove, and the light would make that white.
+ *   Behind the band it does not go on up, for what the turns hold comes out
+ *   there. A face that is drawn out falls less steeply than one to an edge
+ *   does, and its normals lean by as much less.
  * - K6. What it leaves. `over` is as high as the last turn over the band's own
  *   width, from the last sample at or in front of its front edge to the first at
- *   or behind its rear edge, and as high as the first turn where that goes on in
- *   front of the band. It is unchanged elsewhere. The thread it is wound with is
- *   the last thread for the steps after it.
+ *   or behind its rear edge, and falls with it where it goes on in front of the
+ *   band. It is unchanged elsewhere. The thread it is wound with is the last
+ *   thread for the steps after it.
  *
  * WHAT IT PRESSES DOWN
  * The flue and the fibers of the bodies under the turns, or beside them, go
- * down as the thread comes over them (pressedByTurns): under the band on to the
- * surface it lies on, and beside it less and less. A barbule whose foot stands
- * behind the front edge does not come out in front of it.
+ * down as the thread comes over them (pressedByTurns): under the turns that are
+ * on, on to the surface those lie on, and beside them less and less, so what is
+ * in front of the first turn goes down further with each that follows. A barbule
+ * whose foot stands behind the front edge does not come out in front of it. One
+ * that lies over the turns from the one side to the other goes in under them at
+ * the edge on its foot's side.
  *
  * WHAT IT DOES NOT DO YET
  * - Beside a bead that is drilled straight through, whose round side falls away
@@ -112,6 +128,9 @@ import { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, onceRound, restingOn, ringed, type S
 /** The parameters of a whip_finish step, as the schema defines them. */
 export type WhipFinishParams = Extract<Step, { op: "whip_finish" }>["params"];
 
+/** Which way along the armature some turns go, each beside the one before: to its front end, where the eye is, or to its rear. */
+export type Toward = "front" | "rear";
+
 /** Touching turns wound level round the armature, as what lies under them or beside them meets them. */
 export interface Band {
   /** Where its two edges are along the tying zone, front first, in millimetres. */
@@ -121,6 +140,8 @@ export interface Band {
   /** How wide each turn is. */
   readonly width_mm: number;
   readonly turns: number;
+  /** Which way they go: a whip finish's to the front, and those that tie something off to the rear (K3). */
+  readonly toward: Toward;
 }
 
 /** What a whip_finish makes. */
@@ -151,7 +172,7 @@ const OVERLAP = 0.08;
 const EDGE_FALLS = 0.5;
 const SHOULDER = 0.3;
 
-/** How far the first turn's edge goes on up what stands in front of the band, in widths of the thread, and how much of the thread's thickness still stands out over that where it ends (K5). */
+/** How far the front turn's edge goes on up what stands in front of the band, in widths of the thread, and how much of the thread's thickness still stands out over that where it ends (K5). */
 const CLIMBS = 2;
 const STANDS_OUT = 0.25;
 
@@ -183,24 +204,32 @@ const LEAD = 0.15;
 const clamp = (value: number, least: number, most: number): number => Math.min(most, Math.max(least, value));
 
 /**
- * How far back the thread has gone when so many turns are on, in widths from
+ * How far along the thread has gone when so many turns are on, in widths from
  * where it began (K3): not at all in the first half turn and the last, and a
  * width with each turn between them.
  */
-const goneBack = (wound: number, turns: number): number => clamp(wound - 0.5, 0, turns - 1);
+const goneAlong = (wound: number, turns: number): number => clamp(wound - 0.5, 0, turns - 1);
 
 /**
- * Where the thread's two edges are where so many turns are on, in widths from
- * the band's front edge. The whole of the first turn begins at that edge, and
- * the whole of the last one ends at the rear edge. So just before it has gone
- * once round the thread is spread wider, and just after that it is drawn in
+ * How far the thread's two edges are from the edge of the band that the turns
+ * begin at, where so many are on, in widths: the one that is left behind, and
+ * the one that goes ahead. The whole of the first turn begins at the band's
+ * edge, and the whole of the last one ends at the other. So just before it has
+ * gone once round the thread is spread wider, and just after that it is drawn in
  * again, and at the band's end the same the other way about.
  */
-const frontEdge = (wound: number, turns: number): number => (wound <= 1 ? 0 : Math.min(goneBack(wound, turns), 2 * (wound - 1)));
-const rearEdge = (wound: number, turns: number): number => turns - frontEdge(turns - wound, turns);
+const leftAt = (wound: number, turns: number): number => (wound <= 1 ? 0 : Math.min(goneAlong(wound, turns), 2 * (wound - 1)));
+const aheadAt = (wound: number, turns: number): number => turns - leftAt(turns - wound, turns);
 
-/** Where along the zone the rear edge of the thread has got to when so many turns are on, in millimetres: what is held leaves from there. */
-export const woundTo = ({ band_mm, width_mm, turns }: Band, wound: number): number => band_mm[0] + (goneBack(wound, turns) + 1) * width_mm;
+/** A place so many millimetres from the edge of the band that the turns begin at, along the zone. It is never past the other edge. */
+const inBand = ({ band_mm: [front, rear], toward }: Pick<Band, "band_mm" | "toward">, along_mm: number): number => (toward === "rear" ? Math.min(rear, front + along_mm) : Math.max(front, rear - along_mm));
+
+/** Where along the zone the thread's front and rear edges are when so many turns are on, in millimetres. The one that goes ahead reaches in under the turn that comes next (K3). */
+function edgesAt(band: Pick<Band, "band_mm" | "width_mm" | "turns" | "toward">, wound: number): readonly [front: number, rear: number] {
+  const { width_mm, turns, toward } = band;
+  const [left, ahead] = [inBand(band, leftAt(wound, turns) * width_mm), inBand(band, (aheadAt(wound, turns) + OVERLAP) * width_mm)];
+  return toward === "rear" ? [left, ahead] : [ahead, left];
+}
 
 /** How many turns are on when the thread first comes over a place that lies this way from the axis: it begins under the armature and goes over the top away from the tier. */
 export function passesAt(y: number, z: number): number {
@@ -212,32 +241,39 @@ export function passesAt(y: number, z: number): number {
  * How many turns are on when the thread first comes over a place that is so far
  * along the zone and lies this way from the axis. On the first time round it
  * covers a width of the band or a little more, and with each time after that a
- * width further back. Infinity where the turns never get.
+ * width further on. Infinity where the turns never get: in front of the band and
+ * behind it.
  */
-export function comesOver({ band_mm, width_mm, turns }: Band, x: number, y: number, z: number): number {
+export function comesOver({ band_mm, width_mm, turns, toward }: Band, x: number, y: number, z: number): number {
+  const along_mm = toward === "rear" ? x - band_mm[0] : band_mm[1] - x;
+  if (along_mm < 0) return Infinity;
   const passes = passesAt(y, z);
-  for (let by = 0; by < turns; by++) if (x < band_mm[0] + rearEdge(passes + by, turns) * width_mm) return passes + by;
+  for (let by = 0; by < turns; by++) if (along_mm < aheadAt(passes + by, turns) * width_mm) return passes + by;
   return Infinity;
 }
 
 /** How far down something is, from 0 to 1, that the thread comes over after `passes` turns, once `wound` are on: it begins `lead` of a turn before, and is down when the thread is there. */
 export function comesDown(passes: number, wound: number, lead: number): number {
+  if (!(wound > 0)) return 0;
   if (wound >= passes) return 1;
   const begins = Math.max(0, passes - lead);
   return smooth((wound - begins) / (passes - begins));
 }
 
 /**
- * Where the turns' rear edge is, in millimetres along the zone, at a place the
- * thread first comes over after `passes` turns, once `wound` are on. It is that
- * of the last turn to have come by there, and over the last `lead` of a turn
- * before the next one does, it goes on to that one's.
+ * From where to where the turns that are on lie, in millimetres along the zone,
+ * at a place the thread first comes over after `passes` turns, once `wound` are
+ * on. They begin at one edge of the band. Where they end is the edge of the last
+ * turn to have come by there, and over the last `lead` of a turn before the next
+ * one does, it goes on to that one's.
  */
-export function rearEdgeAt({ band_mm, width_mm, turns }: Band, passes: number, wound: number, lead: number): number {
+export function coveredAt(band: Band, passes: number, wound: number, lead: number): readonly [front: number, rear: number] {
+  const { width_mm, turns, toward } = band;
   const since = Math.max(0, wound - passes);
   const by = Math.floor(since);
-  const edge = (more: number): number => rearEdge(Math.min(turns, passes + more), turns) + OVERLAP;
-  return Math.min(band_mm[1], band_mm[0] + width_mm * (edge(by) + (edge(by + 1) - edge(by)) * smooth((since - by - 1 + lead) / lead)));
+  const edge = (more: number): number => aheadAt(Math.min(turns, passes + more), turns) + OVERLAP;
+  const ends = inBand(band, width_mm * (edge(by) + (edge(by + 1) - edge(by)) * smooth((since - by - 1 + lead) / lead)));
+  return toward === "rear" ? [band.band_mm[0], ends] : [ends, band.band_mm[1]];
 }
 
 /** The thread a step is wound with, and how many turns of it, or the reason there are none. */
@@ -272,12 +308,16 @@ export function whipPlace(params: WhipFinishParams, geometry: ArmatureGeometry, 
  *
  * This is the operation contract of docs/ARCHITECTURE.md, section 4, with the
  * materials library, the id of the last thread laid before the step, where the
- * turns go (whipPlace; without it, where they go with no bead in the way) and
- * how thick the legs are that they hold, 0 for none. `under` is the surface
- * before the step. The seed is accepted because every operation takes one, and
- * nothing here is left to chance. With `finer` a turn is cut into about so many
+ * turns go (whipPlace; without it, where they go with no bead in the way), how
+ * thick the legs are that they hold, 0 for none, and `floor`, what their walls go
+ * in to where that lies lower than `under` says: under the hook if they go over a
+ * wing case, and in the notch of a body's tie-off (K5). `under` is the surface before the
+ * step. The seed is accepted because every operation takes one, and nothing here
+ * is left to chance. With `finer` a turn is cut into about so many
  * times as many pieces, for turns that are then drawn tight over something no
- * wider than one of them (tieoff.ts, O7).
+ * wider than one of them (tieoff.ts, O7). The turns of every whip finish go
+ * `toward` the front. Those that tie something off are the same turns wound the
+ * other way (tieoff.ts, O1).
  */
 export function whipFinish(
   params: WhipFinishParams,
@@ -288,7 +328,9 @@ export function whipFinish(
   thread: string | undefined,
   { from, to }: Pick<SeatedTurns, "from" | "to"> = whipPlace(params, geometry, materials, thread, under.radii_mm.length),
   legs_mm = 0,
+  floor: RadiusProfile = under,
   finer = 1,
+  toward: Toward = "front",
 ): WhipFinishResult {
   void seed;
   checkProfile(under, geometry);
@@ -296,6 +338,7 @@ export function whipFinish(
   const zone_mm = geometry.tyingZone.length_mm;
   const last = under.radii_mm.length - 1;
   const [front_mm, rear_mm] = [from * zone_mm, to * zone_mm];
+  const band = { band_mm: [front_mm, rear_mm], width_mm, turns, toward } as const;
   const rest = restingOn(under, from, to);
   const lies = { sharp: rest.sharp, round: rest.round + legs_mm };
   const places = onceRound(lies, thickness_mm / (finer * finer));
@@ -314,16 +357,25 @@ export function whipFinish(
     while (climbs && radii_mm[sample - 1]! > radii_mm[sample]! && radii_mm[sample - 1]! <= least_mm - STANDS_OUT * thickness_mm && edge_mm - xOf(sample - 1) <= CLIMBS * width_mm) sample--;
     const [x, stands_mm, corner_mm] = [xOf(sample), radii_mm[sample]!, under.cornerRadii_mm[sample]!];
     const stands = { sharp: stands_mm - corner_mm, round: corner_mm };
-    // On its way there from the turn's shoulder the thread is no lower over the band than the turn's own edge would be, so that it covers what the band holds. That is where the turn is widest and its shoulder furthest in. Nor does it end further out than that edge.
-    const [away_mm, shoulder_mm] = [Math.abs(edge_mm - x), SHOULDER * Math.min(turns, rearEdge(1, turns) + OVERLAP) * width_mm];
+    // On its way there from the turn's shoulder the thread is no lower over the band than the edge of the lowest turn would be, so that it covers what the band holds. That is where the turn is widest and its shoulder furthest in. Nor does it end further out than that edge.
+    const [away_mm, shoulder_mm] = [Math.abs(edge_mm - x), SHOULDER * Math.min(turns, aheadAt(1, turns) + OVERLAP) * width_mm];
     const holds_mm = lies.sharp + topAt(0) - (fall_mm * (away_mm + shoulder_mm)) / shoulder_mm;
     const out_mm = Math.min(least_mm, Math.max(stands_mm + fall_mm, holds_mm));
     const edge = out_mm === stands_mm + fall_mm ? { ...stands, round: corner_mm + fall_mm } : { sharp: lies.sharp, round: out_mm - lies.sharp };
     // The wall under it goes down to what stands there, or that much inside it.
     const foot = stands_mm < out_mm - fall_mm ? stands : { sharp: edge.sharp, round: edge.round - fall_mm };
-    // Drawn out so, the face is nearly level, and the light must not find it leaning as an edge does. It falls from the first turn's shoulder in front, and from the last one's behind.
-    const steep = Math.min(1, ((lies.sharp + topAt(climbs ? 0 : turns) - out_mm) * shoulder_mm) / (fall_mm * (away_mm + shoulder_mm)));
+    // Drawn out so, the face is nearly level, and the light must not find it leaning as an edge does. It falls from the shoulder of the turn at that edge: the first one's where the turns begin, and the last one's where they end.
+    const steep = Math.min(1, ((lies.sharp + topAt(climbs === (toward === "rear") ? 0 : turns) - out_mm) * shoulder_mm) / (fall_mm * (away_mm + shoulder_mm)));
     return { sample, x, edge, foot, steep };
+  };
+  /** The same when the thread has gone so much of the way there from its own front edge, or nothing where it has not set out. It goes in the half turn in which that edge comes to the band's, evenly: all at once, the first piece of it that is out there would stand across the groove as a slanted sheet. */
+  const climbing = (on: Beyond, edge_mm: number, top_mm: number, gone: number): Beyond | undefined => {
+    if (gone === 0 || gone === 1) return gone === 1 ? on : undefined;
+    const x = edge_mm + (on.x - front_mm) * gone;
+    const edge = { sharp: lies.sharp + (on.edge.sharp - lies.sharp) * gone, round: top_mm - fall_mm + (on.edge.round - top_mm + fall_mm) * gone };
+    const [stands_mm, corner_mm] = [profileRadiusAt(floor, x / zone_mm), cornerRadiusAt(floor, x / zone_mm)];
+    const foot = stands_mm < edge.sharp + edge.round - fall_mm ? { sharp: stands_mm - corner_mm, round: corner_mm } : { sharp: edge.sharp, round: edge.round - fall_mm };
+    return { sample: on.sample, x, edge, foot, steep: 1 + (on.steep - 1) * gone };
   };
   const inFront = beyond(front_mm, sampleAtOrAfter(from, last) - 1, true);
   const behind = beyond(rear_mm, sampleAtOrBefore(to, last) + 1, false);
@@ -335,8 +387,7 @@ export function whipFinish(
   for (let k = 0; k < sectionCount; k++) {
     const { turn, at, normal } = places[k % places.length]!;
     const wound = Math.floor(k / places.length) + turn;
-    const front = front_mm + frontEdge(wound, turns) * width_mm;
-    const rear = Math.min(rear_mm, front_mm + (rearEdge(wound, turns) + OVERLAP) * width_mm);
+    const [front, rear] = edgesAt(band, wound);
     /** Writes a vertex: so far along the zone, on a surface of this shape, facing out and leaning so far to the rear. */
     const put = (v: number, x: number, sharp: number, round: number, leans: number): void => {
       const out = Math.sqrt(1 - leans * leans);
@@ -349,16 +400,16 @@ export function whipFinish(
       normals[i + 2] = out * normal[1];
     };
     const top_mm = topAt(wound);
-    const onFront = front === front_mm ? inFront : undefined;
+    const onFront = inFront && climbing(inFront, front, top_mm, toward === "rear" ? Number(front === front_mm) : clamp(2 * (wound - turns) + 3, 0, 1));
     const onRear = rear === rear_mm ? behind : undefined;
     for (let v = 0; v < ACROSS.length; v++) {
       const [across, lower, leans] = ACROSS[v]!;
       put(v + 1, front + (rear - front) * across, lies.sharp, top_mm - lower * thickness_mm, leans * ((leans < 0 ? onFront : onRear)?.steep ?? 1));
     }
-    /** The wall at an edge, straight in to the surface before the step. An edge that goes on past the band is written again, where it ends. */
+    /** The wall at an edge, straight in to what is there. An edge that goes on past the band is written again, where it ends. */
     const wall = (foot: number, edge: number, x: number, faces: 1 | -1, on: Beyond | undefined): void => {
-      const corner_mm = cornerRadiusAt(under, x / zone_mm);
-      put(foot, on?.x ?? x, on?.foot.sharp ?? profileRadiusAt(under, x / zone_mm) - corner_mm, on?.foot.round ?? corner_mm, faces);
+      const corner_mm = cornerRadiusAt(floor, x / zone_mm);
+      put(foot, on?.x ?? x, on?.foot.sharp ?? profileRadiusAt(floor, x / zone_mm) - corner_mm, on?.foot.round ?? corner_mm, faces);
       if (on) put(edge, on.x, on.edge.sharp, on.edge.round, faces * -ACROSS[0]![2] * on.steep);
     };
     wall(0, 1, front, -1, onFront);
@@ -377,12 +428,12 @@ export function whipFinish(
   }
   let over = ringed(under, sampleAtOrBefore(from, last), sampleAtOrAfter(to, last), { sharp: lies.sharp, round: lies.round + thickness_mm });
   if (inFront) {
-    // From where the first turn ends in front of the band, up to where it is level.
+    // From where the front turn ends in front of the band, up to where it is level.
     const { sample, x, edge } = inFront;
     const level_mm = front_mm + SHOULDER * width_mm;
     for (let i = sample; xOf(i) < front_mm; i++) {
       const share = (xOf(i) - x) / (level_mm - x);
-      over = ringed(over, i, i, { sharp: edge.sharp + (lies.sharp - edge.sharp) * share, round: edge.round + (topAt(1) - edge.round) * share });
+      over = ringed(over, i, i, { sharp: edge.sharp + (lies.sharp - edge.sharp) * share, round: edge.round + (topAt(toward === "rear" ? 1 : turns) - edge.round) * share });
     }
   }
   return {
@@ -391,10 +442,8 @@ export function whipFinish(
     totalTurns: turns,
     over,
     span: { from, to },
-    band_mm: [front_mm, rear_mm],
+    ...band,
     level_mm: rest.sharp + rest.round,
-    width_mm,
-    turns,
   };
 }
 
@@ -409,8 +458,8 @@ export function whipFinish(
  * long fiber that is wound point by point. What comes in under the turns from
  * over the surface they lie on does so at their edge: a point that would lie
  * further in is out of sight, and is brought to the edge, so that no straight
- * piece of a barbule cuts across the thread. One that is caught at the front
- * edge lies its own thickness behind it, and so behind the thread's wall.
+ * piece of a barbule cuts across the thread. One that is caught at the band's
+ * front edge lies its own thickness behind it, and so behind the thread's wall.
  */
 export function pressedByTurns(by: Band, bundle: FiberBundle, wound: number): FiberBundle {
   const { level_mm } = by;
@@ -418,9 +467,8 @@ export function pressedByTurns(by: Band, bundle: FiberBundle, wound: number): Fi
   const press = (set: FiberSet, flue: boolean): FiberSet => {
     const { starts, positions: before, radii_mm } = set;
     let positions = before;
-    // With all of the turns on, the thread has come over everything, and its rear edge is the band's all the way round.
+    // With all of the turns on, the thread has come over everything, and lies from edge to edge of the band all the way round.
     const allOn = !(wound < by.turns);
-    const lastRear = rearEdgeAt(by, 0, wound, LEAD);
     const offAt = (p: number): number => Math.sqrt(before[3 * p + 1]! * before[3 * p + 1]! + before[3 * p + 2]! * before[3 * p + 2]!);
     /** Whether a point is caught at the front edge if it is in front of that: the tip of a barbule that stands behind the edge is. */
     const isCaught = (first: number): boolean => flue && before[3 * first]! >= front;
@@ -440,17 +488,33 @@ export function pressedByTurns(by: Band, bundle: FiberBundle, wound: number): Fi
       }
       const share = comesDown(passes, wound, LEAD);
       if (!(share > 0)) return;
-      const rear = allOn ? lastRear : rearEdgeAt(by, passes, wound, LEAD);
-      const besideOf = (x: number): number => Math.max(0, front - x, x - rear);
+      const [covers, rear] = allOn ? by.band_mm : coveredAt(by, passes, wound, LEAD);
+      const besideOf = (x: number): number => Math.max(0, covers - x, x - rear);
+      /** Where a point of a barbule goes: to the edge it comes in at, if it is under the turns and the one beside it is out over them. */
+      const atEdge = (p: number): number => {
+        const x = alongAt(p);
+        if (besideOf(x) > 0) return x;
+        for (let next = Math.max(p - 1, first); next <= Math.min(p + 1, end - 1); next++) {
+          const there = alongAt(next);
+          if (besideOf(there) > 0 && offAt(next) + radii_mm[next]! > level_mm) return there < covers ? covers : rear;
+        }
+        return x;
+      };
       for (let p = first; p < end; p++) {
         let x = alongAt(p);
-        const beside_mm = besideOf(x);
+        let beside_mm = besideOf(x);
         if (!(beside_mm < REACH_MM)) continue;
+        if (flue) {
+          x = atEdge(p);
+          // Where so few turns are on that a piece reaches past both of their edges, it goes under them from the one to the other.
+          for (let next = p - 1; next <= p + 1 && beside_mm > 0; next += 2) {
+            if (next < first || next >= end || !(x < covers ? atEdge(next) >= rear : atEdge(next) <= covers)) continue;
+            if (x > rear) x = rear;
+            beside_mm = 0;
+          }
+        }
         const off = offAt(p);
         const to = Math.min(off, level_mm + RISES_BESIDE * beside_mm - radii_mm[p]!);
-        if (flue && beside_mm === 0) {
-          for (let next = p - 1; next <= p + 1; next += 2) if (next >= first && next < end && besideOf(alongAt(next)) > 0 && offAt(next) > level_mm) x = alongAt(next) < front ? front : rear;
-        }
         if (x === before[3 * p] && to === off) continue;
         if (positions === before) positions = before.slice();
         const closer = 1 + (to / off - 1) * share;

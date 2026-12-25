@@ -87,20 +87,24 @@
  *   of it the height of the fibers that come up there. In front of the groove
  *   it is the surface before the step. It holds nothing of the legs.
  * - W8. Under later turns. A whip_finish may be wound over the groove and the
- *   collar (whip.ts). The legs then go down under it, one after another, each
- *   just before the thread first comes round to it. A held leg goes up in the
- *   groove and round to its own side, HELD_ROUND parts round for each part up.
- *   From there it goes back over the collar, under the thread, and HELD_ASIDE
- *   aside for each part back. It leaves from the rear edge of the turns that
- *   are on, and within HELD_BEND_MM it bends into the way it was swept, so with
- *   each turn the place it leaves from goes back by a width of the thread. It
- *   is as long as it was, piece by piece, and as long as a piece of it begins
- *   in front of that edge it ends no higher than the thread lies. On the nymph
- *   the legs come out 1.15 mm from the axis, 32 to 66 degrees round from the
- *   top on either side. The barbules on the case and the legs go under the
- *   thread too, and none is left in front of it. The step's own result does not
- *   change: `wingCaseAt` makes this pose when it is told which turns hold the
- *   case, and how many are on.
+ *   collar (whip.ts). The legs then go down under it, one after another,
+ *   each just before the thread first comes round to it. A held leg goes up
+ *   in the groove and round to its own side, HELD_ROUND parts round for each
+ *   part up. From there it goes back over the collar, under the thread, and
+ *   HELD_ASIDE aside for each part back. It leaves from the rear edge of the
+ *   turns, where the first of them lies, and within HELD_BEND_MM it bends
+ *   into the way it was swept. So the first turn holds all the legs, and
+ *   each one after it covers a width more of their roots, which lie bare in
+ *   front of it until then. A leg is as long as it was, piece by piece, and
+ *   as long as a piece of it begins in front of that edge it ends no higher
+ *   than the thread lies. On the nymph the legs come out 1.15 mm from the
+ *   axis, 32 to 66 degrees round from the top on either side. The barbules
+ *   on the case and the legs go under the thread too, and none is left in
+ *   front of the band. Beside the turns they rise, and behind them less and
+ *   less is pressed from half of COLLAR_REACH_MM on, so that none springs up
+ *   as its leg goes back past the end of that. The step's own result does
+ *   not change: `wingCaseAt` makes this pose when it is told which turns
+ *   hold the case, and how many are on.
  *
  * WHAT IS REFUSED, with a reason in English for the console
  * - `from` or `to` is not a station, `from` is not where the bunch was tied in
@@ -136,7 +140,7 @@ import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { add, addScaled, at3, combine, cross, dot, length, normalize, orthonormalize, put3, scale, smooth, sub, type Vec3 } from "./vec3";
 import type { FromButts } from "./wingbutts";
-import { comesDown, comesOver, passesAt, rearEdgeAt, woundTo, type Band } from "./whip";
+import { comesDown, comesOver, coveredAt, passesAt, type Band } from "./whip";
 import { threadWrap, type ThreadWrapResult } from "./wrap";
 
 /** The parameters of a wing_case step, as the schema defines them. */
@@ -156,7 +160,7 @@ export interface WingPose {
   readonly trim?: number;
 }
 
-/** Turns of thread that a later step winds over a wing case (W8), and how many of them are on. */
+/** Turns of thread that a later step winds over a wing case (W8), and how many of them are on. They are a whip finish's, and the first of them is the rearmost. */
 export interface Held {
   readonly by: Band;
   readonly wound: number;
@@ -310,6 +314,12 @@ const HELD_MOVES = 6;
 
 /** How far each side of the collar the flue is pressed too, in millimetres. */
 export const COLLAR_REACH_MM = 0.4;
+
+/** Over how much of the way to the front edge of a later band a barbule that comes in there goes down in front of it, in millimetres. */
+const COMES_IN_MM = 0.1;
+
+/** How much of that the turns of a later band do so far behind it: all of it up to half as far, and from there less and less. A barbule goes back with its leg, and would spring up where it all ended at once. */
+export const reachesBehind = (behind_mm: number): number => smooth(2 - (2 * behind_mm) / COLLAR_REACH_MM);
 
 /** How dark what lies under the case is, as depth, and how far under the fibers' middles that begins, in millimetres. */
 const SHADED = 0.95;
@@ -910,7 +920,7 @@ function writeWays(ways: Float64Array, m: WingMotion, j: number, { fold, sweep }
 interface Holding {
   readonly by: Band;
   readonly wound: number;
-  /** Where the rear edge of the turns wound so far is. */
+  /** Where the rear edge of the turns is: the first of them lies there, and what is held leaves from it. */
   readonly edge_mm: number;
   readonly clear: Clear;
 }
@@ -927,6 +937,21 @@ export const isHeldBy = ({ motion: m }: Pick<WingCaseResult, "motion">, band_mm:
 /** How thick what such a band goes over is, in millimetres: a leg, and nothing where the case has none. */
 export const legsUnder_mm = ({ motion: m }: Pick<WingCaseResult, "motion">): number => (m.ends === "legs" && m.cutAt.some((cut, j) => cut > m.heldAt[j]!) ? 2 * m.fiber_mm : 0);
 
+/**
+ * What such a band finds under the hook, where there are no fibers: in front of
+ * the collar what the case was folded over, and under the collar the surface
+ * its thread is pulled tight on to. The surface the case leaves is higher.
+ */
+export function floorUnder({ motion: m }: Pick<WingCaseResult, "motion">): RadiusProfile {
+  const last = m.under.radii_mm.length - 1;
+  const ofCollar = (radii: Float64Array): Float64Array =>
+    radii.map((radius_mm, i) => {
+      const x = (i / last) * m.zone_mm;
+      return x >= m.collar_mm[0] && x <= m.collar_mm[1] ? Math.max(radius_mm, m.level_mm) : radius_mm;
+    });
+  return { radii_mm: ofCollar(m.under.radii_mm), cornerRadii_mm: ofCollar(m.under.cornerRadii_mm) };
+}
+
 /** What holds the legs down (W8), or nothing where no thread is wound over them yet. */
 function holdingOf({ wrap, motion: m }: Pick<WingCaseResult, "wrap" | "motion">, held: Held | undefined): Holding | undefined {
   if (!held || !(held.wound > 0)) return undefined;
@@ -937,10 +962,10 @@ function holdingOf({ wrap, motion: m }: Pick<WingCaseResult, "wrap" | "motion">,
     const x = (i / last) * m.zone_mm;
     return x < m.collar_mm[0] ? 0 : x <= by.band_mm[1] ? Math.max(radius_mm, by.level_mm) : radius_mm;
   });
-  return { by, wound, edge_mm: woundTo(by, wound), clear: clearOfSurface(m.zone_mm, { radii_mm, cornerRadii_mm: radii_mm }) };
+  return { by, wound, edge_mm: by.band_mm[1], clear: clearOfSurface(m.zone_mm, { radii_mm, cornerRadii_mm: radii_mm }) };
 }
 
-/** Lays a leg down from where the collar lets it go, held (W8): on the body, and no higher than under the thread as long as a piece begins in front of the thread's edge. It is down when the thread first comes over any of it. */
+/** Lays a leg down from where the collar lets it go, held (W8): on the body, and no higher than under the thread as long as a piece begins in front of the turns' rear edge. It is down when the thread first comes over any of it. */
 function heldDown(from: Vec3, m: WingMotion, j: number, held: Holding): HeldDown {
   const { by, wound, edge_mm, clear } = held;
   const [first, end] = [m.heldAt[j]!, m.starts[j + 1]! - 1];
@@ -959,13 +984,18 @@ function heldDown(from: Vec3, m: WingMotion, j: number, held: Holding): HeldDown
         to = addScaled(at, normalize(sub([to[0], (to[1] * most_mm) / off, (to[2] * most_mm) / off], at)), long_mm);
       }
     }
+    // The first turn lies at the edge the leg goes out over, and that is most often between two of its points.
+    if (at[0] < edge_mm && to[0] > edge_mm) {
+      const [, y, z] = combine(at, (to[0] - edge_mm) / (to[0] - at[0]), to, (edge_mm - at[0]) / (to[0] - at[0]));
+      passes = Math.min(passes, comesOver(by, edge_mm, y, z));
+    }
     put3(ways, q - first, normalize(sub(to, at)));
     at = to;
   }
   return { ways, share: comesDown(passes, wound, HELD_LEAD) };
 }
 
-/** The way a held leg goes from a place on it: up in the groove and round to its own side, back under the thread, and from the thread's edge on into the way it goes swept back. */
+/** The way a held leg goes from a place on it: up in the groove and round to its own side, back under the thread, and from the turns' rear edge on into the way it goes swept back. */
 function heldWay(at: Vec3, m: WingMotion, j: number, q: number, { by, edge_mm }: Holding): Vec3 {
   const long_mm = m.long_mm[q]!;
   const off = Math.sqrt(at[1] * at[1] + at[2] * at[2]);
@@ -1080,6 +1110,8 @@ function fuzzAt(m: WingMotion, line: Float64Array, frames: Float64Array, { fold,
   // Where the ends are cut and nothing goes back over the collar, all that stands on a fiber up to where that holds it is under it.
   const allUnder = m.ends === "cut";
   if (turnsOn || allUnder) for (let j = 0; j < m.around.length; j++) onLeg.fill(1, m.heldAt[j]!, m.starts[j + 1]!);
+  /** Of the point before: how far out it stands without the turns, and how much of the way down under them it is. That is not there for one they do not reach. */
+  let last: { readonly stood_mm: number; readonly share?: number } = { stood_mm: 0 };
   for (let b = 0; b < m.goesWith.length; b++) {
     const q = m.goesWith[b]!;
     const along = m.offsets_mm[3 * b]!;
@@ -1105,11 +1137,24 @@ function fuzzAt(m: WingMotion, line: Float64Array, frames: Float64Array, { fold,
       }
       to = Math.max(to, surface_mm + m.fuzz_mm[b]!);
       if (under) {
-        // The turns come down on them as they come round, and beside the last of those they rise. None is left in front of the turns.
+        // The turns come down on them as they come round, and beside those that are on they rise. None is left in front of the band.
         x += Math.max(0, held.by.band_mm[0] + m.fuzz_mm[b]! - x) * down;
-        const most_mm = held.by.level_mm + m.fuzz_mm[b]! + BESIDE_COLLAR * Math.max(0, x - rearEdgeAt(held.by, passes, held.wound, HELD_LEAD));
-        if (to > most_mm) to += (most_mm - to) * down;
-      }
+        const [front, rear] = coveredAt(held.by, passes, held.wound, HELD_LEAD);
+        const before = b % BARBULE_POINTS > 0 ? 3 * (b - 1) : -1;
+        // One that goes in under the turns from in front of them does not rise there, or a straight piece of it would go through the thread's edge. Those that stand on a leg point back, so it is the point before that is in front. It comes down as this one comes to the edge.
+        const arrives = smooth(1 + (x - front) / COMES_IN_MM);
+        if (before >= 0 && fuzz[before]! < front && arrives > 0) {
+          const { stood_mm, share = down } = last;
+          const lower_mm = stood_mm + Math.min(0, held.by.level_mm + m.fuzz_mm[b - 1]! + BESIDE_COLLAR * (front - fuzz[before]!) * (1 - arrives) - stood_mm) * share;
+          const closer = lower_mm / Math.sqrt(fuzz[before + 1]! * fuzz[before + 1]! + fuzz[before + 2]! * fuzz[before + 2]!);
+          fuzz[before + 1]! *= closer;
+          fuzz[before + 2]! *= closer;
+        }
+        const most_mm = held.by.level_mm + m.fuzz_mm[b]! + BESIDE_COLLAR * Math.max(0, front - x, x - rear);
+        const share = down * reachesBehind(x - held.by.band_mm[1]);
+        last = { stood_mm: to, share };
+        if (to > most_mm) to += (most_mm - to) * share;
+      } else last = { stood_mm: to };
       if (to !== off) {
         y *= to / off;
         z *= to / off;

@@ -67,9 +67,9 @@ describe("the programs a fly is drawn with", () => {
     const programs = new Map<string, Set<string>>();
     for (const material of all) programs.set(textOf(material), (programs.get(textOf(material)) ?? new Set()).add(programOf(material)));
     for (const names of programs.values()) expect([...names]).toHaveLength(1);
-    // The lead and the thread base, the whip finish and a plain shell, the tied-in wire and the loose end. The films: the two bodies, the threads that bind, the whip finish and a plain shell.
+    // The lead and the thread base, the whip finishes and the turns that tie a body off, the tied-in wire and the loose end. The films: the two bodies, the threads that bind, the whip finish and a plain shell.
     const count = (name: string) => all.filter((material) => material.customProgramCacheKey() === name).length;
-    for (const name of ["reveal", "reveal lip", "thinner", "body", "glass body", "glass reveal", "glass reveal lip"]) expect(count(name), name).toBeGreaterThan(1);
+    for (const name of ["reveal", "reveal lip walled", "thinner", "body", "glass body", "glass reveal", "glass reveal lip"]) expect(count(name), name).toBeGreaterThan(1);
   });
 
   it("are named by every material that adds lines to three.js's own", () => {

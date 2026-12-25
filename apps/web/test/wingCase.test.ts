@@ -23,7 +23,7 @@ import { stripsOf } from "../src/scene/strips";
 import { makeTail } from "../src/scene/TailMesh";
 import { makeWingCase, spareWideAt } from "../src/scene/WingCaseMesh";
 import { fromTips } from "../../../packages/geometry/test/fromTips";
-import { bodyParts, type Drawable } from "./bodyParts";
+import { bodyParts, wingParts, type Drawable } from "./bodyParts";
 
 const content = loadContent(armaturesJson, materialsJson, { "frances.json": francesJson, "nymph.json": fromTips(nymphJson) });
 const [frances, nymph] = content.patterns.map((entry) => {
@@ -39,7 +39,6 @@ const [byTies, byCase, byWhip] = herl.presses as [Pressing, Pressing, Pressing];
 /** How far the thorax's own step is once it is done, which its layer is told as it is told of a later one. */
 const own = { grow: 1, tie: 1, trim: 1 };
 
-const childrenOf = ({ mesh }: Pick<Drawn, "mesh">) => mesh.children as Drawable[];
 /** Every mesh of a layer, whatever it hangs under. */
 const meshesOf = ({ mesh }: Pick<Drawn, "mesh">): Drawable[] => {
   const all: Drawable[] = [];
@@ -85,7 +84,7 @@ describe("the pose of a wing case", () => {
 
 describe("a wing case made ready to draw", () => {
   const drawn = makeWingCase(wing);
-  const [solid, faint, spareSolid, spareFaint] = childrenOf(drawn) as [Drawable, Drawable, Drawable, Drawable];
+  const [solid, faint, spareSolid, spareFaint] = wingParts(drawn) as [Drawable, Drawable, Drawable, Drawable];
 
   it("has its fibers and what is cut away where the geometry package says, in each of its moves, there and back", () => {
     for (const [reveal, pose] of [
@@ -155,7 +154,7 @@ describe("a wing case made ready to draw", () => {
   it("frees its thread, its fibers and its spare ends", () => {
     const made = makeWingCase(wing);
     let freed = 0;
-    for (const { geometry, material } of [made.mesh, ...childrenOf(made)]) {
+    for (const { geometry, material } of [made.mesh, ...wingParts(made)]) {
       geometry.addEventListener("dispose", () => freed++);
       material.addEventListener("dispose", () => freed++);
     }
@@ -189,8 +188,8 @@ describe("a wing case made ready to draw", () => {
       for (const x_mm of [front - 0.3, rear + 0.3]) expect(tapOver(x_mm)).toEqual([]);
     }
     // It is never drawn.
-    expect(childrenOf(made).filter(({ visible }) => !visible)).toHaveLength(3);
-    expect(childrenOf(made).at(-1)!.visible).toBe(false);
+    expect(wingParts(made).filter(({ visible }) => !visible)).toHaveLength(3);
+    expect(wingParts(made).at(-1)!.visible).toBe(false);
     made.dispose();
   });
 });
@@ -252,7 +251,7 @@ describe("the bunch a wing case is folded from", () => {
     const drawn = makeTail(bunch);
     const seen = (later?: Record<string, number>) => {
       drawn.show({ lay: 1, wind: 1 }, ...(later ? [later] : []));
-      return [drawn.mesh.visible, ...childrenOf(drawn).map(({ visible }) => visible)];
+      return [drawn.mesh.visible, ...(drawn.mesh.children as Drawable[]).map(({ visible }) => visible)];
     };
     expect(seen()).toEqual([true, true, true]);
     expect(seen({ fold: 0, tie: 0, set: 0 })).toEqual([true, true, true]);
@@ -279,7 +278,7 @@ describe("the layers of a pattern as they are played", () => {
     const moments = [...Array.from({ length: 40 }, (_, i) => (late_s * i) / 40), ...Array.from({ length: 201 }, (_, i) => late_s + ((timeline.total_s - late_s) * i) / 200), startOf(10), startOf(10) + 1e-6, startOf(10) - 1e-6, startOf(10) + 1.5, startOf(10) + 2.1];
     for (const time_s of moments) {
       showLayers(drawn, revealAt(timeline, progressAt(timeline, time_s)));
-      const [bunchDrawn, caseDrawn] = [childrenOf(tiedIn).some(isDrawn), childrenOf(folded).some(isDrawn)];
+      const [bunchDrawn, caseDrawn] = [(tiedIn.mesh.children as Drawable[]).some(isDrawn), wingParts(folded).some(isDrawn)];
       const [begun, over] = [time_s > startOf(8) + 1e-9, time_s > startOf(10) + 1e-9];
       expect([bunchDrawn, caseDrawn], `${time_s} s`).toEqual([begun && !over, over]);
       if (bunchDrawn) byBunch++;
@@ -325,7 +324,7 @@ describe("the layers of a pattern as they are played", () => {
         const { wound, held, free, stub } = bodyParts({ mesh }, layer);
         return [wound, held!, free!, stub!].map(([solid]) => solid);
       }
-      return layer.kind === "tail" || layer.kind === "wing_case" ? (mesh.children as Drawable[]).filter((_, k) => k % 2 === 0) : [];
+      return layer.kind === "tail" || layer.kind === "wing_case" ? (layer.kind === "tail" ? (mesh.children as Drawable[]) : wingParts({ mesh })).filter((_, k) => k % 2 === 0) : [];
     };
     const [abdomen, thorax] = [5, 9].map((step) => layers.findIndex((layer) => layer.step === step)) as [number, number];
     // The fibers of each body, those that its thread holds, its free end and what is left of that; and the thread that ties it in and is taken ahead, and the turns that tie it off.

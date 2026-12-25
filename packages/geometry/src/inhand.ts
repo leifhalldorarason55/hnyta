@@ -108,7 +108,9 @@
  *   its fibers in no longer fitted inside it.
  * - H11. The cut. After the whip finish the thread hangs for a moment, is cut
  *   right under the turns, where it is out from behind them, and what hangs from
- *   there falls, with the bobbin. `cut` says where that is and how the scissors lie (cuts.ts, C3).
+ *   there falls, with the bobbin. It hangs from the last turn of the whip finish,
+ *   the one in front, so beside a bead it is cut right behind that. `cut` says
+ *   where that is and how the scissors lie (cuts.ts, C3).
  *   The third of a millimetre between the turns and the blades is not shown after
  *   that. Where a later step goes on with the same
  *   thread without starting one, it is not cut. A fly whose whip finish is not

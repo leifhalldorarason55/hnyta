@@ -318,11 +318,11 @@ import { tailBind, tailTieIn, tailWaits, type TailResult } from "./tail";
 import { cordRadius, threadStart, type ThreadEnd } from "./threadend";
 import { tieIn, tieInHold, tieInWaits, type TieInResult } from "./tiein";
 import type { Found } from "./tight";
-import { ribBandAt, tiedOver, tieOffAt, type RibTie, type TieOff } from "./tieoff";
+import { inNotches, ribBandAt, tiedOver, tieOffAt, type RibTie, type TieOff } from "./tieoff";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { pressedByTurns, whipFinish, whipPlace, type WhipFinishResult } from "./whip";
 import { wingFromButts } from "./wingbutts";
-import { isHeldBy, legsUnder_mm, pressedUnder, WING_DONE, wingCase, type WingCaseResult } from "./wingcase";
+import { floorUnder, isHeldBy, legsUnder_mm, pressedUnder, WING_DONE, wingCase, type WingCaseResult } from "./wingcase";
 import { wireWrap, type WireWrapParams, type WireWrapResult } from "./wire";
 import { ROOM_WIDTHS, waistHold, waistTieIn } from "./waist";
 import { wireTieIn, wireTieInHold, wireTieInWaits, type WireTieInResult } from "./wiretie";
@@ -743,6 +743,10 @@ function boundBelow(tied: Tied, { over }: WireTieInResult, threadTo: number | un
   return { surface: over, below: over, top: raised(top), core: raised(core) };
 }
 
+/** What the walls at the edges of a thread's turns go in to, where `on` is what those are wound over: that surface, and the turns that tie a body off where they lie lower than it says (tieoff.ts, inNotches). */
+export const floorOf = (steps: readonly StepOutcome[], on: RadiusProfile): RadiusProfile =>
+  inNotches(on, steps.flatMap((step) => (step.status === "built" && step.kind === "shell" && step.ties?.off ? [step.ties.off] : [])));
+
 /** The fibers of an earlier step as the steps built so far have left them: as it wound them, or as the last one that pressed them did. Undefined for a step that is no body with fibers. */
 export function fibersNow(steps: readonly StepOutcome[], step: number): FiberBundle | undefined {
   const body = steps[step];
@@ -1095,9 +1099,10 @@ function finishWithWhip(step: StepOf<"whip_finish">, tied: Tied, seed: number, g
       if (under && !steps.some((other) => other.status === "built" && other.kind === "whip" && other.holds === index)) holds = index;
     });
     const held = steps[holds];
-    const legs_mm = held?.status === "built" && held.kind === "wing_case" ? legsUnder_mm(held.wingCase) : 0;
+    const wing = held?.status === "built" && held.kind === "wing_case" ? held.wingCase : undefined;
+    const legs_mm = wing ? legsUnder_mm(wing) : 0;
     const material = materialOf(step.params.material ?? thread ?? "", materials);
-    const wind = (on: RadiusProfile): WhipFinishResult => whipFinish(step.params, geometry, on, seed, materials, thread, place, legs_mm);
+    const wind = (on: RadiusProfile): WhipFinishResult => whipFinish(step.params, geometry, on, seed, materials, thread, place, legs_mm, floorOf(steps, wing ? floorUnder(wing) : on));
     wound = woundRound(tied, place.from, place.to, geometry, wind, (on) => wind(on).over, 1, material?.kind === "thread" ? material.thickness_mm : 0, ({ level_mm }) => () => ({ inner_mm: level_mm + legs_mm, thread_mm: 0 }));
   } catch (error) {
     return refusal(step, reasonOf(error));
