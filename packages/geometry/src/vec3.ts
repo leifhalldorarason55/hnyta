@@ -70,3 +70,24 @@ export function orthonormalize(v: Vec3, t: Vec3): Vec3 {
   const along = -(v[0] * t[0] + v[1] * t[1] + v[2] * t[2]);
   return normalize([v[0] + t[0] * along, v[1] + t[1] * along, v[2] + t[2] * along]);
 }
+
+/** Writes the turn that takes one way to another the shortest way round, as a matrix, nine numbers in rows. */
+export function putTurn(turns: Float64Array, q: number, from: Vec3, to: Vec3): void {
+  const k = 1 + dot(from, to);
+  const [x, y, z] = cross(from, to);
+  if (k < 1e-6) {
+    // Right round: half a turn about anything square to it.
+    const [a, b, c] = squareTo(from);
+    turns.set([2 * a * a - 1, 2 * a * b, 2 * a * c, 2 * a * b, 2 * b * b - 1, 2 * b * c, 2 * a * c, 2 * b * c, 2 * c * c - 1], 9 * q);
+    return;
+  }
+  const cosine = k - 1;
+  turns.set([cosine + (x * x) / k, (x * y) / k - z, (x * z) / k + y, (x * y) / k + z, cosine + (y * y) / k, (y * z) / k - x, (x * z) / k - y, (y * z) / k + x, cosine + (z * z) / k], 9 * q);
+}
+
+/** A way or a point turned by the `q`th of the turns that putTurn wrote. */
+export const turnedBy = (turns: Float64Array, q: number, [x, y, z]: Vec3): Vec3 => [
+  turns[9 * q]! * x + turns[9 * q + 1]! * y + turns[9 * q + 2]! * z,
+  turns[9 * q + 3]! * x + turns[9 * q + 4]! * y + turns[9 * q + 5]! * z,
+  turns[9 * q + 6]! * x + turns[9 * q + 7]! * y + turns[9 * q + 8]! * z,
+];

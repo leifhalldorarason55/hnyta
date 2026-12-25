@@ -13,6 +13,7 @@
  * for a bead or a wire what the library leaves out (BEAD_FINISH) and the sky a
  * metal one reflects (SKY).
  */
+import type { ToolPart } from "@hnyta/geometry";
 import type { Armature, Material } from "@hnyta/schema";
 
 export interface Look {
@@ -215,6 +216,10 @@ export function skyPixels(): Uint8Array {
   }
   return pixels;
 }
+
+/** What the tier's tools are drawn as, and the colours of what they are made of. What is on a bobbin's spool has the colour of its thread. They are darker than they would be on a bench, so that they stand out from the stage, which is light in both schemes. Working values, chosen by eye. */
+export const TOOL_LOOK: Look = { color: "#ffffff", metalness: 0.55, roughness: 0.42 };
+export const TOOL_COLORS: { readonly [Part in Exclude<ToolPart, "thread">]: string } = { steel: "#7c848d", grip: "#3c4650", screw: "#666d75", dark: "#23262a" };
 
 /** The colour of the ring that marks the focused station. */
 export const FOCUS_RING_COLOR = "#b8350f";

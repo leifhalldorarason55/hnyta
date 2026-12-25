@@ -25,7 +25,7 @@ import {
   type Tap,
   type V3,
 } from "./framing";
-import { playLayers, reachOf, showLayers, type SceneLayer } from "./layers";
+import { playLayers, reachOf, showAll, showLayers, type SceneLayer } from "./layers";
 import { HEMISPHERE, type Look } from "./look";
 import { controlsMay, isOtherPointer, pressDown, pressMove, pressUp, type Press } from "./press";
 import { finishedReach, mostBeside, ringSurface } from "./reach";
@@ -482,7 +482,7 @@ function Layers({
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const drawn = useMemo(() => {
-    // One sky for every metal bead and wire, on this pattern and on the next: it outlives the layers (sky.ts, sharedSky).
+    // One sky for every metal bead, wire and tool, on this pattern and on the next: it outlives the layers (sky.ts, sharedSky).
     const sky = skyFor(layers.filter((layer) => "look" in layer));
     return playLayers(layers, timeline, sky);
   }, [layers, timeline]);
@@ -533,7 +533,7 @@ function Layers({
     // for the colours of what it draws on. This comes before the clock is read, so that no step loses the time it takes.
     if (warmed.current !== drawn) {
       warmed.current = drawn;
-      showLayers(drawn, revealAt(timeline, 1));
+      showAll(drawn, revealAt(timeline, 1));
       gl.setScissorTest(true);
       gl.setScissor(0, 0, 1, 1);
       for (const xray of [true, false]) {

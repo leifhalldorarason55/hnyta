@@ -7,6 +7,7 @@ import { GLASS_CHUNKS } from "./glass";
 import { DROP_FILM } from "./look";
 import { cementPoseOf, onChange } from "./poses";
 import { giveLines, insertLines, REVEAL_CHUNKS, type Shaders } from "./reveal";
+import { dropAway } from "./toolMotion";
 
 /** One drawn head cement, as the scene gets it. */
 export interface SceneCement {
@@ -77,8 +78,8 @@ function pastThread({ motion: { feet } }: CementResult): number {
 /**
  * Makes a head cement ready to draw: the film over the turns of a whip finish,
  * and the drop it comes from, in one mesh, so that they are one draw call. The
- * geometry package says where both are in every pose, and nothing of that is
- * made up here. Once the film is done the drop is left out.
+ * geometry package says where both are in every pose. The one thing added here is
+ * how the needle brings the drop there (toolMotion.ts). Once the film is done the drop is left out.
  *
  * It is a clear film already, so X-ray changes nothing of it. It writes no
  * depth, and lies a hair nearer the eye than the thread it is on, whose own
@@ -114,6 +115,8 @@ export function makeCement({ cement, at, radiusAt, finish }: SceneCement): Drawn
     (touch: number, spread: number) => {
       const posed = at({ touch, spread });
       positions.array.set(posed.positions);
+      const away = dropAway(touch);
+      for (let v = filmVertexCount; v < coat.vertexCount; v++) positions.setXYZ(v, positions.getX(v) + away[0], positions.getY(v) + away[1], positions.getZ(v) + away[2]);
       normals.array.set(posed.normals);
       wet.array.set(posed.wet);
       for (const attribute of [positions, normals, wet]) attribute.needsUpdate = true;

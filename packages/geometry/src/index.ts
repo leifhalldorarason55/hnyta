@@ -8,7 +8,8 @@
  * over a body as a rib, tied off and broken away, the wing case folded over
  * with its legs, the whip finish that ties the fly off, the drop of head
  * cement on it, the loose end the thread starts with, the thread in hand from
- * its first turn to its cut, the open turns of its long ways, and a runner that
+ * its first turn to its cut, the open turns of its long ways, the bobbin that it
+ * comes out of, where each end is cut, the shapes of the tools, and a runner that
  * builds a pattern's steps one on another, seats the later ones against a bead,
  * or into its bore, and builds again only from a changed step on.
  *
@@ -45,6 +46,8 @@ export {
 } from "./cement";
 export { type Butts, type ButtsPose } from "./butts";
 export { coilEndsAt, type CoilEnd, type CoilEndsPose } from "./coilends";
+export { BLADE, BLADE_CORNERS, cutHanging, cutHeldUp, cutLoose, cutRope, goesUp, OPENS_DEG, TOOL_SIZE, type Cut } from "./cuts";
+export { bobbinShape, needleShape, PIN_MM, scissorHalf, TOOL_PARTS, TUBE_LONG_MM, TUBE_RADIUS_MM, type ToolPart, type ToolShape } from "./toolshapes";
 export {
   BARBULE_LENGTH_MM,
   BARBULE_POINTS,
@@ -63,7 +66,8 @@ export { DEFAULT_STRANDS, FLUE_FREE, FLUE_PER_MM, FLUE_RADIUS_MM, MAX_QUILL_SEGM
 export { BAND_END, ENDS, TIERS_SIDE } from "./front";
 export { FREE_END_MM, STRAND_POINTS, strandAt, strandOf, type PosedStrand, type Strand, type StrandPose, type StrandWay } from "./strand";
 export { holdAt, takesBunch, type Hold } from "./hold";
-export { AT_HAND_MM, FAR_SIDE, freeThreadAt, HANGS_MM, threadsInHand, type FreeThread, type HandPiece, type HandPieceKind, type HandPose, type HandRun, type LaidThread, type ThreadInHand } from "./inhand";
+export { AT_HAND_MM, FAR_SIDE, freeThreadAt, HANGS_MM, threadsInHand, type FreeThread, type HandPiece, type HandPieceKind, type HandPose, type HandRun, type HookPoint, type LaidThread, type ThreadInHand } from "./inhand";
+export { bobbinSeen, FEW_TURNS, goesRound, withBobbin, type ThreadAndBobbin } from "./bobbin";
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
 export { armatureMesh, type MeshOptions } from "./mesh";
 export { DEFAULT_MAX_TURN_RAD, frameAt, frameBeyond, radiusAlongPath, samplePath, type RadiusSide, type SampleOptions } from "./path";

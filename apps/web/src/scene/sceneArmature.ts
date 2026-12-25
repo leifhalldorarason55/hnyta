@@ -26,30 +26,33 @@ import {
   type BodyTies,
   type CoilEndsPose,
   type Butts,
+  type Cut,
   type FiberBundle,
   type RadiusProfile,
   type ShellResult,
   type StepOutcome,
   type ThreadEnd,
+  type ThreadInHand,
   type ThreadWrapResult,
 } from "@hnyta/geometry";
 import type { MaterialLibrary } from "@hnyta/schema";
 import type { LoadedPattern } from "../content";
-import { timelineOf, type Reveal, type Timeline } from "../play";
+import { timelineOf, turningParts, type Reveal, type Timeline } from "../play";
 import type { SceneBody, SceneTies } from "./BodyMesh";
 import { ALL_TURNS, coveringTurns, TIED_ON_MM, type Span } from "./covers";
 import { stationAtX, type V3 } from "./framing";
 import type { SceneLayer } from "./layers";
-import { beadLook, longHex, lookOf, rampOf, shellLook, wireLook } from "./look";
+import { beadLook, longHex, lookOf, rampOf, shellLook, TOOL_LOOK, wireLook } from "./look";
 import { ribPoseOf, tiePoseOf, whipPoseOf, wingPoseOf, type Pressing } from "./poses";
 import type { SceneArmature } from "./Scene";
 import type { SceneThread } from "./ThreadMesh";
+import type { SceneCut, SceneTools } from "./ToolMesh";
 import { shellClears, type BodyEnds } from "./windingFront";
 
 /** What the scene draws for a pattern, and what became of each of its steps. */
 export interface ScenePattern {
   readonly armature: SceneArmature;
-  /** Every built step as it is drawn, in the order of the steps, and after them the threads in hand. */
+  /** Every built step as it is drawn, in the order of the steps, and after them the tools, if any is needed, and the threads in hand. */
   readonly layers: readonly SceneLayer[];
   /** When each step goes on: one part for each that is built, in the same order. */
   readonly timeline: Timeline;
@@ -232,6 +235,37 @@ function threadCovers(geometry: ArmatureGeometry, before: RadiusProfile, wrap: P
 const endOf = ({ cord, leaves_mm }: ThreadEnd): readonly [number, number] => [cord.positions[0]!, leaves_mm[0]];
 
 /**
+ * What the tier's tools are for: every end that is cut in a move of its own, and
+ * every drop of cement. Each generator says how its own end is cut (the geometry
+ * package's cuts.ts). The scissors come where the timeline has them brought
+ * ("snip"), so a loose end that is trimmed while turns go on has none.
+ */
+function toolsFor(steps: readonly StepOutcome[], hands: readonly ThreadInHand[], { parts }: Timeline): Pick<SceneTools, "cuts" | "drops"> {
+  const ownCut = (outcome: Built): Cut | undefined => {
+    switch (outcome.kind) {
+      case "thread":
+        return outcome.start?.cut;
+      case "tail":
+        return outcome.tail.butts?.cut;
+      case "shell":
+        return outcome.ties?.strand?.cut;
+      case "wing_case":
+        return outcome.wingCase.fromButts?.cut;
+      default:
+        return undefined;
+    }
+  };
+  const cuts = steps.flatMap((outcome, step): readonly SceneCut[] => {
+    const cut = outcome.status === "built" ? ownCut(outcome) : undefined;
+    return cut ? [{ step, goes: "trim", cut }] : [];
+  });
+  const threads = hands.flatMap(({ cut, pieces }): readonly SceneCut[] => (cut ? [{ step: pieces[pieces.length - 1]!.step, goes: "cut", cut }] : []));
+  const isBrought = ({ step }: SceneCut): boolean => parts.some((part) => part.step === step && part.stretches.some(({ move }) => move === "snip"));
+  const drops = steps.flatMap((outcome, step) => (outcome.status === "built" && outcome.kind === "cement" ? [{ step, motion: outcome.cement.motion }] : []));
+  return { cuts: [...cuts, ...threads].filter(isBrought), drops };
+}
+
+/**
  * Builds what the scene draws for a pattern: its armature, and its steps built
  * one on another. Throws if the geometry package refuses the armature. A step
  * it refuses is in `steps`, with the reason.
@@ -258,7 +292,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
     const tiedOff = off && threadOf(key, step, off.wrap, ALL_TURNS);
     return {
       ...(hold && bound && { hold: { fibers: { ...drawnAs, bundle: { barbs: hold.fibers, barbules: roomFor(0, 0) } }, thread: bound, bindTurns: hold.bindTurns, turns: hold.wrap.totalTurns } }),
-      ...(strand && { strand: { fibers: { ...drawnAs, bundle: strand.rest }, ...(strand.loop && bound && { loop: { ramp: [longHex(bound.color), longHex(bound.color)] as const, bundle: { barbs: strand.loop, barbules: roomFor(0, 0) } } }), at: (pose) => strandAt(strand, pose) } }),
+      ...(strand && { strand: { fibers: { ...drawnAs, bundle: strand.rest }, ...(strand.loop && bound && { loop: { ramp: [longHex(bound.color), longHex(bound.color)] as const, bundle: { barbs: strand.loop, barbules: roomFor(0, 0) } } }), stub: { ...drawnAs, bundle: { barbs: strand.stub, barbules: roomFor(0, 0) } }, at: (pose) => strandAt(strand, pose) } }),
       ...(off && tiedOff && { off: { thread: tiedOff, ...flatsOf(geometry, shell, off.flat_mm) } }),
     };
   };
@@ -397,17 +431,27 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         outcome satisfies never;
     }
   });
-  // The threads in hand, over all that is tied on: each belongs to the step that starts it, and is told of every later one that winds it, and of the one that starts the next.
+  // The tools, and the threads in hand, over all that is tied on. Each thread belongs to the step that starts it, and is told of every later one that winds it, and of the one that starts the next.
   const hands = threadsInHand(steps, geometry, materials);
-  hands.forEach((hand, n) => {
+  const timeline = timelineOf(steps, hands);
+  const { cuts, drops } = toolsFor(steps, hands, timeline);
+  const turning = turningParts(timeline);
+  const inOrder = (of: readonly number[]): readonly number[] => [...new Set(of)].sort((a, b) => a - b);
+  // What a thread goes by, and so its bobbin: the fly is turned in the steps it hangs in.
+  const goesBy = ({ pieces, until }: ThreadInHand): readonly number[] => [...pieces.map(({ step }) => step), ...(until === undefined ? [] : [until]), ...turning.map(({ step }) => step).filter((step) => step > pieces[0]!.step)];
+  const threads = hands.flatMap((hand) => {
     const material = materials[hand.material];
-    if (material?.kind !== "thread") return;
-    const [first, ...others] = [...new Set([...hand.pieces.map(({ step }) => step), ...(hand.until === undefined ? [] : [hand.until])])];
+    return material?.kind === "thread" ? [{ hand, turning, color: material.color }] : [];
+  });
+  const [first, ...others] = inOrder([...[...cuts, ...drops].map(({ step }) => step), ...hands.flatMap(goesBy)]);
+  if (first !== undefined) layers.push({ kind: "tools", key: `${entry.file}|tools`, step: first, changedBy: others, look: TOOL_LOOK, cuts, drops, threads, middle_mm: geometry.tyingZone.length_mm / 2 });
+  threads.forEach(({ hand, color }, n) => {
+    const [first, ...others] = inOrder(goesBy(hand));
     const ways = others.flatMap((step) => {
       const outcome = steps[step]!;
       return outcome.status === "built" && "ahead" in outcome && outcome.ahead ? [{ step, wrap: outcome.ahead.geometry, radiusAt: radiusOf(outcome.ahead.over) }] : [];
     });
-    layers.push({ kind: "hand", key: `${entry.file}|hand ${n + 1}`, step: first!, changedBy: others, hand, ways, color: material.color });
+    layers.push({ kind: "hand", key: `${entry.file}|hand ${n + 1}`, step: first!, changedBy: others, hand, turning, ways, color });
   });
   return {
     armature: {
@@ -418,7 +462,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
       bareRadius_mm: geometry.bareRadius_mm,
     },
     layers,
-    timeline: timelineOf(steps, hands),
+    timeline,
     surface,
     steps,
   };

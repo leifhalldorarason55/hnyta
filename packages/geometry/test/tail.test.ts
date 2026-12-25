@@ -613,12 +613,25 @@ describe("T8: a tail bound along the armature", () => {
       }
     });
 
-    it("what is cut off falls past the side of the hook that faces the tier, and what is left lies down up to tagTo and on what is there", () => {
-      const [standing, half, done] = [at(1, 0), at(1, 0.5), at(1, 1)];
+    it("are cut right over what is left of them, and the cut lies in the middle of them", () => {
+      const { at: middle, end } = butts!.cut;
+      const standing = at(1, 0).cut;
+      // How far past the cut each fiber is where it is told to be cut: a twentieth of a millimetre before it.
+      const past = standing.map(([foot]) => sub(foot!, middle).reduce((sum, value, i) => sum + value * end[i]!, 0));
+      expect(past.reduce((sum, value) => sum + value, 0) / 8).toBeCloseTo(-0.05, 4);
+      expect(standing.reduce((sum, [foot]) => sum + foot![2], 0) / 8).toBeCloseTo(middle[2], 3);
+      expect(end[1]).toBeGreaterThan(0.99);
+    });
+
+    it("what is cut off goes up with the hand and toward the tier, with a gap at once, and what is left lies down up to tagTo and on what is there", () => {
+      const [standing, met, half, done] = [at(1, 0), at(1, 0.2), at(1, 0.5), at(1, 1)];
       half.left.forEach((points, j) => expect(points).toEqual(standing.left[j]));
       done.cut.forEach((points, j) => {
-        expect(points[0]![1]).toBeCloseTo(standing.cut[j]![0]![1] - 4, 5);
-        for (const [, , z] of points) expect(z).toBeLessThan(-1);
+        expect(points.at(-1)![0]).toBeCloseTo(standing.cut[j]!.at(-1)![0], 5);
+        expect(points.at(-1)![1]).toBeCloseTo(standing.cut[j]!.at(-1)![1] + 3.4, 5);
+        expect(points.at(-1)![2]).toBeCloseTo(standing.cut[j]!.at(-1)![2] - 1.2, 5);
+        expect(met.cut[j]![0]![1] - standing.left[j]!.at(-1)![1]).toBeGreaterThan(0.4);
+        expect(half.cut[j]!.at(-1)![1] - standing.cut[j]!.at(-1)![1]).toBeLessThan(1.5);
       });
       for (const points of done.left) {
         expect(points.at(-1)![0]).toBeCloseTo(0.51 * 11.5, 5);

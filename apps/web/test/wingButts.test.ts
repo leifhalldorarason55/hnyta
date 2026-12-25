@@ -17,6 +17,7 @@ import { loadContent } from "../src/content";
 import { progressAt, revealAt, type Reveal } from "../src/play";
 import type { Drawn } from "../src/scene/drawn";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
+import { cutAt } from "../src/scene/poses";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
 import { makeTail, trimmedWideAt } from "../src/scene/TailMesh";
@@ -57,7 +58,7 @@ describe("a wing case folded from butts, made ready to draw", () => {
       [inMove("set", 0.5), { part: 1, fold: 1, sweep: 0.5, collar: 0, lift: 0, trim: 0 }],
       [inMove("tie", 0.5), { part: 1, fold: 1, sweep: 1, collar: 0.5, lift: 0, trim: 0 }],
       [inMove("lift", 0.5), { part: 1, fold: 1, sweep: 1, collar: 1, lift: 0.5, trim: 0 }],
-      [inMove("trim", 0.5), { part: 1, fold: 1, sweep: 1, collar: 1, lift: 1, trim: 0.5 }],
+      [inMove("trim", 0.5), { part: 1, fold: 1, sweep: 1, collar: 1, lift: 1, trim: cutAt(0.5) }],
       [DONE, { part: 1, fold: 1, sweep: 1, collar: 1, lift: 1, trim: 1 }],
     ];
     const shown = new Set<string>();
@@ -104,7 +105,7 @@ describe("a wing case folded from butts, made ready to draw", () => {
       drawn.show(inMove(move, 0.7));
       return uniforms.wide!.value;
     });
-    expect(widths).toEqual([1, 1, trimmedWideAt(0.7)]);
+    expect(widths).toEqual([1, 1, trimmedWideAt(cutAt(0.7))]);
   });
 
   it("is made with its finished pose, asked for no other while that is shown, and for each of the others once", () => {
@@ -178,19 +179,19 @@ describe("the nymph as it is played", () => {
       return drawn.flatMap(meshesOf).map((each) => (isDrawn(each) ? [each.geometry.drawRange.start, each.geometry.drawRange.count, each.position.toArray(), createHash("sha256").update(placesOf(each)).digest("hex")].join() : "hidden"));
     };
     const moments = timeline.parts.slice(8).flatMap(({ start_s, stretches }) => stretches.map(({ duration_s }, i) => start_s + stretches.slice(0, i).reduce((sum, before) => sum + before.duration_s, 0) + 0.4 * duration_s));
-    expect(moments).toHaveLength(4 + 12 + 10 + 3 + 2);
+    expect(moments).toHaveLength(4 + 14 + 11 + 4 + 2);
     const first = new Map(moments.map((time_s) => [time_s, pictureAt(time_s)]));
     for (const time_s of [...moments].reverse()) expect(pictureAt(time_s)).toEqual(first.get(time_s));
   });
 
-  it("stays inside the budget at every moment: at most 90,000 triangles of fibers, with every piece of them drawn, and 130,000 in all", () => {
+  it("stays inside the budget at every moment: at most 90,000 triangles of fibers, with every piece of them drawn, and 130,000 in all, without the tools, which are no part of the fly (tools.test.ts)", () => {
     const wholeOf = ({ geometry }: Drawable) => geometry.getIndex()!.count / 3;
     const trianglesOf = ({ geometry }: Drawable) => Math.min(geometry.drawRange.count, geometry.getIndex()!.count) / 3;
     /** The solid pieces of each set of fibers a layer has. Of a pair of meshes one draws the pieces that the other leaves out, so the first of them stands for both. */
     const setsOf = (layer: SceneLayer, { mesh }: Pick<Drawn, "mesh">): Drawable[] => {
       if (layer.kind === "body") {
-        const { wound, held, free } = bodyParts({ mesh }, layer);
-        return [wound, held!, free!].map(([solid]) => solid);
+        const { wound, held, free, stub } = bodyParts({ mesh }, layer);
+        return [wound, held!, free!, stub!].map(([solid]) => solid);
       }
       if (layer.kind === "wing_case") return [0, 2].map((k) => mesh.children[k] as Drawable);
       return layer.kind === "tail" ? (mesh.children as Drawable[]).filter((_, k) => k % 2 === 0) : [];
@@ -203,6 +204,7 @@ describe("the nymph as it is played", () => {
       show(time_s);
       let [fibers, others] = [0, nymph.armature.mesh.indices.length / 3];
       drawn.forEach((layer, i) => {
+        if (layers[i]!.kind === "tools") return;
         const sets = setsOf(layers[i]!, layer);
         const pairs = new Set(sets.map(({ geometry }) => geometry.getIndex()!));
         fibers += sets.filter(isDrawn).reduce((sum, mesh) => sum + wholeOf(mesh), 0);

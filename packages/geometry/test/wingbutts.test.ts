@@ -441,7 +441,7 @@ describe("P3 to P5: parted, stroked back and held", () => {
     const { made } = own;
     const line = wingLineAt(made, pose);
     const { fibers, spare } = wingCaseAt(made, pose);
-    // What is cut falls, and the middles alone say where it was lifted to.
+    // What is cut goes with the hand, and the middles alone say where it was lifted to.
     const seen = new Set(Array.from({ length: line.length / 3 }, (_, k) => Array.from(line.subarray(3 * k, 3 * k + 3), (v) => v.toFixed(4)).join(" ")));
     for (const set of pose.trim === 0 ? [fibers.barbs, spare.barbs] : [fibers.barbs]) for (const point of fibersOf(set).flat()) expect(seen.has(point.map((v) => v.toFixed(4)).join(" "))).toBe(true);
   });
@@ -536,15 +536,32 @@ describe("P6 and P7: the cut, and the last turns", () => {
     expect(xOf(pieces[5]!, -1)).toBeLessThan(rear + THREAD_W);
   });
 
-  it("what is cut falls, toward the tier, and what is kept does not move", () => {
-    const { made } = own;
-    const [lifted, falling] = [wingCaseAt(made, during("lift", 1)), wingCaseAt(made, during("trim", 0.6))];
-    expect(falling.fibers.barbs.positions).toEqual(lifted.fibers.barbs.positions);
-    const [before, after] = [fibersOf(lifted.spare.barbs).flat(), fibersOf(falling.spare.barbs).flat()];
-    before.forEach((point, k) => {
-      expect(after[k]![2]).toBeLessThan(point[2]);
-      expect(after[k]![0]).toBeCloseTo(point[0], 6);
-    });
+  it("what is cut off goes up with the hand and toward the tier from where the blades met, and what stands under that goes down to the stubs while nothing else that is kept moves", () => {
+    const { made, own: butts } = own;
+    const { at: middle, end } = butts.cut;
+    const past = (point: Vec3): number => sub(point, middle).reduce((sum, value, i) => sum + value * end[i]!, 0);
+    const lifted = wingCaseAt(made, during("lift", 1));
+    const [ends, kept] = [fibersOf(lifted.spare.barbs), fibersOf(lifted.fibers.barbs)];
+    // The blades meet a little over the stubs, and in the middle of what stands there.
+    expect(-ends.reduce((sum, [foot]) => sum + past(foot!), 0) / ends.length).toBeGreaterThan(0.14);
+    expect(ends.reduce((sum, [foot]) => sum + foot![2], 0) / ends.length).toBeCloseTo(middle[2], 2);
+    for (const [trim, up, toward] of [[0.2, 0.455, 0.048], [0.6, 1.795, 0.432], [1, 3.4, 1.2]] as const) {
+      const now = wingCaseAt(made, during("trim", trim));
+      fibersOf(now.spare.barbs).forEach((points, j) => {
+        const [was, is] = [ends[j]!.at(-1)!, points.at(-1)!];
+        expect([is[0], is[1] - was[1], was[2] - is[2]]).toEqual([expect.closeTo(was[0], 5), expect.closeTo(up, 2), expect.closeTo(toward, 3)]);
+        // Nothing of the piece is from under the blades.
+        for (const [x, y, z] of points) expect(past([x, y - up, z + toward])).toBeGreaterThan(-0.05);
+      });
+      fibersOf(now.fibers.barbs).forEach((points, j) => {
+        expect(points.slice(0, -1)).toEqual(kept[j]!.slice(0, -1));
+        const stands = past(points.at(-1)!) - past(kept[j]!.at(-1)!);
+        // After the case's own fibers come the tips, which are legs, and those are not cut.
+        if (trim === 1 || j >= ends.length) expect(stands).toBeCloseTo(0, 6);
+        else if (trim === 0.2) expect(past(points.at(-1)!)).toBeCloseTo(0, 4);
+        else expect(stands).toBeGreaterThan(0.01);
+      });
+    }
   });
 });
 

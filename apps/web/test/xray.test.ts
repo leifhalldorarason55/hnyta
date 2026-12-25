@@ -20,6 +20,7 @@ import { makeRing } from "../src/scene/ring";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { makeShell } from "../src/scene/ShellMesh";
 import { makeThread, type SceneThread } from "../src/scene/ThreadMesh";
+import { TOOL_ORDER } from "../src/scene/ToolMesh";
 import { setXray } from "../src/scene/xray";
 import { bodyParts, type Drawable } from "./bodyParts";
 
@@ -93,6 +94,9 @@ function ruleFor(layer: SceneLayer): "glass" | "solid" | "both" {
     // What it lays on the hook between the steps' own turns. The free thread, its second mesh, is solid.
     case "hand":
       return "glass";
+    // The tools go round nothing.
+    case "tools":
+      return "solid";
     default:
       return layer satisfies never;
   }
@@ -143,7 +147,7 @@ describe("what X-ray sees through", () => {
     // The second mesh is the faces that close its two ends, which are gone when it is all on.
     const whipIn = (json: PatternJson, progress: number) => pictureOf(open(json), progress).filter((line) => line.startsWith("thread")).at(-1);
     expect([0.93, 1].map((progress) => whipIn(nymph, progress))).toEqual(["thread: glass glass", "thread: glass hidden"]);
-    expect([0.9, 1].map((progress) => whipIn(frances, progress))).toEqual(["thread: solid solid", "thread: solid hidden"]);
+    expect([0.75, 1].map((progress) => whipIn(frances, progress))).toEqual(["thread: solid solid", "thread: solid hidden"]);
   });
 
   it("is the first thread's turns over its own loose end alone, and with them the piece they hold is seen", () => {
@@ -171,7 +175,7 @@ describe("what X-ray sees through", () => {
     const bodies = layers.flatMap((layer, i) => (layer.kind === "body" ? [{ layer, part: timeline.parts[i]!, drawn: drawn[i]! }] : []));
     expect(bodies).toHaveLength(2);
     for (const [n, { layer, part, drawn: made }] of bodies.entries()) {
-      const { shell, wound, bound, tiedOff, held, free, loop } = bodyParts(made, layer);
+      const { shell, wound, bound, tiedOff, held, free, loop, stub } = bodyParts(made, layer);
       expect(loop === undefined).toBe(n === 0);
       const faces = tiedOff!.children[0] as Mesh;
       // The thread that ties it in is under the body, and the one that ties it off over it: the film of each is drawn after what it covers.
@@ -183,7 +187,7 @@ describe("what X-ray sees through", () => {
         return [0.5, 1].map((share) => ({ move, share, time_s: from_s + share * duration_s }));
       });
       // The thorax has two moves more: a loop of thread is made beside its herls, and twisted up with them.
-      expect(moments).toHaveLength([20, 24][n]!);
+      expect(moments).toHaveLength([24, 28][n]!);
       for (const { move, share, time_s } of moments) {
         const said = `${move}, ${share}`;
         const at = part.stretches.findIndex((stretch) => stretch.move === move);
@@ -199,6 +203,9 @@ describe("what X-ray sees through", () => {
         expect(as, said).toEqual([film(on), film(grown), "hidden", "hidden", film(tying), film(closed), "solid", "solid", seen(!trimmed), seen(!trimmed)]);
         // The loop of a rope is there from when it is drawn out until it is cut with the herls, and X-ray leaves it as it is.
         if (loop) expect([loop.map(({ visible }) => visible), loop.map(drawnAs)], said).toEqual([Array(2).fill(since("loop") && !trimmed), Array(2).fill(seen(since("loop") && !trimmed))]);
+        // The short ends at the turns are there while what is cut off them goes, and are solid too.
+        const left = move === "trim" && share < 1;
+        expect([stub!.map(({ visible }) => visible), stub!.map(drawnAs)], said).toEqual([Array(2).fill(left), Array(2).fill(seen(left))]);
         // Shown again while X-ray is on, as for every frame, nothing of it comes back.
         showLayers(drawn, revealAt(timeline, time_s / timeline.total_s));
         expect(all.map(drawnAs), said).toEqual(as);
@@ -293,7 +300,7 @@ describe("the films", () => {
     }
   });
 
-  it.each(FLIES)("$file: are drawn in one fixed order, after all that is solid and before the ring, and the head cement between them and the ring", ({ json }) => {
+  it.each(FLIES)("$file: are drawn in one fixed order, after all that is solid and before the ring, the tools before all of them, and the head cement between them and the ring", ({ json }) => {
     const { layers, drawn } = open(json);
     setXray(drawn, true);
     const orders = drawn.flatMap(({ xray }) => xray.glass.map(({ mesh }) => mesh.renderOrder));
@@ -303,8 +310,10 @@ describe("the films", () => {
     expect(Math.max(...orders)).toBeLessThan(makeRing(0.2).mesh.renderOrder);
     const films = new Set(drawn.flatMap(({ xray }) => xray.glass.map(({ mesh }) => mesh)));
     drawn.forEach(({ mesh }, i) => {
-      for (const each of meshesOf(mesh)) if (!films.has(each)) expect(each.renderOrder, layers[i]!.kind).toBe(layers[i]!.kind === "cement" ? CEMENT_ORDER : 0);
+      for (const each of meshesOf(mesh)) if (!films.has(each)) expect(each.renderOrder, layers[i]!.kind).toBe({ cement: CEMENT_ORDER, tools: TOOL_ORDER }[layers[i]!.kind as string] ?? 0);
     });
+    // Before the faint fibers too, which three.js sorts in at 0 with all else that is see-through.
+    expect(TOOL_ORDER).toBeLessThan(0);
     expect(CEMENT_ORDER).toBeGreaterThan(Math.max(...orders));
     expect(CEMENT_ORDER).toBeLessThan(makeRing(0.2).mesh.renderOrder);
   });

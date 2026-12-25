@@ -580,7 +580,7 @@ describe("what the progress slider says", () => {
   const says = (time_s: number, locale: (typeof LOCALES)[number], of: Timeline = timeline) => progressWords(whereAt(of, time_s / of.total_s)!, NAMES[locale], wordsOf(locale));
   const [, lead, thread, tail, wire, abdomen, rib, base, bunch, thorax, wing, whip, cement] = timeline.parts;
 
-  it("names the step, and says how far it is: a share for what slides, is nipped off, pushed, laid on, brought or taken up, folded over, set in place, trimmed, broken off, brought to the thread or spread round it, a turn for what is wound, built up, tied in, taken ahead or tied down", () => {
+  it("names the step, and says how far it is: a share for what slides, is nipped off, pushed, laid on, brought or taken up, folded over, set in place, for the scissors that are brought in, for what is trimmed, broken off, brought to the thread or spread round it, a turn for what is wound, built up, tied in, taken ahead or tied down", () => {
     expect(says(0, "en")).toBe("Step 1 of 13, Bead: 0% of the way on");
     expect(says(1, "en")).toBe("Step 1 of 13, Bead: 50% of the way on");
     expect(says(2.3, "en")).toBe("Step 1 of 13, Bead: 100% of the way on");
@@ -588,20 +588,22 @@ describe("what the progress slider says", () => {
     expect(says(lead!.end_s - 0.8 - 0.4, "en")).toBe("Step 2 of 13, Wire wrap: ends nipped off, 75%");
     expect(says(lead!.end_s - 0.4, "en")).toBe("Step 2 of 13, Wire wrap: 50% pushed in");
     expect(says(thread!.start_s + 1.1, "en")).toBe("Step 3 of 13, Thread wrap: turn 6 of 7");
-    expect(says(thread!.end_s - 0.7, "en")).toBe("Step 3 of 13, Thread wrap: turn 7 of 7");
-    expect(says(thread!.end_s - 0.3, "en")).toBe("Step 3 of 13, Thread wrap: excess trimmed, 50%");
+    expect(says(thread!.end_s - 1.9, "en")).toBe("Step 3 of 13, Thread wrap: turn 7 of 7");
+    expect(says(thread!.end_s - 0.8 - 0.5, "en")).toBe("Step 3 of 13, Thread wrap: scissors brought in, 50%");
+    expect(says(thread!.end_s - 0.4, "en")).toBe("Step 3 of 13, Thread wrap: excess trimmed, 50%");
     expect(says(tail!.start_s + 0.6, "en")).toBe("Step 4 of 13, Tail tie-in: fibers laid in place, 50%");
     expect(says(tail!.start_s + 1.2 + 0.5, "en")).toBe("Step 4 of 13, Tail tie-in: turn 3 of 30");
     expect(says(tail!.start_s + 1.2 + 5.9, "en")).toBe("Step 4 of 13, Tail tie-in: turn 30 of 30");
-    expect(says(tail!.end_s - 0.6 - 0.3, "en")).toBe("Step 4 of 13, Tail tie-in: butts lifted, 50%");
-    expect(says(tail!.end_s - 0.3, "en")).toBe("Step 4 of 13, Tail tie-in: excess trimmed, 50%");
+    expect(says(tail!.end_s - 1.8 - 0.3, "en")).toBe("Step 4 of 13, Tail tie-in: ends lifted, 50%");
+    expect(says(tail!.end_s - 0.8 - 0.25, "en")).toBe("Step 4 of 13, Tail tie-in: scissors brought in, 75%");
+    expect(says(tail!.end_s - 0.4, "en")).toBe("Step 4 of 13, Tail tie-in: excess trimmed, 50%");
     expect(says(wire!.start_s + 0.6, "en")).toBe("Step 5 of 13, Tie-in (Copper wire, small): wire laid in place, 50%");
     expect(says(wire!.start_s + 1.2 + 0.5, "en")).toBe("Step 5 of 13, Tie-in (Copper wire, small): turn 3 of 19");
     expect(says(rib!.start_s + 0.6, "en")).toBe("Step 7 of 13, Rib: free end taken up, 50%");
     expect(says(rib!.start_s + 1.2 + 1.2, "en")).toBe("Step 7 of 13, Rib: turn 3 of 6");
     expect(says(rib!.start_s + 1.2 + 3, "en")).toBe("Step 7 of 13, Rib: turn 6 of 6");
-    expect(says(rib!.start_s + 4.2 + 0.4, "en")).toBe("Step 7 of 13, Rib: tied down, turn 2 of 3");
-    expect(says(rib!.start_s + 5.1 + 0.9, "en")).toBe("Step 7 of 13, Rib: wire broken off, 50%");
+    expect(says(rib!.start_s + 4.2 + 0.8, "en")).toBe("Step 7 of 13, Rib: tied down, turn 2 of 3");
+    expect(says(rib!.start_s + 6 + 0.9, "en")).toBe("Step 7 of 13, Rib: wire broken off, 50%");
     expect(says(rib!.end_s, "en")).toBe("Step 7 of 13, Rib: wire broken off, 100%");
     expect(says(base!.start_s + 0.5, "en")).toBe("Step 8 of 13, Thread wrap: turn 3 of 32");
     const inAbdomen = (time_s: number) => says(abdomen!.start_s + time_s, "en");
@@ -611,8 +613,10 @@ describe("what the progress slider says", () => {
     expect(inAbdomen(4.4 + 0.3)).toBe("Step 6 of 13, Fiber wrap: free end taken up, 50%");
     expect(inAbdomen(5 + 0.7)).toBe("Step 6 of 13, Fiber wrap: body built up, turn 2 of 9");
     expect(inAbdomen(10.4)).toBe("Step 6 of 13, Fiber wrap: body built up, turn 9 of 9");
-    expect(inAbdomen(11.2)).toBe("Step 6 of 13, Fiber wrap: tied down, turn 3 of 3");
-    expect(inAbdomen(11.3 + 0.3)).toBe("Step 6 of 13, Fiber wrap: excess trimmed, 50%");
+    expect(inAbdomen(12.1)).toBe("Step 6 of 13, Fiber wrap: tied down, turn 3 of 3");
+    expect(inAbdomen(12.2 + 0.3)).toBe("Step 6 of 13, Fiber wrap: ends lifted, 50%");
+    expect(inAbdomen(12.8 + 0.5)).toBe("Step 6 of 13, Fiber wrap: scissors brought in, 50%");
+    expect(inAbdomen(13.8 + 0.4)).toBe("Step 6 of 13, Fiber wrap: excess trimmed, 50%");
     expect(says(abdomen!.end_s, "en")).toBe("Step 6 of 13, Fiber wrap: excess trimmed, 100%");
     expect(says(thorax!.start_s + 0.6, "en")).toBe("Step 10 of 13, Herl wrap: fibers laid in place, 50%");
     expect(says(thorax!.start_s + 1.2 + 1.1, "en")).toBe("Step 10 of 13, Herl wrap: tied in, turn 6 of 9");
@@ -628,14 +632,15 @@ describe("what the progress slider says", () => {
     expect(says(wing!.start_s + 1 + 0.75, "en")).toBe("Step 11 of 13, Wing case: folded over the body, 50%");
     expect(says(wing!.start_s + 2.5 + 0.5, "en")).toBe("Step 11 of 13, Wing case: tips set in place, 50%");
     expect(says(wing!.start_s + 3.5 + 0.1, "en")).toBe("Step 11 of 13, Wing case: tied down, turn 1 of 2");
-    expect(says(wing!.start_s + 4.1 + 0.3, "en")).toBe("Step 11 of 13, Wing case: butts lifted, 50%");
-    expect(says(wing!.start_s + 4.7 + 0.3, "en")).toBe("Step 11 of 13, Wing case: excess trimmed, 50%");
+    expect(says(wing!.start_s + 4.7 + 0.3, "en")).toBe("Step 11 of 13, Wing case: ends lifted, 50%");
+    expect(says(wing!.start_s + 5.3 + 0.5, "en")).toBe("Step 11 of 13, Wing case: scissors brought in, 50%");
+    expect(says(wing!.start_s + 6.3 + 0.4, "en")).toBe("Step 11 of 13, Wing case: excess trimmed, 50%");
     expect(says(wing!.end_s, "en")).toBe("Step 11 of 13, Wing case: turn 2 of 2");
     expect(says(whip!.start_s, "en")).toBe("Step 12 of 13, Whip finish: turn 0 of 4");
     expect(says(whip!.start_s + 1, "en")).toBe("Step 12 of 13, Whip finish: turn 2 of 4");
     expect(says(whip!.end_s, "en")).toBe("Step 12 of 13, Whip finish: turn 4 of 4");
-    expect(says(cement!.start_s + 0.4, "en")).toBe("Step 13 of 13, Head cement: drop brought to the thread, 50%");
-    expect(says(cement!.start_s + 0.8 + 0.9, "en")).toBe("Step 13 of 13, Head cement: drop spreading round the thread, 50%");
+    expect(says(cement!.start_s + 0.6, "en")).toBe("Step 13 of 13, Head cement: drop brought to the thread, 50%");
+    expect(says(cement!.start_s + 1.2 + 0.9, "en")).toBe("Step 13 of 13, Head cement: drop spreading round the thread, 50%");
     expect(says(timeline.total_s, "en")).toBe("Step 13 of 13, Head cement: drop spreading round the thread, 100%");
   });
 
@@ -670,36 +675,38 @@ describe("what the progress slider says", () => {
     expect(says(lead!.end_s - 0.4, "is")).toMatch(/^Skref 2 af 13, Vírvafningur: ýtt inn, 50\s?%$/);
     expect(says(tail!.start_s + 0.6, "is")).toMatch(/^Skref 4 af 13, Stélfesting: fanir lagðar á sinn stað, 50\s?%$/);
     expect(says(tail!.start_s + 1.2 + 5.9, "is")).toBe("Skref 4 af 13, Stélfesting: vafningur 30 af 30");
-    expect(says(tail!.end_s - 0.6 - 0.3, "is")).toMatch(/^Skref 4 af 13, Stélfesting: rótarendum lyft, 50\s?%$/);
+    expect(says(tail!.end_s - 1.8 - 0.3, "is")).toMatch(/^Skref 4 af 13, Stélfesting: endum lyft, 50\s?%$/);
     expect(says(wire!.start_s + 0.6, "is")).toMatch(/^Skref 5 af 13, Festing \(Koparvír, fínn\): vír lagður á sinn stað, 50\s?%$/);
     expect(says(rib!.start_s + 0.6, "is")).toMatch(/^Skref 7 af 13, Vöf: lausi endinn tekinn upp, 50\s?%$/);
     expect(says(rib!.start_s + 1.2 + 1.2, "is")).toBe("Skref 7 af 13, Vöf: vafningur 3 af 6");
-    expect(says(rib!.start_s + 4.2 + 0.4, "is")).toBe("Skref 7 af 13, Vöf: hnýtt niður, vafningur 2 af 3");
-    expect(says(rib!.start_s + 5.1 + 0.9, "is")).toMatch(/^Skref 7 af 13, Vöf: vír brotinn af, 50\s?%$/);
+    expect(says(rib!.start_s + 4.2 + 0.8, "is")).toBe("Skref 7 af 13, Vöf: hnýtt niður, vafningur 2 af 3");
+    expect(says(rib!.start_s + 6 + 0.9, "is")).toMatch(/^Skref 7 af 13, Vöf: vír brotinn af, 50\s?%$/);
     expect(says(abdomen!.start_s + 1.2 + 0.3, "is")).toBe("Skref 6 af 13, Trefjavafningur: hnýtt inn, vafningur 2 af 10");
     expect(says(abdomen!.start_s + 3.2 + 0.3, "is")).toBe("Skref 6 af 13, Trefjavafningur: tvinninn færður fram, vafningur 2 af 6");
-    expect(says(abdomen!.start_s + 11.3 + 0.3, "is")).toMatch(/^Skref 6 af 13, Trefjavafningur: afgangur klipptur, 50\s?%$/);
+    expect(says(abdomen!.start_s + 12.2 + 0.3, "is")).toMatch(/^Skref 6 af 13, Trefjavafningur: endum lyft, 50\s?%$/);
+    expect(says(abdomen!.start_s + 12.8 + 0.5, "is")).toMatch(/^Skref 6 af 13, Trefjavafningur: skærin borin að, 50\s?%$/);
+    expect(says(abdomen!.start_s + 13.8 + 0.4, "is")).toMatch(/^Skref 6 af 13, Trefjavafningur: afgangur klipptur, 50\s?%$/);
     expect(says(abdomen!.start_s + 5 + 0.7, "is")).toBe("Skref 6 af 13, Trefjavafningur: búkur byggður upp, vafningur 2 af 9");
     expect(says(thorax!.start_s + 3 + 0.9, "is")).toMatch(/^Skref 10 af 13, Fanavafningur: tvinnalykkja gerð, 50\s?%$/);
     expect(says(thorax!.start_s + 5.4 + 0.7, "is")).toMatch(/^Skref 10 af 13, Fanavafningur: snúið saman í streng, 50\s?%$/);
     expect(says(thorax!.start_s + 9.7, "is")).toBe("Skref 10 af 13, Fanavafningur: búkur byggður upp, vafningur 4 af 4");
-    expect(says(thorax!.start_s + 10.6, "is")).toBe("Skref 10 af 13, Fanavafningur: hnýtt niður, vafningur 3 af 3");
+    expect(says(thorax!.start_s + 11.5, "is")).toBe("Skref 10 af 13, Fanavafningur: hnýtt niður, vafningur 3 af 3");
     expect(says(wing!.start_s + 0.5, "is")).toMatch(/^Skref 11 af 13, Vængslíður: oddum skipt til hliðanna, 50\s?%$/);
     expect(says(wing!.start_s + 1 + 0.75, "is")).toMatch(/^Skref 11 af 13, Vængslíður: lagt fram yfir búkinn, 50\s?%$/);
     expect(says(wing!.start_s + 3.4, "is")).toMatch(/^Skref 11 af 13, Vængslíður: oddum komið fyrir, 97\s?%$/);
     expect(says(wing!.start_s + 3.5 + 0.1, "is")).toBe("Skref 11 af 13, Vængslíður: hnýtt niður, vafningur 1 af 2");
-    expect(says(wing!.start_s + 4.1 + 0.3, "is")).toMatch(/^Skref 11 af 13, Vængslíður: rótarendum lyft, 50\s?%$/);
+    expect(says(wing!.start_s + 4.7 + 0.3, "is")).toMatch(/^Skref 11 af 13, Vængslíður: endum lyft, 50\s?%$/);
     expect(says(whip!.end_s, "is")).toBe("Skref 12 af 13, Endahnútur: vafningur 4 af 4");
-    expect(says(cement!.start_s + 0.4, "is")).toMatch(/^Skref 13 af 13, Hauslakk: dropi borinn að tvinnanum, 50\s?%$/);
+    expect(says(cement!.start_s + 0.6, "is")).toMatch(/^Skref 13 af 13, Hauslakk: dropi borinn að tvinnanum, 50\s?%$/);
     expect(says(timeline.total_s, "is")).toMatch(/^Skref 13 af 13, Hauslakk: dropinn dreifist um tvinnann, 100\s?%$/);
   });
 
   it("has a message of its own for each way a step goes on, in every language, and leaves none of its placeholders showing", () => {
-    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["ahead", "bind", "break", "bring", "cut", "fold", "grow", "hang", "lay", "lead", "lift", "loop", "nip", "over", "part", "push", "reach", "rest", "set", "slide", "spread", "take", "tie", "touch", "trim", "twist", "wind"]);
+    expect(Object.keys(MOVE_TEXT).sort()).toEqual(["ahead", "bind", "break", "bring", "cut", "fold", "grow", "hang", "lay", "lead", "lift", "loop", "nip", "over", "part", "push", "reach", "rest", "set", "slide", "snip", "spread", "take", "tie", "touch", "trim", "twist", "wind"]);
     // The two ways ahead are said alike, and so are the two times the thread is let hang.
     expect([MOVE_TEXT.ahead, MOVE_TEXT.hang]).toEqual([MOVE_TEXT.lead, MOVE_TEXT.rest]);
     for (const locale of LOCALES) {
-      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(25);
+      expect(new Set(Object.values(MOVE_TEXT).map((key) => CATALOGS[locale][key])).size).toBe(26);
       for (let i = 0; i <= 200; i++) expect(says((timeline.total_s * i) / 200, locale)).not.toMatch(/[{}]|NaN|undefined/);
     }
   });

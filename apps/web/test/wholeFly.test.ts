@@ -137,10 +137,10 @@ describe.each(FLIES)("$file", ({ json }) => {
     expect(steps.flatMap((outcome) => (outcome.status === "refused" ? [`${outcome.step.id}: ${outcome.reason}`] : []))).toEqual([]);
     const built = steps.flatMap(({ status }, step) => (status === "built" ? [step] : []));
     expect(built.length).toBeGreaterThan(0);
-    // And the thread in hand, after them all.
-    const own = layers.filter(({ kind }) => kind !== "hand");
+    // And the tools and the thread in hand, after them all.
+    const own = layers.filter(({ kind }) => kind !== "hand" && kind !== "tools");
     expect(own.map(({ step }) => step)).toEqual(built);
-    expect(layers.slice(own.length).map(({ kind }) => kind)).toEqual(["hand"]);
+    expect(layers.slice(own.length).map(({ kind }) => kind)).toEqual(["tools", "hand"]);
     expect(timeline.parts).toHaveLength(built.length);
   });
 

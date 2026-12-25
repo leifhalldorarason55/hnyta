@@ -8,7 +8,7 @@ import frances from "../../../content/patterns/red-frances-tube.json";
 import { fromTips } from "../../../packages/geometry/test/fromTips";
 import { loadContent, type PatternEntry } from "../src/content";
 import type { SceneLayer } from "../src/scene/layers";
-import { wingPoseOf } from "../src/scene/poses";
+import { cutAt, wingPoseOf } from "../src/scene/poses";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 
 const PATTERNS = { "red-frances-tube.json": frances, "pheasant-tail-nymph-bh.json": ptn };
@@ -24,7 +24,14 @@ const layersOf = <K extends SceneLayer["kind"]>(layers: readonly SceneLayer[], k
 
 /** What the thread in hand does before some turns and after them, as the timeline has it. */
 const inHand = (move: string, duration_s: number) => ({ move, duration_s, eased: true, turns: 0, notches: 1 });
-const [REACH, OVER, REST, CUT] = [inHand("reach", 0.3), inHand("over", 0.3), inHand("rest", 0.5), inHand("cut", 0.9)];
+const [REACH, REST, CUT] = [inHand("reach", 0.3), inHand("rest", 0.5), inHand("cut", 0.6)];
+/** The thread is brought to where turns start that the bobbin goes round with: at an even pace, on into the first of them, which takes so long. */
+const brought = (move: "reach" | "over", first_s: number) => ({ move, duration_s: 0.75 * first_s, eased: false, turns: 0, notches: 1 });
+/** Many turns of thread at 5 a second, of which the first takes so long, because the bobbin goes round with it. Those after it get to their own pace in half a second, in which they make 1.5 turns or 1.75, and not 2.5. */
+const fromSlow = (move: "wind" | "bind", turns: number, first_s: 1 | 0.5) => ({ move, duration_s: expect.closeTo(turns / 5 + (first_s === 1 ? 0.8 + 0.2 : 0.3 + 0.15), 12), eased: false, turns, pace: expect.any(Function) });
+/** What is cut is cut by scissors, which are brought to it first, and then it goes. For the thread itself they take their time. */
+const snip = (duration_s = 1) => ({ move: "snip", duration_s, eased: false, turns: 0 });
+const TRIM = { move: "trim", duration_s: 0.8, eased: true, turns: 0 };
 
 /** How far along the tying zone each vertex lies, in millimetres. */
 function xsOf(positions: Float32Array): number[] {
@@ -135,23 +142,23 @@ describe("scenePatternOf", () => {
       expect(threads[0]!.wrap).toBe(built.wrap.geometry);
       expect(threads[0]!.step).toBe(entry.pattern.steps.indexOf(base));
       const part = timeline.parts[layers.indexOf(threads[0]!)]!;
-      // The nymph's base is only 7 turns, so its loose end is trimmed after them. The Red Frances' has turns enough to trim it on the way.
+      // The nymph's base is only 7 turns, so its loose end is cut after them. The Red Frances' has turns enough to trim it on the way.
       const trimmedLate = entry.pattern.id === "pheasant-tail-nymph-bh";
       expect(built.wrap.totalTurns < 11).toBe(trimmedLate);
-      expect(part.stretches).toEqual([{ move: "wind", duration_s: built.wrap.totalTurns / 5, eased: false, turns: built.wrap.totalTurns }, REST, ...(trimmedLate ? [{ move: "trim", duration_s: 0.6, eased: true, turns: 0 }] : [])]);
+      expect(part.stretches).toEqual([fromSlow("wind", built.wrap.totalTurns, 1), REST, ...(trimmedLate ? [snip(), TRIM] : [])]);
       // So is the whip finish, and it goes slower.
       const last = steps.find((outcome) => outcome.step === finish);
       if (last?.status !== "built" || last.kind !== "whip") throw new Error("the whip finish is built, as a whip");
       expect(drawnFinish.wrap).toBe(last.whip.geometry);
       expect(drawnFinish.step).toBe(entry.pattern.steps.indexOf(finish));
-      expect(timeline.parts[layers.indexOf(drawnFinish)]!.stretches).toEqual([REACH, { move: "wind", duration_s: finish.params.turns! / 1.5, eased: false, turns: finish.params.turns }, CUT]);
+      expect(timeline.parts[layers.indexOf(drawnFinish)]!.stretches).toEqual([REACH, { move: "wind", duration_s: finish.params.turns! / 1.5, eased: false, turns: finish.params.turns }, snip(1.3), CUT]);
       // The ring that marks a station lies on the turns where they are.
       const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
       const middle = (last.whip.span.from + last.whip.span.to) / 2;
       expect(drawnFinish.radiusAt(middle * L)).toBe(profileRadiusAt(last.whip.over, middle));
     });
 
-    it(`draws a layer for each built step of ${entry.file}, in the pattern's order, each with its own part of the timeline, and after them the one thread in hand, of the step that starts it`, () => {
+    it(`draws a layer for each built step of ${entry.file}, in the pattern's order, each with its own part of the timeline, and after them the tools, of the first step that is given one, and the one thread in hand, of the step that starts it`, () => {
       if (!entry.ok) throw new Error("expected the pattern to load");
       const { layers, timeline, steps } = scenePatternOf(entry, content.materials);
       // A shell with fibers on it is drawn as a body of fibers, a bunch of fibers that is tied in as a tail is, and the turns of a whip finish as any other thread. A wire that is tied in is a layer of its own kind.
@@ -159,7 +166,9 @@ describe("scenePatternOf", () => {
         outcome.kind === "shell" && outcome.shell.fibers ? "body" : outcome.kind === "tie_in" ? "tail" : outcome.kind === "wire_tie_in" ? "tied_wire" : outcome.kind === "whip" ? "thread" : outcome.kind;
       const built = steps.flatMap((outcome, i) => (outcome.status === "built" ? [{ kind: kindOf(outcome), step: i, key: `${entry.file}|${outcome.step.id}` }] : []));
       const hand = { kind: "hand", step: steps.findIndex((outcome) => outcome.status === "built" && outcome.kind === "thread"), key: `${entry.file}|hand 1` };
-      expect(layers.map(({ kind, step, key }) => ({ kind, step, key }))).toEqual([...built, hand]);
+      // The first of them is the bobbin that the thread in hand comes out of, from the first turn of that on.
+      const tools = { kind: "tools", step: hand.step, key: `${entry.file}|tools` };
+      expect(layers.map(({ kind, step, key }) => ({ kind, step, key }))).toEqual([...built, tools, hand]);
       expect(timeline.parts.map(({ step }) => step)).toEqual(built.map(({ step }) => step));
     });
 
@@ -259,11 +268,12 @@ describe("scenePatternOf", () => {
     expect(tail.thread.color).toBe(base.color);
     expect(timeline.parts[layers.indexOf(tail)]!.stretches).toEqual([
       { move: "lay", duration_s: 1.2, eased: true, turns: 0 },
-      REACH,
-      { move: "wind", duration_s: built.tail.wrap.totalTurns / 5, eased: false, turns: built.tail.wrap.totalTurns },
+      brought("reach", 1),
+      fromSlow("wind", built.tail.wrap.totalTurns, 1),
       REST,
       { move: "lift", duration_s: 0.6, eased: true, turns: 0 },
-      { move: "trim", duration_s: 0.6, eased: true, turns: 0 },
+      snip(),
+      TRIM,
     ]);
     // The ring that marks a station lies on the turns where they are.
     const L = tyingLength_mm(entry.armature, entry.pattern.armature.size);
@@ -293,18 +303,20 @@ describe("scenePatternOf", () => {
       const part = timeline.parts[layers.indexOf(drawn)]!;
       expect(part.stretches).toEqual([
         { move: "lay", duration_s: 1.2, eased: true, turns: 0 },
-        REACH,
+        brought("reach", 0.5),
         // The thread that bound the wire hangs right over the point of the hook, and binds the abdomen's fibers from there back to the bend.
-        { move: "bind", duration_s: bound / 5, eased: false, turns: bound },
+        fromSlow("bind", bound, 0.5),
         ...(twisted ? [{ move: "loop", duration_s: 1.8, eased: false, turns: 0 }] : []),
         { move: "lead", duration_s: led / 5, eased: false, turns: led },
         REST,
         ...(twisted ? [{ move: "twist", duration_s: 1.4, eased: true, turns: 0 }] : []),
         { move: "take", duration_s: 0.6, eased: true, turns: 0 },
         { move: "grow", duration_s: turns * 0.6, eased: false, turns },
-        OVER,
-        { move: "tie", duration_s: expect.closeTo(0.9, 12), eased: false, turns: 3 },
-        { move: "trim", duration_s: 0.6, eased: true, turns: 0 },
+        brought("over", 0.5),
+        { move: "tie", duration_s: expect.closeTo(1.8, 12), eased: false, turns: 3 },
+        { move: "lift", duration_s: 0.6, eased: true, turns: 0 },
+        snip(),
+        TRIM,
       ]);
       // It says how far out the surface is that it leaves, for the ring that marks a station.
       const middle = (built.shell.span.from + built.shell.span.to) / 2;
@@ -416,7 +428,7 @@ describe("scenePatternOf", () => {
       return { ties: Object.keys(layersOf(scene.layers, "body")[0]!.ties ?? {}), moves: scene.timeline.parts.at(-1)!.stretches.map(({ move }) => move) };
     };
     expect(bodyAfter(abdomen.params.from)).toEqual({ ties: ["off"], moves: ["ahead", "grow", "over", "tie", "hang"] });
-    expect(bodyAfter(0.8)).toEqual({ ties: ["hold", "strand", "off"], moves: ["lay", "reach", "bind", "lead", "rest", "take", "grow", "over", "tie", "trim"] });
+    expect(bodyAfter(0.8)).toEqual({ ties: ["hold", "strand", "off"], moves: ["lay", "reach", "bind", "lead", "rest", "take", "grow", "over", "tie", "lift", "snip", "trim"] });
   });
 
   it("presses the fibers of a body down with the turns that tie it off, as the runner does, before a later step has them, and draws a body with no thread in hand as it was drawn before", () => {
@@ -487,12 +499,13 @@ describe("scenePatternOf", () => {
       { move: "part", duration_s: 1, eased: true, turns: 0, turning: { from_deg: 0, to_deg: 40, by: 0.6 } },
       { move: "fold", duration_s: 1.5, eased: true, turns: 0 },
       { move: "set", duration_s: 1, eased: true, turns: 0 },
-      OVER,
-      { move: "tie", duration_s: wingCase.wrap.totalTurns * 0.3, eased: false, turns: wingCase.wrap.totalTurns },
+      brought("over", 0.5),
+      { move: "tie", duration_s: wingCase.wrap.totalTurns * 0.6, eased: false, turns: wingCase.wrap.totalTurns },
       { move: "lift", duration_s: 0.6, eased: true, turns: 0, turning: { from_deg: 40, to_deg: 0, by: 1 } },
-      { move: "trim", duration_s: 0.6, eased: true, turns: 0 },
-      REACH,
-      { move: "wind", duration_s: secure.totalTurns * 0.3, eased: false, turns: secure.totalTurns },
+      snip(),
+      TRIM,
+      brought("reach", 0.5),
+      { move: "wind", duration_s: secure.totalTurns * 0.6, eased: false, turns: secure.totalTurns },
       REST,
     ]);
     const same = (a: { barbs: { positions: Float32Array }; barbules: { positions: Float32Array } }, b: typeof a) =>
@@ -501,7 +514,7 @@ describe("scenePatternOf", () => {
     const early = [{ part: 0.4 }, { part: 1, fold: 0.4 }, { part: 1, fold: 1, set: 0.6 }, { part: 1, fold: 1, set: 1, tie: 0.5 }];
     const late = [{ lift: 0.7 }, { lift: 1, trim: 0.5 }, { lift: 1, trim: 1, wind: 0.5 }].map((then) => ({ part: 1, fold: 1, set: 1, tie: 1, ...then }));
     for (const reveal of [...early, ...late].map((then) => ({ ...start, ...then }))) {
-      const pose = { fold: reveal.fold, collar: reveal.tie, sweep: reveal.set, part: reveal.part, lift: reveal.lift, trim: reveal.trim };
+      const pose = { fold: reveal.fold, collar: reveal.tie, sweep: reveal.set, part: reveal.part, lift: reveal.lift, trim: cutAt(reveal.trim) };
       expect(wingPoseOf(reveal)).toEqual(pose);
       const [drawn, made] = [wing.at(wingPoseOf(reveal)), wingCaseAt(wingCase, pose)];
       expect(same(drawn.fibers, made.fibers) && same(drawn.spare, made.spare), JSON.stringify(pose)).toBe(true);
@@ -529,8 +542,8 @@ describe("scenePatternOf", () => {
     expect(wing.span_mm).toEqual([built.wingCase.span.from * L, built.wingCase.span.to * L]);
     expect(timeline.parts[layers.indexOf(wing)]!.stretches).toEqual([
       { move: "fold", duration_s: 1.5, eased: true, turns: 0 },
-      OVER,
-      { move: "tie", duration_s: built.wingCase.wrap.totalTurns * 0.3, eased: false, turns: built.wingCase.wrap.totalTurns },
+      brought("over", 0.5),
+      { move: "tie", duration_s: built.wingCase.wrap.totalTurns * 0.6, eased: false, turns: built.wingCase.wrap.totalTurns },
       { move: "set", duration_s: 1, eased: true, turns: 0 },
     ]);
     const { fibers } = wound.shell;
@@ -612,7 +625,7 @@ describe("scenePatternOf", () => {
     const entry = only(without.patterns, "old-nymph.json");
     if (!entry.ok) throw new Error("expected the pattern to load");
     const { steps, layers } = scenePatternOf(entry, without.materials);
-    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "tail", "tied_wire", "body", "rib", "thread", "tail", "body", "wing_case", "thread", "cement", "hand"]);
+    expect(layers.map(({ kind }) => kind)).toEqual(["bead", "thread", "tail", "tied_wire", "body", "rib", "thread", "tail", "body", "wing_case", "thread", "cement", "tools", "hand"]);
     const bead = steps[0]!;
     const base = steps[1]!;
     if (bead.status !== "built" || bead.kind !== "bead") throw new Error("the bead is built, as a bead");
@@ -632,7 +645,7 @@ describe("scenePatternOf", () => {
 
   it("draws no bead and no wire on the Red Frances, and moves none of its steps", () => {
     const { layers, steps } = scenePatternOf(loaded("red-frances-tube.json"), content.materials);
-    expect(layers.map(({ kind }) => kind)).toEqual(["thread", "thread", "hand"]);
+    expect(layers.map(({ kind }) => kind)).toEqual(["thread", "thread", "tools", "hand"]);
     for (const outcome of steps) expect("seated" in outcome, outcome.step.id).toBe(false);
   });
 });

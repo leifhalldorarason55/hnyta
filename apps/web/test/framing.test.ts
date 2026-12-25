@@ -963,7 +963,7 @@ describe("the box the view holds", () => {
     }
   });
 
-  it("is not made for the loose end a thread is started over: on a phone held upright all of it is in the view of either fly, as it stands and as it falls, and the nymph's is in every one", () => {
+  it("is not made for the loose end a thread is started over: on a phone held upright all of it is in the view of either fly, as it stands and as it goes, and the nymph's is in every one", () => {
     for (const [fly, shapes] of [[NYMPH, VIEWS], [FRANCES, VIEWS.filter((aspect) => aspect <= 393 / 244)]] as const) {
       const [thread] = fly.layers.filter((layer) => layer.kind === "thread");
       const { start } = thread!;
@@ -973,13 +973,13 @@ describe("the box the view holds", () => {
         const seen = seenIn(fly, aspect);
         let furthest = 0;
         // Until it begins to get thinner, three fifths of the way.
-        // The nymph's falls after its few turns, and the tube's on the way.
+        // The nymph's is drawn away after its few turns, until it is thin, and the tube's falls on the way.
         const falling = Array.from({ length: 13 }, (_, i) => (fly === NYMPH ? endAt(start, 1, i / 20) : endAt(start, (6 + i / 4) / start.turns)));
-        for (const { down_mm, aside_mm } of [endAt(start, 0), ...falling]) {
-          for (let v = 0; v < positions.length; v += 3) furthest = Math.max(furthest, ...seen([positions[v]!, positions[v + 1]! - down_mm, positions[v + 2]! - aside_mm]).map(Math.abs));
+        for (const { moved_mm: [x_mm, y_mm, z_mm] } of [endAt(start, 0), ...falling]) {
+          for (let v = 0; v < positions.length; v += 3) furthest = Math.max(furthest, ...seen([positions[v]! + x_mm, positions[v + 1]! + y_mm, positions[v + 2]! + z_mm]).map(Math.abs));
         }
-        // 1 is the edge. The tube is drawn large, and its thread's end comes to 0.99 on its way down, toward the tier and past the tube.
-        expect(furthest, `${fly.name}, aspect ${aspect}`).toBeLessThan(fly === NYMPH ? 0.6 : 1);
+        // 1 is the edge. What the hand draws off goes up as far as 0.71 of the way there in the widest view, where it fell before and came to 0.6. The tube is drawn large, and its thread's end comes to 0.99 on its way down, toward the tier and past the tube.
+        expect(furthest, `${fly.name}, aspect ${aspect}`).toBeLessThan(fly === NYMPH ? 0.72 : 1);
       }
     }
     // The box itself does not know of it: the tube is no higher than its thread.

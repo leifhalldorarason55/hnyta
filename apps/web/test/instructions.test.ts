@@ -4,7 +4,7 @@
  * material a text names is the library's, and a text of several lines is shown
  * as a list. A test that changes the pattern does so in a copy of its own.
  */
-import { armatureMesh, BIND_TURNS, buildArmature, COLLAR_TURNS, frameAt, frameAtStation, SECURE_TURNS, stackSteps, strandAt, threadsInHand, TIE_OFF_TURNS, type StepOutcome } from "@hnyta/geometry";
+import { armatureMesh, BIND_TURNS, buildArmature, COLLAR_TURNS, frameAt, frameAtStation, freeThreadAt, SECURE_TURNS, stackSteps, strandAt, threadsInHand, TIE_OFF_TURNS, type StepOutcome } from "@hnyta/geometry";
 import { ArmatureLibraryFile, MaterialLibraryFile, Pattern, resolveText, type Step } from "@hnyta/schema";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -14,6 +14,7 @@ import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
 import { timelineOf } from "../src/play";
+import { strandPoseOf } from "../src/scene/poses";
 import { StepNow, StepText } from "../src/StepText";
 import { actionsOf, madeWith, type StepLines } from "../src/steps";
 
@@ -38,6 +39,9 @@ function built<K extends Built["kind"]>(outcomes: readonly StepOutcome[], id: st
   if (outcome?.status !== "built" || outcome.kind !== kind) throw new Error(`${id} is not a built ${kind}`);
   return outcome as Extract<Built, { kind: K }>;
 }
+
+/** From and to which sample of a surface of so many a band of turns goes, in millimetres along a zone. */
+const bandOf = ([from, to]: readonly [number, number], zone_mm: number, count: number): readonly [number, number] => [Math.floor((from / zone_mm) * (count - 1)), Math.ceil((to / zone_mm) * (count - 1)) + 1];
 
 /** Every number written in digits in a text, in its order, a decimal comma read as a point: "8/0" is an 8 and a 0. */
 const numbersIn = (text: string): readonly number[] => [...text.matchAll(/\d+(?:[.,]\d+)?/g)].map(([digits]) => Number(digits.replace(",", ".")));
@@ -80,7 +84,8 @@ function numbersOf({ outcomes }: ReturnType<typeof build>): Readonly<Record<stri
     tail: [tail.tail.fibers.barbs.fiberCount, Math.round(tail.tail.wrap.totalTurns)],
     // The open turns that go forward over the wire, and about how many come back.
     rib_tiein: [wire.tieIn.outTurns!, Math.round(wire.tieIn.wrap.totalTurns - wire.tieIn.outTurns!)],
-    abdomen: [back.strands, back.bind, back.ahead, back.turns, back.off],
+    // The turns that tie it off are named twice: the fibers are held until all of them are on.
+    abdomen: [back.strands, back.bind, back.ahead, back.turns, back.off, back.off],
     rib: [rib.ahead!.totalTurns, rib.rib.totalTurns, rib.off!.wrap.totalTurns],
     // The open turns to the bead, and about how many close ones come back.
     thorax_base: [cover.ahead!.totalTurns, Math.round(cover.wrap.totalTurns)],
@@ -199,7 +204,7 @@ describe("the numbers in the nymph's texts", () => {
       base: [8, 0, 7],
       tail: [8, 30],
       rib_tiein: [6, 13],
-      abdomen: [8, 10, 6, 9, 3],
+      abdomen: [8, 10, 6, 9, 3, 3],
       rib: [1, 6, 3],
       thorax_base: [2, 32],
       wingcase_tiein: [12, 22],
@@ -247,7 +252,7 @@ describe("the numbers in the nymph's texts", () => {
     // Wound more open its last turn comes round further forward, and the bunch is bound from where the thread hangs then: 21.3 turns.
     expect(disagrees((step) => (step("thorax_base").params.pitch_mm = 0.14))).toEqual([["thorax_base", "wingcase_tiein"], [2, 27]]);
     expect(disagrees((step) => (step("abdomen").params.turns = 7))[0]).toContain("abdomen");
-    expect(disagrees((step) => (step("abdomen").params.count = 7))).toEqual([["abdomen"], [7, 10, 6, 9, 3]]);
+    expect(disagrees((step) => (step("abdomen").params.count = 7))).toEqual([["abdomen"], [7, 10, 6, 9, 3, 3]]);
     expect(disagrees((step) => (step("rib").params.turns = 5))).toEqual([["rib"], [1, 5, 3]]);
     // The wing case folds every fiber of its bunch, so its own text is held by the bunch too.
     expect(disagrees((step) => (step("wingcase_tiein").params.count = 14))).toEqual([["wingcase_tiein", "wingcase"], [14, 22]]);
@@ -384,8 +389,96 @@ describe("the loop of thread in the nymph's texts", () => {
   });
 });
 
+describe("the cuts in the nymph's texts", () => {
+  /** What each text says of its cut, in its order: how the ends are held, and where the scissors come from or where the thread is meanwhile. */
+  const SAYS = {
+    base: {
+      en: ["Let the bobbin hang", "Cut the loose end off close to the turns with the tips of the scissors."],
+      is: ["Láttu keflishölduna hanga.", "Klipptu lausa endann af fast við vafningana með skæraoddunum."],
+    },
+    tail: {
+      en: ["Let the thread hang there.", "Lift the cut ends straight up", "cut them off close behind the lead", "scissors over the bead"],
+      is: ["Láttu tvinnann hanga þar.", "Lyftu endunum beint upp", "klipptu þá af þétt aftan við blýið", "með skærin yfir kúlunni"],
+    },
+    abdomen: {
+      en: ["hold the fibers down and back and wind 3 tight turns", "Do not let go of the fibers before all 3 turns are on.", "Lift the rest of the fibers straight up", "cut them off close to the turns", "The thread hangs below"],
+      is: ["haltu fönunum niður og aftur og vefðu 3 fasta vafninga", "Slepptu ekki fönunum fyrr en allir 3 vafningarnir eru komnir.", "Lyftu afganginum af fönunum beint upp", "klipptu hann af fast við vafningana", "Tvinninn hangir fyrir neðan"],
+    },
+    thorax: {
+      en: ["Pull the rope down and back, away from the thread", "cut it off from below", "Keep the thread outside the blades."],
+      is: ["Dragðu strenginn niður og aftur, frá tvinnanum", "klipptu hann af neðan frá", "Hafðu tvinnann utan við blöðin."],
+    },
+    wingcase: {
+      en: ["Lift the cut ends straight up", "cut them off close to the thread, right behind the bead", "Hold the scissors nearly level over the bead", "Take care not to cut the thread."],
+      is: ["Lyftu afklipptu endunum beint upp", "klipptu þá af fast við tvinnann, rétt aftan við kúluna", "Hafðu skærin næstum lárétt yfir kúlunni", "Gættu þess að klippa ekki tvinnann."],
+    },
+  } as const;
+  const made = build();
+  const cutIn = (id: "abdomen" | "thorax") => built(made.outcomes, id, "shell").ties!.strand!.cut;
+
+  it("are told in the order they are done, in both languages", () => {
+    for (const [id, says] of Object.entries(SAYS)) {
+      const text = made.pattern.steps.find((step) => step.id === id)!.text!;
+      for (const locale of LOCALES) {
+        const places = says[locale].map((words) => text[locale]!.indexOf(words));
+        expect(places.every((place, i) => place > (places[i - 1] ?? -1)), `${id}, ${locale}`).toBe(true);
+      }
+    }
+  });
+
+  it("are the build's: the fibers held down and back while they are tied off, straight up to be cut with the thread below them, and the rope down and back with the scissors under it", () => {
+    // While the thread goes over them they are held out of its way: down, and as much as 40 degrees back.
+    const abdomen = built(made.outcomes, "abdomen", "shell");
+    const { barbs } = strandAt(abdomen.ties!.strand!, strandPoseOf({ take: 1, grow: 1, over: 1, tie: 0.5, lift: 0, trim: 0 }, abdomen.shell.totalTurns, true));
+    const [last, before] = [barbs.starts[1]! - 1, barbs.starts[1]! - 4].map((p) => barbs.positions.slice(3 * p, 3 * p + 3)) as [Float32Array, Float32Array];
+    expect((Math.atan2(last[0]! - before[0]!, before[1]! - last[1]!) * 180) / Math.PI).toBeCloseTo(40, 0);
+
+    const fibers = cutIn("abdomen");
+    expect(fibers.end[1]).toBeGreaterThan(0.95);
+    // Close to the turns: no further from them than twice the lead is thick.
+    const turns = built(made.outcomes, "abdomen", "shell").ties!.off!.wrap;
+    expect(fibers.at[1] - Math.max(...turns.over.radii_mm.slice(...bandOf(turns.band_mm, made.zone_mm, turns.over.radii_mm.length)))).toBeLessThan(2 * 0.38);
+    // The thread that waits there is under the hook, and the scissors are over it.
+    const [hand] = threadsInHand(made.outcomes, made.geometry, materials);
+    const waits = freeThreadAt(hand!, { piece: hand!.pieces.map((piece) => piece.step === 5 && piece.kind === "rest").lastIndexOf(true), share: 1 });
+    expect([waits.held, waits.way[1] < -0.9, waits.at[1] < fibers.at[1] - 0.5]).toEqual([0, true, true]);
+    expect(fibers.lies[1]).toBeGreaterThan(0);
+    const rope = cutIn("thorax");
+    expect([rope.end[0] > 0.6, rope.end[1] < -0.55]).toEqual([true, true]);
+    // Away from the thread, which hangs down behind the hook: they are wide apart from where they begin.
+    const thread = freeThreadAt(hand!, { piece: hand!.pieces.map((piece) => piece.step === 9 && piece.kind === "rest").lastIndexOf(true), share: 1 });
+    expect(rope.end.reduce((sum, value, axis) => sum + value * thread.way[axis]!, 0)).toBeLessThan(Math.cos(Math.PI / 4));
+    // From the cut to the tier's hand the scissors lie downward.
+    expect(rope.lies[1]).toBeLessThan(-0.75);
+  });
+
+  it("are the build's too: the tips of the scissors at the loose end, and those of the tail's and the wing case's ends right behind the lead and the bead, held up, with the scissors nearly level over the bead", () => {
+    const bead = built(made.outcomes, "bead", "bead").bead;
+    const lead = built(made.outcomes, "weight", "wire").wrap;
+    const [tail, wing] = [built(made.outcomes, "tail", "tail").tail.butts!.cut, built(made.outcomes, "wingcase", "wing_case").wingCase.fromButts!.cut];
+    for (const [cut, behind_mm] of [[tail, lead.span.to * made.zone_mm], [wing, bead.span.to * made.zone_mm]] as const) {
+      expect(cut.end[1]).toBeGreaterThan(0.9);
+      // The wing case's lean over the bead's rear rim a little where they are cut, a millimetre and a half up.
+      expect(cut.at[0]).toBeGreaterThan(behind_mm - 0.05);
+      // The tail's stand a millimetre behind the lead, and what is left of them lies down up to it.
+      expect(cut.at[0]).toBeLessThan(behind_mm + (cut === tail ? 1.1 : 0.3));
+      // Up and to the front, by less than 15 degrees. Right over the middle of the bead they are higher than it is.
+      expect(cut.lies[0]).toBeLessThan(-0.9);
+      expect(cut.lies[1]).toBeGreaterThan(0);
+      expect(cut.lies[1]).toBeLessThan(Math.sin((15 * Math.PI) / 180));
+      const far_mm = (cut.at[0] - ((bead.span.from + bead.span.to) / 2) * made.zone_mm) / -cut.lies[0];
+      expect(cut.at[1] + far_mm * cut.lies[1]).toBeGreaterThan(2.8 / 2);
+    }
+    // The loose end is cut with the tips: they end no further past it than three times the thread is thick.
+    const loose = built(made.outcomes, "base", "thread").start!.cut;
+    expect(loose.past_mm).toBeLessThan(0.2);
+    expect(loose.lies[1]).toBeGreaterThan(0.3);
+  });
+});
+
 describe("where the nymph's texts let the thread hang", () => {
-  const HANGS = { en: /[^.]*\b(?:thread|it) hang\b[^.]*\./gi, is: /[^.]*\b(?:tvinnann|hann) hanga\b[^.]*\./gi } as const;
+  /** In the step that starts the thread it is the bobbin on it that is let hang: there its name and what it is for are told. */
+  const HANGS = { en: /[^.]*\b(?:thread|it|bobbin) hang\b[^.]*\./gi, is: /[^.]*\b(?:tvinnann|hann|keflishölduna) hanga\b[^.]*\./gi } as const;
   /** For each step that says so, the places it says, in its order, as what the build has there: in millimetres from the front end of the shank. */
   const placesOf = (made: ReturnType<typeof build>): Readonly<Record<string, readonly (readonly [least: number, most: number])[]>> => {
     const lead_mm = built(made.outcomes, "weight", "wire").wrap.span.to * made.zone_mm;
@@ -429,6 +522,12 @@ describe("where the nymph's texts let the thread hang", () => {
       });
       for (const locale of LOCALES) expect((step.text![locale]!.match(HANGS[locale]) ?? []).length, `${step.id}, ${locale}`).toBe(said.length);
     });
+    // The bobbin is named once, where it is first let hang, and what is said of it there is what holds the spool and keeps the thread tight.
+    const texts = (locale: "en" | "is", word: RegExp) => made.pattern.steps.filter((step) => word.test(step.text![locale]!)).map(({ id }) => id);
+    expect([texts("en", /bobbin/), texts("is", /keflishöld/)]).toEqual([["base"], ["base"]]);
+    const [, , base] = made.pattern.steps;
+    expect(base!.text!.en).toContain("Let the bobbin hang: it holds the spool, and its weight keeps the thread tight.");
+    expect(base!.text!.is).toContain("Láttu keflishölduna hanga. Í henni er keflið og þyngdin strekkir tvinnann.");
     // Every step from the one that starts the thread to the one before its cut says where to leave it.
     expect(Object.keys(places)).toEqual(made.pattern.steps.slice(2, 11).map(({ id }) => id));
     const rib = made.pattern.steps.find(({ id }) => id === "rib")!.text!;

@@ -302,6 +302,7 @@ export const MOVE_TEXT: { readonly [M in Move]: MessageKey } = {
   bind: "play.at.bind",
   lead: "play.at.lead",
   lift: "play.at.lift",
+  snip: "play.at.snip",
   trim: "play.at.trim",
   break: "play.at.break",
   touch: "play.at.touch",

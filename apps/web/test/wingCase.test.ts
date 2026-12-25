@@ -17,7 +17,7 @@ import { initialPlay, progressAt, revealAt } from "../src/play";
 import { makeBody } from "../src/scene/BodyMesh";
 import type { Drawn } from "../src/scene/drawn";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
-import { onChange, wingPoseOf, type Pressing } from "../src/scene/poses";
+import { cutAt, onChange, wingPoseOf, type Pressing } from "../src/scene/poses";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
 import { makeTail } from "../src/scene/TailMesh";
@@ -72,7 +72,7 @@ describe("the pose of a wing case", () => {
     const later = { fold: 0, collar: 0, sweep: 0, lift: 0, trim: 0 };
     expect(wingPoseOf({ part: 0.4, fold: 0, set: 0, tie: 0, lift: 0, trim: 0, wind: 0 })).toEqual({ ...later, part: 0.4 });
     expect(wingPoseOf({ part: 1, fold: 1, set: 1, tie: 1, lift: 0.7, trim: 0, wind: 0 })).toEqual({ part: 1, fold: 1, sweep: 1, collar: 1, lift: 0.7, trim: 0 });
-    expect(wingPoseOf({ part: 1, fold: 1, set: 1, tie: 1, lift: 1, trim: 0.2, wind: 0 })).toEqual({ part: 1, fold: 1, sweep: 1, collar: 1, lift: 1, trim: 0.2 });
+    expect(wingPoseOf({ part: 1, fold: 1, set: 1, tie: 1, lift: 1, trim: 0.2, wind: 0 })).toEqual({ part: 1, fold: 1, sweep: 1, collar: 1, lift: 1, trim: cutAt(0.2) });
   });
 
   it("is acted on when it is a new one, and not again for every frame drawn", () => {
@@ -266,10 +266,10 @@ describe("the layers of a pattern as they are played", () => {
   const [tiedIn, folded] = [8, 10].map((step) => drawn[layers.findIndex((layer) => layer.step === step)]!) as [(typeof drawn)[number], (typeof drawn)[number]];
   const startOf = (step: number) => timeline.parts.find((part) => part.step === step)!.start_s;
 
-  it("each go by their own part, the two bodies by it again for the turns that tie them off, the bunch and the herl by the wing case's too, the wire and the abdomen by the rib's, and the herl and the wing case by the whip finish's, in that order, and the thread in hand by those of all it winds", () => {
-    expect(drawn.map(({ part }) => part)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 2]);
-    expect(drawn.map(({ laterParts }) => laterParts)).toEqual([[], [], [], [], [6], [5, 6], [], [], [10], [9, 10, 11], [11], [], [], [3, 4, 5, 6, 7, 8, 9, 10, 11]]);
-    expect(playLayers(frances.layers, frances.timeline, null).map(({ part, laterParts }) => [part, laterParts])).toEqual([[0, []], [1, []], [0, [1]]]);
+  it("each go by their own part, the two bodies by it again for the turns that tie them off, the bunch and the herl by the wing case's too, the wire and the abdomen by the rib's, and the herl and the wing case by the whip finish's, in that order, the tools by those of all they are for, the needle's too, and the thread in hand by those of all it winds", () => {
+    expect(drawn.map(({ part }) => part)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 2, 2]);
+    expect(drawn.map(({ laterParts }) => laterParts)).toEqual([[], [], [], [], [6], [5, 6], [], [], [10], [9, 10, 11], [11], [], [], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], [3, 4, 5, 6, 7, 8, 9, 10, 11]]);
+    expect(playLayers(frances.layers, frances.timeline, null).map(({ part, laterParts }) => [part, laterParts])).toEqual([[0, []], [1, []], [0, [1]], [0, [1]]]);
   });
 
   it("draw the wing case's fibers once at every moment, as the bunch until the fold begins and as the case from then on", () => {
@@ -296,10 +296,10 @@ describe("the layers of a pattern as they are played", () => {
       return drawn.flatMap(meshesOf).map((each) => (isDrawn(each) ? [each.geometry.drawRange.start, each.geometry.drawRange.count, each.position.toArray(), createHash("sha256").update(placesOf(each)).digest("hex")].join() : "hidden"));
     };
     const stops = [...timeline.parts.slice(1).map(({ start_s }) => progressAt(timeline, start_s)), 1];
-    // And in the middle of the moves that a layer's own buffers follow: each of the ten of the two bodies, the rib's two, the wing case's, the whip finish's first turn and its third, and the drop on its way and as it spreads.
+    // And in the middle of the moves that a layer's own buffers follow: each of the twelve of the two bodies, the rib's two, the wing case's, the whip finish's first turn and its third, and the drop on its way and as it spreads.
     const inBodies = [5, 9].flatMap((step) => {
       const { stretches } = timeline.parts.find((part) => part.step === step)!;
-      expect(stretches).toHaveLength(10);
+      expect(stretches).toHaveLength(12);
       return stretches.map(({ duration_s }, i) => startOf(step) + stretches.slice(0, i).reduce((sum, before) => sum + before.duration_s, 0) + 0.4 * duration_s);
     });
     stops.push(...[...inBodies, startOf(6) + 1.2, startOf(6) + 3.3, startOf(10) + 0.8, startOf(10) + 1.7, startOf(11) + 0.3, startOf(11) + 1.8, startOf(12) + 0.3, startOf(12) + 1.4].map((time_s) => progressAt(timeline, time_s)));
@@ -307,28 +307,29 @@ describe("the layers of a pattern as they are played", () => {
     for (const progress of [...stops].reverse()) expect(pictureAt(progress)).toEqual(first.get(progress));
   });
 
-  it("end with all 13 steps drawn, the whip finish and the head cement the last of them, and the thread in hand", () => {
-    expect(layers).toHaveLength(14);
+  it("end with all 13 steps drawn, the whip finish and the head cement the last of them, and then the tools and the thread in hand", () => {
+    expect(layers).toHaveLength(15);
     expect(nymph.steps.filter((outcome) => outcome.status !== "built")).toEqual([]);
-    expect(layers.at(-3)).toMatchObject({ kind: "thread", step: 11 });
-    expect(layers.at(-2)).toMatchObject({ kind: "cement", step: 12 });
+    expect(layers.at(-4)).toMatchObject({ kind: "thread", step: 11 });
+    expect(layers.at(-3)).toMatchObject({ kind: "cement", step: 12 });
+    expect(layers.slice(-2).map(({ kind }) => kind)).toEqual(["tools", "hand"]);
   });
 
-  it("stay inside the budget at every moment: at most 90,000 triangles of fibers, with every piece of them drawn, and 130,000 in all", () => {
+  it("stay inside the budget at every moment: at most 90,000 triangles of fibers, with every piece of them drawn, and 130,000 in all, without the tools, which are no part of the fly (tools.test.ts)", () => {
     const wholeOf = ({ geometry }: Drawable) => geometry.getIndex()!.count / 3;
     /** What is drawn of a mesh: of a wire a rib has taken, the tag alone. */
     const trianglesOf = ({ geometry }: Drawable) => Math.min(geometry.drawRange.count, geometry.getIndex()!.count) / 3;
-    /** The solid pieces of each set of fibers a layer has: a body's own, what its thread holds, and its free end. Of a pair of meshes one draws the pieces that the other leaves out, so the first of them stands for both. */
+    /** The solid pieces of each set of fibers a layer has: a body's own, what its thread holds, its free end, and what is left of that at the turns. Of a pair of meshes one draws the pieces that the other leaves out, so the first of them stands for both. */
     const setsOf = (layer: SceneLayer, { mesh }: Pick<Drawn, "mesh">): Drawable[] => {
       if (layer.kind === "body") {
-        const { wound, held, free } = bodyParts({ mesh }, layer);
-        return [wound, held!, free!].map(([solid]) => solid);
+        const { wound, held, free, stub } = bodyParts({ mesh }, layer);
+        return [wound, held!, free!, stub!].map(([solid]) => solid);
       }
       return layer.kind === "tail" || layer.kind === "wing_case" ? (mesh.children as Drawable[]).filter((_, k) => k % 2 === 0) : [];
     };
     const [abdomen, thorax] = [5, 9].map((step) => layers.findIndex((layer) => layer.step === step)) as [number, number];
-    // The fibers of each body, those that its thread holds, and its free end; and the thread that ties it in and is taken ahead, and the turns that tie it off.
-    for (const [i, sets, threads] of [[abdomen, [16_896, 192, 1_324], [1_024, 720]], [thorax, [23_700, 72, 3_144], [512, 720]]] as const) {
+    // The fibers of each body, those that its thread holds, its free end and what is left of that; and the thread that ties it in and is taken ahead, and the turns that tie it off.
+    for (const [i, sets, threads] of [[abdomen, [16_896, 192, 1_324, 128], [1_024, 720]], [thorax, [23_700, 72, 3_144, 48], [512, 720]]] as const) {
       const { bound, tiedOff } = bodyParts(drawn[i]!, layers[i] as typeof herl);
       expect([setsOf(layers[i]!, drawn[i]!).map(wholeOf), [bound!, tiedOff!].map(wholeOf)]).toEqual([sets, threads]);
     }
@@ -340,6 +341,7 @@ describe("the layers of a pattern as they are played", () => {
       showLayers(drawn, revealAt(timeline, progressAt(timeline, time_s)));
       let [fibers, others] = [0, nymph.armature.mesh.indices.length / 3];
       drawn.forEach((layer, i) => {
+        if (layers[i]!.kind === "tools") return;
         const sets = setsOf(layers[i]!, layer);
         const pairs = new Set(sets.map(({ geometry }) => geometry.getIndex()!));
         fibers += sets.filter(isDrawn).reduce((sum, mesh) => sum + wholeOf(mesh), 0);

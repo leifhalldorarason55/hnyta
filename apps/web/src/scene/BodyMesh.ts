@@ -19,8 +19,8 @@ import { addWindingFront, BEGINS, coveredAt, flatAt, frontOf, reachedAt, settled
 export interface SceneTies {
   /** Its tie-in: what it is wound with, held where it starts, and the thread that binds that with its first `bindTurns` turns and is taken ahead with the rest of its `turns`. */
   readonly hold?: { readonly fibers: SceneFibers; readonly thread: SceneThread; readonly bindTurns: number; readonly turns: number };
-  /** Its free end: as it hangs from the tie-in, and in any pose. With it, where it is twisted into a rope, the loop of thread it is twisted with. */
-  readonly strand?: { readonly fibers: SceneFibers; readonly loop?: SceneFibers; readonly at: (pose: StrandPose) => PosedStrand };
+  /** Its free end: as it hangs from the tie-in, and in any pose. With it, where it is twisted into a rope, the loop of thread it is twisted with, and what is left of it at the turns once it is cut. */
+  readonly strand?: { readonly fibers: SceneFibers; readonly loop?: SceneFibers; readonly stub: SceneFibers; readonly at: (pose: StrandPose) => PosedStrand };
   /** The turns of thread that tie it off where it ends, and how much of its end they press flat, in turns of its fibers: none where they lie beside it. Of the shell that is `shellFlat`, so that it stays under the fibers beside them (windingFront.ts, shellClears). */
   readonly off?: { readonly thread: SceneThread; readonly flat: number; readonly shellFlat: number };
 }
@@ -71,7 +71,8 @@ export const HELD_MM: V3 = [0, -1.2, -1.4];
  * is posed by the geometry package at every moment, and nothing of that is made
  * up here: it is held aside while thread is wound past it, is taken up, goes
  * round with the front of the body, goes in under the turns that tie the body
- * off, and is trimmed. Once it is, it is not drawn
+ * off, is lifted, and is cut. What is cut off goes with the hand, and the short
+ * ends that are left slip in under the turns. After that neither is drawn
  * any more. The loop of thread that herls are twisted with is a part of it, drawn
  * as one more fiber, in the thread's colour, from when it is drawn out.
  *
@@ -125,10 +126,10 @@ export function makeBody(layer: SceneBody): DrawnBody {
   const fibers = makeFibers(layer.fibers, { front, underAt, coreAt, span_mm: positions[3 * sides * (ringCount - 1)]! - first_mm, even: pace === undefined }, layer.presses !== undefined);
   mesh.add(...fibers.meshes);
   const [bound, tiedOff] = [hold && makeThread(hold.thread), off && makeThread(off.thread)];
-  const [held, free, loop] = [hold && makeFibers(hold.fibers), strand && makeFibers(strand.fibers, undefined, true), strand?.loop && makeFibers(strand.loop, undefined, true)];
+  const [held, free, loop, stub] = [hold && makeFibers(hold.fibers), ...[strand?.fibers, strand?.loop, strand?.stub].map((some) => some && makeFibers(some, undefined, true))];
   // The body, its threads and the free end come and go one after another, so none of them can hang under another.
   const all = new Group();
-  all.add(mesh, ...[bound, tiedOff].flatMap((thread) => (thread ? [thread.mesh] : [])), ...[held, free, loop].flatMap((some) => some?.meshes ?? []));
+  all.add(mesh, ...[bound, tiedOff].flatMap((thread) => (thread ? [thread.mesh] : [])), ...[held, free, loop, stub].flatMap((some) => some?.meshes ?? []));
   const spans = woundSpans(positions, ringCount, sides);
   /** How far on the turns of its two threads are, as a thread's mesh takes it. */
   const boundAt = ({ bind = 1, lead = 1 }: Reveal): Reveal => ({ wind: hold ? (bind * hold.bindTurns + lead * (hold.turns - hold.bindTurns)) / hold.turns : 0 });
@@ -141,11 +142,12 @@ export function makeBody(layer: SceneBody): DrawnBody {
   /** Moves the fibers to where its tie-off or a later step has them, once for each pose of it, or, with none, back to how they were wound. */
   const press = onChange<readonly number[]>((by, ...moves) => fibers.move(by === undefined ? layer.fibers.bundle : layer.presses![by]!.at(...moves)), []);
   const drawnOut = loop ? 0 : 1;
-  const poseFree = onChange((take: number, wound: number, tie: number, trim: number, aside: number, loopOut: number, twist: number) => {
-    const posed = strand!.at({ take, wound, tie, trim, aside, ...(loop && { loop: loopOut, twist }) });
+  const poseFree = onChange((take: number, wound: number, tie: number, lift: number, trim: number, aside: number, loopOut: number, twist: number) => {
+    const posed = strand!.at({ take, wound, tie, lift, trim, aside, ...(loop && { loop: loopOut, twist }) });
     free!.move(posed);
     if (posed.loop) loop!.move({ barbs: posed.loop, barbules: strand!.loop!.bundle.barbules });
-  }, [0, 0, 0, 0, 0, drawnOut, drawnOut]);
+    if (posed.stub) stub!.move({ barbs: posed.stub, barbules: strand!.stub.bundle.barbules });
+  }, [0, 0, 0, 0, 0, 0, drawnOut, drawnOut]);
   return {
     mesh: all,
     shell: mesh,
@@ -171,14 +173,15 @@ export function makeBody(layer: SceneBody): DrawnBody {
         some.wide.value = wideAt(laid);
       }
       if (free) {
-        const { take, wound: on, tie, trim, aside = 0, loop: loopOut = 1, twist = 1 } = strandPoseOf(reveal, turns, off !== undefined);
+        const { take, wound: on, tie, lift, trim, aside, loop: loopOut = 1, twist = 1 } = strandPoseOf(reveal, turns, off !== undefined);
         free.wide.value *= trimmedWideAt(trim);
         for (const each of free.meshes) each.visible = trim < 1;
         if (loop) {
           loop.wide.value = trimmedWideAt(trim);
           for (const each of loop.meshes) each.visible = loopOut > 0 && trim < 1;
         }
-        if (all.visible && trim < 1) poseFree(take, on, tie, trim, aside, loopOut, twist);
+        for (const each of stub!.meshes) each.visible = trim > 0 && trim < 1;
+        if (all.visible && trim < 1) poseFree(take, on, tie, lift, trim, aside, loopOut, twist);
       }
       // The indices hold the disc at the start, then the side piece by piece, then the disc at the end. What of them is past the front the shader leaves out.
       const reached = reachedAt(wound, turns, pace);
@@ -195,7 +198,7 @@ export function makeBody(layer: SceneBody): DrawnBody {
       geometry.dispose();
       material.dispose();
       glass.dispose();
-      for (const part of [fibers, bound, tiedOff, held, free, loop]) part?.dispose();
+      for (const part of [fibers, bound, tiedOff, held, free, loop, stub]) part?.dispose();
     },
   };
 }

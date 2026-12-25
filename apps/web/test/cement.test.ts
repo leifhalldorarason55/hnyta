@@ -21,6 +21,7 @@ import { cementPoseOf } from "../src/scene/poses";
 import { REVEAL_CHUNKS, type Shaders } from "../src/scene/reveal";
 import { makeRing } from "../src/scene/ring";
 import { scenePatternOf } from "../src/scene/sceneArmature";
+import { dropAway } from "../src/scene/toolMotion";
 import { setXray } from "../src/scene/xray";
 
 const content = loadContent(armaturesJson, materialsJson, { "nymph.json": nymphJson });
@@ -60,20 +61,22 @@ describe("the head cement of the nymph", () => {
     expect([FILM / 3, ALL / 3]).toEqual([2040, 2040 + 528]);
   });
 
-  it("is drawn where the geometry package says it is in every pose, and writes to nothing of the package's", () => {
+  it("is drawn where the geometry package says it is in every pose, but for the drop, which is as far from there as the needle that brings it, and writes to nothing of the package's", () => {
     const before = [cement.coat.positions, cement.coat.normals, cement.coat.wet].map((values) => Array.from(values));
     const made = makeCement(layer);
     for (const pose of [{ touch: 0.4, spread: 0 }, { touch: 1, spread: 0.3 }, { touch: 1, spread: 1 }, { touch: 0.2, spread: 0 }]) {
       const versions = ["position", "normal", "wet"].map((name) => attributeOf(made, name).version);
       made.show(pose);
       const { positions, normals, wet } = cementAt(cement, pose);
-      expect(attributeOf(made, "position").array).toEqual(positions);
+      const [away, film] = [dropAway(pose.touch), 3 * cement.filmVertexCount];
+      expect(attributeOf(made, "position").array).toEqual(positions.map((value, i) => (i < film ? value : value + away[i % 3]!)));
+      expect(Math.hypot(...away) > 0).toBe(pose.touch < 1);
       expect(attributeOf(made, "normal").array).toEqual(normals);
       expect(attributeOf(made, "wet").array).toEqual(wet);
       expect(["position", "normal", "wet"].map((name) => attributeOf(made, name).version)).toEqual(versions.map((version) => version + 1));
       // The held drop stands out of the band, and three.js leaves out what it takes to be out of sight.
       const { center, radius } = made.mesh.geometry.boundingSphere!;
-      for (let v = 0; v < positions.length; v += 30) expect(center.distanceTo(new Vector3(positions[v], positions[v + 1], positions[v + 2]))).toBeLessThan(radius + 1e-6);
+      for (let v = 0; v < positions.length; v += 30) expect(center.distanceTo(new Vector3().fromArray(attributeOf(made, "position").array, v))).toBeLessThan(radius + 1e-6);
     }
     expect([cement.coat.positions, cement.coat.normals, cement.coat.wet].map((values) => Array.from(values))).toEqual(before);
     // The vertices of the drop are told from the film's, and never change that.
@@ -135,7 +138,8 @@ describe("the head cement of the nymph", () => {
     const { at, out, radius_mm } = cement.motion;
     const hitsAt = (reveal: Record<string, number>, height_mm: number) => {
       made.show(reveal);
-      const place = new Vector3(at[0], at[1] + out[1] * height_mm, at[2] + out[2] * height_mm);
+      const away = dropAway(reveal.touch!);
+      const place = new Vector3(at[0] + away[0], at[1] + out[1] * height_mm + away[1], at[2] + out[2] * height_mm + away[2]);
       return new Raycaster(new Vector3(place.x, place.y, -20), new Vector3(0, 0, 1)).intersectObject(made.mesh).length;
     };
     const held_mm = 1 + radius_mm;
@@ -162,7 +166,7 @@ describe("the head cement of the nymph", () => {
     expect(drawn.part).toBe(12);
     expect(drawn.laterParts).toEqual([]);
     expect(part.stretches.map(({ move }) => move)).toEqual(["touch", "spread"]);
-    const reveals = revealAt(timeline, (part.start_s + 0.4) / timeline.total_s);
+    const reveals = revealAt(timeline, (part.start_s + 0.6) / timeline.total_s);
     expect(reveals.slice(0, 12).every((reveal) => Object.values(reveal).every((share) => share === 1))).toBe(true);
     expect(reveals[12]).toEqual({ touch: expect.closeTo(0.5, 9), spread: 0 });
   });

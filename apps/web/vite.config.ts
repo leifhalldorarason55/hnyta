@@ -6,8 +6,9 @@ export default defineConfig({
   base: "./",
   plugins: [react()],
   build: {
-    // three.js, React Three Fiber, React and Zod make one chunk of about 1.3 MB
-    // (about 350 kB gzipped). Splitting it would not make the first view faster.
-    chunkSizeWarningLimit: 1600,
+    // three.js, React Three Fiber, React, Zod and the app's own code make one chunk of
+    // about 1.6 MB (about 475 kB gzipped). Splitting it would not make the first view
+    // faster. The limit is a little over that, to say when it grows again.
+    chunkSizeWarningLimit: 1700,
   },
 });

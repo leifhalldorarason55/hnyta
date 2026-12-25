@@ -30,7 +30,11 @@
  *   head. They are lifted straight up, as one, and cut. Up to STUB_MM of each is
  *   left, with a pale cut end. It is less where a stub would else stand further
  *   out than the collar, for a whip finish is wound over the stubs, and none may
- *   show through that.
+ *   show through that. `cut` says where the blades meet, CUT_MM over that or as
+ *   much further out as they need to be clear of what is in front, and how the
+ *   scissors lie there: over the bead, clear of the case (cuts.ts, C1). What is cut
+ *   off goes up with the hand that holds it (`goesUp`). What still stands between
+ *   the turns and the cut then goes down to the stubs, between GOES_DOWN of `trim`.
  * - P7. The last turns. SECURE_TURNS more, touching, go over the collar from its
  *   front back, against the stubs. The surface the step leaves has them on it.
  * - P8. The moves. A WingPose says how far each has gone: `part`, `fold`,
@@ -52,13 +56,14 @@ import type { MaterialLibrary } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
 import { drawnTight, halfRound } from "./bind";
 import { clearOf, clearOfSurface, laidClear, type Clear } from "./clear";
+import { cutHeldUp, goesUp, type Cut } from "./cuts";
 import { roomFrom, type FiberBundle, type FiberSet } from "./fibers";
 import { childSeed, randomFrom } from "./seed";
 import { figure, shown } from "./shown";
 import type { TieInResult } from "./tiein";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { add, addScaled, at3, combine, cross, dot, length, normalize, put3, smooth, squareTo, sub, type Vec3 } from "./vec3";
+import { add, addScaled, at3, combine, dot, length, normalize, put3, putTurn, smooth, sub, type Vec3 } from "./vec3";
 import { comesDown, comesOver, passesAt, rearEdgeAt, woundTo } from "./whip";
 import {
   BESIDE_COLLAR,
@@ -87,6 +92,8 @@ export interface FromButts {
   readonly tips: TipsMotion;
   /** The shade of each point of the kept fibers before their ends are cut. */
   readonly uncut: Float32Array;
+  /** Where the ends are cut once they are lifted, and how the scissors lie there (P6). */
+  readonly cut: Cut;
 }
 
 /** What the poses of the tips are made from, as plain arrays. The points are numbered as in the bunch. */
@@ -142,10 +149,14 @@ const BENT_BY_MM = 0.2;
 /** From what share of the way back on the barbules at the roots go down to where the collar will lie. */
 const DOWN_FROM = 0.5;
 
-/** What is cut off goes up a hair and then falls, and goes toward the tier (P6), in millimetres. */
-const FALLS_MM = 5;
-const UP_MM = 2.2;
-const ASIDE_MM = 4;
+/** How far over what is left of them the ends are cut at the least, in millimetres (P6). */
+const CUT_MM = 0.15;
+
+/** Between which shares of `trim` what stands over the stubs goes down to them (P6). */
+const GOES_DOWN = [0.3, 0.8] as const;
+
+/** How far apart the points are that a fiber has no more use for once it is cut, in millimetres. */
+const SPENT_MM = 0.003;
 
 /** The stream of random numbers the tips' own ways come from, apart from the fibers' own. */
 const TIPS = 9_000_000;
@@ -200,8 +211,17 @@ export function wingFromButts(
   const uncut = fibers.barbs.shade;
   const cut = { ...fibers, barbs: { ...fibers.barbs, shade: uncut.slice() } };
   for (let j = 0; j < folded.motion.around.length; j++) cut.barbs.shade[cut.barbs.starts[j + 1]! - 1]! += CUT_PALER;
-  const made = { ...folded, fibers: cut, spare, over: secure.over, fromButts: { secure, tips, uncut } };
-  return { ...made, ...wingCaseAt(made, WING_DONE) };
+  const made = { ...folded, fibers: cut, spare };
+  const lifted = uncutAt({ ...made, fromButts: { tips } }, WING_DONE);
+  const ends = cutOf(lifted.spare.barbs, folded.spare.barbs.fiberCount, geometry, folded.over);
+  return { ...made, fibers: lifted.fibers, spare: takenUp(lifted.spare, 1, ends), over: secure.over, fromButts: { secure, tips, uncut, cut: ends } };
+}
+
+/** Where the first `count` of the spare ends are cut once they are lifted (P6). */
+function cutOf({ positions, starts }: FiberSet, count: number, geometry: ArmatureGeometry, over: RadiusProfile): Cut {
+  const middle = (of: (j: number) => number): Vec3 => Array.from({ length: count }, (_, j) => j).reduce<Vec3>((sum, j) => addScaled(sum, at3(positions, of(j)), 1 / count), [0, 0, 0]);
+  const root = middle((j) => starts[j]!);
+  return cutHeldUp(root, normalize(sub(middle((j) => starts[j + 1]! - 1), root)), CUT_MM, geometry, over);
 }
 
 /** What the tips do, and the case's two sets of fibers with room for them. */
@@ -352,31 +372,29 @@ function tipsPosed(m: TipsMotion, under: Clear, part: number, sweep: number, hel
   return { line, ways };
 }
 
-/** Writes the turn that takes one way to another the shortest way round, as a matrix, nine numbers in rows. */
-function putTurn(turns: Float64Array, q: number, from: Vec3, to: Vec3): void {
-  const k = 1 + dot(from, to);
-  const [x, y, z] = cross(from, to);
-  if (k < 1e-6) {
-    // Right round: half a turn about anything square to it.
-    const [a, b, c] = squareTo(from);
-    turns.set([2 * a * a - 1, 2 * a * b, 2 * a * c, 2 * a * b, 2 * b * b - 1, 2 * b * c, 2 * a * c, 2 * b * c, 2 * c * c - 1], 9 * q);
-    return;
-  }
-  const cosine = k - 1;
-  turns.set([cosine + (x * x) / k, (x * y) / k - z, (x * z) / k + y, (x * y) / k + z, cosine + (y * y) / k, (y * z) / k - x, (x * z) / k - y, (y * z) / k + x, cosine + (z * z) / k], 9 * q);
-}
+/** What of a wing case folded from butts its poses are made from, until they are cut. */
+type Folded = Omit<WingCaseResult, "over" | "fromButts"> & { readonly fromButts: Pick<FromButts, "tips"> };
 
 /**
  * A wing case in a pose: `wingCaseAt` of wingcase.ts, and for one folded from
  * butts what its tips and the cut ends do besides. In
  * `{ part: 0, fold: 0, sweep: 0, collar: 0, lift: 0, trim: 0 }` the fibers and
  * the spare ends together are the bunch as it was tied in. Once `trim` is on
- * the spare ends fall, and a player makes them thinner until they are gone.
+ * the spare ends go up with the hand, and a player makes them thinner until they
+ * are gone.
  */
 export function wingCaseAt(made: Omit<WingCaseResult, "over">, pose: WingPose, held?: Held): { readonly fibers: FiberBundle; readonly spare: FiberBundle } {
   if (!made.fromButts) return foldedAt(made, pose, held);
-  const { part = 1, sweep, lift = 1, trim = 1 } = pose;
-  const { tips: m, uncut } = made.fromButts;
+  const { trim = 1 } = pose;
+  const { fibers, spare } = uncutAt({ ...made, fromButts: made.fromButts }, pose, held);
+  if (trim > 0) return { fibers: stillStanding(fibers, made.motion, trim, made.fromButts.cut), spare: takenUp(spare, trim, made.fromButts.cut) };
+  return { fibers: { ...fibers, barbs: { ...fibers.barbs, shade: made.fromButts.uncut } }, spare };
+}
+
+/** The same before anything is cut off. */
+function uncutAt(made: Folded, pose: WingPose, held?: Held): { readonly fibers: FiberBundle; readonly spare: FiberBundle } {
+  const { part = 1, sweep, lift = 1 } = pose;
+  const { tips: m } = made.fromButts;
   const { fibers, spare } = foldedAt(made, { ...pose, sweep: lift }, held);
   const { barbs, barbules } = m.bundle;
   const { under, zone_mm, collar_mm, fiber_mm } = made.motion;
@@ -432,17 +450,41 @@ export function wingCaseAt(made: Omit<WingCaseResult, "over">, pose: WingPose, h
       }
     }
   }
-  if (trim > 0) for (const { positions } of [spare.barbs, spare.barbules]) letFall(positions, trim);
-  return { fibers: trim > 0 ? fibers : { ...fibers, barbs: { ...fibers.barbs, shade: uncut } }, spare };
+  return { fibers, spare };
 }
 
-/** What is cut off, on its way down (P6). */
-function letFall(positions: Float32Array, trim: number): void {
-  const [up, aside] = [UP_MM * trim * (1 - trim) - FALLS_MM * trim * trim * trim, ASIDE_MM * trim * trim];
-  for (let p = 0; p < positions.length; p += 3) {
-    positions[p + 1]! += up;
-    positions[p + 2]! -= aside;
+/** What is kept, with each end that was cut standing on up to the cut until it goes down (P6). */
+function stillStanding({ barbs, barbules }: FiberBundle, { starts, cutAt }: FoldedCase["motion"], trim: number, { at, end }: Cut): FiberBundle {
+  const stands = 1 - smooth((trim - GOES_DOWN[0]) / (GOES_DOWN[1] - GOES_DOWN[0]));
+  for (let j = 0; j < cutAt.length && stands > 0; j++) {
+    if (cutAt[j]! + 1 >= starts[j + 1]!) continue;
+    const last = barbs.starts[j + 1]! - 1;
+    const ends = at3(barbs.positions, last);
+    put3(barbs.positions, last, addScaled(ends, end, stands * Math.max(0, dot(sub(at, ends), end))));
   }
+  return { barbs, barbules };
+}
+
+/** What is cut off, on its way with the hand (P6). The points of a fiber before the cut have no more to show: they lie at its cut end, one behind the other. */
+function takenUp({ barbs, barbules }: FiberBundle, trim: number, { at, end }: Cut): FiberBundle {
+  const [up_mm, toward_mm] = goesUp(trim);
+  const { starts, positions } = barbs;
+  for (let j = 0; j < barbs.fiberCount; j++) {
+    const past = (q: number): number => dot(sub(at3(positions, q), at), end);
+    let next = starts[j + 1]! - 1;
+    while (next > starts[j]! && past(next - 1) > 0) next--;
+    if (next === starts[j]!) continue;
+    const [a, b] = [past(next - 1), past(next)];
+    const cutAt = combine(at3(positions, next - 1), b / (b - a), at3(positions, next), -a / (b - a));
+    for (let q = starts[j]!; q < next; q++) put3(positions, q, addScaled(cutAt, end, -SPENT_MM * (next - q)));
+  }
+  for (const set of [positions, barbules.positions]) {
+    for (let p = 0; p < set.length; p += 3) {
+      set[p + 1]! += up_mm;
+      set[p + 2]! -= toward_mm;
+    }
+  }
+  return { barbs, barbules };
 }
 
 /** Where a wing case is in a pose and nothing more, as `wingLineAt` of wingcase.ts gives it, and after that the middles of the tips where it has some. What is cut is where it was lifted to. */

@@ -5,7 +5,7 @@
  * nothing but what its step is just tying. Where it is, is the geometry
  * package's to say, and its inhand.test.ts holds that.
  */
-import { AT_HAND_MM, buildArmature, freeThreadAt, HANGS_MM, type FiberSet, type FreeThread, type StepOutcome, type ThreadInHand, type Vec3 } from "@hnyta/geometry";
+import { AT_HAND_MM, buildArmature, HANGS_MM, withBobbin, type FiberSet, type StepOutcome, type ThreadAndBobbin, type ThreadInHand, type Vec3 } from "@hnyta/geometry";
 import { ArmatureLibraryFile, type Step } from "@hnyta/schema";
 import { BufferGeometry, Mesh, Raycaster, ShaderLib, Vector3, type Intersection, type Material } from "three";
 import { describe, expect, it } from "vitest";
@@ -14,11 +14,12 @@ import materialsJson from "../../../content/materials.json";
 import nymphJson from "../../../content/patterns/pheasant-tail-nymph-bh.json";
 import francesJson from "../../../content/patterns/red-frances-tube.json";
 import { loadContent } from "../src/content";
-import { CUT_FROM, initialPlay, isOn, nextPlay, notchFrom, progressAt, revealAt, timelineOf, type Move, type Reveal } from "../src/play";
+import { initialPlay, isOn, nextPlay, notchFrom, progressAt, revealAt, takeAhead, timelineOf, turnedAt, turningParts, type Move, type Reveal } from "../src/play";
 import { addHand, makeHand, pointsOf, type DrawnHand, type HandUniforms, type SceneHand } from "../src/scene/InHandMesh";
+import { towardTier } from "../src/scene/framing";
 import { playLayers, reachOf, showLayers, type SceneLayer } from "../src/scene/layers";
 import { HAND_PT } from "../src/scene/look";
-import { handPoseOf, ribPoseOf, strandPoseOf, whipPoseOf, wingPoseOf } from "../src/scene/poses";
+import { GONE_AT_ONCE, handPoseOf, heldPoseOf, ribPoseOf, strandPoseOf, whipPoseOf, wingPoseOf } from "../src/scene/poses";
 import type { Shaders } from "../src/scene/reveal";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { sceneBox } from "../src/scene/sceneBox";
@@ -38,9 +39,9 @@ function open(json: typeof nymphJson | typeof francesJson, steps?: readonly unkn
     return (step: number): Reveal => reveals[scene.timeline.parts.findIndex((part) => part.step === step)] ?? {};
   };
   /** The free thread so many seconds in, or nothing where there is none. */
-  const freeAt = (time_s: number, hand: ThreadInHand = hands[0]!.hand): FreeThread | undefined => {
-    const pose = handPoseOf(hand, revealsAt(time_s));
-    return pose && freeThreadAt(hand, pose);
+  const freeAt = (time_s: number, hand: ThreadInHand = hands[0]!.hand): ThreadAndBobbin | undefined => {
+    const pose = heldPoseOf({ hand, turning: turningParts(scene.timeline) }, revealsAt(time_s));
+    return pose && withBobbin(hand, pose, pose.toward_deg);
   };
   return { ...scene, hands, revealsAt, freeAt };
 }
@@ -62,29 +63,40 @@ describe("what the thread does between a step's own moves", () => {
     expect(timeline.parts.map(({ step }) => movesOf(timeline, step + 1).join(" "))).toEqual([
       "slide",
       "wind nip push",
-      "wind rest trim",
-      "lay reach wind rest lift trim",
+      "wind rest snip trim",
+      "lay reach wind rest lift snip trim",
       "bring reach wind rest",
-      "lay reach bind lead rest take grow over tie trim",
+      "lay reach bind lead rest take grow over tie lift snip trim",
       "ahead take wind over tie break",
       "ahead reach wind rest",
       "lay reach wind rest",
-      "lay reach bind loop lead rest twist take grow over tie trim",
-      "part fold set over tie lift trim reach wind rest",
-      "reach wind cut",
+      "lay reach bind loop lead rest twist take grow over tie lift snip trim",
+      "part fold set over tie lift snip trim reach wind rest",
+      "reach wind snip cut",
       "touch spread",
     ]);
-    expect(frances.timeline.parts.map(({ step }) => movesOf(frances.timeline, step + 1).join(" "))).toEqual(["wind rest", "reach wind cut"]);
+    expect(frances.timeline.parts.map(({ step }) => movesOf(frances.timeline, step + 1).join(" "))).toEqual(["wind rest", "reach wind snip cut"]);
   });
 
-  it("takes 9.9 s more of the nymph's, 93.5 in all: 0.3 to be taken up, 0.5 to hang, 0.9 to be cut, and the way ahead at the thread's own pace with a turn's time at either end", () => {
+  // The times are new since the bobbin goes round with the first turns and on a short way ahead: that takes 7.5 s of these, and 3.9 of the steps' own are for ties half as fast as they were.
+  it("takes 18.4 s more of the nymph's, 113.5 in all: three quarters of the time of the turn that comes next to be taken up to that, 0.5 to hang, 1.3 for the scissors to come to it and 0.6 to fall, and a short way ahead at the pace of a first turn with a turn's time at either end", () => {
     const own = timelineOf(ptn.steps);
-    expect([own.total_s, timeline.total_s]).toEqual([expect.closeTo(83.59, 2), expect.closeTo(93.49, 2)]);
-    const lengths = new Map(timeline.parts.flatMap(({ stretches }) => stretches.map(({ move, duration_s, turns, eased, notches }) => [move, [duration_s, turns, eased, notches]] as const)));
-    expect([lengths.get("reach"), lengths.get("over"), lengths.get("rest"), lengths.get("cut")]).toEqual([[0.3, 0, true, 1], [0.3, 0, true, 1], [0.5, 0, true, 1], [0.9, 0, true, 1]]);
+    expect([own.total_s, timeline.total_s]).toEqual([expect.closeTo(95.09, 2), expect.closeTo(113.54, 2)]);
+    const lengths = timeline.parts.flatMap(({ step, stretches }) => stretches.map(({ move, duration_s, turns, eased, notches }) => [step + 1, move, [duration_s, turns, eased, notches]] as const));
+    /** What each such move takes, by its step. */
+    const longs = (moves: readonly Move[]) => lengths.flatMap(([step, move, long]) => (moves.includes(move) ? [[step, move, ...long]] : []));
+    // On into the turns at their pace, which is an even one, and gently where the thread goes on alone, into the whip finish.
+    const [first, after] = [[0.75, 0, false, 1], [0.375, 0, false, 1]];
+    expect(longs(["reach", "over"])).toEqual([[4, "reach", ...first], [5, "reach", ...after], [6, "reach", ...after], [6, "over", ...after], [7, "over", ...after], [8, "reach", ...after], [9, "reach", ...after], [10, "reach", ...after], [10, "over", ...after], [11, "over", ...after], [11, "reach", ...after], [12, "reach", 0.3, 0, true, 1]]);
+    expect(longs(["rest", "cut"])).toEqual([...[3, 4, 5, 6, 8, 9, 10, 11].map((step) => [step, "rest", 0.5, 0, true, 1]), [12, "cut", 0.6, 0, true, 1]]);
+    // For the thread itself the scissors take their time. That move is the last of its step but one, and as long nowhere else.
+    const snips = [...timeline.parts, ...frances.timeline.parts].flatMap(({ step, stretches }) => stretches.filter(({ move }) => move === "snip").map(({ duration_s }) => [step, duration_s]));
+    expect(snips).toEqual([[2, 1], [3, 1], [5, 1], [9, 1], [10, 1], [11, 1.3], [8, 1.3]]);
     // One turn ahead of the rib, and two ahead of the base for the thorax. The thorax's herls are bound from where the thread hangs then.
     const ways = timeline.parts.flatMap(({ step, stretches }) => stretches.filter(({ move }) => move === "ahead").map(({ duration_s, turns, eased, notches }) => [step, duration_s, turns, eased, notches]));
-    expect(ways).toEqual([[6, expect.closeTo(3 / 5, 9), expect.closeTo(1, 5), false, undefined], [7, expect.closeTo(4 / 5, 9), expect.closeTo(2, 5), false, undefined]]);
+    expect(ways).toEqual([[6, expect.closeTo(3 * 0.5, 9), expect.closeTo(1, 5), false, undefined], [7, expect.closeTo(4 * 0.5, 5), expect.closeTo(2, 5), false, undefined]]);
+    // A longer one, which the thread goes alone, is as quick as the thread's own turns.
+    expect(takeAhead(5).duration_s).toBeCloseTo(7 / 5, 9);
   });
 
   it("has a word of its own for each, so that no part makes one move twice, also for a body with a way ahead and nothing to trim", () => {
@@ -118,11 +130,12 @@ describe("when it is there", () => {
     for (const time_s of [0, 1, partOf(2).end_s, first]) expect(freeAt(time_s), `${time_s} s`).toBeUndefined();
     expect(freeAt(first + 0.01)).toMatchObject({ held: 1, long_mm: AT_HAND_MM });
     for (let time_s = first + 0.01; time_s < cut; time_s += 0.05) expect(freeAt(time_s)?.gone, `${time_s} s`).toBe(0);
-    // It is let hang first, falls, and is gone.
-    const cutAt = (share: number) => freeAt(cut + share * (over - cut))!;
-    expect([cutAt(0.4).gone, cutAt(0.4).at[0]]).toEqual([0, expect.closeTo(2.72, 1)]);
-    expect(CUT_FROM).toBe(0.4);
-    expect(cutAt(0.7).gone).toBeGreaterThan(0);
+    // It is let hang while the scissors come, falls once they have met, and is gone.
+    const [comes] = spanOf(12, "snip");
+    expect([freeAt(comes)!.held, freeAt(comes + 0.35 * (cut - comes))!.held]).toEqual([1, expect.closeTo(0, 9)]);
+    expect(freeAt(cut)).toMatchObject({ gone: 0, held: 0, at: [expect.closeTo(2.72, 1), expect.any(Number), expect.any(Number)] });
+    expect(freeAt(cut + 0.01)!.gone).toBeGreaterThanOrEqual(GONE_AT_ONCE);
+    expect(freeAt(cut + 0.4 * (over - cut))!.gone).toBeLessThan(1);
     for (const time_s of [over, partOf(13).start_s + 1, timeline.total_s]) expect(freeAt(time_s)!.gone, `${time_s} s`).toBe(1);
   });
 
@@ -136,18 +149,24 @@ describe("when it is there", () => {
     const at = stops.reverse().slice(2, 11).map((time_s) => freeAt(time_s)!);
     expect(at.map(({ held, long_mm }) => [held, long_mm])).toEqual(Array(9).fill([0, HANGS_MM]));
     expect(at.map(({ at: [x] }) => Number(x.toFixed(2)))).toEqual([6.95, 11.44, 9.95, 5.4, 4.49, 5.8, 2.6, 2.9, 2.69]);
+    // It hangs still in the room: the fly is turned under it as a wing case's tips are parted.
+    const inRoom = (time_s: number) => {
+      const { at, way, mouth, tube, held, long_mm, seen } = freeAt(time_s)!;
+      const turned = towardTier(turnedAt(timeline, revealAt(timeline, progressAt(timeline, time_s))));
+      return [held, long_mm, seen, ...[at, way, mouth, tube].flatMap((each) => new Vector3(...each).applyAxisAngle(new Vector3(1, 0, 0), turned).toArray())];
+    };
     for (const [step, move] of [[4, "lay"], [5, "bring"], [6, "lay"], [6, "take"], [6, "grow"], [7, "take"], [9, "lay"], [10, "grow"], [11, "part"], [11, "fold"], [11, "set"]] as const) {
       const [from_s, to_s] = spanOf(step, move);
-      for (const share of [0.01, 0.5, 0.99]) expect(freeAt(from_s + share * (to_s - from_s)), `step ${step}, ${move}`).toEqual(freeAt(from_s));
-      expect(freeAt(from_s)!.held).toBe(0);
+      for (const share of [0.01, 0.5, 0.99]) expect(inRoom(from_s + share * (to_s - from_s)), `step ${step}, ${move}`).toEqual(inRoom(from_s).map((value) => expect.closeTo(value, 9)));
+      expect(freeAt(from_s)).toMatchObject({ held: 0, seen: 1 });
     }
     // While the rib is wound it hangs too, and leans out of the wire's way: that goes round behind it.
     const [from_s, to_s] = spanOf(7, "wind");
     for (const share of [0.01, 0.5, 0.99]) expect(freeAt(from_s + share * (to_s - from_s)), `the rib, ${share}`).toMatchObject({ held: 0, long_mm: HANGS_MM, at: freeAt(from_s)!.at });
   });
 
-  it("is let hang in the first half of what comes after a tie: the trimming, the wire breaking, the ends being lifted", () => {
-    for (const [step, move] of [[6, "trim"], [7, "break"], [10, "trim"], [11, "lift"]] as const) {
+  it("is let hang in the first half of what comes after a tie: the ends being lifted, or the wire breaking", () => {
+    for (const [step, move] of [[6, "lift"], [7, "break"], [10, "lift"], [11, "lift"]] as const) {
       const [from_s, to_s] = spanOf(step, move);
       expect([freeAt(from_s)!.held, freeAt((from_s + to_s) / 2)!.held], `step ${step}`).toEqual([1, 0]);
     }
@@ -156,8 +175,12 @@ describe("when it is there", () => {
   it("goes round with the turns: where they are drawn to, the thread leaves them", () => {
     const layer = ptn.layers.find(({ kind }) => kind === "thread") as Extract<SceneLayer, { kind: "thread" }>;
     const [from_s, to_s] = spanOf(3, "wind");
-    for (const share of [0.1, 0.35, 0.8]) {
-      const { at } = freeAt(from_s + share * (to_s - from_s))!;
+    for (const time of [0.1, 0.35, 0.8]) {
+      const time_s = from_s + time * (to_s - from_s);
+      const { at } = freeAt(time_s)!;
+      // The first turn is slower than the rest, so as much of them is not made as of the time has passed.
+      const share = ptn.revealsAt(time_s)(2).wind!;
+      expect(share).toBeLessThan(time - 0.02);
       // Between the two cross-sections that the thread is cut between, on the straight line from the middle of the one to that of the other.
       const section = Math.floor(layer.wrap.u.findIndex((u) => u >= share) / 2);
       const [before, after] = [section - 1, section].map((k) => new Vector3(...[0, 1, 2].map((axis) => (layer.wrap.positions[6 * k + axis]! + layer.wrap.positions[6 * k + 3 + axis]!) / 2)));
@@ -218,7 +241,7 @@ describe("how it is drawn", () => {
     }
   });
 
-  it("is a strip of 14 points that starts where the thread leaves the hook, closer together where it fades, and where it hangs is solid all the way out of the picture", () => {
+  it("is a strip of 14 points that starts where the thread leaves the hook, closer together where it fades, and goes into the bobbin's mouth as solid as that is seen", () => {
     const drawn = at(6, "grow", 0.5);
     const { position, normal, aside } = drawn.free.geometry.attributes;
     expect([position!.count, drawn.free.geometry.getIndex()!.count / 3]).toEqual([28, 26]);
@@ -226,27 +249,46 @@ describe("how it is drawn", () => {
     expect([0, 1, 2].map((axis) => position!.array[axis])).toEqual(free.at.map((value) => expect.closeTo(value, 5)));
     expect([0, 1, 2].map((axis) => normal!.array[axis])).toEqual(free.way.map((value) => expect.closeTo(value, 5)));
     expect([aside!.getX(0), aside!.getX(1)]).toEqual([-1, 1]);
-    const [hanging, held, falling] = [pointsOf({ long_mm: HANGS_MM, gone: 0 }), pointsOf({ long_mm: AT_HAND_MM, gone: 0 }), pointsOf({ long_mm: HANGS_MM, gone: 0.5 })];
-    for (const points of [hanging, held]) {
+    /** A thread that goes straight down from the far side: how far along it each point is, and how solid. The first three are where it lies on a fly that is turned. */
+    const down = (long_mm: number, seen: number, gone = 0) => {
+      const points = pointsOf({ at: [5, 0, 1], way: [0, -1, 0], long_mm, lies: [[5, 0, 1], [5, 0, 1], [5, 0, 1]], gone, seen });
+      for (const [place, way] of points) expect([place[0], place[2], way]).toEqual([5, 1, [0, -1, 0]]);
+      for (const [place] of points.slice(0, 3)) expect(place[1]).toBe(0);
+      return points.slice(3).map(([place, , solid]) => [0 - place[1], solid] as const);
+    };
+    const [hanging, alone, half, falling] = [down(HANGS_MM, 1), down(AT_HAND_MM, 0), down(AT_HAND_MM, 0.5), down(HANGS_MM, 1, 0.5)];
+    for (const points of [hanging, alone, half]) {
+      expect(points).toHaveLength(11);
       expect(points[0]).toEqual([0, 1]);
       points.slice(1).forEach(([along_mm], k) => expect(along_mm).toBeGreaterThan(points[k]![0]));
     }
-    expect([hanging.at(-1), held.at(-1)]).toEqual([[HANGS_MM, 0], [expect.closeTo(AT_HAND_MM, 9), 0]]);
-    // The furthest that a view shows of it under the hook, zoomed right out in a tall narrow window, is 157 mm.
-    expect(hanging.filter(([along_mm]) => along_mm < 157.2).every(([, solid]) => solid === 1)).toBe(true);
-    expect(hanging.at(-2)![0]).toBeGreaterThan(157);
-    expect(held.filter(([along_mm]) => along_mm <= AT_HAND_MM - 1.2).every(([, solid]) => solid === 1)).toBe(true);
-    expect(falling.slice(0, -1).every(([, solid]) => Math.abs(solid - 0.4) < 1e-9)).toBe(true);
-    expect(pointsOf({ long_mm: 0.5, gone: 0 }).at(-1)).toEqual([expect.closeTo(0.5, 9), 0]);
+    // It ends at the mouth and nowhere else: whole where all of the bobbin is seen, and faint where the thread goes alone.
+    expect([hanging.at(-1), alone.at(-1), half.at(-1)]).toEqual([[HANGS_MM, 1], [expect.closeTo(AT_HAND_MM, 9), 0], [expect.closeTo(AT_HAND_MM, 9), 0.5]]);
+    expect(hanging.every(([, solid]) => solid === 1)).toBe(true);
+    for (const points of [alone, half]) expect(points.filter(([along_mm]) => along_mm <= AT_HAND_MM - 1.2).every(([, solid]) => solid === 1)).toBe(true);
+    expect(falling.every(([, solid]) => Math.abs(solid - 0.4) < 1e-9)).toBe(true);
+    expect(down(0.5, 0).at(-1)).toEqual([expect.closeTo(0.5, 9), 0]);
+  });
+
+  it("lies on round the far side of a fly that is turned toward the tier, from its last turn to where it comes off", () => {
+    const free = freeAt(spanOf(11, "fold")[0] + 0.5)!;
+    const round = [...free.lies, free.at].map(([, y, z]) => (Math.atan2(-y, z) * 180) / Math.PI);
+    expect(round).toEqual([0, 40 / 3, 80 / 3, 40].map((deg) => expect.closeTo(deg, 3)));
+    for (const [, y, z] of free.lies) expect(Math.hypot(y, z)).toBeCloseTo(Math.hypot(free.at[1], free.at[2]), 9);
+    // It goes on the way it lay, with no corner.
+    const ways = pointsOf(free).map(([, way]) => new Vector3(...way));
+    for (const way of ways) expect(way.length()).toBeCloseTo(1, 9);
+    [1, 2, 3].forEach((k) => expect(ways[k]!.angleTo(ways[k - 1]!)).toBeCloseTo((40 / 3) * (Math.PI / 180), 3));
+    expect(ways[3]!.angleTo(ways.at(-1)!)).toBeLessThan(1e-6);
   });
 
   it("is a point and a half wide on any screen, and as wide as the thread is where that is more: from 22 points to a millimetre on", () => {
-    const uniforms: HandUniforms = { pixels: { value: 1 }, dpr: { value: 1 }, away: { value: 1 }, radius_mm: { value: layer.hand.radius_mm } };
+    const uniforms: HandUniforms = { pixels: { value: 1 }, dpr: { value: 1 }, away: { value: 1 }, radius_mm: { value: layer.hand.radius_mm }, mouth: { value: 1 } };
     const shaders: Shaders = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} };
     addHand(shaders, uniforms);
     expect(HAND_PT).toBe(1.5);
     expect(shaders.vertexShader).toContain("aside.x * max(radius_mm, 0.7500 * dpr * max(vDeep, 1e-4) / pixels)");
-    expect(Object.keys(shaders.uniforms).sort()).toEqual(["away", "dpr", "pixels", "radius_mm"]);
+    expect(Object.keys(shaders.uniforms).sort()).toEqual(["away", "dpr", "mouth", "pixels", "radius_mm"]);
     expect(HAND_PT / (2 * layer.hand.radius_mm)).toBeCloseTo(22.2, 1);
     // It is told how large a pixel is, and how far the camera is, just before it is drawn.
     const drawn = at(6, "grow", 0.5);
@@ -259,22 +301,40 @@ describe("how it is drawn", () => {
     expect(now.away.value).toBeCloseTo(40 - freeAt(spanOf(6, "grow")[0])!.at[2], 4);
   });
 
-  it("fades where it comes at the eye and where it goes away from it, and not from the side, and is gone above the line of words at the foot of the view", () => {
+  it("its end fades with the mouth it goes into, where that is near the eye", () => {
+    const [from_s, to_s] = spanOf(6, "bind");
+    // In the first turn the bobbin goes round with it. An eye 7 mm in front of the axis is so near that the mouth fades before the hook does.
+    const solidAt = (eye_mm: number): readonly number[] =>
+      Array.from({ length: 20 }, (_, k) => {
+        const drawn = at(6, "bind", ((k / 20) * 0.5) / (to_s - from_s));
+        const made: Shaders = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} };
+        drawn.free.material.onBeforeCompile(made as never, undefined as never);
+        const camera = { projectionMatrix: { elements: [0, 0, 0, 0, 2, 2] }, matrixWorldInverse: drawn.free.matrixWorld.clone().makeRotationY(Math.PI).setPosition(0, 0, -eye_mm) };
+        drawn.free.onBeforeRender({ getDrawingBufferSize: (size: { set: (x: number, y: number) => unknown }) => size.set(786, 372), getPixelRatio: () => 2 } as never, null as never, camera as never, null as never, null as never, null as never);
+        return (made.uniforms.mouth as { value: number }).value;
+      });
+    expect(solidAt(40)).toEqual(Array(20).fill(1));
+    const near = solidAt(7);
+    expect([Math.max(...near), Math.min(...near)]).toEqual([1, 0]);
+    // With no mouth that is seen it is as faint as where it goes alone.
+    const points = pointsOf(freeAt(from_s + 0.25)!);
+    expect(points.slice(-4).map(([, , solid, alone]) => [solid, alone])).toEqual([0.75, 0.5, 0.25, 0].map((alone) => [1, alone]));
+    expect(points.slice(0, -4).every(([, , solid, alone]) => solid === alone)).toBe(true);
     const shaders: Shaders = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} };
-    addHand(shaders, { pixels: { value: 1 }, dpr: { value: 1 }, away: { value: 1 }, radius_mm: { value: 1 } });
+    addHand(shaders, { pixels: { value: 1 }, dpr: { value: 1 }, away: { value: 1 }, radius_mm: { value: 1 }, mouth: { value: 1 } });
+    expect(shaders.vertexShader).toContain("vSolid = mix(alone, aside.y, mouth);");
+  });
+
+  it("fades where it comes at the eye, and not from the side", () => {
+    const shaders: Shaders = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} };
+    addHand(shaders, { pixels: { value: 1 }, dpr: { value: 1 }, away: { value: 1 }, radius_mm: { value: 1 }, mouth: { value: 1 } });
     const smoothstep = (a: number, b: number, x: number): number => {
       const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
       return t * t * (3 - 2 * t);
     };
-    const near = /smoothstep\(([\d.]+), ([\d.]+), asFar\) \* \(1\.0 - smoothstep\(([\d.]+), ([\d.]+), asFar\)\)/.exec(shaders.fragmentShader)!.slice(1).map(Number) as [number, number, number, number];
-    const foot = /smoothstep\(([\d.]+) \* dpr, ([\d.]+) \* dpr, gl_FragCoord\.y\)/.exec(shaders.fragmentShader)!.slice(1).map(Number) as [number, number];
-    /** How solid it is where it is so many times as far from the eye as where it leaves the hook. */
-    const solidAt = (asFar: number): number => smoothstep(near[0], near[1], asFar) * (1 - smoothstep(near[2], near[3], asFar));
-    expect([0.2, 0.7, 1, 1.35, 3].map(solidAt)).toEqual([0, 1, 1, 1, 0]);
-    expect(solidAt(2)).toBeGreaterThan(0.3);
-    expect(solidAt(2.5)).toBeLessThan(0.5);
-    // The hint's line is 20.6 points tall with the room round it, and X-ray's 20.9 (app.css). Its letters begin a few points lower.
-    expect(foot).toEqual([20, 30]);
+    const near = /diffuseColor\.a = vSolid \* smoothstep\(([\d.]+), ([\d.]+), vDeep \/ away\);/.exec(shaders.fragmentShader)!.slice(1).map(Number) as [number, number];
+    // How solid it is where it is so many times as far from the eye as where it leaves the hook. It ends at the bobbin, so it no longer goes far away from the eye, or down to the words at the foot of the view.
+    expect([0.2, 0.7, 1, 1.35].map((asFar) => smoothstep(near[0], near[1], asFar))).toEqual([0, 1, 1, 1]);
   });
 
   it("is seen through in X-ray where it lies on the hook, and solid where it is free", () => {
@@ -478,7 +538,7 @@ describe("it goes through nothing", () => {
       return { loop: loop!, x, down: -way[1], held, long_mm };
     };
     expect([at(0.001).held, at(0.999).held]).toEqual([expect.closeTo(1, 2), expect.closeTo(1, 2)]);
-    for (const share of [0.25, 0.3, 0.5, 0.7, 0.75]) expect(at(share), `${share}`).toMatchObject({ held: 0, long_mm: 200, x: expect.closeTo(5.65, 2), down: expect.closeTo(1, 2) });
+    for (const share of [0.25, 0.3, 0.5, 0.7, 0.75]) expect(at(share), `${share}`).toMatchObject({ held: 0, long_mm: HANGS_MM, x: expect.closeTo(5.65, 2), down: expect.closeTo(1, 2) });
     expect([0, 0.25, 0.5, 0.75, 1].map((share) => at(share).loop)).toEqual([0, 0, 0.5, 1, 1].map((share) => expect.closeTo(share, 9)));
   });
 

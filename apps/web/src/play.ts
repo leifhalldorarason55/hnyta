@@ -15,7 +15,7 @@
  * - thread is wound, and so are the turns of a whip finish. The loose end that
  *   the first thread is started over is trimmed on the way, once enough turns
  *   hold it, and takes no time of its own. Where there are too few turns for
- *   that it is trimmed after them (TRIM_TURNS);
+ *   that it is cut off after them (TRIM_TURNS);
  * - a tail's fibers, or another bunch that is tied in, are laid on the
  *   armature, and the turns of thread that pin them are then wound. The butts of
  *   a tail that is bound along the armature are then lifted and cut (the geometry
@@ -26,7 +26,8 @@
  *   its tips, and the thread is taken ahead to where the body will end. Its free
  *   end is then taken up, and the body grows from the one end to the other with
  *   that end going round. It is tied off there with a few turns of thread, and
- *   what is left of the free end is trimmed. Herls that are twisted up with a loop
+ *   what is left of the free end is lifted out of the thread's way, or drawn back
+ *   where it is a rope, and cut. Herls that are twisted up with a loop
  *   of the thread have two moves more: the loop is drawn out once they are bound,
  *   and once the thread is taken ahead the two are twisted into one rope. A body
  *   goes on by as much of this as it has (the geometry package's hold.ts,
@@ -45,12 +46,16 @@
  *   and cut, and a few more turns are wound;
  * - a drop of head cement is brought to the turns it goes on, and spreads round
  *   them.
+ * Whatever is cut has a move of its own before it goes: the scissors are brought to
+ * it, and close ("snip"). What is cut off comes away as they have met, in the move
+ * after that. The end of the first thread that is trimmed on the way has no such
+ * move, and no scissors come for it. Nor do they for a wire: lead and copper are broken.
  * And in between, what the thread in hand does (the geometry package's inhand.ts):
  * it is taken ahead in open turns first where a step's own begin far off, taken up
  * and brought to where turns are to be wound, and let hang after them. After turns
  * that tie something off or down it is let hang in the first half of the move that
  * comes next, while the tier already reaches for the scissors. After the whip
- * finish it is cut, and falls.
+ * finish it is let hang as the scissors come, and is cut, and falls.
  * Between two parts lies a gap of PAUSE_S, in which nothing moves. So the end of
  * one step and the start of the next are two places on the slider, though they
  * look the same. A step that is not drawn has no part and takes no time.
@@ -59,6 +64,17 @@
  * - winding goes by turns, because the tier counts turns, at an even pace, 5
  *   turns a second for thread and 3 for wire: wire is thicker, so at the
  *   thread's pace its turns would run together, and there are fewer of them;
+ * - the first turn of every run of thread is slower, because the bobbin goes
+ *   round with it (the geometry package's bobbin.ts): the eye has to see which way
+ *   it goes, and what goes round what. It takes 1 s in the first two steps that
+ *   are wound so, and 0.5 s in those after them. The turns after it get to their
+ *   own pace in half a second, and the thread makes them alone. In a run of no
+ *   more than three turns the bobbin goes round in all of them, and each takes
+ *   three fifths of such a first turn at the least. Where the thread is taken ahead
+ *   by so few turns the bobbin goes round too, and each takes as long as such a first
+ *   one. A longer way ahead, a body's lead and the turns of a whip finish are made
+ *   without the bobbin, and wire has none, so all of those go at their own pace from
+ *   the start;
  * - a rib is wound at 2 turns a second: there are only a few of them, far apart,
  *   and the eye can follow each one round;
  * - a whip finish is wound at 1.5 turns a second, slower than any other thread:
@@ -74,51 +90,57 @@
  * - laying a tail on takes 1.2 s, for a move of a few millimetres, and so does
  *   bringing a wire to its place, and taking its long free end up for a rib,
  *   which comes round the back of the hook from in front of the fly. Taking up what
- *   a body is wound with takes 0.6 s, and so does trimming: what a body leaves of
- *   its own, the butts of a tail, or the thread's loose end. Lifting those butts
- *   takes 0.6 s too;
+ *   a body is wound with takes 0.6 s, and lifting what is to be cut takes 0.6 s too;
+ * - bringing the scissors and closing them takes 1 s: they come in the first half of
+ *   it, stand still and open for a moment, so that it is seen what is between them,
+ *   and close (scene/toolMotion.ts). For the thread itself it takes 1.3 s, because
+ *   that hangs still first. What is cut off then goes in 0.8 s, with the scissors,
+ *   which leave as it goes;
  * - making a loop of thread takes 1.8 s: the thread is let hang, the loop is drawn
  *   out in half of that, and the thread goes once round over its ends. Twisting it
  *   and the herls into a rope takes 1.4 s: they turn round twice at their ends, and
  *   the eye has to see that they turn;
  * - folding a wing case over takes 1.5 s: it swings right over, and the eye has
- *   to follow it. The turns of thread that tie it down take 0.3 s each, slower
- *   than a thread that is wound along the armature, because there are only two.
+ *   to follow it. The turns of thread that tie it down take 0.6 s each, slower
+ *   than a thread that is wound along the armature, because there are only two
+ *   and the bobbin goes round in both.
  *   So do the three that tie a body or a rib off, and the last two of a case
  *   folded from butts. Its tips take 1 s to be set, and 1 s to be parted;
- * - a wire takes 1.8 s to be broken off, three times as long as trimming takes:
- *   its three small circles are the thing to see, for a tier who does not know
+ * - a wire takes 1.8 s to be broken off, as long as bringing the scissors and trimming
+ *   take together: its three small circles are the thing to see, for a tier who does not know
  *   that wire is broken and not cut. They go at an even pace, 0.48 s each, and
  *   the piece is gone in what is left;
- * - a drop of head cement takes 0.8 s to be brought, as a push does, for a
- *   millimetre, and 1.8 s to spread: the gloss has to be seen running out from
+ * - a drop of head cement takes 1.2 s to be brought, on the point of a needle that
+ *   has to be seen to come, and 1.8 s to spread: the gloss has to be seen running out from
  *   where the drop was touched;
  * - taking the thread up and bringing it to where the next turns start takes
- *   0.3 s, and letting it hang after some 0.5 s: long enough to see that it is
- *   done, and no wait. A way ahead goes at the thread's own pace, with the time of
- *   one turn at either end to take the thread up and let it hang;
- * - cutting the thread takes 0.9 s: it hangs for the first CUT_FROM of that, and
- *   then falls;
+ *   three quarters of the time of the first of them, 0.38 s or 0.75 s, because the
+ *   bobbin goes on into that turn at the same pace, and 0.3 s where the thread goes
+ *   on alone. Letting it hang after some takes 0.5 s: long enough to see that it is
+ *   done, and no wait. A way ahead has the time of one of its turns at either end to
+ *   take the thread up and let it hang;
+ * - the thread takes 0.6 s to fall once it is cut;
  * - a slide, a push, a tail laid on, a wire brought, a free end taken up or
  *   trimmed, a loop drawn out, a rope twisted, a fold, tips being set, a drop
  *   brought and spreading, and what the thread does between turns start and stop
  *   gently, as a hand does.
- * The Pheasant Tail Nymph's steps take 93.5 s, 9.9 of them for what the thread
- * does between the rest: the bead 2 s, the lead 3.4 s, its ends 1.6 s and its push
- * 0.8 s, the thread 2.5 s with its loose end trimmed, the tail 9.2 s, 6 of them for
- * the turns that bind it and 1.2 for its butts, the rib's wire 5.8 s, the abdomen
- * 13 s, the rib 7.8 s, the base under the thorax 8 s, the third bunch
- * 6.4 s, the thorax 12.4 s, the wing case 7 s, the whip finish 3.9 s, the head
- * cement 0.8 s and 1.8 s, and twelve gaps. The abdomen's 13 s are its fibers laid on
- * 1.2 s, the thread taken up 0.3 s, the fibers bound back to the bend 2 s, the
+ * The Pheasant Tail Nymph's steps take 113.5 s, 12.9 of them for what the thread
+ * does between the rest, 6.3 for the scissors and 4.2 for the slow first turns: the
+ * bead 2 s, the lead 3.4 s, its
+ * ends 1.6 s and its push 0.8 s, the thread 4.7 s with its loose end cut, the tail
+ * 11.8 s, 7 of them for the turns that bind it and 2.4 for its butts, the rib's wire
+ * 6.3 s, the abdomen 16.3 s, the rib 9.7 s, the base under the thorax 9.7 s, the third
+ * bunch 7 s, the thorax 15.7 s, the wing case 9.6 s, the whip finish 4.9 s, the head
+ * cement 1.2 s and 1.8 s, and twelve gaps. The abdomen's 16.3 s are its fibers laid on
+ * 1.2 s, the thread taken up 0.4 s, the fibers bound back to the bend 2.4 s, the
  * thread taken ahead 1.2 s and let hang 0.5 s, the free end taken up 0.6 s, the
- * body wound 5.4 s, the thread brought over 0.3 s, the body tied off 0.9 s and
- * trimmed 0.6 s. The thorax's 12.4 s are the same, but for the herls bound 1.8 s,
- * the loop made 1.8 s, the thread taken ahead 0.6 s, the rope twisted 1.4 s
- * and the body 2.4 s. The wing case's 7 s are its tips parted
+ * body wound 5.4 s, the thread brought over 0.4 s, the body tied off 1.8 s, and
+ * its ends lifted 0.6 s, the scissors brought to them 1 s and the ends gone 0.8 s. The
+ * thorax's 15.7 s are the same, but for the herls bound 2.2 s, the loop made 1.8 s, the thread taken ahead 0.6 s, the rope twisted 1.4 s
+ * and the body 2.4 s. The wing case's 9.6 s are its tips parted
  * 1 s, the butts folded 1.5 s, the legs stroked back 1 s, the thread brought
- * over 0.3 s, two turns 0.6 s, the ends lifted and cut 0.6 s each, the thread
- * taken up 0.3 s, two turns more 0.6 s, and the thread let hang 0.5 s.
+ * over 0.4 s, two turns 1.2 s, the ends lifted and cut as the abdomen's, the thread
+ * taken up 0.4 s, two turns more 1.2 s, and the thread let hang 0.5 s.
  *
  * THE FLY TURNS
  * A stretch may turn the whole fly round the armature's axis, toward the tier
@@ -198,13 +220,13 @@
  *   first step.
  * - Next does nothing on the fly at rest. Back does nothing in the first step,
  *   unless reduced motion is asked for.
- * - The slider's keys stop at notches: every turn, and every tenth of any move
- *   that does not go round. What the thread does between two moves has one notch,
+ * - The slider's keys stop at notches: every turn, however long it takes, and every
+ *   tenth of any move that does not go round. What the thread does between two moves has one notch,
  *   at its end. Its page keys show a step finished, as Next and Back
  *   do under reduced motion. A screen reader that
  *   moves the slider by its own step goes to the next notch too (sliderMoved).
  */
-import type { HandPiece, StepOutcome, ThreadInHand } from "@hnyta/geometry";
+import { FEW_TURNS, goesRound, type HandPiece, type HandRun, type StepOutcome, type ThreadInHand } from "@hnyta/geometry";
 
 /* ------------------------------------------------------------------ */
 /* The pace                                                            */
@@ -248,10 +270,14 @@ export const TAKE_WIRE_S = 1.2;
 export const LOOP_S = 1.8;
 export const TWIST_S = 1.4;
 
-/** How long what is left over takes to be trimmed, in seconds: of a body's free end, a tail's butts, or the end a thread is started over. */
-export const TRIM_S = 0.6;
+/** How long the scissors take to be brought to what is to be cut and to close on it, in seconds, and how long where that is the thread itself, which is let hang meanwhile. */
+export const SNIP_S = 1;
+export const SNIP_THREAD_S = 1.3;
 
-/** How long the butts of a tail take to be lifted before they are cut, in seconds. */
+/** How long what is cut off takes to be gone, in seconds: of a body's free end, a tail's butts, a wing case's ends, or the end a thread is started over. The scissors leave in that time. */
+export const TRIM_S = 0.8;
+
+/** How long the butts of a tail, the ends of a body or those of a wing case take to be lifted before they are cut, in seconds. */
 export const LIFT_S = 0.6;
 
 /** How many turns a thread makes past those that hold its loose end while that is trimmed. One with fewer is wound to its end first, and its loose end is then trimmed in a move of its own. */
@@ -263,8 +289,8 @@ export const BREAK_S = 1.8;
 /** How long a wing case takes to be folded over the body, in seconds. */
 export const FOLD_S = 1.5;
 
-/** How long each turn of the thread that ties it down takes, or ties a body or a rib off, in seconds. */
-export const TIE_S_PER_TURN = 0.3;
+/** How long each turn of the thread that ties it down takes, or ties a body or a rib off, in seconds. The bobbin goes round with all of them, and one has to be able to follow it. */
+export const TIE_S_PER_TURN = 0.6;
 
 /** How long its tips take to be set in place, in seconds, and to be parted to the two sides before that where they are in front. */
 export const SET_S = 1;
@@ -275,26 +301,41 @@ export const TURNED_DEG = 40;
 const TURNED_BY = 0.6;
 
 /** How long a drop of head cement takes to be brought to the thread, in seconds. */
-export const TOUCH_S = 0.8;
+export const TOUCH_S = 1.2;
 
 /** How long it takes to spread round the thread, in seconds. */
 export const SPREAD_S = 1.8;
 
-/** How long the thread in hand takes to be taken up and brought to where the next turns start, in seconds. */
+/**
+ * How long the first turn of a run of thread takes, in seconds: the bobbin goes
+ * round with it (the geometry package's bobbin.ts), and the eye has to see which way
+ * and what goes round what. It takes longer in the first SHOWN_FIRST steps that are
+ * wound so, where a beginner sees it for the first time.
+ */
+export const FIRST_TURN_S = { first: 1, after: 0.5 } as const;
+const SHOWN_FIRST = 2;
+
+/** Over how long the turns after it get to their own pace, in seconds. */
+const SPEEDS_UP_S = 0.5;
+
+/** How long each turn takes of a run so short that the bobbin goes round in all of it, as a share of such a first turn. */
+const FEW_TAKE = 0.6;
+
+/** How long the thread in hand takes to be taken up and brought to where the next turns start, in seconds, where it goes into them alone, and as a share of the first turn where the bobbin goes on into that: about as far, at the same pace. */
 export const REACH_S = 0.3;
+const REACH_TAKES = 0.75;
 
 /** How long it takes to be let hang after some turns, in seconds. */
 export const REST_S = 0.5;
 
-/** How long it takes to be cut after the whip finish, in seconds, and after how much of that it falls. */
-export const CUT_S = 0.9;
-export const CUT_FROM = 0.4;
+/** How long it takes to fall once it is cut after the whip finish, in seconds. */
+export const CUT_S = 0.6;
 
 /**
  * How fast the tier can have the fly tied, as so many times the paces above. At
  * a quarter, thread goes on at 1.25 turns a second, which the eye can follow
  * round. Slower than that a step takes too long to wait for: the nymph's
- * abdomen already takes 52 s. Twice as fast is for a tier who knows the step and
+ * abdomen already takes 65 s. Twice as fast is for a tier who knows the step and
  * wants to see where it ends.
  */
 export const SPEEDS = [0.25, 0.5, 1, 2] as const;
@@ -345,15 +386,17 @@ const clamp01 = (value: number): number => (value > 0 ? (value < 1 ? value : 1) 
  * end is taken up, the body is tied down where it ends, and the rest trimmed.
  * Two more where it is wound as a rope: a loop of the thread is drawn out
  * ("loop"), and twisted up with the herls ("twist").
- * The butts of a tail are lifted ("lift") and trimmed, and so are the ends of a
- * wing case that is folded from butts, and the loose end of a short first thread.
+ * The butts of a tail are lifted ("lift"), the scissors are brought to them and
+ * close ("snip"), and what is cut off goes ("trim"). So it is with the ends of a
+ * wing case that is folded from butts and what is left of a body's free end. The
+ * loose end of a short first thread is cut in the same way, but not lifted.
  * A rib is tied down the same way, and the rest of its wire broken off
  * ("break"). Two of a head cement: its drop is brought to the thread ("touch"), and spreads
  * round it. And what the thread in hand does before some turns: it is taken there
  * from far off in open turns ("ahead"), and taken up and brought to where they
  * start ("reach"), or over what is to be tied off or down ("over"). And after
  * them: it is let hang ("rest"), also after a tie that nothing comes after
- * ("hang"), and is cut ("cut").
+ * ("hang"), and is cut: the scissors come to it as to anything else, and it falls ("cut").
  */
 export type Move =
   | "slide"
@@ -373,6 +416,7 @@ export type Move =
   | "bind"
   | "lead"
   | "lift"
+  | "snip"
   | "trim"
   | "break"
   | "touch"
@@ -395,8 +439,10 @@ export interface Turning {
 export interface Stretch {
   readonly move: Move;
   readonly duration_s: number;
-  /** Starts and stops gently. Otherwise it goes at an even pace. */
+  /** Starts and stops gently. Otherwise it goes at an even pace, or at its own. */
   readonly eased: boolean;
+  /** How much of it is made when such a share of its time has passed, both from 0 to 1, where that is neither. It never goes back. */
+  readonly pace?: (share: number) => number;
   /** How many turns it makes, which the slider counts, or 0 when it does not go round. */
   readonly turns: number;
   /** How many notches the slider's keys have along it, where that is not every turn or NOTCHES_PER_MOVE. */
@@ -474,7 +520,7 @@ export const foldOver = (): Stretch => ({ move: "fold", duration_s: FOLD_S, ease
 /** What is folded over tied down, or a body or a rib where it ends, with so many turns of thread. */
 export const tieDown = (turns: number): Stretch => ({ move: "tie", duration_s: turns * TIE_S_PER_TURN, eased: false, turns });
 
-/** The butts of a tail lifted straight up, out of the thread's way, to be cut. */
+/** The butts of a tail lifted straight up, out of the thread's way, to be cut, and a body's ends, or a rope drawn back (the geometry package's strand.ts, L10). */
 export const liftUp = (): Stretch => ({ move: "lift", duration_s: LIFT_S, eased: true, turns: 0 });
 
 /** The ends of a wing case lifted in the same way, while the fly is turned upright again. */
@@ -483,7 +529,10 @@ export const liftEnds = (): Stretch => ({ ...liftUp(), turning: { from_deg: TURN
 /** More turns of thread over those that tied it down, once its ends are cut: as slow as those. */
 export const secureOn = (turns: number): Stretch => ({ ...tieDown(turns), move: "wind" });
 
-/** What is left over trimmed away: a body's free end, once the body is wound and tied off, a tail's butts or a wing case's ends, once they are lifted, or the end a thread is started over. */
+/** The scissors brought to what is to be cut, and closed on it. They come, stand still and close each in its own share of it (scene/toolMotion.ts), so it goes at an even pace. */
+export const snipAt = (duration_s = SNIP_S): Stretch => ({ move: "snip", duration_s, eased: false, turns: 0 });
+
+/** What is left over cut and gone: a body's free end, once the body is wound and tied off, a tail's butts or a wing case's ends, once they are lifted, or the end a thread is started over. */
 export const trimOff = (): Stretch => ({ move: "trim", duration_s: TRIM_S, eased: true, turns: 0 });
 
 /** What is left of a rib's wire moved round in small circles until it breaks off, once the rib is tied off. The circles grow by themselves (the geometry package's rib.ts), so it goes at an even pace. */
@@ -498,36 +547,62 @@ export const touchOn = (): Stretch => ({ move: "touch", duration_s: TOUCH_S, eas
 /** The drop spreading round the thread, until nothing of it is left but a film. */
 export const spreadOver = (): Stretch => ({ move: "spread", duration_s: SPREAD_S, eased: true, turns: 0 });
 
-/** The thread taken ahead in so many open turns, from where it hung to where a step's own turns start: taken up before the first of them, and let hang after the last. */
-export const takeAhead = (turns: number): Stretch => ({ ...windOn(turns, THREAD_TURNS_PER_SECOND), move: "ahead", duration_s: (turns + 2) / THREAD_TURNS_PER_SECOND });
+/** The thread taken ahead in so many open turns, from where it hung to where a step's own turns start: taken up before the first of them, and let hang after the last, in the time of a turn each. Where the bobbin goes round with it all the way, a turn takes as long as the first one of a run does. */
+export const takeAhead = (turns: number, turn_s = 1 / THREAD_TURNS_PER_SECOND): Stretch => ({ ...windOn(turns, THREAD_TURNS_PER_SECOND), move: "ahead", duration_s: (turns + 2) * turn_s });
 
-/** The thread in hand taken up and brought to where turns start, let hang after them, or cut: one short move, and one notch. */
+/** The thread in hand taken up and brought to where turns start, let hang after them, or fallen once it is cut: one short move, and one notch. */
 const inHand = (move: Move, duration_s: number): Stretch => ({ move, duration_s, eased: true, turns: 0, notches: 1 });
-export const reachFor = (move: "reach" | "over"): Stretch => inHand(move, REACH_S);
+/** It is brought there gently where the thread goes on alone. With the bobbin on it, it goes at an even pace, on into the first turn, and `first_s` is how long that takes. */
+export const reachFor = (move: "reach" | "over", first_s?: number): Stretch => (first_s === undefined ? inHand(move, REACH_S) : { ...inHand(move, REACH_TAKES * first_s), eased: false });
 export const letHang = (move: "rest" | "hang"): Stretch => inHand(move, REST_S);
 export const cutOff = (): Stretch => inHand("cut", CUT_S);
+
+/**
+ * Turns whose first one takes `first_s`, because the bobbin goes round with it, and
+ * those after it get from there to their own pace evenly, over SPEEDS_UP_S. A run of
+ * no more than FEW_TURNS, in all of which the bobbin goes round, takes as long for
+ * each of them. What is as slow by itself stays as it is.
+ */
+export function firstSlow(stretch: Stretch, first_s: number): Stretch {
+  const { turns, duration_s } = stretch;
+  if (turns <= FEW_TURNS) return { ...stretch, duration_s: Math.max(duration_s, FEW_TAKE * first_s * turns) };
+  const [slow, own] = [1 / first_s, turns / duration_s];
+  if (slow >= own) return stretch;
+  /** The turns made while it speeds up for so long. */
+  const gained = (time_s: number): number => (slow + ((own - slow) * time_s) / (2 * SPEEDS_UP_S)) * time_s;
+  // Fewer than the 2.2 turns that are left at the least: at 5 turns a second it comes to 1.75.
+  const ramp = gained(SPEEDS_UP_S);
+  const all_s = first_s + SPEEDS_UP_S + (turns - 1 - ramp) / own;
+  const made = (time_s: number): number => {
+    const on_s = time_s - first_s;
+    if (on_s <= 0) return time_s * slow;
+    return 1 + (on_s < SPEEDS_UP_S ? gained(on_s) : ramp + (on_s - SPEEDS_UP_S) * own);
+  };
+  return { ...stretch, duration_s: all_s, pace: (share) => (share >= 1 ? 1 : Math.min(1, made(share * all_s) / turns)) };
+}
 
 /** The moves in whose first half the thread is let hang after a tie: those that come right after one. */
 export const AFTER_TIE = ["lift", "trim", "break", "set"] as const satisfies readonly Move[];
 
-/** A step's own moves with what the thread in hand does before and after them. `pieces` are the thread's own in this step. */
-function withHand({ step, stretches }: PartPlan, pieces: readonly HandPiece[]): PartPlan {
+/** A step's own moves with what the thread in hand does before and after them. `pieces` are the thread's own in this step, `round` those of them that the bobbin goes round in, and `first_s` how long the first turn of such a run takes. */
+function withHand({ step, stretches }: PartPlan, pieces: readonly HandPiece[], round: readonly HandPiece[], first_s: number): PartPlan {
   if (pieces.length === 0) return { step, stretches };
   const has = (kind: HandPiece["kind"], run: Move): boolean => pieces.some((piece) => piece.kind === kind && piece.run === run);
+  const goesSlow = (move: Move): boolean => round.some(({ kind, run }) => kind === "turns" && run === move);
   const ahead = pieces.find(({ kind }) => kind === "ahead");
   const around = ({ move }: Stretch, i: number): readonly [before: readonly Stretch[], after: readonly Stretch[]] => {
     if (!has("turns", move)) return [[], []];
-    const before = has("reach", move) ? [reachFor(move === "tie" ? "over" : "reach")] : [];
+    const before = has("reach", move) ? [reachFor(move === "tie" ? "over" : "reach", goesSlow(move) ? first_s : undefined)] : [];
     if (move === "tie") return [before, stretches[i + 1] ? [] : [letHang("hang")]];
-    return [before, has("cut", move) ? [cutOff()] : has("rest", move) ? [letHang("rest")] : []];
+    return [before, has("cut", move) ? [snipAt(SNIP_THREAD_S), cutOff()] : has("rest", move) ? [letHang("rest")] : []];
   };
   return {
     step,
     stretches: [
-      ...(ahead ? [takeAhead(ahead.turns[ahead.turns.length - 1]! - ahead.turns[0]!)] : []),
+      ...(ahead ? [takeAhead(ahead.turns[ahead.turns.length - 1]! - ahead.turns[0]!, round.includes(ahead) ? first_s : undefined)] : []),
       ...stretches.flatMap((stretch, i) => {
         const [before, after] = around(stretch, i);
-        return [...before, stretch, ...after];
+        return [...before, goesSlow(stretch.move) ? firstSlow(stretch, first_s) : stretch, ...after];
       }),
     ],
   };
@@ -545,11 +620,11 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
     }
     case "thread": {
       const { start, wrap } = outcome;
-      return { step, stretches: [windOn(wrap.totalTurns, THREAD_TURNS_PER_SECOND), ...(start && wrap.totalTurns < start.heldPieces + TRIM_TURNS ? [trimOff()] : [])] };
+      return { step, stretches: [windOn(wrap.totalTurns, THREAD_TURNS_PER_SECOND), ...(start && wrap.totalTurns < start.heldPieces + TRIM_TURNS ? [snipAt(), trimOff()] : [])] };
     }
     case "tail": {
       const { wrap, butts } = outcome.tail;
-      return { step, stretches: [layOn(), windOn(wrap.totalTurns, THREAD_TURNS_PER_SECOND), ...(butts ? [liftUp(), trimOff()] : [])] };
+      return { step, stretches: [layOn(), windOn(wrap.totalTurns, THREAD_TURNS_PER_SECOND), ...(butts ? [liftUp(), snipAt(), trimOff()] : [])] };
     }
     case "shell": {
       // Any of these can be missing: a body can be too short for one, or have no thread in hand (the geometry package's stack.ts).
@@ -565,7 +640,7 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
           ...(strand ? [takeUp()] : []),
           growOn(outcome.shell.totalTurns),
           ...(off ? [tieDown(off.wrap.totalTurns)] : []),
-          ...(strand ? [trimOff()] : []),
+          ...(strand ? [liftUp(), snipAt(), trimOff()] : []),
         ],
       };
     }
@@ -582,7 +657,7 @@ function planOf(outcome: StepOutcome, step: number): PartPlan | null {
       const { wrap, fromButts } = outcome.wingCase;
       const tied = tieDown(wrap.totalTurns);
       // Tips that are in front are held back by the turns that tie the case down, so they are set before those.
-      return { step, stretches: fromButts ? [partTips(), foldOver(), setTips(), tied, liftEnds(), trimOff(), secureOn(fromButts.secure.totalTurns)] : [foldOver(), tied, setTips()] };
+      return { step, stretches: fromButts ? [partTips(), foldOver(), setTips(), tied, liftEnds(), snipAt(), trimOff(), secureOn(fromButts.secure.totalTurns)] : [foldOver(), tied, setTips()] };
     }
     case "whip":
       return { step, stretches: [windOn(outcome.whip.totalTurns, WHIP_TURNS_PER_SECOND)] };
@@ -609,10 +684,13 @@ export function inTurn(plans: readonly PartPlan[]): Timeline {
 /** The timeline of a pattern, from what became of each of its steps, and what its threads do between the steps' own moves. */
 export function timelineOf(outcomes: readonly StepOutcome[], hands: readonly ThreadInHand[] = []): Timeline {
   const pieces = hands.flatMap((hand) => hand.pieces);
+  const round = hands.flatMap((hand) => hand.pieces.filter((_, n) => goesRound(hand, n)));
+  const shown = [...new Set(round.map(({ step }) => step))].slice(0, SHOWN_FIRST);
   return inTurn(
     outcomes.flatMap((outcome, step) => {
       const plan = planOf(outcome, step);
-      return plan ? withHand(plan, pieces.filter((piece) => piece.step === step)) : [];
+      const isOwn = (piece: HandPiece): boolean => piece.step === step;
+      return plan ? withHand(plan, pieces.filter(isOwn), round.filter(isOwn), FIRST_TURN_S[shown.includes(step) ? "first" : "after"]) : [];
     }),
   );
 }
@@ -646,14 +724,26 @@ function shareOf(time_s: number, start_s: number, duration_s: number): number {
 /** An even pace made gentle at both ends: still at 0 and at 1, and one and a half times the pace halfway. */
 export const ease = (share: number): number => share * share * (3 - 2 * share);
 
-/** How far each stretch of a part is, from 0 to 1, in the part's order. An eased one is as far as it has moved, not as long as it has taken. */
+/** How far each stretch of a part is, from 0 to 1, in the part's order. One that is eased, or has its own pace, is as far as it has moved, not as long as it has taken. */
 function sharesOf(part: Part, time_s: number): number[] {
   let start_s = part.start_s;
-  return part.stretches.map(({ duration_s, eased }) => {
+  return part.stretches.map(({ duration_s, eased, pace = eased ? ease : undefined }) => {
     const share = shareOf(time_s, start_s, duration_s);
     start_s += duration_s;
-    return eased ? ease(share) : share;
+    return pace ? pace(share) : share;
   });
+}
+
+/** After which share of its time so much of a stretch that has its own pace is made. */
+function shareWhen(pace: (share: number) => number, made: number): number {
+  let [before, after] = [0, 1];
+  // Each look halves what is left, down to the last figure that a number has.
+  for (let look = 0; look < 52; look++) {
+    const middle = (before + after) / 2;
+    if (pace(middle) < made) before = middle;
+    else after = middle;
+  }
+  return after;
 }
 
 /**
@@ -676,6 +766,9 @@ export function turnedAt({ parts }: Pick<Timeline, "parts">, reveals: readonly R
   });
   return turned_deg;
 }
+
+/** The parts of a timeline that turn the fly at all: all that a layer has to know of it to say how far the fly is turned. */
+export const turningParts = ({ parts }: Pick<Timeline, "parts">): readonly Part[] => parts.filter(({ stretches }) => stretches.some(({ turning }) => turning !== undefined));
 
 /** How far every part is at a progress, in the order of the timeline's parts. */
 export function revealAt(timeline: Timeline, progress: number): Reveal[] {
@@ -782,8 +875,8 @@ export function stepShown(timeline: Timeline, progress: number, way: Way): numbe
 /**
  * Where the slider's arrow keys go: to the next notch (1) or the one before
  * (-1). The notches are the bare armature, and in every part each turn of
- * what is wound and each tenth of any other move, by time, but for those that say
- * how many they have. The last turn may
+ * what is wound, however long it takes, and each tenth of any other move, by time, but
+ * for those that say how many they have. The last turn may
  * be a part of one, so a stretch's notches stand evenly over the turns begun,
  * and turnOf counts a notch as its own turn. The start of a part is not a
  * notch: it looks as the end of the one before does.
@@ -793,10 +886,10 @@ export function notchFrom(timeline: Timeline, progress: number, way: Way): numbe
   let before_s = 0;
   for (const part of timeline.parts) {
     let start_s = part.start_s;
-    for (const { duration_s, turns, notches = turns > 0 ? turnOf(1, turns).turns : NOTCHES_PER_MOVE } of part.stretches) {
+    for (const { duration_s, turns, pace, notches = turns > 0 ? turnOf(1, turns).turns : NOTCHES_PER_MOVE } of part.stretches) {
       for (let k = 1; k <= notches; k++) {
         // The last notch is the stretch's own end, with no rounding, so the last of all is exactly progress 1.
-        const notch_s = start_s + (k < notches ? (duration_s * k) / notches : duration_s);
+        const notch_s = start_s + (k < notches ? duration_s * (pace ? shareWhen(pace, k / notches) : k / notches) : duration_s);
         if (way > 0 && notch_s > time_s + SAME_S) return progressAt(timeline, notch_s);
         if (way < 0 && notch_s >= time_s - SAME_S) return progressAt(timeline, before_s);
         before_s = notch_s;
