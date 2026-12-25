@@ -11,6 +11,7 @@ import { HELD_MM, makeBody, type SceneBody } from "../src/scene/BodyMesh";
 import { addStrips, FIBER_CHUNKS, makeFibers, type WoundOn } from "../src/scene/FiberMesh";
 import { FIBER_FINISH, SHELL_FINISH, shellLook, underFibersLook } from "../src/scene/look";
 import type { SceneLayer } from "../src/scene/layers";
+import { cutAt } from "../src/scene/poses";
 import type { Shaders } from "../src/scene/reveal";
 import { makeRing } from "../src/scene/ring";
 import { bodyEnds, scenePatternOf } from "../src/scene/sceneArmature";
@@ -434,15 +435,15 @@ describe("a tail's butts in front of its turns", () => {
     expect(firstOf(stays)).toEqual([0, 1, 2].map((axis) => expect.closeTo(barbs.positions[axis]!, 5)));
   });
 
-  it("stand up when they are lifted, and then what is cut off falls, gets thinner and is gone, while what stays lies down", () => {
+  it("stand up when they are lifted, and then what is cut off goes up, a fifth of the way at once, gets thinner and is gone, while what stays lies down", () => {
     drawn.show({ lay: 1, wind: 1, lift: 0, trim: 0 });
     const held_mm = farthestUp(falls);
     drawn.show({ lay: 1, wind: 1, lift: 1, trim: 0 });
     expect(farthestUp(falls)).toBeGreaterThan(held_mm + 2);
     const standing_mm = farthestUp(stays);
     drawn.show({ lay: 1, wind: 1, lift: 1, trim: 0.7 });
-    expect(firstOf(falls)).toEqual([0, 1, 2].map((axis) => expect.closeTo(long.buttsAt!({ lift: 1, trim: 0.7 }).cut.barbs.positions[axis]!, 5)));
-    expect([wideOf(falls), wideOf(stays), falls!.visible]).toEqual([expect.closeTo(0.5, 9), 1, true]);
+    expect(firstOf(falls)).toEqual([0, 1, 2].map((axis) => expect.closeTo(long.buttsAt!({ lift: 1, trim: cutAt(0.7) }).cut.barbs.positions[axis]!, 5)));
+    expect([wideOf(falls), wideOf(stays), falls!.visible]).toEqual([expect.closeTo(trimmedWideAt(0.76), 9), 1, true]);
     drawn.show({ lay: 1, wind: 1, lift: 1, trim: 1 });
     expect([falls!.visible, falls2!.visible, stays!.visible]).toEqual([false, false, true]);
     expect(farthestUp(stays)).toBeLessThan(standing_mm - 0.7);
@@ -739,8 +740,8 @@ describe("a body of fibers being wound", () => {
         part.addEventListener("dispose", () => freed.add(part));
       }
     });
-    // Nine meshes, and the faces at the ends of the thread that ties it off, which are of the thread's own material.
-    expect(owned.size).toBe(2 * 9 + 1);
+    // Eleven meshes, and the faces at the ends of the thread that ties it off, which are of the thread's own material.
+    expect(owned.size).toBe(2 * 11 + 1);
     made.dispose();
     expect(freed).toEqual(owned);
   });
@@ -748,31 +749,32 @@ describe("a body of fibers being wound", () => {
   /** Where the vertices of a mesh are now, moved as its mesh is. */
   const placesOf = (each: Drawable) => each.geometry.getAttribute("position").array as Float32Array;
   const same = (a: Float32Array, b: Float32Array) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
-  const STAGES = ["lay", "bind", "lead", "take", "grow", "tie", "trim"] as const;
+  const STAGES = ["lay", "bind", "lead", "take", "grow", "tie", "lift", "trim"] as const;
   /** The moment in the step when one of its stretches is so far on. */
   const during = (stage: (typeof STAGES)[number], share: number): Reveal => Object.fromEntries(STAGES.map((each, i) => [each, i < STAGES.indexOf(stage) ? 1 : each === stage ? share : 0]));
 
-  it.each([["abdomen", abdomen] as const, ["thorax", thorax] as const])("%s: what it is wound with comes to its place as one piece with its free end, and that is there until it is trimmed and not after, there and back", (_, layer) => {
+  it.each([["abdomen", abdomen] as const, ["thorax", thorax] as const])("%s: what it is wound with comes to its place as one piece with its free end, and that is there until it is trimmed and not after, and the ends that are left at the turns while it goes, there and back", (_, layer) => {
     const made = makeBody(layer);
-    const { bound, tiedOff, held, free } = bodyParts(made, layer);
+    const { bound, tiedOff, held, free, stub } = bodyParts(made, layer);
     const wideOf = (each: Drawable) => valueOf(shadersOf(each), "wide");
     /** What there is to see of a body's ties. */
     const seen = (reveal: Reveal) => {
       made.show(reveal);
       const isSeen = (each: Drawable) => made.mesh.visible && each.visible;
-      return [bound!, tiedOff!, ...held!, ...free!].map(isSeen);
+      return [bound!, tiedOff!, ...held!, ...free!, ...stub!].map(isSeen);
     };
     const moments = STAGES.flatMap((stage) => [0.05, 0.5, 1].map((share) => ({ stage, share, reveal: during(stage, share) })));
     const wanted = moments.map(({ stage, share }) => {
       const past = STAGES.indexOf(stage);
       const strand = !(stage === "trim" && share === 1);
-      return [past >= 1, past >= 5, true, true, strand, strand];
+      const left = stage === "trim" && share < 1;
+      return [past >= 1, past >= 5, true, true, strand, strand, left, left];
     });
     expect(moments.map(({ reveal }) => seen(reveal))).toEqual(wanted);
     expect([...moments].reverse().map(({ reveal }) => seen(reveal))).toEqual([...wanted].reverse());
     // Before the step there is nothing, and with nothing said the free end is gone, as on the finished fly.
     expect(seen(during("lay", 0)).some((is) => is)).toBe(false);
-    expect(seen({ slide: 1 })).toEqual([true, true, true, true, false, false]);
+    expect(seen({ slide: 1 })).toEqual([true, true, true, true, false, false, false, false]);
     // From where they are held the two come down together, and into sight as a tail does.
     for (const lay of [0.05, 0.12, 0.5, 0.9, 1]) {
       made.show(during("lay", lay));
@@ -787,7 +789,10 @@ describe("a body of fibers being wound", () => {
     expect([0, 0.2, 0.4, 0.7, 1].map(trimmedWideAt)).toEqual([1, 1, 1, expect.closeTo(0.5, 12), 0]);
     expect([trimmedWideAt(0.46) > 0.97, trimmedWideAt(0.94) < 0.03]).toEqual([true, true]);
     made.show(during("trim", 0.7));
-    expect([...held!, ...free!].map(wideOf)).toEqual([1, 1, expect.closeTo(0.5, 12), expect.closeTo(0.5, 12)]);
+    expect([...held!, ...free!].map(wideOf)).toEqual([1, 1, ...Array(2).fill(expect.closeTo(trimmedWideAt(0.76), 12))]);
+    // What is left at the turns stays as wide as it is, and goes in under them.
+    expect(stub!.map(wideOf)).toEqual([1, 1]);
+    expect(same(placesOf(stub![0]), stripsOf({ barbs: layer.ties!.strand!.at({ take: 1, wound: layer.turns, tie: 1, lift: 1, trim: cutAt(0.7), aside: 0 }).stub!, barbules: layer.ties!.strand!.stub.bundle.barbules }, layer.fibers.ramp).positions)).toBe(true);
     made.dispose();
   });
 
@@ -807,7 +812,8 @@ describe("a body of fibers being wound", () => {
       [during("take", 0.5), { take: 0.5, wound: 0, tie: 0, trim: 0 }],
       [during("grow", 0.4), { take: 1, wound: 0.4 * turns, tie: 0, trim: 0 }],
       [during("tie", 0.3), { take: 1, wound: turns, tie: 0.3, trim: 0 }],
-      [during("trim", 0.3), { take: 1, wound: turns, tie: 1, trim: 0.3 }],
+      [during("lift", 0.4), { take: 1, wound: turns, tie: 1, lift: 0.4, trim: 0 }],
+      [during("trim", 0.3), { take: 1, wound: turns, tie: 1, lift: 1, trim: cutAt(0.3) }],
       // With the thread in hand, as it comes to bind the fibers and to tie them off, they are held aside.
       [{ ...during("bind", 0.5), reach: 1 }, { take: 0, wound: 0, tie: 0, trim: 0, aside: 1 }],
       [{ ...during("tie", 0.3), over: 1 }, { take: 1, wound: turns, tie: 0.3, trim: 0, aside: 1 }],
@@ -819,7 +825,7 @@ describe("a body of fibers being wound", () => {
     });
     [...rows].reverse().forEach(([reveal], i) => expect(same(moment(reveal), there.at(-1 - i)!)).toBe(true));
     // What a reveal says nothing of is done.
-    expect(same(moment({ tie: 0.3, trim: 0 }), there[4]!)).toBe(true);
+    expect(same(moment({ tie: 0.3, lift: 0, trim: 0 }), there[4]!)).toBe(true);
     // While it hangs it is not made again at every moment.
     moment(during("bind", 0.2));
     const { version } = at.geometry.getAttribute("position") as BufferAttribute;
@@ -885,8 +891,8 @@ describe("a body of fibers being wound", () => {
     expect(settledIn({ ...rest, trim: 0 })).toBe(0);
     expect(settledIn(rest)).toBeCloseTo(settledAt(0.25), 12);
     expect(settledIn({ ...rest, trim: 1 })).toBe(settledAt(1));
-    // No thread comes over that free end, so it stays as it was wound until it is trimmed.
-    expect(poses).toEqual([0, 0.25].map((trim) => ({ take: 1, wound: turns, tie: 0, trim, aside: 0 })));
+    // No thread comes over that free end, so it stays as it was wound until it is lifted and trimmed.
+    expect(poses).toEqual([0, cutAt(0.25)].map((trim) => ({ take: 1, wound: turns, tie: 0, lift: 1, trim, aside: 0 })));
     open.dispose();
   });
 

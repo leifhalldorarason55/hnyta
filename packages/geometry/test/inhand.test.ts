@@ -132,9 +132,10 @@ describe("H2 and H3: where the thread hangs", () => {
       expect(Math.abs(piece.turns[piece.turns.length - 1]! % 1), said).toBeCloseTo(0.25, 4);
       const { way, long_mm, held } = freeThreadAt(hand!, { piece: hand!.pieces.indexOf(piece), share: 1 });
       expect([way[0], long_mm, held], said).toEqual([0, HANGS_MM, 0]);
-      // Down, and away from the tier and never toward: by hardly more than 2 degrees over a hook's bend, and by 8 while a rib is wound past it.
-      expect(-way[1], said).toBeGreaterThan(Math.cos(((piece.step === 5 && piece.run === "tie" ? 8 : 2.01) * Math.PI) / 180));
-      expect(way[2], said).toBeGreaterThanOrEqual(0);
+      // Straight down but over the lower part of the hook, where the tail and the wire are bound. There it leans away from the tier, by more than the 2 degrees
+      // that the thread alone would need: what hangs behind the wire is the tube of the bobbin, ten times as thick (H8).
+      const leans = (Math.atan2(way[2], -way[1]) * 180) / Math.PI;
+      expect(leans, said).toBeCloseTo(hand === HAND ? ({ 3: 9.4, 4: 8.5 }[piece.step] ?? 0) : 0, 1);
     }
   });
 
@@ -452,14 +453,26 @@ describe("H11 and H12: where a thread begins and ends", () => {
     expect(aheadOf(tie(other).outcomes, "whip")).toBeUndefined();
   });
 
-  it("falls straight down once it is cut, from where it left the hook", () => {
+  it("falls straight down once it is cut, from where the blades met: right under the turns it comes from", () => {
     const piece = HAND.pieces.length - 1;
     const [whole, half, gone] = [0, 0.5, 1].map((share) => freeThreadAt(HAND, { piece, share }));
     expect([whole!.gone, half!.gone, gone!.gone]).toEqual([0, 0.5, 1]);
     expect(whole!.at).toEqual(freeThreadAt(HAND, { piece: piece - 1, share: 1 }).at);
-    for (const now of [half!, gone!]) expect([now.at[0], now.at[2], now.way]).toEqual([whole!.at[0], whole!.at[2], whole!.way]);
-    expect(whole!.at[1] - gone!.at[1]).toBe(14);
-    expect(whole!.at[1] - half!.at[1]).toBeLessThan(4);
+    const { at, end } = HAND.cut!;
+    // The cut is on the thread that hangs there, and lower than any of the turns.
+    const down_mm = norm(sub(at, whole!.at));
+    at.forEach((value, i) => expect(value).toBeCloseTo(whole!.at[i]! + down_mm * whole!.way[i]!, 9));
+    expect(end).toEqual(whole!.way);
+    const turns = HAND.pieces.filter(({ step, kind }) => step === HAND.pieces[piece]!.step && kind === "turns").flatMap(({ line }) => Array.from({ length: line.length / 3 }, (_, k) => line[3 * k + 1]!));
+    expect(at[1]).toBeLessThan(Math.min(...turns) - 0.3);
+    for (const now of [half!, gone!]) expect([now.at[0], now.at[2], now.way]).toEqual([at[0], at[2], whole!.way]);
+    expect(at[1] - gone!.at[1]).toBeCloseTo(14, 9);
+    expect(at[1] - half!.at[1]).toBeLessThan(4);
+  });
+
+  it("only a thread that is cut has a cut", () => {
+    expect(tie([wrap("base", 0.5, 1)]).hands[0]).not.toHaveProperty("cut");
+    expect(tie([wrap("base", 0.5, 1), whipAt("whip", 0.4), wrap("second", 0.8, 0.9)]).hands.map(({ cut }) => cut !== undefined)).toEqual([true, false]);
   });
 });
 
@@ -625,7 +638,8 @@ describe("H7, H8 and H9: the free thread", () => {
     hand.pieces.forEach((own, piece) => {
       const many = Math.max(200, Math.ceil(Math.abs(turnsOf(own)) * 200));
       const furthest = (of: number): number => {
-        let [most, before] = [0, placesAt(freeThreadAt(hand, { piece, share: 0 }))];
+        // Once it is cut, what is left of it is the piece under the blades (H11), so there it is looked at from that moment on.
+        let [most, before] = [0, placesAt(freeThreadAt(hand, { piece, share: own.kind === "cut" ? 1e-9 : 0 }))];
         for (let k = 1; k <= of; k++) {
           const next = placesAt(freeThreadAt(hand, { piece, share: k / of }));
           most = Math.max(most, norm(sub(next[0]!, before[0]!)), norm(sub(next[1]!, before[1]!)));

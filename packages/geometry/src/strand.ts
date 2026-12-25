@@ -11,9 +11,11 @@
  *
  * A POSE
  * `take` is how far it is taken up, `wound` how many turns of the body are on,
- * `tie` how much of the tie-off is, and `trim` how far the trimmed end is gone.
- * All but `wound` go from 0 to 1. They come one after another: a pose with one
- * of them above 0 has those before it at their ends. `aside` goes with any of
+ * `tie` how much of the tie-off is, `lift` how far it is lifted to be cut, and
+ * `trim` how far what is cut off is gone. All but `wound` go from 0 to 1. They come
+ * one after another: a pose with one of them above 0 has those before it at their
+ * ends, and one that is trimmed and says nothing of `lift` is lifted all the way.
+ * `aside` goes with any of
  * them: how far it is held aside, from 0 to 1, and 0 where a pose does not say.
  * Herls that are twisted up with a loop of the thread have two more, before
  * `take`: `loop` is how much of the loop is drawn out, and `twist` how far it and
@@ -56,10 +58,7 @@
  *   and no fiber goes past the edge of its part of the zone on the way there.
  * - L6. The end. During the first ROOTS_UNDER of `tie` the fibers go in under
  *   the middle of the turns that tie them off, and lie no higher there than what
- *   those turns lie on.
- *   Trimmed, all of it goes TRIMMED_MM off along the way it points: what lay
- *   under the thread and on the body comes out after the rest, and is not
- *   drawn out long between the two.
+ *   those turns lie on. What is cut off then is L11's.
  * - L7. The fuzz. Barbules stand on the free part alone, and lean back toward
  *   the fiber's tip, which is on the body's side. They are made once and carried
  *   along with their fiber.
@@ -85,6 +84,22 @@
  *   comes after goes for the rope as one: it is taken up, wound, held aside, tied
  *   down and cut. The thread is cut with the herls there, for its ends are under
  *   the bind.
+ * - L10. Lifted. The tier's hand takes the free end out of the way of the thread
+ *   that hangs there and holds it tight to be cut: fibers up, all but straight and
+ *   a little to the front and toward the tier (LIFTED), and a rope down and back,
+ *   and toward the tier (PULLED), where it stands clear under the body and is
+ *   seen. It turns about where it comes out from under the turns, and nothing on
+ *   the body moves. Where it hung down and goes up, it goes round by the tier's
+ *   side, as when it is taken up.
+ * - L11. Cut. Fibers are cut FIBERS_CUT_MM from the turns, or a little further out
+ *   where the scissors need that, and a rope ROPE_CUT_MM: nearer to them there is no
+ *   room for the blades under the body it was wound into. `cut` says where, and how the
+ *   scissors lie (cuts.ts). What is cut off of fibers goes up with the hand, and a
+ *   rope's end on along its own way, and down. What is left is `stub`, a few short
+ *   lines from the turns to the cut. It slips in under them between SLIPS_IN of
+ *   `trim`, with its fuzz, for the next turns press it flat, and no later step knows
+ *   of it. The two sides of a rope's loop are cut there too, and are not drawn in
+ *   the stub, where the herls hide them.
  *
  * WHERE THERE IS NONE
  * Nothing here refuses anything. A body whose armature leaves less than
@@ -94,6 +109,7 @@ import type { Material } from "@hnyta/schema";
 import { profileRadiusAt } from "./armature";
 import type { KeepOutEdges } from "./bead";
 import { clearOf, type Clear } from "./clear";
+import { cutFrom, cutHeldUp, cutRope, goesUp, type Cut } from "./cuts";
 import { barbulesOf, barbulesOn, goingRound, ownShade, roomFor, shadeAt, write, writeCombined, type BarbuleKind, type BarbulePlace, type BarbulePose, type FiberBundle, type FiberSet } from "./fibers";
 import { FLUE_PER_MM, FLUE_RADIUS_MM, FLUE_TIP, ropeMiddle } from "./flue";
 import { slantAt, TIERS_SIDE } from "./front";
@@ -105,7 +121,7 @@ import { highestBetween, senseOf } from "./surface";
 import type { TieOff } from "./tieoff";
 import { DEG_TO_RAD, sinCos } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
-import { combine, cross, normalize, orthonormalize, smooth, type Vec3 } from "./vec3";
+import { add, addScaled, at3, combine, cross, distance, dot, normalize, orthonormalize, put3, putTurn, scale, smooth, sub, turnedBy, type Vec3 } from "./vec3";
 
 /** The longest a free end is, in millimetres, how far it stays from the rest of the armature, and the least of it there is room for where it is shown at all (L4). */
 export const FREE_END_MM = 4;
@@ -170,13 +186,31 @@ const QUILL_THINS = 3;
 /** How far out toward the tier it is drawn as it is taken up where it hangs the way it will go already, in turns (L3). */
 const DRAWN_OUT = 0.12;
 
-/** Over how much of `tie` it goes under the thread, how far it goes when trimmed, in millimetres, and over how much of `trim` the rest comes out after it (L6). */
+/** Over how much of `tie` it goes under the thread (L6). */
 const ROOTS_UNDER = 0.4;
-const TRIMMED_MM = 2.2;
-const COMES_OUT = 0.125;
 
 /** How far it leans along the armature where it is held aside, in degrees (L8). */
 const ASIDE_DEG = 40;
+
+/** The way fibers are held to be cut, and a rope, and the way round that something goes that hung the other way (L10). */
+const LIFTED: Vec3 = normalize([-0.22, 1, -0.2]);
+const PULLED: Vec3 = normalize([0.63, -0.6, -0.5]);
+const TOWARD_TIER: Vec3 = [0, 0, -1];
+/** How far out toward the tier it goes on that way, against how far it goes at its two ends: as much as has it turn at about one pace. */
+const GOES_ROUND = 3;
+
+/** How far from the turns each is cut, in millimetres (L11). */
+const FIBERS_CUT_MM = 0.3;
+const ROPE_CUT_MM = 0.8;
+/** How far a rope's end goes on along its own way once it is cut, at once and by the end, how far down by then, and how far toward the tier for each millimetre of that. */
+const ROPE_GOES_MM = [0.15, 1.6] as const;
+const ROPE_FALLS_MM = 2;
+const ROPE_FALLS_TOWARD = 0.4;
+/** Between which shares of `trim` what is left slips in under the turns, and how many points each of its lines has. */
+const SLIPS_IN = [0.3, 0.8] as const;
+const STUB_POINTS = 5;
+/** How far apart the points are that a fiber has no more use for once it is cut, in millimetres: at its cut end, one behind the other. */
+const SPENT_MM = 0.003;
 
 /** The pose the barbules are made in: taken up, and a turn and a quarter on (L7). */
 const COMBED: StrandPose = { take: 1, wound: 1.25, tie: 0, trim: 0 };
@@ -202,6 +236,7 @@ export interface StrandPose {
   readonly take: number;
   readonly wound: number;
   readonly tie: number;
+  readonly lift?: number;
   readonly trim: number;
   readonly aside?: number;
   readonly loop?: number;
@@ -237,6 +272,8 @@ export interface StrandWay {
   readonly shaded: boolean;
   /** How many points of a fiber are free. */
   readonly free: number;
+  /** How far from where it comes out from under the turns it is cut (L11). */
+  readonly cut_mm: number;
   /** How far a rope turns on a millimetre once it is twisted, in radians, and how long each side of its loop is, to the middle of the bottom (L9). Undefined where it is none. */
   readonly rope?: { readonly turns: number; readonly loop_mm: number };
   /** One entry for each fiber, and for a rope one more for each side of its loop: how far behind the front it is wound, in turns, how far back round from there its end is, where it was held, in turns from the top and in millimetres from the axis, its length, its place in the bundle, as shares of the bundle's radius, toward the body's end and out, and its shade. */
@@ -261,12 +298,17 @@ export interface Strand {
   readonly rest: FiberBundle;
   /** The loop of thread that a rope is twisted with, as one fiber from end to end, in the same pose: none of it is drawn out yet (L9). */
   readonly loop?: FiberSet;
+  /** What is left of its fibers when they are cut, before it slips in under the turns (L11). */
+  readonly stub: FiberSet;
+  /** Where it is cut, and how the scissors lie there. */
+  readonly cut: Cut;
   readonly way: StrandWay;
 }
 
-/** The free end in a pose, and the loop of a rope with it. */
+/** The free end in a pose, and the loop of a rope with it. Once it is cut, what is left of its fibers is in `stub`, and the rest is what is cut off, but for the fuzz of the stub, which is still among the barbules. */
 export interface PosedStrand extends FiberBundle {
   readonly loop?: FiberSet;
+  readonly stub?: FiberSet;
 }
 
 const unit = (value: number): number => Math.min(1, Math.max(0, value));
@@ -346,8 +388,6 @@ function fibersAt(strand: StrandWay, { rest, loop }: { readonly rest: FiberSet; 
   const [front_mm, rear_mm] = strand.room_mm;
   middle_mm = Math.min(rear_mm - bundle_mm - sits_mm, Math.max(front_mm + bundle_mm + sits_mm, middle_mm));
 
-  const gone_mm = TRIMMED_MM * smooth(pose.trim);
-  const comesOut = smooth(pose.trim / COMES_OUT);
   // L8: how much of a way along the bundle is along the armature, and how much of it is left across.
   const [leans, stands] = sinCos(ASIDE_DEG * DEG_TO_RAD * smooth(pose.aside ?? 0));
   const back = -onward * leans;
@@ -390,10 +430,7 @@ function fibersAt(strand: StrandWay, { rest, loop }: { readonly rest: FiberSet; 
       const x = lies_mm + (held_mm - natural_mm) * held * (1 - share) + (root_mm - end_mm) * share;
       const over_mm = coreAt(lies_mm) + (heldOut_mm[j]! - firstOut_mm) * held * (1 - share) + (rootOut_mm - endOut_mm) * share;
       const off_mm = under && k < ON_BODY - 1 ? over_mm + (Math.min(over_mm, under.out_mm) - over_mm) * goesUnder : over_mm;
-      // L6: once it is cut it comes out along the way the rest went.
-      const after_mm = (SETS_OFF_MM * (k + 1)) / (ON_BODY + 1) + gone_mm;
-      const [y, z] = [off_mm * c, off_mm * s];
-      put(x + (root_mm + back * after_mm - x) * comesOut, y + (out[1] * rootOut_mm + way[1] * stands * after_mm - y) * comesOut, z + (out[2] * rootOut_mm + way[2] * stands * after_mm - z) * comesOut, front, own);
+      put(x, off_mm * c, off_mm * s, front, own);
     }
     // L2.
     const slope = (pitch_mm / (TWO_PI * rootOut_mm)) * slopes;
@@ -415,13 +452,12 @@ function fibersAt(strand: StrandWay, { rest, loop }: { readonly rest: FiberSet; 
       const aside_mm = (wide_mm * c - up_mm * s) * closes;
       const over_mm = (wide_mm * s + up_mm * c) * closes * gathered;
       const beside_mm = rootOut_mm + bundle_mm * gathered;
-      const on_mm = far_mm + gone_mm;
       const leaves_mm = side === 0 ? root_mm : bottom_mm + (root_mm - bottom_mm) * closes;
       const along_mm = leaves_mm + slope * GATHERS_MM * t * (1 - t) * (1 - t) + (goesOn_mm + aside_mm - leaves_mm) * gathered;
       put(
-        Math.min(rear_mm - sits_mm * gathered, Math.max(front_mm + sits_mm * gathered, along_mm + back * on_mm)),
-        out[1] * beside_mm + up[1] * over_mm + way[1] * stands * on_mm,
-        out[2] * beside_mm + up[2] * over_mm + way[2] * stands * on_mm,
+        Math.min(rear_mm - sits_mm * gathered, Math.max(front_mm + sits_mm * gathered, along_mm + back * far_mm)),
+        out[1] * beside_mm + up[1] * over_mm + way[1] * stands * far_mm,
+        out[2] * beside_mm + up[2] * over_mm + way[2] * stands * far_mm,
         Math.max(0, front - far_mm * strand.alongEach),
         own,
       );
@@ -454,10 +490,144 @@ function fuzzAt(strand: StrandWay, barbules: FiberSet, before: FiberSet, now: Fi
   return { ...barbules, positions, shade };
 }
 
+/** The turn that has something that goes `from` go so far on the way `to` (L10): in two, so that it never rolls over about itself where the two are all but opposite. */
+function swung(from: Vec3, to: Vec3, share: number): Float64Array {
+  const opposite = (1 - dot(from, to)) / 2;
+  const goes = (at: number): Vec3 => normalize(add(combine(from, 1 - at, to, at), scale(TOWARD_TIER, GOES_ROUND * at * (1 - at) * opposite * opposite)));
+  const turns = new Float64Array(27);
+  const half = goes(Math.min(share, 0.5));
+  putTurn(turns, 0, from, half);
+  putTurn(turns, 1, half, goes(share));
+  for (let k = 0; k < 3; k++) {
+    const column = turnedBy(turns, 1, [turns[k]!, turns[3 + k]!, turns[6 + k]!]);
+    for (let row = 0; row < 3; row++) turns[18 + 3 * row + k] = column[row]!;
+  }
+  return turns.subarray(18);
+}
+
+/** One of its lines from where it comes out from under the turns on: the number of the point there, which way the numbers go from it, and how many points there are after it. */
+type FreeLine = readonly [first: number, on: 1 | -1, points: number];
+
+/** The free lines of its fibers, and of the two sides of a loop, each up to the bottom of it. */
+const freeLines = ({ fiberCount, starts }: FiberSet): readonly FreeLine[] => Array.from({ length: fiberCount }, (_, j) => [starts[j]! + ON_BODY - 1, 1, starts[j + 1]! - starts[j]! - ON_BODY]);
+const loopLines = ({ pointCount }: FiberSet): readonly FreeLine[] => {
+  const side = (pointCount - 1) / 2 - ON_BODY + 1;
+  return [[ON_BODY - 1, 1, side], [pointCount - ON_BODY, -1, side]];
+};
+
+/** Whether a point of a line has been moved with another one already: both sides of a loop have the point at its bottom, and it goes with the first. */
+const isShared = (k: number, points: number, on: 1 | -1): boolean => k === points && on < 0;
+
+/** Where all of it comes out from under the turns, and which way it goes from there: the middle of its fibers'. */
+function rootOf(barbs: FiberSet): { readonly root: Vec3; readonly goes: Vec3 } {
+  let [root, goes]: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
+  for (const [first, on, points] of freeLines(barbs)) {
+    const from = at3(barbs.positions, first);
+    root = addScaled(root, from, 1 / barbs.fiberCount);
+    goes = add(goes, normalize(sub(at3(barbs.positions, first + on * points), from)));
+  }
+  return { root, goes: normalize(goes) };
+}
+
+/** Turns the free lines of a set about `root`, each from its own place under the turns on, so that they end up side by side as they were (L10). */
+function turnLines(positions: Float32Array, lines: readonly FreeLine[], turn: Float64Array, root: Vec3): void {
+  for (const [first, on, points] of lines) {
+    const own = at3(positions, first);
+    const aside = sub(own, add(root, turnedBy(turn, 0, sub(own, root))));
+    for (let k = 1; k <= points; k++) {
+      if (isShared(k, points, on)) continue;
+      const at = at3(positions, first + on * k);
+      put3(positions, first + on * k, addScaled(add(root, turnedBy(turn, 0, sub(at, root))), aside, 1 - smooth(distance(at, own) / GATHERS_MM)));
+    }
+  }
+}
+
+/** The place on a line that is so far from where it comes out, and the number of its first point past that, counted from there. */
+function placeOn(positions: Float32Array, [first, on, points]: FreeLine, far_mm: number): { readonly at: Vec3; readonly next: number } {
+  const own = at3(positions, first);
+  let before = own;
+  let gone_mm = 0;
+  for (let k = 1; ; k++) {
+    const at = at3(positions, first + on * k);
+    const reaches_mm = distance(at, own);
+    if (reaches_mm >= far_mm || k === points) return { at: combine(before, 1 - Math.min(1, (far_mm - gone_mm) / (reaches_mm - gone_mm)), at, Math.min(1, (far_mm - gone_mm) / (reaches_mm - gone_mm))), next: k };
+    [before, gone_mm] = [at, reaches_mm];
+  }
+}
+
+/** Takes what is cut off of some lines away by `goes`. The points before the cut have no more to show: they lie at the cut end, one behind the other (L11). */
+function takeAway(positions: Float32Array, lines: readonly FreeLine[], cut_mm: number, way: Vec3, goes: Vec3): void {
+  for (const line of lines) {
+    const [first, on, points] = line;
+    const { at, next } = placeOn(positions, line, cut_mm);
+    for (let k = 1 - ON_BODY; k <= points; k++) {
+      const p = first + on * k;
+      if (isShared(k, points, on)) continue;
+      put3(positions, p, add(goes, k < next ? addScaled(at, way, -SPENT_MM * (next - k)) : at3(positions, p)));
+    }
+  }
+}
+
+/** The free end lifted and cut as a pose has it (L10, L11), from how it is before that. `before` is its own then, and what is not given of it is not asked for. */
+function liftedAndCut(strand: StrandWay, before: { readonly barbs: FiberSet; readonly loop?: FiberSet; readonly barbules?: FiberSet }, lift: number, trim: number): { readonly barbs: FiberSet; readonly loop?: FiberSet; readonly barbules?: FiberSet; readonly stub?: FiberSet } {
+  const { barbs, loop, barbules } = before;
+  const { cut_mm, rope, hosts, free } = strand;
+  const to = rope ? PULLED : LIFTED;
+  const { root, goes } = rootOf(barbs);
+  const turn = swung(goes, to, lift);
+  const lines = freeLines(barbs);
+  const [stands, side] = [barbs.positions.slice(), loop?.positions.slice()];
+  turnLines(stands, lines, turn, root);
+  if (loop) turnLines(side!, loopLines(loop), turn, root);
+
+  const isCut = trim > 0;
+  const [up_mm, toward_mm] = goesUp(trim);
+  const falls_mm = ROPE_FALLS_MM * trim * trim;
+  const taken: Vec3 = !isCut ? [0, 0, 0] : rope ? addScaled([0, -falls_mm, -ROPE_FALLS_TOWARD * falls_mm], to, ROPE_GOES_MM[0] + ROPE_GOES_MM[1] * trim * Math.sqrt(trim)) : [0, up_mm, -toward_mm];
+  const left = 1 - smooth((trim - SLIPS_IN[0]) / (SLIPS_IN[1] - SLIPS_IN[0]));
+  let fuzz: Float32Array | undefined;
+  if (barbules) {
+    fuzz = new Float32Array(barbules.positions.length);
+    for (let f = 0; f < barbules.fiberCount; f++) {
+      const on = hosts[f]!;
+      const [was, now] = [barbs.positions, stands].map((of): Vec3 => [between(of, on, 3, 0), between(of, on, 3, 1), between(of, on, 3, 2)]) as [Vec3, Vec3];
+      const own = at3(stands, lines[Math.floor(on / (ON_BODY + free))]![0]);
+      const stays = isCut && distance(now, own) < cut_mm;
+      const foot = stays ? combine(own, 1 - left, now, left) : add(now, taken);
+      for (let p = barbules.starts[f]!; p < barbules.starts[f + 1]!; p++) put3(fuzz, p, addScaled(foot, turnedBy(turn, 0, sub(at3(barbules.positions, p), was)), stays ? left : 1));
+    }
+  }
+  const stub = isCut ? stubOf(barbs, stands, cut_mm * left) : undefined;
+  if (isCut) {
+    takeAway(stands, lines, cut_mm, to, taken);
+    if (loop) takeAway(side!, loopLines(loop), cut_mm, to, taken);
+  }
+  return { barbs: { ...barbs, positions: stands }, ...(loop && { loop: { ...loop, positions: side! } }), ...(barbules && { barbules: { ...barbules, positions: fuzz! } }), ...(stub && { stub }) };
+}
+
+/** What is left of the fibers of a set that are where `stands` has them, up to so far from the turns. */
+function stubOf(barbs: FiberSet, stands: Float32Array, long_mm: number): FiberSet {
+  const stub = roomFor(barbs.fiberCount, STUB_POINTS);
+  freeLines(barbs).forEach((line, j) => {
+    for (let k = 0; k < STUB_POINTS; k++) {
+      const p = j * STUB_POINTS + k;
+      put3(stub.positions, p, k === 0 ? at3(stands, line[0]) : placeOn(stands, line, (long_mm * k) / (STUB_POINTS - 1)).at);
+      for (const of of ["radii_mm", "along", "shade", "depth"] as const) stub[of][p] = barbs[of][line[0]]!;
+    }
+  });
+  return stub;
+}
+
 /** The free end in a pose. */
-export function strandAt({ rest, loop, way }: Strand, pose: StrandPose): PosedStrand {
+export function strandAt({ rest, loop, way }: Pick<Strand, "rest" | "loop" | "way">, pose: StrandPose): PosedStrand {
   const posed = fibersAt(way, { rest: rest.barbs, loop }, pose);
-  return { ...goingRound(way.sense, { barbs: posed.barbs, barbules: fuzzAt(way, rest.barbules, rest.barbs, posed.barbs, pose) }), ...(posed.loop && { loop: goingRound(way.sense, { barbs: posed.loop, barbules: roomFor(0, 0) }).barbs }) };
+  const own = goingRound(way.sense, { barbs: posed.barbs, barbules: fuzzAt(way, rest.barbules, rest.barbs, posed.barbs, pose) });
+  const before = { ...own, ...(posed.loop && { loop: goingRound(way.sense, { barbs: posed.loop, barbules: roomFor(0, 0) }).barbs }) };
+  const trim = unit(pose.trim);
+  const lift = unit(pose.lift ?? (trim > 0 ? 1 : 0));
+  if (lift === 0 && trim === 0) return before;
+  const cut = liftedAndCut(way, before, lift, trim);
+  return { ...cut, barbules: cut.barbules! };
 }
 
 /** What the barbules need to know: how far they open, which way the bundle points, and which of them stand (L7). */
@@ -604,6 +774,7 @@ export function strandOf(
     bundle_mm,
     twists: twistFibers === true && !herl ? -onward * TWISTS : 0,
     free,
+    cut_mm: twined ? ROPE_CUT_MM : FIBERS_CUT_MM,
     ...(twined && { rope: { turns: onward * ROPE_TURNS, loop_mm: LOOP_LONGER * length_mm } }),
     alongEach: herl ? 0 : 1 / material.fiberLength_mm[1],
     along,
@@ -663,8 +834,16 @@ export function strandOf(
       offsets[3 * p + 2] = y * up[1] + z * up[2];
     }
   }
-  const whole: StrandWay = { ...none, hosts: Float64Array.from(hosts), offsets };
+
+  // L11: where it is cut, from how it stands lifted. Fibers may be cut a little further out than asked, where the scissors need that.
+  const tiedDown = goingRound(sense, { barbs: fibersAt(none, { rest: blank }, { take: 1, wound: turns, tie: 1, trim: 0 }).barbs, barbules: roomFor(0, 0) });
+  const { barbs: stands } = liftedAndCut(none, tiedDown, 1, 0);
+  const { root } = rootOf(stands);
+  const middleAt = (far_mm: number): Vec3 => freeLines(stands).reduce<Vec3>((sum, line) => addScaled(sum, placeOn(stands.positions, line, far_mm).at, 1 / count), [0, 0, 0]);
+  const cut = twined ? cutRope(middleAt, PULLED, ROPE_CUT_MM, geometry, shell.over) : cutHeldUp(root, LIFTED, FIBERS_CUT_MM, geometry, shell.over);
+  const cut_mm = twined ? distance(cut.at, root) : cutFrom(cut, root);
+  const whole: StrandWay = { ...none, cut_mm, hosts: Float64Array.from(hosts), offsets };
   const hangs: StrandPose = { take: 0, wound: 0, tie: 0, trim: 0, ...(twined && { loop: 0, twist: 0 }) };
-  const { loop: drawn, ...rest } = strandAt({ length_mm, rest: { barbs: { ...blank, positions: combed.positions, shade: combed.shade }, barbules }, ...(loop && { loop }), way: whole }, hangs);
-  return { length_mm, rest, ...(drawn && { loop: drawn }), way: whole };
+  const { loop: drawn, ...rest } = strandAt({ rest: { barbs: { ...blank, positions: combed.positions, shade: combed.shade }, barbules }, ...(loop && { loop }), way: whole }, hangs);
+  return { length_mm, rest, ...(drawn && { loop: drawn }), stub: stubOf(stands, stands.positions, cut_mm), cut, way: whole };
 }

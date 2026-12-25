@@ -31,7 +31,7 @@ import { listAfter, scrollOnOpen, type ListEvent } from "./stepList";
 import { StepNow } from "./StepText";
 import { arrivalWords, drawnCount, finishedWords, listWords, materialOf, noteLines, OP_NAME, sliderWords, speedWords, stateLine, stationsOf, stepLines, stepNames, stillSaid, wordsOf, type Said } from "./steps";
 import { usePlayerKeys } from "./usePlayerKeys";
-import { INSIDE, nextView, type View } from "./view";
+import { INSIDE, isHintShown, nextView, type View } from "./view";
 
 const isLocale = (value: string): value is Locale => (LOCALES as readonly string[]).includes(value);
 
@@ -479,9 +479,9 @@ export function App() {
                 keyTarget={viewElement}
               />
             </SceneBoundary>
-            {/* On small screens, which have no room for the hint under the view: a shorter one lies over the view until the first
-                focus. The style sheet shows one of the two hints, never both. In X-ray the line that says so has its place. */}
-            {unfocused && view === "normal" && <p className="hint">{t(kind === "tube" ? "station.hint.short.tube" : "station.hint.short.hook")}</p>}
+            {/* On small screens, which have no room for the hint under the view: a shorter one lies over the view at first (view.ts). The
+                style sheet shows one of the two hints, never both. */}
+            {isHintShown({ tapped: !unfocused, bare: here.bare || timeline.parts.length === 0, view }) && <p className="hint">{t(kind === "tube" ? "station.hint.short.tube" : "station.hint.short.hook")}</p>}
             {/* Its words are written by fpsRef and showFps, not by React. */}
             {fpsAsked && <p className="fps" ref={fpsRef} />}
           </div>

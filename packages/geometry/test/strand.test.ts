@@ -3,7 +3,7 @@
  * leaves the body, which way it points, how long it is, what it stays clear of,
  * and where it goes when the body is tied off.
  *
- * What it should be is worked out here on its own, from the readings L1 to L8
+ * What it should be is worked out here on its own, from the readings L1 to L11
  * in the header of strand.ts, not with the package's helpers. Every rule has a
  * body that has its part by it, and one beside it that has not.
  */
@@ -125,7 +125,7 @@ describe("what it is", () => {
 
   it.each(bodies)("$name: no pose has two points of a fiber in one place, or a number that is none, and every pose has as many points as the one at rest", ({ of }) => {
     const { strand } = made(...of);
-    for (const pose of [HANGS, { ...HANGS, take: 0.5 }, TAKEN, ...Array.from({ length: 41 }, (_, k) => wound(k / 8)), tiedDown(5, 0.2), tiedDown(5, 1), ...[0.05, 0.1, 0.5, 1].flatMap((trim) => [{ ...tiedDown(5, 1), trim }, { ...tiedDown(5, 1), trim, aside: 1 }]), { ...HANGS, aside: 0.5 }, { ...HANGS, aside: 1 }]) {
+    for (const pose of [HANGS, { ...HANGS, take: 0.5 }, TAKEN, ...Array.from({ length: 41 }, (_, k) => wound(k / 8)), tiedDown(5, 0.2), tiedDown(5, 1), ...[0.05, 0.1, 0.5, 1].flatMap((share) => [{ ...tiedDown(5, 1), lift: share }, { ...tiedDown(5, 1), trim: share }, { ...tiedDown(5, 1), trim: share, aside: 1 }]), { ...HANGS, aside: 0.5 }, { ...HANGS, aside: 1 }]) {
       const at = strandAt(strand, pose);
       for (const set of [at.barbs, at.barbules]) for (const of of ["positions", "radii_mm", "along", "shade", "depth"] as const) expect(set[of].every(Number.isFinite)).toBe(true);
       expect([at.barbs.pointCount, at.barbules.pointCount]).toEqual([strand.rest.barbs.pointCount, strand.rest.barbules.pointCount]);
@@ -373,7 +373,7 @@ describe("L2 and L3: which way it goes", () => {
   it.each(bodies)("$name: goes from one move into the next without a jump, and nowhere faster than its end goes round", ({ of }) => {
     const { strand } = made(...of);
     const near = 1e-9;
-    for (const [a, b] of [[TAKEN, wound(near)], [wound(5), tiedDown(5, near)], [tiedDown(5, 1), { ...tiedDown(5, 1), trim: near }]] as const) expect(moved(strandAt(strand, a), strandAt(strand, b))).toBeLessThan(1e-6);
+    for (const [a, b] of [[TAKEN, wound(near)], [wound(5), tiedDown(5, near)], [tiedDown(5, 1), { ...tiedDown(5, 1), lift: near }]] as const) expect(moved(strandAt(strand, a), strandAt(strand, b))).toBeLessThan(1e-6);
     // Its end goes round 4.5 mm from the axis at the most, and its slope comes on as it does.
     let before = strandAt(strand, TAKEN);
     for (let step = 1; step <= 500; step++) {
@@ -398,8 +398,8 @@ function apart(a: Triple, u: Triple, b: Triple, v: Triple): number {
   return Math.hypot(...w.map((value, i) => value + s * u[i]! - t * v[i]!));
 }
 
-/** How near the free part of a body's free end comes to the armature beside it, over all its poses until it is trimmed, or over those in which it is held aside. */
-function clearance({ geometry, strand, params: { turns }, zone_mm }: Made, aside = false): number {
+/** How near the free part of a body's free end comes to the armature beside it, over all its poses until it is tied off, or over those in which it is held aside, or lifted to be cut. */
+function clearance({ geometry, strand, params: { turns }, zone_mm }: Made, how: "wound" | "aside" | "lifted" = "wound"): number {
   const zone = geometry.tyingZone;
   const wires = geometry.paths.flatMap((path, index) => {
     const { count, s_mm, positions: p, radii_mm } = samplePath(path);
@@ -412,8 +412,9 @@ function clearance({ geometry, strand, params: { turns }, zone_mm }: Made, aside
   });
   const poses = [...Array.from({ length: 13 }, (_, k) => ({ ...HANGS, take: k / 12 })), ...Array.from({ length: 24 * turns + 1 }, (_, k) => wound(k / 24)), ...[0.1, 0.2, 0.3, 1].map((tie) => tiedDown(turns, tie))];
   const held = [0.25, 0.5, 0.75, 1].flatMap((aside) => [HANGS, wound(turns), tiedDown(turns, 0.5), tiedDown(turns, 1)].map((pose) => ({ ...pose, aside })));
+  const lifted = Array.from({ length: 21 }, (_, k): StrandPose => ({ ...tiedDown(turns, 1), aside: 1, lift: k / 20 }));
   let least = Infinity;
-  for (const pose of aside ? held : poses) {
+  for (const pose of how === "aside" ? held : how === "lifted" ? lifted : poses) {
     const { barbs } = strandAt(strand, pose);
     pointsOf(barbs).forEach((fiber, f) => {
       for (let k = ON_BODY; k < 16; k++) {
@@ -428,13 +429,14 @@ function clearance({ geometry, strand, params: { turns }, zone_mm }: Made, aside
 const hooks = Object.entries(library).flatMap(([id, armature]) => (armature.kind === "hook" ? Object.keys(armature.sizes).map((size) => ({ id, size, armature: armature as Armature })) : []));
 
 describe("L4: how long it is", () => {
-  it.each(hooks)("$id size $size: goes clear past every other part of the hook by 0.2 mm, wound either way, in every pose, and of the bend by 0.05 where it is held aside", ({ size, armature }) => {
+  it.each(hooks)("$id size $size: goes clear past every other part of the hook by 0.2 mm, wound either way, in every pose, and of the bend by 0.05 where it is held aside, and by 0.2 again on its way to be cut", ({ size, armature }) => {
     for (const of of [["fibers", 1, 0.4], ["herls", 1, 0.4], ["herls", 0.4, 1], ["fibers", 1, 0.4, COUNTER], ["herls", 0.4, 1, COUNTER]] as readonly Of[]) {
       const [kind, from, to, way] = of;
       const body = made(kind, from, to, { armature, size, more: { turns: 3, ...way?.more } });
       expect(clearance(body)).toBeGreaterThan(0.2);
       // Held aside at the very bend of a bare hook, it goes past the side of that, closer but clear of it.
-      expect(clearance(body, true)).toBeGreaterThan(0.05);
+      expect(clearance(body, "aside")).toBeGreaterThan(0.05);
+      expect(clearance(body, "lifted")).toBeGreaterThan(0.2);
       expect(body.strand.length_mm).toBeLessThanOrEqual(FREE_END_MM);
       expect(body.strand.length_mm).toBeGreaterThan(2);
     }
@@ -546,20 +548,6 @@ describe("L6: the end", () => {
     const at = (tie: number): Point[] => barbsAt(strand, tiedDown(1, tie)).map((fiber) => fiber[ON_BODY - 1]!);
     expect(at(1)).toEqual(at(0));
   });
-
-  it("trimmed, all of it goes 2.2 mm off the way it points, with nothing drawn out between it and the body", () => {
-    for (const [way, up] of [[undefined, 1], [COUNTER, -1]] as const) {
-      const { strand } = made("fibers", 0.9, 0.4, way);
-      const [before, after] = [barbsAt(strand, tiedDown(5, 1)), barbsAt(strand, { ...tiedDown(5, 1), trim: 1 })];
-      after.forEach((fiber, f) => {
-        fiber.slice(ON_BODY).forEach((point, k) => expect(up * (point[1] - before[f]![ON_BODY + k]![1])).toBeCloseTo(2.2, 5));
-        for (let k = 1; k < fiber.length; k++) expect(far(fiber[k]!, fiber[k - 1]!)).toBeLessThan(1);
-        expect(up * fiber[0]![1]).toBeGreaterThan(2.2);
-      });
-      // A little of the way in, what lay under the thread is out already.
-      for (const fiber of barbsAt(strand, { ...tiedDown(5, 1), trim: 0.125 })) for (const [, y] of fiber) expect(up * y).toBeGreaterThan(0.05);
-    }
-  });
 });
 
 describe("L8: held aside", () => {
@@ -596,19 +584,146 @@ describe("L8: held aside", () => {
     expect((leaned(0.5) - none) / (all - none)).toBeLessThan(0.6);
     for (const [aside, share] of [[0.05, 0.02], [0.95, 0.98]] as const) expect(Math.abs((leaned(aside) - none) / (all - none) - share)).toBeLessThan(0.02);
   });
+});
 
-  it("trimmed while it is held so, it goes off the way it points", () => {
+describe("L10 and L11: lifted, and cut", () => {
+  const ROPE = { more: { twistWithThread: true } } as const;
+  const ends: readonly { readonly name: string; readonly of: Readonly<Parameters<typeof tied>> }[] = [...bodies, { name: "a rope wound to the front", of: ["herls", 0.9, 0.4, ROPE] }, { name: "a rope wound to the rear", of: ["herls", 0.2, 0.7, ROPE] }];
+  /** The way it is held to be cut: up, a little to the front and toward the tier, or, a rope, down and back and toward the tier. */
+  const wayOf = (strand: Strand): Point => {
+    const way: Point = strand.loop ? [0.63, -0.6, -0.5] : [-0.22, 1, -0.2];
+    return way.map((value) => value / Math.hypot(...way)) as unknown as Point;
+  };
+  const LIFTED = { ...tiedDown(5, 1), aside: 1, lift: 1 };
+  const free = (fiber: readonly Point[]): readonly Point[] => fiber.slice(ON_BODY - 1);
+  const longOf = (line: readonly Point[]): number => line.slice(1).reduce((sum, point, k) => sum + far(point, line[k]!), 0);
+  const middleOf = (points: readonly Point[]): Point => [0, 1, 2].map((i) => points.reduce((sum, point) => sum + point[i]!, 0) / points.length) as unknown as Point;
+  /** The way all of it goes from where it comes out from under the turns: the middle of its fibers' own. */
+  const goesTo = (fibers: readonly (readonly Point[])[]): Point => {
+    const ways = fibers.map((fiber) => {
+      const [a, b] = [free(fiber)[0]!, fiber.at(-1)!];
+      return b.map((value, i) => (value - a[i]!) / far(a, b)) as unknown as Point;
+    });
+    const all = middleOf(ways);
+    return all.map((value) => value / Math.hypot(...all)) as unknown as Point;
+  };
+
+  it.each(ends)("$name: goes to the way it is held to be cut and to no other, as long as it was, and nothing of it on the body moves", ({ of }) => {
+    const { strand } = made(...of);
+    const [before, after] = [barbsAt(strand, { ...LIFTED, lift: 0 }), barbsAt(strand, LIFTED)];
+    expect(dot(goesTo(before), wayOf(strand))).toBeLessThan(0.9);
+    expect(dot(goesTo(after), wayOf(strand))).toBeGreaterThan(0.995);
+    after.forEach((fiber, f) => {
+      expect(fiber.slice(0, ON_BODY)).toEqual(before[f]!.slice(0, ON_BODY));
+      expect(Math.abs(longOf(free(fiber)) - longOf(free(before[f]!)))).toBeLessThan(0.15);
+    });
+  });
+
+  it.each(ends)("$name: goes there without a jump, and round by the tier's side where it hung the other way", ({ of }) => {
+    const { strand } = made(...of);
+    expect(strandAt(strand, { ...LIFTED, lift: 0 })).toEqual(strandAt(strand, { ...tiedDown(5, 1), aside: 1 }));
+    const [from, to] = [goesTo(barbsAt(strand, { ...LIFTED, lift: 0 })), wayOf(strand)];
+    let before = strandAt(strand, { ...LIFTED, lift: 0 });
+    for (let k = 1; k <= 200; k++) {
+      const now = strandAt(strand, { ...LIFTED, lift: k / 200 });
+      expect(moved(before, now)).toBeLessThan(0.14);
+      before = now;
+    }
+    if (dot(from, to) > -0.5) return;
+    expect(goesTo(barbsAt(strand, { ...LIFTED, lift: 0.5 }))[2]).toBeLessThan(-0.8);
+  });
+
+  it("a pose that is trimmed and says nothing of being lifted is lifted all the way", () => {
     const { strand } = made("fibers", 0.9, 0.4);
-    const [before, after] = [0, 1].map((trim) => barbsAt(strand, { ...tiedDown(5, 1), aside: 1, trim }));
-    after!.forEach((fiber, f) =>
-      fiber.slice(ON_BODY).forEach((point, k) => {
-        const [x, y] = point.map((value, i) => value - before![f]![ON_BODY + k]![i]!);
-        expect(Math.hypot(x!, y!)).toBeCloseTo(2.2, 4);
-        expect(x).toBeCloseTo(2.2 * Math.sin((40 * Math.PI) / 180), 4);
-      }),
-    );
-    // And what lay on the body comes out after it, on the same line.
-    for (const fiber of after!) for (let k = 1; k < fiber.length; k++) expect(far(fiber[k]!, fiber[k - 1]!)).toBeLessThan(1);
+    for (const trim of [0.01, 0.6]) expect(strandAt(strand, { ...tiedDown(5, 1), aside: 1, trim })).toEqual(strandAt(strand, { ...LIFTED, trim }));
+  });
+
+  it.each(ends)("$name: is cut where `cut` says, square to the way it goes, and at the moment of the cut nothing has moved", ({ of }) => {
+    const { strand } = made(...of);
+    const { cut } = strand;
+    const [lifted, met] = [barbsAt(strand, LIFTED), strandAt(strand, { ...LIFTED, trim: 1e-6 })];
+    cut.end.forEach((value, i) => expect(value).toBeCloseTo(wayOf(strand)[i]!, 9));
+    expect(far(cut.at, middleOf(lifted.map((fiber) => free(fiber)[0]!)))).toBeCloseTo(strand.way.cut_mm, 1);
+    expect(strandAt(strand, LIFTED)).not.toHaveProperty("stub");
+    const goesOn = strand.loop ? 0.15 : 0;
+    const [stubs, pieces] = [pointsOf(met.stub!), pointsOf(met.barbs)];
+    pieces.forEach((piece, f) => {
+      const [stub, own] = [stubs[f]!, free(lifted[f]!)];
+      expect(stub[0]).toEqual(own[0]);
+      // As far from where it comes out as it says, and the piece goes on from there: together they are the fiber that was held up.
+      expect(Math.abs(far(stub.at(-1)!, own[0]!) - strand.way.cut_mm)).toBeLessThan(0.002);
+      own.forEach((point, k) => {
+        const now = free(piece)[k]!;
+        if (far(point, own[0]!) > strand.way.cut_mm) expect(Math.abs(far(now, point) - goesOn)).toBeLessThan(1e-4);
+        else expect(far(now, stub.at(-1)!) - goesOn).toBeLessThan(0.05);
+      });
+    });
+  });
+
+  it.each(ends)("$name: what is cut off goes with the hand, and what is left slips in under the turns", ({ of }) => {
+    const { strand } = made(...of);
+    const lifted = barbsAt(strand, LIFTED);
+    // Up and toward the tier, or, a rope, on along its own way and down.
+    const way = wayOf(strand);
+    const gone = strand.loop ? [1.75 * way[0], 1.75 * way[1] - 2, 1.75 * way[2] - 0.8] : [0, 3.4, -1.2];
+    const done = strandAt(strand, { ...LIFTED, trim: 1 });
+    pointsOf(done.barbs).forEach((fiber, f) => fiber.at(-1)!.forEach((value, i) => expect(value - lifted[f]!.at(-1)![i]!).toBeCloseTo(gone[i]!, 5)));
+    const long = (trim: number): number => longOf(pointsOf(strandAt(strand, { ...LIFTED, trim }).stub!)[0]!);
+    expect(Math.abs(long(0.3) - strand.way.cut_mm)).toBeLessThan(0.1);
+    expect([long(0.55) / long(0.3), long(0.8)]).toEqual([expect.closeTo(0.5, 1), 0]);
+    // More than half of the way of what is cut off is left when it is half gone, and there is a gap at once.
+    const at = (trim: number): number => far(barbsAt(strand, { ...LIFTED, trim })[0]!.at(-1)!, lifted[0]!.at(-1)!);
+    expect(at(0.5) / at(1)).toBeLessThan(0.45);
+    expect(at(0.2)).toBeGreaterThan(strand.loop ? 0.15 : 0.45);
+  });
+
+  it.each(ends)("$name: the fuzz of what is left stays on it and goes in with it, and the rest goes with its fiber", ({ of }) => {
+    const { strand } = made(...of);
+    const { hosts } = strand.way;
+    const lifted = barbsAt(strand, LIFTED).flat();
+    const points = lifted.length / strand.rest.barbs.fiberCount;
+    const [was, now, done] = [LIFTED, { ...LIFTED, trim: 0.25 }, { ...LIFTED, trim: 1 }].map((pose) => pointsOf(strandAt(strand, pose).barbules));
+    let [stays, goes] = [0, 0];
+    hosts.forEach((on, f) => {
+      const [a, b] = [lifted[Math.floor(on)]!, lifted[Math.floor(on) + 1]!];
+      const host = a.map((value, i) => value + (on % 1) * (b[i]! - value)) as unknown as Point;
+      const root = lifted[points * Math.floor(on / points) + ON_BODY - 1]!;
+      if (far(host, root) < strand.way.cut_mm - 1e-4) {
+        stays++;
+        expect(far(now![f]![0]!, was![f]![0]!)).toBeLessThan(1e-5);
+        for (const point of done![f]!) expect(far(point, root)).toBeLessThan(1e-5);
+      } else if (far(host, root) > strand.way.cut_mm + 1e-4) {
+        goes++;
+        expect(far(now![f]![0]!, was![f]![0]!)).toBeGreaterThan(0.15);
+      }
+    });
+    expect(stays).toBeGreaterThan(0);
+    expect(goes).toBeGreaterThan(50);
+  });
+
+  it.each(ends.slice(-2))("$name: the two sides of its loop stay in one piece at the bottom, while it is lifted and while it goes", ({ of }) => {
+    const { strand } = made(...of);
+    /** The longest step from one point of the loop to the next on its free part, bottom and all. */
+    const stepOf = (pose: StrandPose): number => {
+      const loop = pointsOf(strandAt(strand, pose).loop!)[0]!.slice(ON_BODY - 1, 1 - ON_BODY);
+      return Math.max(...loop.slice(1).map((point, k) => far(point, loop[k]!)));
+    };
+    const held = stepOf({ ...LIFTED, lift: 0 });
+    for (let k = 1; k <= 20; k++) {
+      expect(stepOf({ ...LIFTED, lift: k / 20 }), `lifted ${k / 20}`).toBeLessThan(held + 0.05);
+      expect(stepOf({ ...LIFTED, trim: k / 20 }), `cut ${k / 20}`).toBeLessThan(held + 0.05);
+    }
+  });
+
+  it("both sides of a rope's loop are cut with it, and go off with it", () => {
+    const { strand } = made("herls", 0.9, 0.4, ROPE);
+    const loopAt = (pose: StrandPose): Point[] => pointsOf(strandAt(strand, pose).loop!)[0]!;
+    const [lifted, gone] = [loopAt(LIFTED), loopAt({ ...LIFTED, trim: 1 })];
+    const way = wayOf(strand);
+    const bottom = (lifted.length - 1) / 2;
+    [1.75 * way[0], 1.75 * way[1] - 2, 1.75 * way[2] - 0.8].forEach((goes, i) => expect(gone[bottom]![i]! - lifted[bottom]![i]!).toBeCloseTo(goes, 5));
+    const front = Math.min(...gone.map((point) => dot(point, way)));
+    expect(front).toBeGreaterThan(dot(strand.cut.at, way) + 1);
   });
 });
 
@@ -735,7 +850,7 @@ describe("L9: twisted up with a loop of the thread", () => {
     }
   });
 
-  it("a pose that says neither has the loop drawn out and twisted, and goes on as any other: nothing jumps on its way, and the rope is cut as one", () => {
+  it("a pose that says neither has the loop drawn out and twisted, and goes on as any other: nothing jumps on its way", () => {
     const { strand } = made("herls", 0.9, 0.4, TWISTED);
     expect(strandAt(strand, HANGS)).toEqual(strandAt(strand, { ...HANGS, loop: 1, twist: 1 }));
     expect(strandAt(strand, { ...HANGS, loop: 0, twist: 0 })).toEqual({ ...strand.rest, loop: strand.loop });
@@ -752,8 +867,6 @@ describe("L9: twisted up with a loop of the thread", () => {
         before = at(k);
       }
     }
-    const [tied_, gone] = [0, 1].map((trim) => loopAt(strand, { ...tiedDown(5, 1), aside: 1, trim }));
-    for (let k = ON_BODY; k < 20; k++) expect(far(tied_![k]!, gone![k]!)).toBeCloseTo(2.2, 1);
   });
 
   it("there is no loop where the herls are not twisted, or of fibers, and a pose that says something of one changes nothing there", () => {

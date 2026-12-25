@@ -3,18 +3,22 @@
  * package's threadend.ts), as it is drawn while that thread is wound. It is
  * there from the first moment. Each turn that goes over it hides a piece of it,
  * because the cord is thicker than the flat thread that is pulled tight over
- * it. Once it is held, what stands out is trimmed: it falls away past the side
- * of the armature that faces the tier, gets thinner, and is gone. That goes on
- * while the thread is wound, or, for a thread with few turns, in a move of its
- * own after them (play.ts, TRIM_TURNS). The finished
+ * it. Once it is held, what stands out is cut off close to them (E2 there). A
+ * thread with few turns has a move of its own for that, after them (play.ts,
+ * TRIM_TURNS): the scissors come, and what they cut off goes on the way it stood,
+ * with the hand that holds it. On any other it goes while the thread is wound, and
+ * falls away past the side of the armature that faces the tier. Either way it gets
+ * thinner, and is gone. The finished
  * thread shows nothing of it, but X-ray does: it sees the piece the turns hold.
  */
-import type { ThreadEnd } from "@hnyta/geometry";
+import { goesUp, type ThreadEnd } from "@hnyta/geometry";
 import { DoubleSide, MeshStandardMaterial, type BufferGeometry, type Mesh } from "three";
 import { TRIM_TURNS } from "../play";
 import { toBufferGeometry } from "./buffers";
 import { layerMesh } from "./drawn";
+import type { V3 } from "./framing";
 import { THREAD_FINISH } from "./look";
+import { cutAt } from "./poses";
 import { addThinner, giveLines, type RevealUniform } from "./reveal";
 
 /** The end that a thread starts over, as the scene gets it, and how many turns the thread makes. */
@@ -23,7 +27,7 @@ export interface SceneThreadEnd {
   readonly turns: number;
 }
 
-/** How far it falls while it is trimmed, in millimetres, and from what share of its fall on it gets thinner. */
+/** How far it falls while it is trimmed on the way, in millimetres, and from what share of its fall on it gets thinner. */
 const FALLS_MM = 5;
 const THINS_FROM = 0.6;
 
@@ -34,35 +38,38 @@ const ASIDE = 3.2;
 export interface EndPose {
   /** How many of its pieces, from the first one on, the turns have gone over. */
   readonly covered: number;
-  /** Whether it is cut off where it leaves the turns. */
+  /** Whether it is cut off, right past the turns. */
   readonly cut: boolean;
-  /** How far it has fallen, down and toward the tier, in millimetres. */
-  readonly down_mm: number;
-  readonly aside_mm: number;
+  /** How far it has gone from where it stood, in millimetres. */
+  readonly moved_mm: V3;
   /** How thick it still is, as a share of its own thickness: 0 once it is gone. */
   readonly thick: number;
 }
 
 /**
  * The end's pose when `wound` of its thread is on, from 0 to 1. `trimmed` is how
- * far the move is that trims it, where its step has one. Else it is trimmed over
+ * far the move is that trims it, where its step has one: it then comes away at
+ * once (poses.ts, cutAt), as far as the ends of a tail do. Else it is trimmed over
  * the turns after those that hold it, or over the last one where there are none.
  *
- * It goes aside at an even pace, and falls slowly at first and then faster and
+ * One that falls goes aside at an even pace, and falls slowly at first and then faster and
  * faster. So it is past the edge of the flat it lay on, on a hexagon, or of the
  * round, before it is any deeper than that, however thick the hook or the tube.
  */
-export function endAt({ end: { heldPieces, leaves_mm }, turns }: SceneThreadEnd, wound: number, trimmed?: number): EndPose {
+export function endAt({ end: { heldPieces, leaves_mm, cut: at }, turns }: SceneThreadEnd, wound: number, trimmed?: number): EndPose {
   const on = wound * turns;
   const from = Math.max(0, Math.min(heldPieces, turns - 1));
-  const fallen = trimmed !== undefined ? trimmed : wound < 1 ? Math.max(0, (on - from) / (Math.min(turns, heldPieces + TRIM_TURNS) - from)) : 1;
-  const cut = fallen > 0;
+  const gone = trimmed !== undefined ? cutAt(trimmed) : wound < 1 ? Math.max(0, (on - from) / (Math.min(turns, heldPieces + TRIM_TURNS) - from)) : 1;
+  const cut = gone > 0;
+  const withHand = (): V3 => {
+    const [on_mm, toward_mm] = goesUp(gone);
+    return [at.end[0] * on_mm, at.end[1] * on_mm, at.end[2] * on_mm - toward_mm];
+  };
   return {
     covered: cut ? heldPieces : Math.min(heldPieces, Math.floor(on)),
     cut,
-    down_mm: FALLS_MM * fallen ** 3,
-    aside_mm: ASIDE * leaves_mm[1] * fallen,
-    thick: Math.min(1, Math.max(0, (1 - fallen) / (1 - THINS_FROM))),
+    moved_mm: !cut ? [0, 0, 0] : trimmed !== undefined ? withHand() : [0, -FALLS_MM * gone ** 3, -ASIDE * leaves_mm[1] * gone],
+    thick: Math.min(1, Math.max(0, (1 - gone) / (1 - THINS_FROM))),
   };
 }
 
@@ -120,11 +127,13 @@ export function makeEnd(start: SceneThreadEnd, color: string): DrawnEnd {
     mesh,
     kept,
     show: (wound, trimmed) => {
-      const { covered, down_mm, aside_mm, thick } = endAt(start, wound, trimmed);
+      const { covered, cut, moved_mm, thick } = endAt(start, wound, trimmed);
       mesh.visible = thick > 0;
-      geometry.setDrawRange(from(covered), indices.length - from(covered));
+      // It is cut where the first piece past the turns ends.
+      const left = from(cut ? covered + 1 : covered);
+      geometry.setDrawRange(left, indices.length - left);
       keptGeometry.setDrawRange(0, covered > 0 ? from(covered) + 3 * (cord.sides - 2) : 0);
-      mesh.position.set(0, -down_mm, -aside_mm);
+      mesh.position.set(...moved_mm);
       thinner.value = radius_mm * (1 - thick);
     },
     dispose: () => {

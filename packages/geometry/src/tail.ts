@@ -390,7 +390,7 @@ export function tailTieIn(
     over: wrap.over,
     below: undersideOf(under, wrap.over, wrap.over, rest_mm, radius_mm, spread),
     ...(isAlong && {
-      butts: buttsOf(buttsOut, { begins_mm, left_mm: begins_mm - span.from * zone_mm, radius_mm, restAt, under, zone_mm }),
+      butts: buttsOf(buttsOut, { begins_mm, left_mm: begins_mm - span.from * zone_mm, radius_mm, restAt, under, over: wrap.over, geometry }),
     }),
   };
 }

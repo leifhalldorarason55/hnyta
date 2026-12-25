@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOGS, LOCALES } from "../src/i18n/catalog";
-import { INSIDE, nextView } from "../src/view";
+import { INSIDE, isHintShown, nextView } from "../src/view";
 
 describe("the view of the fly", () => {
   it("is switched on by its button, and off again by the same one", () => {
@@ -16,5 +16,12 @@ describe("the view of the fly", () => {
       expect(nextView(view, event)).toBe("normal");
       for (const locale of LOCALES) expect(CATALOGS[locale][label]).not.toBe(CATALOGS[locale][line]);
     }
+  });
+});
+
+describe("the hint that lies over the view", () => {
+  it("is there until the first tap while nothing is on the hook, and never over the thread and the tools or in X-ray", () => {
+    const shown = [false, true].flatMap((tapped) => [true, false].flatMap((bare) => (["normal", "xray"] as const).map((view) => [tapped, bare, view, isHintShown({ tapped, bare, view })] as const)));
+    expect(shown.filter(([, , , is]) => is).map(([tapped, bare, view]) => [tapped, bare, view])).toEqual([[false, true, "normal"]]);
   });
 });

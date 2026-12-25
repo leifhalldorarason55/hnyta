@@ -52,7 +52,7 @@
  *   fibers beside the turns.
  * - The drop lies on a hexagon's side as it does on a round thread, and does
  *   not follow the flat.
- * - The brush or the needle that brings the drop is not shown.
+ * - What brings the drop is not given here. The app draws a needle for it.
  * - A second coat is refused, like anything else that lies over the turns.
  * - Fibers that only pass over the turns are not noticed: those of a tail or a
  *   bunch that is tied in further forward and points to the rear. They raise no

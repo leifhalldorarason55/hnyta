@@ -71,7 +71,8 @@ export function wingWay({ lineAt, secure }: Pick<SceneWingCase, "lineAt" | "secu
  * view, and in a wide, low window its tip leaves the picture over a bare tube.
  * Nor, by the same rule, is the free end of a body, which goes round with it
  * and stands out as far at most. Nor is the thread in hand, which hangs down out
- * of the picture on purpose: the fly is as large with it as without it.
+ * of the picture on purpose: the fly is as large with it as without it. Nor are
+ * the tools, whose handles are out of the picture for the same reason.
  * The legs of a wing case are looked at as they are swept back. Under a whip
  * finish they lie closer in.
  */

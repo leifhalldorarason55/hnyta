@@ -13,6 +13,7 @@ import francesJson from "../../../content/patterns/red-frances-tube.json";
 import { loadContent } from "../src/content";
 import { progressAt, revealAt } from "../src/play";
 import { playLayers, showLayers, type SceneLayer } from "../src/scene/layers";
+import { cutAt } from "../src/scene/poses";
 import type { Shaders } from "../src/scene/reveal";
 import { scenePatternOf } from "../src/scene/sceneArmature";
 import { endAt, makeEnd, type SceneThreadEnd } from "../src/scene/threadEnd";
@@ -37,9 +38,9 @@ describe("the pose of a thread's loose end", () => {
     for (const start of [ofHook, ofTube]) {
       expect(start.end.heldPieces).toBe(6);
       const at = (turns: number) => endAt(start, after(start, turns));
-      expect([0, 0.9, 1.01, 3.5, 5.99].map((turns) => at(turns))).toEqual([0, 0, 1, 3, 5].map((covered) => ({ covered, cut: false, down_mm: 0, aside_mm: 0, thick: 1 })));
+      expect([0, 0.9, 1.01, 3.5, 5.99].map((turns) => at(turns))).toEqual([0, 0, 1, 3, 5].map((covered) => ({ covered, cut: false, moved_mm: [0, 0, 0], thick: 1 })));
       const half = at(8.5);
-      expect(half).toMatchObject({ covered: 6, cut: true, down_mm: expect.closeTo(0.625, 6), thick: expect.closeTo(1, 6) });
+      expect(half).toMatchObject({ covered: 6, cut: true, moved_mm: [0, expect.closeTo(-0.625, 6), expect.closeTo(-1.6 * start.end.leaves_mm[1], 6)], thick: expect.closeTo(1, 6) });
       expect(at(10).thick).toBeCloseTo(0.5, 6);
       for (const turns of [11, 11.5, 20, start.turns]) expect(at(turns).thick, `${turns}`).toBeCloseTo(0, 9);
       expect(endAt(start, 1).thick).toBe(0);
@@ -62,11 +63,11 @@ describe("the pose of a thread's loose end", () => {
       });
       let [last, step] = [0, 0];
       for (let k = 1; k <= 100; k++) {
-        const { down_mm, aside_mm } = endAt(start, after(start, 6 + k / 20));
-        expect(down_mm - last).toBeGreaterThan(step);
-        [last, step] = [down_mm, down_mm - last];
+        const [, y_mm, z_mm] = endAt(start, after(start, 6 + k / 20)).moved_mm;
+        expect(-y_mm - last).toBeGreaterThan(step);
+        [last, step] = [-y_mm, -y_mm - last];
         // Round, it is always as far off as it lay. Over a flat it comes down on the flat itself, by less than the 0.03 mm it is thick, before it is past the edge.
-        for (const { y, z } of middles) expect(off(y - down_mm, z - aside_mm)).toBeGreaterThan(start === ofHook ? radius_mm - 1e-6 : 0);
+        for (const { y, z } of middles) expect(off(y + y_mm, z + z_mm)).toBeGreaterThan(start === ofHook ? radius_mm - 1e-6 : 0);
       }
       expect(last).toBeCloseTo(5, 6);
     }
@@ -76,8 +77,8 @@ describe("the pose of a thread's loose end", () => {
     for (const [turns, heldPieces] of [[3, 3], [6, 6], [8, 6], [1, 1], [0.6, 1]] as const) {
       const start = { turns, end: { ...ofHook.end, heldPieces } };
       const from = Math.max(0, Math.min(heldPieces, turns - 1));
-      expect(endAt(start, 0)).toMatchObject({ covered: 0, thick: 1, down_mm: 0 });
-      expect(endAt(start, (from + 0.25 * (turns - from)) / turns), `${turns} turns`).toMatchObject({ cut: true, covered: heldPieces, down_mm: expect.closeTo(5 / 64, 6) });
+      expect(endAt(start, 0)).toMatchObject({ covered: 0, thick: 1, moved_mm: [0, 0, 0] });
+      expect(endAt(start, (from + 0.25 * (turns - from)) / turns), `${turns} turns`).toMatchObject({ cut: true, covered: heldPieces, moved_mm: [0, expect.closeTo(-5 / 64, 6), expect.closeTo(-0.8 * start.end.leaves_mm[1], 6)] });
       if (from > 0) expect(endAt(start, (0.99 * from) / turns).cut, `${turns} turns`).toBe(false);
       expect(endAt(start, 1).thick).toBe(0);
     }
@@ -89,28 +90,33 @@ describe("the loose end of a thread too short to trim it on the way", () => {
   const { layers, timeline } = nymph;
   const thread = threadsOf(layers)[0]!;
 
-  it("is covered as the turns go on, stays as it was when they are all on, and falls while it is trimmed", () => {
+  it("is covered as the turns go on, stays as it was when they are all on, and goes on the way it stood while it is trimmed, a fifth of the way at once, for the scissors have met", () => {
     const start = thread.start!;
     expect(start.turns).toBeCloseTo(6.87, 1);
-    expect([0, 3.5, 6.5, start.turns].map((turns) => endAt(start, after(start, turns), 0))).toEqual([0, 3, 6, 6].map((covered) => ({ covered, cut: false, down_mm: 0, aside_mm: 0, thick: 1 })));
-    expect(endAt(start, 1, 0.5)).toEqual({ covered: 6, cut: true, down_mm: 0.625, aside_mm: expect.closeTo(3.2 * start.end.leaves_mm[1] * 0.5, 9), thick: 1 });
-    expect(endAt(start, 1, 0.8).thick).toBeCloseTo(0.5, 9);
-    expect(endAt(start, 1, 1)).toMatchObject({ cut: true, down_mm: 5, thick: 0 });
+    expect([0, 3.5, 6.5, start.turns].map((turns) => endAt(start, after(start, turns), 0))).toEqual([0, 3, 6, 6].map((covered) => ({ covered, cut: false, moved_mm: [0, 0, 0], thick: 1 })));
+    const { end } = start.end.cut;
+    /** Along its own way, and toward the tier. */
+    const gone = (on_mm: number, toward_mm: number) => [0, 1, 2].map((axis) => expect.closeTo(end[axis]! * on_mm - (axis === 2 ? toward_mm : 0), 4));
+    expect(end[1]).toBeGreaterThan(0.5);
+    expect(endAt(start, 1, 0.5)).toEqual({ covered: 6, cut: true, moved_mm: gone(3.4 * 0.6 ** 1.25, 1.2 * 0.6 ** 2), thick: expect.closeTo(1, 9) });
+    expect(endAt(start, 1, 0.75).thick).toBeCloseTo(0.5, 9);
+    expect(endAt(start, 1, 1e-6)).toMatchObject({ cut: true, moved_mm: gone(3.4 * 0.2 ** 1.25, 1.2 * 0.2 ** 2), thick: 1 });
+    expect(endAt(start, 1, 1)).toMatchObject({ cut: true, moved_mm: gone(3.4, 1.2), thick: 0 });
   });
 
-  it("is drawn so in the step's own time: it stands while the thread is let hang, and is gone at the end and in every step after", () => {
+  it("is drawn so in the step's own time: it stands while the thread is let hang and the scissors come, and is gone at the end and in every step after", () => {
     const part = timeline.parts[2]!;
-    expect(part.stretches.map(({ move }) => move)).toEqual(["wind", "rest", "trim"]);
+    expect(part.stretches.map(({ move }) => move)).toEqual(["wind", "rest", "snip", "trim"]);
     const drawn = makeThread(thread);
     const loose = drawn.mesh.children[0] as Drawable;
     const at = (time_s: number) => {
       drawn.show(revealAt(timeline, progressAt(timeline, time_s))[2]!);
       return [loose.visible, loose.position.y];
     };
-    const trims_s = part.end_s - part.stretches[2]!.duration_s;
-    for (const time_s of [part.start_s + 0.2, trims_s - 0.45, trims_s]) expect(at(time_s)).toEqual([true, expect.closeTo(0, 12)]);
-    const [seen, y] = at(trims_s + 0.3) as [boolean, number];
-    expect([seen, y]).toEqual([true, expect.closeTo(-0.625, 9)]);
+    const trims_s = part.end_s - part.stretches[3]!.duration_s;
+    for (const time_s of [part.start_s + 0.2, trims_s - 1.45, trims_s - 0.45, trims_s]) expect(at(time_s)).toEqual([true, expect.closeTo(0, 12)]);
+    const [seen, y] = at(trims_s + 0.4) as [boolean, number];
+    expect([seen, y]).toEqual([true, expect.closeTo(3.4 * cutAt(0.5) ** 1.25 * thread.start!.end.cut.end[1], 9)]);
     expect(at(part.end_s)[0]).toBe(false);
     expect(at(part.end_s + 5)[0]).toBe(false);
     drawn.dispose();
@@ -125,13 +131,14 @@ describe("a loose end made ready to draw", () => {
     return Array.from(geometry.getIndex()!.array.slice(start, start + count), (v) => ({ v, at: new Vector3().fromArray(at, 3 * v) }));
   };
 
-  it("is closed at both its ends however much of it is covered, and what is covered is not drawn", () => {
+  it("is closed at both its ends however much of it is covered, what is covered is not drawn, and once it is cut it begins at the cut", () => {
     const drawn = makeEnd(ofHook, "#111");
     const { cord, heldPieces } = ofHook.end;
     for (const turns of [0, 1.1, 4.1, 7]) {
       drawn.show(after(ofHook, turns));
       const corners = drawnOf(drawn.mesh);
-      const first = Math.min(heldPieces, Math.floor(turns));
+      // It is cut on the way once six turns hold it, a piece past them.
+      const first = turns > heldPieces ? heldPieces + 1 : Math.floor(turns);
       expect(Math.min(...corners.map(({ v }) => v))).toBe(first * cord.sides);
       // Each edge of a closed surface is gone along once each way. The discs that lie inside it have the others.
       const outer = corners.length / 3 - (cord.segmentCount - first - 1) * (cord.sides - 2);
@@ -163,10 +170,10 @@ describe("a loose end made ready to draw", () => {
       return [drawn.mesh.visible, ...drawn.mesh.position.toArray(), (shaders.uniforms.thinner as { value: number }).value];
     };
     expect(at(3).map(Number)).toEqual([1, 0, 0, 0, 0].map((value) => expect.closeTo(value, 12)));
-    const { down_mm, aside_mm, thick } = endAt(ofHook, after(ofHook, 10));
-    expect(at(10)).toEqual([true, 0, -down_mm, -aside_mm, expect.closeTo(ofHook.end.radius_mm * (1 - thick), 9)]);
+    const { moved_mm, thick } = endAt(ofHook, after(ofHook, 10));
+    expect(at(10)).toEqual([true, ...moved_mm, expect.closeTo(ofHook.end.radius_mm * (1 - thick), 9)]);
     // The tier is at -Z.
-    expect(aside_mm).toBeGreaterThan(0.6);
+    expect(-moved_mm[2]).toBeGreaterThan(0.6);
     expect(at(11.01)[0]).toBe(false);
     expect(at(0)[0]).toBe(true);
     drawn.dispose();
@@ -257,8 +264,8 @@ describe("the loose end as the fly is tied", () => {
   });
 
   it.each([
-    { name: "of a long thread, after 11 turns", scene: long, gone_s: 2.2 },
-    { name: "of the nymph's own, once it is trimmed after the last of its 7", scene: nymph, gone_s: 2.47 },
+    { name: "of a long thread, after 11 turns, the first of them slow", scene: long, gone_s: 3.2 },
+    { name: "of the nymph's own, once the scissors have cut it after the last of its 7", scene: nymph, gone_s: 4.67 },
   ])("is there from the step's first moment, and is gone $gone_s seconds into it for good: $name", ({ scene, gone_s }) => {
     const drawn = playLayers(scene.layers, scene.timeline, null);
     const { start_s } = scene.timeline.parts[2]!;
