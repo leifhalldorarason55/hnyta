@@ -53,6 +53,16 @@ export function approach(dt_ms: number, tau_ms = MOVE_TAU_MS): number {
   return dt_ms <= 0 ? 0 : 1 - Math.exp(-dt_ms / tau_ms);
 }
 
+/** The turn round the armature's axis, in radians, that takes the fly's top so many degrees toward the tier, who looks from -Z (play.ts, Turning). */
+export const towardTier = (deg: number): number => (-deg * Math.PI) / 180;
+
+/** Packed x, y, z positions on a fly that is turned so far toward the tier. */
+export function turnedPlaces(positions: Float32Array, deg: number): Float32Array {
+  if (deg === 0) return positions;
+  const [sin, cos] = [Math.sin(towardTier(deg)), Math.cos(towardTier(deg))];
+  return positions.map((value, i) => (i % 3 === 0 ? value : i % 3 === 1 ? value * cos - positions[i + 1]! * sin : positions[i - 1]! * sin + value * cos));
+}
+
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The axis-aligned box around packed x, y, z positions. */

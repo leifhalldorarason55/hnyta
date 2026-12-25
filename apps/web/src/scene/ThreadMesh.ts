@@ -10,6 +10,7 @@ import { isWound, woundSpans } from "./reach";
 import { addReveal, giveLines, type RevealUniform, type Shaders } from "./reveal";
 import { makeEnd, type SceneThreadEnd } from "./threadEnd";
 import { makeFaces } from "./threadFaces";
+import { sidesOf } from "./threadSides";
 
 /** One drawn wrap, as the scene gets it. */
 export interface SceneThread {
@@ -19,6 +20,8 @@ export interface SceneThread {
   /** The index of its step, in the pattern's steps. */
   readonly step: number;
   readonly wrap: WrapGeometry;
+  /** How many turns it makes, where it is wound over what is not level: its turns then have sides where they are seen (threadSides.ts). */
+  readonly turns?: number;
   /** How far from the armature's axis the surface is that the wrap leaves, at a place along it. */
   readonly radiusAt: (x_mm: number) => number;
   /** The thread's colour, from the materials library. */
@@ -34,7 +37,8 @@ export interface SceneThread {
  * package, not copied. The thread goes on by winding: it is drawn from its
  * start as far as it has been wound. The loose end it is started over goes with
  * it (threadEnd.ts), and so do the faces that close its two ends where its turns
- * have a shape of their own (threadFaces.ts).
+ * have a shape of their own (threadFaces.ts) and the sides of its turns where
+ * those are seen (threadSides.ts).
  *
  * Its triangles are in groups, one for each run of turns that cover something
  * or do not (covers.ts). With its one material three.js takes no notice of
@@ -71,6 +75,9 @@ export function makeThread(thread: SceneThread): DrawnMesh {
   const end = thread.start && makeEnd(thread.start, thread.color);
   const faces = rounded ? makeFaces(wrap, material) : undefined;
   for (const part of [end, faces]) if (part) mesh.add(part.mesh);
+  const beside = thread.turns === undefined ? undefined : sidesOf(wrap, thread.turns);
+  const sides = beside && layerMesh(toBufferGeometry(beside).setAttribute("u", new BufferAttribute(beside.u, 1)), material);
+  if (sides) mesh.add(sides);
   if (end) mesh.add(end.kept);
   /** How many numbers of its index each of its segments has. */
   const perSegment = 6 * (perSection - 1);
@@ -85,12 +92,13 @@ export function makeThread(thread: SceneThread): DrawnMesh {
       p.value = wound;
       end?.show(wound, reveal.trim);
       faces?.show(wound);
+      if (sides) sides.visible = wound > 0;
       geometry.setDrawRange(0, perSegment * segmentsFor(wrap.u, wrap.sectionCount, wound, perSection));
     },
     reachAt: (x_mm, reveal) => (isWound(spans, segmentsFor(wrap.u, wrap.sectionCount, reveal.wind ?? 1, perSection), x_mm) ? thread.radiusAt(x_mm) : 0),
     xray: {
       ...NO_XRAY,
-      glass: thread.covers.length === 0 ? [] : [{ mesh, solid: material, worn }, ...(faces ? [{ mesh: faces.mesh, solid: material, worn: glass }] : [])],
+      glass: thread.covers.length === 0 ? [] : [{ mesh, solid: material, worn }, ...[faces?.mesh, sides].flatMap((part) => (part ? [{ mesh: part, solid: material, worn: glass }] : []))],
       xrayOnly: end ? [end.kept] : [],
     },
     dispose: () => {
@@ -99,6 +107,7 @@ export function makeThread(thread: SceneThread): DrawnMesh {
       glass.dispose();
       end?.dispose();
       faces?.dispose();
+      sides?.geometry.dispose();
     },
   };
 }

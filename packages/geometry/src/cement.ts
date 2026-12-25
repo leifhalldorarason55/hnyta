@@ -9,7 +9,7 @@
  * first, so that a renderer can leave the drop out. Every vertex says how much
  * of the cement there is at it (`wet`): the cement is as clear as that. On the
  * Pheasant Tail Nymph, whose turns were wound just before it, the film has
- * 2,160 triangles and the drop 528.
+ * 2,040 triangles and the drop 528.
  * What it looks like on its way there is cementAt, a function of the share done.
  *
  * HOW THE STEP IS READ (working assumptions, like the hook readings: the
@@ -18,7 +18,7 @@
  * - C1. Where. `on` names a whip finish. The film covers all that is seen of its
  *   thread, all the way round: from where its first turn ends in front, up a
  *   bead where it climbs one (whip.ts, K5), to the band's rear edge. On the
- *   nymph that is from 2.07 to 2.78 mm along the zone. So the step gives no
+ *   nymph that is from 2.12 to 2.78 mm along the zone. So the step gives no
  *   station of its own, and no bead moves it.
  * - C2. How thick. FILM_MM over the thread, everywhere the same, down in the
  *   grooves between the turns too. Over the last ENDS_MM at either edge it runs
@@ -31,7 +31,7 @@
  *   edges, as if it were rounded. It is rounded less than that, as a turn's face
  *   falls less than its normals lean (whip.ts, K5). Without it the light is one
  *   hard bar across the band, and with all of the thread's lean it breaks up.
- * - C4. The drop. It holds as much as the film does, as a ball: 0.48 mm across
+ * - C4. The drop. It holds as much as the film does, as a ball: 0.47 mm across
  *   on the nymph. More turns, or a thicker fly, take a larger one. No measure
  *   of it is the pattern's.
  * - C5. Where it is touched to the thread: in the middle of the film's length,

@@ -12,10 +12,10 @@
  * The thread in hand goes by the moves of every step that winds it.
  */
 import type { ButtsPose, CementPose, FiberBundle, HandPiece, HandPose, RibPose, StrandPose, ThreadInHand, WingPose } from "@hnyta/geometry";
-import { AFTER_TIE, CUT_FROM, isOn, type Move, type Reveal } from "../play";
+import { AFTER_TIE, CUT_FROM, ease, isOn, LOOP_DRAWN, type Move, type Reveal } from "../play";
 
 /** The pose of a wing case this far on. A move that `reveal` leaves out is done. */
-export const wingPoseOf = (reveal: Reveal): WingPose => ({ fold: reveal.fold ?? 1, collar: reveal.tie ?? 1, sweep: reveal.set ?? 1 });
+export const wingPoseOf = (reveal: Reveal): Required<WingPose> => ({ fold: reveal.fold ?? 1, collar: reveal.tie ?? 1, sweep: reveal.set ?? 1, part: reveal.part ?? 1, lift: reveal.lift ?? 1, trim: reveal.trim ?? 1 });
 
 /** The pose of a rib this far on, in the same way: one that had no free end to take has it taken from the first. */
 export const ribPoseOf = (reveal: Reveal): RibPose => ({ take: reveal.take ?? 1, wind: reveal.wind ?? 1, break: reveal.break ?? 1 });
@@ -32,11 +32,30 @@ export const buttsPoseOf = (reveal: Reveal): ButtsPose => ({ lift: reveal.lift ?
 /** How much of the turns that tie a body or a rib off is wound this far on, in the same way. */
 export const tiePoseOf = (reveal: Reveal): number => reveal.tie ?? 1;
 
-/** The pose of the free end of a body of so many turns this far on. Before it is laid in place it hangs as it does after. One of a body that no turns tie off is never tied: it stays as it was wound until it is trimmed. */
-export const strandPoseOf = (reveal: Reveal, turns: number, tiedOff: boolean): StrandPose => ({ take: reveal.take ?? 1, wound: (reveal.grow ?? 1) * turns, tie: tiedOff ? tiePoseOf(reveal) : 0, trim: reveal.trim ?? 1 });
-
 /** The part of a move from one share of it to another, from 0 to 1. */
 const partOf = (share: number, from: number, to: number): number => Math.min(1, Math.max(0, (share - from) / (to - from)));
+
+/**
+ * How far a body's free end is held aside, out of the way of the thread that is
+ * wound past it: up as the thread is taken to it, to bind it and once more to
+ * tie the body off, and back down over the first half of the way the thread is
+ * led on from the bind, or, where it stays there, as it is let hang. A loop of
+ * the thread that is drawn out in between is held with it. After the
+ * tie-off it stays aside until it is trimmed. Here a move that `reveal` leaves
+ * out holds nothing aside.
+ */
+const asideOf = ({ reach = 0, lead, rest = 1, over = 0 }: Reveal): number => Math.max(reach * (1 - (lead === undefined ? rest : partOf(lead, 0, 0.5))), over);
+
+/** The pose of the free end of a body of so many turns this far on. Before it is laid in place it hangs as it does after. One of a body that no turns tie off is never tied: it stays as it was wound until it is trimmed. That of herls that are no rope says nothing of a loop. */
+export const strandPoseOf = (reveal: Reveal, turns: number, tiedOff: boolean): StrandPose => ({
+  take: reveal.take ?? 1,
+  wound: (reveal.grow ?? 1) * turns,
+  tie: tiedOff ? tiePoseOf(reveal) : 0,
+  trim: reveal.trim ?? 1,
+  aside: asideOf(reveal),
+  ...(reveal.loop !== undefined && { loop: ease(partOf(reveal.loop, LOOP_DRAWN.from, LOOP_DRAWN.to)) }),
+  ...(reveal.twist !== undefined && { twist: reveal.twist }),
+});
 
 /** How far a piece of the thread in hand is when its step is so far on. It goes on in the moves that play.ts puts there for it (withHand), or in the step's own turns. */
 function shareOf({ kind, run }: HandPiece, reveal: Reveal): number {
@@ -51,8 +70,10 @@ function shareOf({ kind, run }: HandPiece, reveal: Reveal): number {
     case "ahead":
       return done("ahead");
     case "reach":
+      if (run === "loop") return ease(partOf(done(run), LOOP_DRAWN.to, 1));
       return done(run === "tie" ? "over" : "reach");
     case "rest": {
+      if (run === "loop") return ease(partOf(done(run), 0, LOOP_DRAWN.from));
       if (run !== "tie") return reveal.cut === undefined ? done("rest") : partOf(reveal.cut, 0, CUT_FROM);
       const next = AFTER_TIE.find((move) => reveal[move] !== undefined);
       return next === undefined ? done("hang") : partOf(done(next), 0, 0.5);

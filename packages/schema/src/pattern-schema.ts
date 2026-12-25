@@ -1,5 +1,5 @@
 /**
- * Fly pattern schema, v1.3.0 (revised draft)
+ * Fly pattern schema, v1.4.0 (revised draft)
  *
  * One pattern document drives both the step-by-step player and the designer.
  * This file holds the shapes (Zod), the cross-reference checks that Zod cannot
@@ -89,6 +89,25 @@
  * - `fiber_wrap.direction` and `herl_wrap.direction`: the wrap sense of a body,
  *   as `rib_helix` and `wire_wrap` have it, "standard" without one.
  *
+ * CHANGES IN 1.4.0
+ * Three optional fields, for a wing case that is folded from the butts of a
+ * bunch while its tips become the legs, and for a body of herl wound as a rope.
+ * This is an additive change: a pattern without them means what it meant, so
+ * every file of 1.0.0 to 1.3.0 is still valid as it stands.
+ * - `tie_in.length`, for a bunch of fibers: how long the longest of its free
+ *   fibers is, from the station to its tip. Without it they are as long as the
+ *   material comes in.
+ * - `tie_in.buttLength`, for a bunch of fibers that points to the front and has
+ *   a `tagTo`: how much of the longest butt is left free past the turns that
+ *   bind the bunch, on the other side from the tips. Without it the butts are
+ *   cut off under the turns. A `wing_case` that names such a bunch is folded
+ *   from its butts, and `legsFromTips` of its tips go to each side, so that is
+ *   at most half of them, and the bunch has to give its `count`. The butts are
+ *   not counted against how long the material comes, as those of a tail are not.
+ * - `herl_wrap.twistWithThread`: the herls are twisted up with a loop of the
+ *   thread in hand into one rope, and that is wound. Without it they go side by
+ *   side. It needs a `thread_wrap` before it.
+ *
  * LEFT OUT ON PURPOSE (all can be added later without breaking stored patterns)
  * - Named landmarks as stations ("above the barb"), stations past the bend.
  * - Tube liners, junction tubing, hitch holes, bottle and cone-shaped tubes.
@@ -96,7 +115,7 @@
  */
 import { z } from "zod";
 
-export const SCHEMA_VERSION = "1.3.0";
+export const SCHEMA_VERSION = "1.4.0";
 
 /* ------------------------------------------------------------------ */
 /* Primitives                                                          */
@@ -328,6 +347,8 @@ export const Step = z.discriminatedUnion("op", [
       pointing: z.enum(["front", "rear"]).optional(),
       tagTo: Station.optional(), // how far the tag end is bound down along the armature
       threadTo: Station.optional(), // for a wire with a tagTo: where the thread is left, once it has gone out over the tag to there and come back
+      length: Length.optional(), // for a bunch of fibers: how long the longest free one is, from the station to its tip; omit for as long as the material comes
+      buttLength: Length.optional(), // for a bunch that points to the front, with a tagTo: how much of the longest butt is left free past the turns. Not counted against how long the material comes
     }).strict(),
   ),
   step(
@@ -351,6 +372,7 @@ export const Step = z.discriminatedUnion("op", [
       to: Station,
       turns: Turns,
       strands: z.number().int().positive().optional(),
+      twistWithThread: z.boolean().optional(), // the herls go round as one rope, twisted up with a loop of the thread in hand; omit for side by side
       profile: Profile,
       direction: WrapSense.optional(),
     }).strict(),
@@ -381,7 +403,7 @@ export const Step = z.discriminatedUnion("op", [
       from: Station,
       to: Station,
       arch: Unit.optional(),
-      legsFromTips: z.number().int().min(0).optional(),
+      legsFromTips: z.number().int().min(0).optional(), // how many of the tips become legs on each side
     }).strict(),
   ),
   step(
@@ -521,6 +543,9 @@ type MaterialKind = Material["kind"];
  */
 const WIRE_PITCH_TOLERANCE = 1e-9;
 
+/** The kinds of material that come as a bunch of fibers, each with a tip and a butt. */
+const BUNCH_KINDS: readonly MaterialKind[] = ["fiber_bundle", "hair"];
+
 /** Which material kinds each operation accepts. */
 const OP_MATERIAL_KINDS: Partial<Record<Step["op"], readonly MaterialKind[]>> = {
   bead: ["bead"],
@@ -606,7 +631,7 @@ export function checkPattern(p: Pattern, armatures: ArmatureLibrary, materials: 
     else if (!(trailing.size in hook.sizes)) err("armature.trailingHook.size", `hook "${trailing.model}" has no size "${trailing.size}"`);
   }
 
-  const earlier = new Map<string, Step["op"]>(); // step id -> op, for the steps already seen
+  const earlier = new Map<string, Step>(); // step id -> step, for the steps already seen
   let threadStarted = false;
 
   p.steps.forEach((s, i) => {
@@ -673,6 +698,25 @@ export function checkPattern(p: Pattern, armatures: ArmatureLibrary, materials: 
       }
     }
 
+    // How long a bunch of fibers is at its two ends. The butts are bound down behind tips that point to the front, and stand free past that.
+    if (s.op === "tie_in") {
+      const { station, tagTo, pointing, length, buttLength } = s.params;
+      const inBunch = material === undefined || BUNCH_KINDS.includes(material.kind);
+      const noBunch = (field: string): string => `${field} is for a bunch of fibers, and "${s.params.material}" is a ${material?.kind}`;
+      if (length !== undefined && !inBunch) err(`${at}.params.length`, noBunch("length"));
+      if (buttLength !== undefined) {
+        const path = `${at}.params.buttLength`;
+        if (!inBunch) err(path, noBunch("buttLength"));
+        else if (pointing !== "front") err(path, 'only a bunch whose tips point to the front can leave its butts free, so give it pointing "front"');
+        else if (tagTo === undefined) err(path, "the butts are left free past the turns that bind the bunch, so the step needs a tagTo to say how far those go");
+        else if (!(tagTo > station)) err(`${at}.params.tagTo`, `the butts of a bunch that points to the front are bound down behind it: tagTo ${tagTo} has to be more than station ${station}`);
+      }
+    }
+
+    if (s.op === "herl_wrap" && s.params.twistWithThread === true && !threadStarted) {
+      err(`${at}.params.twistWithThread`, "the herls are twisted up with a loop of the thread in hand, and no thread is on the armature yet; add a thread_wrap first");
+    }
+
     if (s.op === "fiber_wrap" && s.params.count !== undefined && s.params.twistFibers === true) {
       err(`${at}.params.count`, "count is of fibers that lie side by side in a flat band, and a band with twistFibers has as many as its ropes take; give one or the other");
     }
@@ -701,18 +745,27 @@ export function checkPattern(p: Pattern, armatures: ArmatureLibrary, materials: 
     }
 
     if (s.op === "wing_case") {
-      const op = earlier.get(s.params.tieIn);
-      if (op === undefined) err(`${at}.params.tieIn`, `no earlier step with id "${s.params.tieIn}"`);
-      else if (op !== "tie_in") err(`${at}.params.tieIn`, `step "${s.params.tieIn}" is a ${op}; a wing case folds over a tie_in`);
+      const tied = earlier.get(s.params.tieIn);
+      if (tied === undefined) err(`${at}.params.tieIn`, `no earlier step with id "${s.params.tieIn}"`);
+      else if (tied.op !== "tie_in") err(`${at}.params.tieIn`, `step "${s.params.tieIn}" is a ${tied.op}; a wing case folds over a tie_in`);
+      else {
+        // Folded from the butts, the tips are all there is for the legs of both sides. So the bunch has to say how many it has: how many one has that does not say is the generator's to know.
+        const { buttLength, count } = tied.params;
+        const { legsFromTips } = s.params;
+        if (buttLength !== undefined && legsFromTips !== undefined && legsFromTips > 0) {
+          if (count === undefined) err(`${at}.params.legsFromTips`, `the legs are the tips of "${s.params.tieIn}", which does not say how many fibers it has; give it a count`);
+          else if (2 * legsFromTips > count) err(`${at}.params.legsFromTips`, `${legsFromTips} legs on each side take ${2 * legsFromTips} tips, and "${s.params.tieIn}" has ${count} fibers`);
+        }
+      }
     }
 
     if (s.op === "head_cement") {
-      const op = earlier.get(s.params.on);
+      const op = earlier.get(s.params.on)?.op;
       if (op === undefined) err(`${at}.params.on`, `no earlier step with id "${s.params.on}"`);
       else if (op !== "whip_finish") err(`${at}.params.on`, `step "${s.params.on}" is a ${op}; head cement goes on a whip_finish`);
     }
 
-    earlier.set(s.id, s.op);
+    earlier.set(s.id, s);
   });
 
   return issues;

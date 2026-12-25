@@ -163,6 +163,7 @@ describe("the fibers' shader lines", () => {
       { past_mm: 0, radius_mm: 0.3 },
     ]),
     span_mm: -6.9,
+    even: false,
     underAt: () => 0.3,
     coreAt: () => 0.3,
   };
@@ -217,12 +218,16 @@ describe("the fibers' shader lines", () => {
   it("take the way of a fiber that is not up to its thickness yet from where it goes when it is pressed: a barb's along the body and a barbule's from one of its points to the next", () => {
     const thorax = layers.filter((layer) => layer.kind === "body")[1]!;
     const { bundle } = thorax.fibers;
-    const { turns, span_mm, ends } = { turns: thorax.turns, span_mm: valueOf(shadersOf(bodyParts(makeBody(thorax), thorax).wound[0]), "span_mm"), ends: thorax.ends };
-    /** The shader's own sum for the way, with its call to `pressed` run here. */
-    const line = /objectNormal = (pressed\(.*\) - pressed\(position, u\));/.exec(made(false, true).vertexShader)![1]!;
+    const { turns, ends } = thorax;
+    /** The shader's own sum for the way, with its call to `pressed` run here. A herl's share goes with how far round it is: a rope's herls go to and fro along the body. */
+    const { vertexShader } = made(false, true);
+    const line = /objectNormal = (pressed\(.*\) - pressed\(position, u\));/.exec(vertexShader)![1]!;
     const nextShare = /pressed\(position \+ ([\d.]+) \* normal, (.*)\) - /.exec(line)!;
     const step_mm = Number(nextShare[1]);
-    const shareOf = new Function("u", "aside", "normal", "span_mm", `return ${nextShare[2]!};`) as (u: number, aside: { readonly z: number }, normal: { readonly x: number }, span_mm: number) => number;
+    const onward = /float onward = mix\(normal\.x \/ span_mm, (.*), even\);/.exec(vertexShader)![1]!.replace("RECIPROCAL_PI2", "(0.5 / Math.PI)").replace("dot(position.yz, position.yz)", "(position.y * position.y + position.z * position.z)");
+    const sum = new Function("u", "aside", "normal", "position", "sense", "turns", `const onward = ${onward};\nreturn ${nextShare[2]!};`) as (u: number, aside: { readonly z: number }, normal: Vector3, position: Vector3, sense: number, turns: number) => number;
+    expect(valueOf(shadersOf(bodyParts(makeBody(thorax), thorax).wound[0]), "even")).toBe(1);
+    const shareOf = (u: number, aside: { readonly z: number }, normal: Vector3, position: Vector3): number => sum(u, aside, normal, position, thorax.sense, turns);
     const roundOf = (y: number, z: number) => Math.atan2(z, y) / (2 * Math.PI);
     for (const grown of [0.3, 0.55, 0.8]) {
       const wound = woundAt(grown, turns);
@@ -241,7 +246,7 @@ describe("the fibers' shader lines", () => {
             if (thick < 0.15 || thick > 0.95) continue;
             const goes = pressed(next.toArray(), set.u[p + 1]!).sub(pressed(here.toArray(), share));
             const way = next.clone().sub(here).normalize();
-            const says = pressed(here.clone().addScaledVector(way, step_mm).toArray(), shareOf(share, { z: quill }, way, span_mm)).sub(pressed(here.toArray(), share));
+            const says = pressed(here.clone().addScaledVector(way, step_mm).toArray(), shareOf(share, { z: quill }, way, here)).sub(pressed(here.toArray(), share));
             turned.push((goes.angleTo(says) * 180) / Math.PI);
           }
         }
@@ -286,11 +291,11 @@ describe("the fibers' shader lines", () => {
 
   it("on a body follow the same front as its shell, and off it know nothing of one", () => {
     const wound = made(false, true);
-    expect(wound.vertexShader).toContain(FRONT_VERTEX.replace("attribute float u;", "attribute float u;\nuniform float span_mm;"));
+    expect(wound.vertexShader).toContain(FRONT_VERTEX.replace("attribute float u;", "attribute float u;\nuniform float span_mm;\nuniform float even;"));
     expect(wound.vertexShader).toContain("thickAt(position, u)");
     expect(wound.uniforms.wound).toBe(on.front.wound);
     expect(wound.uniforms.turns).toBe(on.front.turns);
-    expect(valueOf(wound, "span_mm")).toBe(-6.9);
+    expect([valueOf(wound, "span_mm"), valueOf(wound, "even")]).toEqual([-6.9, 0]);
     expect(wound.fragmentShader).toContain("if (vLead < 0.0000) discard;");
     const free = made(false);
     expect(Object.keys(free.uniforms).sort()).toEqual(["pixels", "wide"]);
@@ -492,6 +497,8 @@ describe("a body of fibers being wound", () => {
     expect(mesh.material.color.getHexString()).toBe("291d12");
     // From the bend to the lead, which is toward the front.
     expect(valueOf(all[1]!, "span_mm")).toBeCloseTo(-0.52 * L, 4);
+    // Its fibers are counted, so its turns lie closer at first, and how far one is wound goes with how far along it is.
+    expect(valueOf(all[1]!, "even")).toBe(0);
   });
 
   it("has a shell that mirrors nothing, since its front is lit as if it were seen edge on, and a lamp behind it would show on it", () => {
@@ -598,7 +605,7 @@ describe("a body of fibers being wound", () => {
     expect(off!.thread.radiusAt(last)).toBeCloseTo(0.6937, 4);
     // Over the thorax's end, in the notch, the body's own height, which is what the surface keeps there, once its last edge has closed.
     const held = makeBody(thorax);
-    for (const x_mm of [2.35, 2.5, 2.6]) for (const tie of [0.5, 1]) expect(held.reachAt(x_mm, grown(1, tie))).toBe(thorax.radiusAt(x_mm));
+    for (const x_mm of [2.65, 2.8, 2.9]) for (const tie of [0.5, 1]) expect(held.reachAt(x_mm, grown(1, tie))).toBe(thorax.radiusAt(x_mm));
     held.dispose();
   });
 
@@ -629,7 +636,8 @@ describe("a body of fibers being wound", () => {
       expect(at(1, 1, 0.5)).toEqual(at(1, 1));
       expect(at(1, 1)[3]).toBe(flat);
       expect(ofShell.tied.value).toEqual([begins, settledAt(1), shellFlat]);
-      if (flat > 0) expect(shellFlat - flat).toBeCloseTo(0.0543, 4);
+      // It was 0.054 while the thorax ended against the bead. It ends on the thread that binds a bunch now, and stands less high over that.
+      if (flat > 0) expect(shellFlat - flat).toBeCloseTo(0.0398, 4);
       else expect(shellFlat).toBe(0);
       // Tied off is what it is with nothing said, and with the tying taken back it is flat no more.
       made.show({});
@@ -658,7 +666,8 @@ describe("a body of fibers being wound", () => {
         // The way the free part of its fibers points, all of them together: that of a tangent, going the way the band goes, at the place it leaves.
         let [up, away] = [0, 0];
         for (let f = 0; f < fiberCount; f++) {
-          const [near, far] = [starts[f + 1]! - 4, starts[f + 1]! - 2].map((point) => 3 * point) as [number, number];
+          // The herls of a rope go round each other, once in 2 mm, so its way is taken over as much of it as that.
+          const [near, far] = [starts[f + 1]! - (layer.ties!.strand!.loop ? 10 : 4), starts[f + 1]! - 2].map((point) => 3 * point) as [number, number];
           up += positions[far + 1]! - positions[near + 1]!;
           away += positions[far + 2]! - positions[near + 2]!;
         }
@@ -799,6 +808,9 @@ describe("a body of fibers being wound", () => {
       [during("grow", 0.4), { take: 1, wound: 0.4 * turns, tie: 0, trim: 0 }],
       [during("tie", 0.3), { take: 1, wound: turns, tie: 0.3, trim: 0 }],
       [during("trim", 0.3), { take: 1, wound: turns, tie: 1, trim: 0.3 }],
+      // With the thread in hand, as it comes to bind the fibers and to tie them off, they are held aside.
+      [{ ...during("bind", 0.5), reach: 1 }, { take: 0, wound: 0, tie: 0, trim: 0, aside: 1 }],
+      [{ ...during("tie", 0.3), over: 1 }, { take: 1, wound: turns, tie: 0.3, trim: 0, aside: 1 }],
     ] as const;
     const there = rows.map(([reveal, pose]) => {
       const places = moment(reveal);
@@ -874,7 +886,7 @@ describe("a body of fibers being wound", () => {
     expect(settledIn(rest)).toBeCloseTo(settledAt(0.25), 12);
     expect(settledIn({ ...rest, trim: 1 })).toBe(settledAt(1));
     // No thread comes over that free end, so it stays as it was wound until it is trimmed.
-    expect(poses).toEqual([0, 0.25].map((trim) => ({ take: 1, wound: turns, tie: 0, trim })));
+    expect(poses).toEqual([0, 0.25].map((trim) => ({ take: 1, wound: turns, tie: 0, trim, aside: 0 })));
     open.dispose();
   });
 

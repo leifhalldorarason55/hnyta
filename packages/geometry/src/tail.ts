@@ -396,7 +396,7 @@ export function tailTieIn(
 }
 
 /** How far from the axis butts lie that come down with what is under them, by `down_mm` at the most from one sample of it to the next, and are never in it. */
-function comingDown(under_mm: Float64Array, down_mm: number): Float64Array {
+export function comingDown(under_mm: Float64Array, down_mm: number): Float64Array {
   const rests_mm = Float64Array.from(under_mm);
   for (let i = 1; i < rests_mm.length; i++) rests_mm[i] = Math.max(rests_mm[i]!, rests_mm[i - 1]! - down_mm);
   for (let i = rests_mm.length - 2; i >= 0; i--) rests_mm[i] = Math.max(rests_mm[i]!, rests_mm[i + 1]! - down_mm);

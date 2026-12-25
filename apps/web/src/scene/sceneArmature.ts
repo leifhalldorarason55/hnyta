@@ -7,6 +7,7 @@ import {
   cementAt,
   coilEndsAt,
   ENDS,
+  joined,
   pressedByTurns,
   pressedUnder,
   profileRadiusAt,
@@ -39,7 +40,7 @@ import type { SceneBody, SceneTies } from "./BodyMesh";
 import { ALL_TURNS, coveringTurns, TIED_ON_MM, type Span } from "./covers";
 import { stationAtX, type V3 } from "./framing";
 import type { SceneLayer } from "./layers";
-import { beadLook, lookOf, rampOf, shellLook, wireLook } from "./look";
+import { beadLook, longHex, lookOf, rampOf, shellLook, wireLook } from "./look";
 import { ribPoseOf, tiePoseOf, whipPoseOf, wingPoseOf, type Pressing } from "./poses";
 import type { SceneArmature } from "./Scene";
 import type { SceneThread } from "./ThreadMesh";
@@ -257,16 +258,16 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
     const tiedOff = off && threadOf(key, step, off.wrap, ALL_TURNS);
     return {
       ...(hold && bound && { hold: { fibers: { ...drawnAs, bundle: { barbs: hold.fibers, barbules: roomFor(0, 0) } }, thread: bound, bindTurns: hold.bindTurns, turns: hold.wrap.totalTurns } }),
-      ...(strand && { strand: { fibers: { ...drawnAs, bundle: strand.rest }, at: (pose) => strandAt(strand, pose) } }),
+      ...(strand && { strand: { fibers: { ...drawnAs, bundle: strand.rest }, ...(strand.loop && bound && { loop: { ramp: [longHex(bound.color), longHex(bound.color)] as const, bundle: { barbs: strand.loop, barbules: roomFor(0, 0) } } }), at: (pose) => strandAt(strand, pose) } }),
       ...(off && tiedOff && { off: { thread: tiedOff, ...flatsOf(geometry, shell, off.flat_mm) } }),
     };
   };
-  /** Adds fibers that are laid on and pinned with thread: a tail, or a bunch tied in for a wing case. */
-  const layBunch = (key: string, step: number, { fibers, held_mm, material: id, wrap, butts }: { readonly fibers: FiberBundle; readonly held_mm: V3; readonly material: string; readonly wrap: ThreadWrapResult; readonly butts?: Butts }): void => {
+  /** Adds fibers that are laid on and pinned with thread: a tail, or a bunch tied in for a wing case. `butts` are those a tail has in front of its turns. */
+  const layBunch = (key: string, step: number, { fibers, held_mm, material: id, wrap, butts }: { readonly fibers: FiberBundle; readonly held_mm: V3; readonly material: string; readonly wrap: ThreadWrapResult; readonly butts?: Butts }, standsInFront?: true): void => {
     const [material, pinned] = [materials[id], materials[wrap.material]];
     if (material?.kind !== "fiber_bundle" || pinned?.kind !== "thread") return;
     const thread = { kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: pinned.color, covers: ALL_TURNS } as const;
-    layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: rampOf(material) }, held_mm, thread, ...(butts && { buttsAt: butts.at }), ...changedBy(steps, step) });
+    layers.push({ kind: "tail", key, step, fibers: { bundle: fibers, ramp: rampOf(material) }, held_mm, thread, ...(butts && { buttsAt: butts.at }), ...(standsInFront && { standsInFront }), ...changedBy(steps, step) });
   };
   steps.forEach((outcome, step) => {
     if (outcome.status !== "built") return;
@@ -279,7 +280,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         const material = materials[outcome.wrap.material];
         const { wrap, start } = outcome;
         if (material?.kind !== "thread") break;
-        layers.push({ kind: "thread", key, step, wrap: wrap.geometry, radiusAt: radiusOf(wrap.over), color: material.color, covers: threadCovers(geometry, before, wrap, start && endOf(start)), ...(start && { start: { end: start, turns: wrap.totalTurns } }) });
+        layers.push({ kind: "thread", key, step, wrap: wrap.geometry, turns: wrap.totalTurns, radiusAt: radiusOf(wrap.over), color: material.color, covers: threadCovers(geometry, before, wrap, start && endOf(start)), ...(start && { start: { end: start, turns: wrap.totalTurns } }) });
         break;
       }
       case "whip": {
@@ -313,9 +314,12 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
       case "tail":
         layBunch(key, step, outcome.tail);
         break;
-      case "tie_in":
-        layBunch(key, step, outcome.tieIn);
+      case "tie_in": {
+        // One that is bound by its middle is laid on in one piece, so its two ends are drawn as one.
+        const { fibers, butts, held_mm, material, wrap } = outcome.tieIn;
+        layBunch(key, step, { fibers: butts ? joined(fibers, butts.fibers) : fibers, held_mm, material, wrap }, butts && true);
         break;
+      }
       case "shell": {
         const { shell, core, wound, ties } = outcome;
         const material = materials[shell.material];
@@ -370,6 +374,7 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
         const ramp = rampOf(material);
         const holding = changedBy(steps, step);
         const holder = steps[holding.changedBy?.[0] ?? -1];
+        const drawn = (wrap: SceneThread["wrap"]): SceneThread => ({ kind: "thread", key, step, wrap, radiusAt: radiusOf(wingCase.over), color: pinned.color, covers: ALL_TURNS });
         const whip = holder?.status === "built" && holder.kind === "whip" ? holder.whip : undefined;
         layers.push({
           kind: "wing_case",
@@ -380,7 +385,8 @@ export function scenePatternOf(entry: LoadedPattern, materials: MaterialLibrary)
           at: (pose, held = 0) => wingCaseAt(wingCase, pose, whip && { by: whip, wound: held * whip.turns }),
           lineAt: (pose) => wingLineAt(wingCase, pose),
           ...holding,
-          thread: { kind: "thread", key, step, wrap: wingCase.wrap.geometry, radiusAt: radiusOf(wingCase.over), color: pinned.color, covers: ALL_TURNS },
+          thread: drawn(wingCase.wrap.geometry),
+          ...(wingCase.fromButts && { secure: drawn(wingCase.fromButts.secure.geometry) }),
           span_mm: [wingCase.span.from * length_mm, wingCase.span.to * length_mm],
           around: Math.max(...wingCase.motion.around.map(Math.abs)),
         });

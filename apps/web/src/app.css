@@ -68,13 +68,14 @@ select:focus-visible, button:focus-visible, input:focus-visible { outline: 3px s
 .view.scene:focus-visible { outline: none; }
 .view.scene:focus-visible::after { content: ""; position: absolute; inset: 0; border: 3px solid #b8350f; pointer-events: none; }
 /*
- * The buttons that look inside the fly, in a row in the top right corner over the view, and the line at its foot while
- * one is on. They share the view's cell and take no room from it. The stage is light in both schemes, so their colours
+ * The buttons that look inside the fly, in a row in the top left corner over the view, and the line at its foot while
+ * one is on. That corner is where the least of a fly comes. In the top right one the tips of a bunch stand out past the eye
+ * of the hook, for a tier to judge how long they are. They share the view's cell and take no room from it. The stage is light in both schemes, so their colours
  * are the same in both. A lit button is dark with light words. A touch between them goes to the view. The line has a halo
  * in the stage's colour and no plate of its own, which would cut off a bead on its way or the end of the focus ring.
  */
 .main > .view, .main > .inside, .main > .inside-line { grid-area: 1 / 1; }
-.inside { z-index: 1; align-self: start; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 8px; pointer-events: none; }
+.inside { z-index: 1; align-self: start; justify-self: start; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px; pointer-events: none; }
 .inside button { pointer-events: auto; min-height: 44px; min-width: 44px; padding: 0 12px; font-size: 15px; font-weight: 600; color: var(--stage-ink); background: #fff; border: 1px solid #5c584f; }
 .inside button[aria-pressed="true"] { color: #fff; background: var(--stage-ink); border-color: #fff; }
 .inside button:focus-visible { outline: 3px solid #b8350f; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }

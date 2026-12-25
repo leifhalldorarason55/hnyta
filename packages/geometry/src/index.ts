@@ -51,6 +51,7 @@ export {
   BARBULE_RADIUS_MM,
   BARBULES_PER_MM,
   FIBER_TIP,
+  joined,
   MAX_BARBULES,
   roomFor,
   type FiberBand,
@@ -60,7 +61,7 @@ export {
 } from "./fibers";
 export { DEFAULT_STRANDS, FLUE_FREE, FLUE_PER_MM, FLUE_RADIUS_MM, MAX_QUILL_SEGMENTS, MAX_STRANDS, type HerlMaterial } from "./flue";
 export { BAND_END, ENDS, TIERS_SIDE } from "./front";
-export { FREE_END_MM, STRAND_POINTS, strandAt, strandOf, type Strand, type StrandPose, type StrandWay } from "./strand";
+export { FREE_END_MM, STRAND_POINTS, strandAt, strandOf, type PosedStrand, type Strand, type StrandPose, type StrandWay } from "./strand";
 export { holdAt, takesBunch, type Hold } from "./hold";
 export { AT_HAND_MM, FAR_SIDE, freeThreadAt, HANGS_MM, threadsInHand, type FreeThread, type HandPiece, type HandPieceKind, type HandPose, type HandRun, type LaidThread, type ThreadInHand } from "./inhand";
 export { bendRadii, HOOK_SHAPE_PLACEHOLDERS, type HookShape } from "./hook";
@@ -83,7 +84,7 @@ export {
   type RibPose,
   type RibResult,
 } from "./rib";
-export { heldClear, pushOf, seatSlidSpan, seatSpan, seatTurns, type BeadRoom, type KeepOut, type Seated, type SeatedSpan, type SeatedTurns } from "./seating";
+export { heldClear, pushOf, seatInHole, seatSlidSpan, seatSpan, seatTurns, seatWaist, type BeadHole, type BeadRoom, type KeepOut, type Seated, type SeatedSpan, type SeatedTurns } from "./seating";
 export { childSeed, randomFrom, stepSeed } from "./seed";
 export {
   fiberWrap,
@@ -108,6 +109,7 @@ export {
 export { threadStart, type ThreadEnd } from "./threadend";
 export { layTight, OPEN_PITCH, pulledTight, type Found, type TightThread, type TightWay } from "./tight";
 export { TIE_OFF_TURNS, tieOffAt, type RibTie, type TieOff } from "./tieoff";
+export { BUTTS_WIDER, ROOM_WIDTHS, waistTieIn } from "./waist";
 export { DEFAULT_TIE_IN_COUNT, TIE_IN_VARIES, tieIn, type TieInParams, type TieInResult } from "./tiein";
 export { sinCos } from "./trig";
 export { HEX_FLATS_PER_CORNERS } from "./tube";
@@ -123,14 +125,13 @@ export {
   pressedUnder,
   WING_DONE,
   wingCase,
-  wingCaseAt,
-  wingLineAt,
   type Held,
   type WingCaseParams,
   type WingCaseResult,
   type WingMotion,
   type WingPose,
 } from "./wingcase";
+export { SECURE_TURNS, wingCaseAt, wingFromButts, wingLineAt, type FromButts, type TipsMotion } from "./wingbutts";
 export { coilReach, WIRE_SECTIONS_PER_TURN, WIRE_SIDES, wireWrap, type WireGeometry, type WireWrapParams, type WireWrapResult } from "./wire";
 export { FREE_MM, TAG_PITCH, wireTieIn, type WireTieInResult } from "./wiretie";
 export { MAX_WRAP_SEGMENTS, MAX_WRAP_TURNS, threadWrap, type ThreadWrapParams, type ThreadWrapResult } from "./wrap";

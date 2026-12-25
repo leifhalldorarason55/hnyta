@@ -22,9 +22,10 @@ import { scenePatternOf } from "../src/scene/sceneArmature";
 import { stripsOf } from "../src/scene/strips";
 import { makeTail } from "../src/scene/TailMesh";
 import { makeWingCase, spareWideAt } from "../src/scene/WingCaseMesh";
+import { fromTips } from "../../../packages/geometry/test/fromTips";
 import { bodyParts, type Drawable } from "./bodyParts";
 
-const content = loadContent(armaturesJson, materialsJson, { "frances.json": francesJson, "nymph.json": nymphJson });
+const content = loadContent(armaturesJson, materialsJson, { "frances.json": francesJson, "nymph.json": fromTips(nymphJson) });
 const [frances, nymph] = content.patterns.map((entry) => {
   if (!entry.ok) throw new Error(`${entry.file} loads`);
   return scenePatternOf(entry, content.materials);
@@ -58,11 +59,20 @@ const isDrawn = (mesh: Object3D): boolean => mesh.visible && (mesh.parent === nu
 
 describe("the pose of a wing case", () => {
   it("is the fold, then the collar as it is tied down, then the tips as they are set", () => {
-    expect(wingPoseOf({ fold: 0.3, tie: 0, set: 0 })).toEqual({ fold: 0.3, collar: 0, sweep: 0 });
-    expect(wingPoseOf({ fold: 1, tie: 0.5, set: 0 })).toEqual({ fold: 1, collar: 0.5, sweep: 0 });
-    expect(wingPoseOf({ fold: 1, tie: 1, set: 0.25 })).toEqual({ fold: 1, collar: 1, sweep: 0.25 });
+    // What only a case folded from butts does (wingbutts.ts) is left out of this one's timeline, and so it is done.
+    const others = { part: 1, lift: 1, trim: 1 };
+    expect(wingPoseOf({ fold: 0.3, tie: 0, set: 0 })).toEqual({ ...others, fold: 0.3, collar: 0, sweep: 0 });
+    expect(wingPoseOf({ fold: 1, tie: 0.5, set: 0 })).toEqual({ ...others, fold: 1, collar: 0.5, sweep: 0 });
+    expect(wingPoseOf({ fold: 1, tie: 1, set: 0.25 })).toEqual({ ...others, fold: 1, collar: 1, sweep: 0.25 });
     // A move that is left out is done.
-    expect(wingPoseOf({})).toEqual(WING_DONE);
+    expect(wingPoseOf({})).toEqual({ ...others, ...WING_DONE });
+  });
+
+  it("is, of one folded from butts, the tips parted first, and the ends lifted and cut at the last", () => {
+    const later = { fold: 0, collar: 0, sweep: 0, lift: 0, trim: 0 };
+    expect(wingPoseOf({ part: 0.4, fold: 0, set: 0, tie: 0, lift: 0, trim: 0, wind: 0 })).toEqual({ ...later, part: 0.4 });
+    expect(wingPoseOf({ part: 1, fold: 1, set: 1, tie: 1, lift: 0.7, trim: 0, wind: 0 })).toEqual({ part: 1, fold: 1, sweep: 1, collar: 1, lift: 0.7, trim: 0 });
+    expect(wingPoseOf({ part: 1, fold: 1, set: 1, tie: 1, lift: 1, trim: 0.2, wind: 0 })).toEqual({ part: 1, fold: 1, sweep: 1, collar: 1, lift: 1, trim: 0.2 });
   });
 
   it("is acted on when it is a new one, and not again for every frame drawn", () => {

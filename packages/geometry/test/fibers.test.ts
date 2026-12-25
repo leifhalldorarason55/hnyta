@@ -13,6 +13,7 @@ import {
   buildArmature,
   FIBER_TIP,
   fiberWrap,
+  joined,
   MAX_BARBULES,
   tailTieIn,
   threadWrap,
@@ -116,6 +117,23 @@ describe("F4: the place on the colour ramp", () => {
     for (const each of darker) expect(each).toBeGreaterThan(-1e-4);
     for (const each of darker) expect(each).toBeLessThan(0.32 + 1e-4);
     expect(Math.max(...darker)).toBeGreaterThan(0.2);
+  });
+});
+
+describe("two bundles as one", () => {
+  it("has the fibers of the first and then those of the second, point for point, and leaves both as they were", () => {
+    const [a, b] = [tail({ count: 2 }), tail({ count: 3, length: { mm: 5 } }, 9)];
+    const both = joined(a, b);
+    for (const name of ["barbs", "barbules"] as const) {
+      const [one, two, all] = [a[name], b[name], both[name]];
+      expect([all.fiberCount, all.pointCount]).toEqual([one.fiberCount + two.fiberCount, one.pointCount + two.pointCount]);
+      expect(all.starts).toEqual(Uint32Array.from([...one.starts, ...Array.from(two.starts.subarray(1), (start) => one.pointCount + start)]));
+      for (const of of ["positions", "radii_mm", "u", "along", "shade", "depth"] as const) {
+        expect(all[of].subarray(0, one[of].length)).toEqual(one[of]);
+        expect(all[of].subarray(one[of].length)).toEqual(two[of]);
+      }
+    }
+    expect([tail({ count: 2 }), tail({ count: 3, length: { mm: 5 } }, 9)]).toEqual([a, b]);
   });
 });
 

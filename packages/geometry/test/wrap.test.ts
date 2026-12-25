@@ -188,7 +188,7 @@ describe("thread wrap on the library's patterns", () => {
     // The nymph's own thread now starts behind its lead, at station 0.51. The made-up pattern keeps the one from 0.08 it had before.
     expect(wrapCases.map(({ name }) => name)).toEqual(["pheasant-tail-nymph-bh base", "pheasant-tail-nymph-bh thorax_base", "red-frances-tube base", "bead-then-thread base"]);
     expect(wrapCases.map(({ armature }) => (armature.kind === "tube" ? armature.crossSection : armature.kind))).toEqual(["hook", "hook", "hex", "hook"]);
-    expect(wrapCases.map(({ step }) => step.params.from)).toEqual([0.51, 0.2, 0.5, 0.08]);
+    expect(wrapCases.map(({ step }) => step.params.from)).toEqual([0.51, 0.1, 0.5, 0.08]);
   });
 
   it.each(wrapCases)("$name: every vertex lies one thickness out from the surface, and no edge between two of them dips more than a quarter of it", (c) => {
@@ -1631,13 +1631,13 @@ describe("how many times the thread goes round", () => {
     expect(turnsGoneRound(g, result)).toBeCloseTo(result.totalTurns, 6);
   });
 
-  it("is about 69.7 turns for the thread base the Pheasant Tail Nymph had from station 0.08, about 6.9 for the one it has right behind its lead, about 28.7 for the one under its thorax, and about 40.7 for the Red Frances'", () => {
+  it("is about 69.7 turns for the thread base the Pheasant Tail Nymph had from station 0.08, about 6.9 for the one it has right behind its lead, about 38.3 for the one under its thorax on a hook with no bead, whose hole it starts in, and about 40.7 for the Red Frances'", () => {
     const [nymphBase, thoraxBase, tubeBase, formerBase] = wrapCases.map((c) => libraryWrap(c).result.totalTurns);
     expect(formerBase).toBeCloseTo((0.92 * 11.5 - 0.12) / 0.15, 9);
     expect(formerBase).toBeCloseTo(69.733, 3);
     expect(nymphBase).toBeCloseTo((0.1 * 11.5 - 0.12) / 0.15, 9);
-    expect(thoraxBase).toBeCloseTo((0.31 * 11.5 - 0.12) / 0.12, 9);
-    expect(thoraxBase).toBeCloseTo(28.708, 3);
+    expect(thoraxBase).toBeCloseTo((0.41 * 11.5 - 0.12) / 0.12, 9);
+    expect(thoraxBase).toBeCloseTo(38.292, 3);
     expect(nymphBase).toBeCloseTo(6.867, 3);
     expect(tubeBase).toBeCloseTo((0.5 * 10 - 0.12) / 0.12, 9);
     expect(tubeBase).toBeCloseTo(40.667, 3);

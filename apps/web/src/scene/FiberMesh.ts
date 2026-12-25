@@ -20,6 +20,8 @@ export interface WoundOn {
   readonly front: FrontUniforms;
   /** From the body's start to its end along the armature, in millimetres: less than 0 for one wound toward the front. */
   readonly span_mm: number;
+  /** Whether they go along the armature at one pace. How far one is wound goes with its angle then, and else with how far along it is: a rope's herls go to and fro along it, and closer turns are not as many to the millimetre. */
+  readonly even: boolean;
   /** How far from the armature's axis the surface under the body is, at a place along it. */
   readonly underAt: (x_mm: number) => number;
   /** The same without what earlier steps tied in on one side of the armature alone. */
@@ -45,7 +47,7 @@ export const FIBER_CHUNKS = {
   fragmentLight: "#include <lights_physical_fragment>",
 } as const;
 
-/** How far along a wound fiber the next place is that gives its way while it is pressed down, in millimetres. A barb goes on as it goes along the armature, so its next place is a little later. All of a barbule goes on with its foot. */
+/** How far along a wound fiber the next place is that gives its way while it is pressed down, in millimetres. A barb goes on as it goes round the armature, so its next place is a little later. All of a barbule goes on with its foot. */
 const NEXT_MM = 0.02;
 
 /** How much of its thickness a body has to have for the fibers on it to be as wide as they are. Where it has less they run out to nothing, at its two ends and at the front, so none stops in a square stub. */
@@ -121,14 +123,14 @@ export function addStrips(shaders: Shaders, uniforms: FiberUniforms, faint: bool
   Object.assign(shaders.uniforms, uniforms);
   let vertex = shaders.vertexShader;
   if (on) {
-    shaders.uniforms.span_mm = { value: on.span_mm };
+    Object.assign(shaders.uniforms, { span_mm: { value: on.span_mm }, even: { value: on.even ? 1 : 0 } });
     vertex = insertLines(
       vertex,
       FIBER_CHUNKS.vertexWay,
-      `\tobjectNormal = pressed(position + ${NEXT_MM} * normal, u + aside.z * ${NEXT_MM} * normal.x / span_mm) - pressed(position, u);`,
+      `\tfloat onward = mix(normal.x / span_mm, sense * (position.y * normal.z - position.z * normal.y) * RECIPROCAL_PI2 / (dot(position.yz, position.yz) * turns), even);\n\tobjectNormal = pressed(position + ${NEXT_MM} * normal, u + aside.z * ${NEXT_MM} * onward) - pressed(position, u);`,
       "after",
     );
-    vertex = vertex.replace("attribute float u;", "attribute float u;\nuniform float span_mm;");
+    vertex = vertex.replace("attribute float u;", "attribute float u;\nuniform float span_mm;\nuniform float even;");
   }
   vertex = insertLines(vertex, REVEAL_CHUNKS.vertexCommon, "attribute vec3 aside;\nuniform float pixels;\nuniform float wide;\nvarying float vAcross;\nvarying float vWide;\nvarying float vQuill;", "after");
   vertex = insertLines(

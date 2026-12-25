@@ -25,8 +25,10 @@
  * - H1. One line. The turns of thread that the steps make follow each other in
  *   the pattern's order: a thread_wrap's, those that bind a tail, a bunch or a
  *   wire, a body's bind and lead, those that tie a body or a rib off, a wing
- *   case's and a whip finish's. Between two of them the line goes on over the
- *   hook, always the same way round.
+ *   case's and a whip finish's. A wing case folded from butts has a second run,
+ *   over its first: the thread hangs at the front of the first while the ends in
+ *   front of that are cut. Between two runs the line goes on over the hook,
+ *   always the same way round.
  * - H2. Where it hangs: a quarter of a turn from the top, on the far side, where
  *   a thread that comes over the top points straight down. After some turns it
  *   goes on round to there beside its own last turn, as far out as that, and
@@ -45,8 +47,8 @@
  *   where they start: three quarters of a turn to those that start on top, and
  *   one quarter to those that start under the hook. It comes along the armature
  *   in the first WITHIN of a turn, so that on the hook it is in front of whatever
- *   is tied in on the tier's side before it passes there. The free thread does go
- *   through a body's free end that hangs there, for a moment. It is as far out as
+ *   is tied in on the tier's side before it passes there. A body's free end
+ *   that hangs there is held aside meanwhile (strand.ts, L8). It is as far out as
  *   the turns it leaves and, once it is along, as those it comes to, and never
  *   further in than both.
  * - H5. A long way is made in open turns. Where the next turns start more than
@@ -57,6 +59,8 @@
  *   for the body is wound over it. So it is where the thread hangs in the span of
  *   the rib that the step winds: left there the wire would go round through it, so
  *   it is taken out of the way first, however short that is.
+ *   Where the next turns begin in the hole of a bead (seating.ts, seatInHole) the
+ *   way ends beside the bead, and the thread slips in as those turns begin.
  * - H6. No way over what is not known. Where a step between is not built, or is
  *   refused, nobody knows what the thread does in it. Nor is a way laid across a
  *   bead, or on a surface that is not round, as no body is. There the thread
@@ -67,7 +71,10 @@
  *   not at all where a piece begins or ends, so it never turns with a jerk. Where
  *   the rest of the armature leaves less room than that and CLEARS_MM, it is
  *   shorter. A bead, and the end of a coil, it is not kept clear of: where the
- *   next turns are right beside one it can lean into it on its way there. Off a
+ *   next turns are right beside one it can lean into it on its way there. But it
+ *   leans no further than past the rim of the bead's hole, and where it winds turns
+ *   in there it leans out of it, or it would come out through the metal, also
+ *   while it is taken up to be wound there. Off a
  *   hexagon it points LATE of a turn further out, as it comes off the corner
  *   behind the flat it is on: else it went through the next corner.
  * - H8. Hanging: straight down, HANGS_MM long, which is out of every picture.
@@ -102,6 +109,11 @@
  *   thread without starting one, it is not cut. A fly whose whip finish is not
  *   built ends with the thread hanging, which is true.
  * - H12. Where there is none: before the first thread is wound, and after the cut.
+ * - H13. A loop. Where a body is wound with a rope (strand.ts, L9) the thread is let
+ *   hang where its bind ends, as after any turns, and the loop is drawn out beside
+ *   it. Then it goes once round there, over the ends of the loop, before it is led
+ *   on. A tier who saw it held out straight on the far side did not see what the
+ *   loop is made of.
  */
 import type { MaterialLibrary } from "@hnyta/schema";
 import { materialOf } from "./bind";
@@ -112,7 +124,8 @@ import { heldClear, type KeepOut } from "./seating";
 import type { StepOutcome } from "./stack";
 import { besideAt } from "./strand";
 import { highestBetween, isRoundAt, sampleAtOrAfter, sampleAtOrBefore } from "./surface";
-import { layTight, OPEN_PITCH, pulledTight, type Found } from "./tight";
+import { cordRadius } from "./threadend";
+import { layTight, LEANS_MOST, OPEN_PITCH, pulledTight, type Found } from "./tight";
 import { sinCos, turnOf } from "./trig";
 import type { ArmatureGeometry, RadiusProfile } from "./types";
 import { add, addScaled, at3, combine, normalize, put3, putTriangle, scale, smooth, sub, type Vec3 } from "./vec3";
@@ -128,8 +141,7 @@ export const FAR_SIDE = 0.25;
 /** In how much of a turn it has come along to where the next turns start (H4). */
 const WITHIN = 0.3;
 
-/** The most it leans along the armature while it is held, for each millimetre out, over how much of a turn to either side that is read, and over how much it comes on and goes off (H7). */
-const LEANS_MOST = 0.5;
+/** Over how much of a turn to either side its lean is read, and over how much it comes on and goes off (H7). */
 const LEANS_OVER = 0.25;
 const LEANS_IN = 0.5;
 
@@ -182,8 +194,8 @@ const TWO_PI = 2 * Math.PI;
  */
 export type HandPieceKind = "turns" | "waits" | "ahead" | "reach" | "rest" | "cut";
 
-/** Which of its step's turns a piece is, leads to or comes after: those that wind or bind, a body's lead, or those that tie something off or down. */
-export type HandRun = "wind" | "bind" | "lead" | "tie";
+/** Which of its step's turns a piece is, leads to or comes after: those that wind or bind, a body's lead, or those that tie something off or down. "loop" is where a loop of the thread is made between a body's bind and its lead (H13). */
+export type HandRun = "wind" | "bind" | "loop" | "lead" | "tie";
 
 /** One piece of the line. */
 export interface HandPiece {
@@ -210,6 +222,13 @@ export interface LaidThread {
   readonly indices: Uint32Array;
 }
 
+/** One end of the hole through a bead: where its rim is along the zone, how wide it is there, and which way along the zone is out of it. */
+export interface HoleEnd {
+  readonly rim_mm: number;
+  readonly radius_mm: number;
+  readonly out: 1 | -1;
+}
+
 /** A thread of a fly, from its first turn to its cut. */
 export interface ThreadInHand {
   readonly material: string;
@@ -222,6 +241,8 @@ export interface ThreadInHand {
   readonly held_mm: number;
   /** How far round behind the place it leaves at it points while it is held, in turns. */
   readonly late: number;
+  /** Both ends of the hole of each bead, front first: turns can begin in there. Absent on a fly without a bead. */
+  readonly holes?: readonly (readonly [front: HoleEnd, rear: HoleEnd])[];
   /** The number of the step from which another thread is in hand, where one is. */
   readonly until?: number;
 }
@@ -253,6 +274,8 @@ interface Run {
   /** For a body's hold: how many of them bind, and how high it is to the sides of what the body is wound on. */
   readonly bindTurns?: number;
   readonly core?: RadiusProfile;
+  /** For a hold after whose bind a loop of the thread is made (H13). */
+  readonly loops?: true;
   /** For turns that tie a body off: how far from the axis the highest of what they lie on is, without what they hold. */
   readonly level_mm?: number;
 }
@@ -269,16 +292,17 @@ function runsOf(outcome: StepOutcome): readonly Run[] {
     case "wire_tie_in":
       return [{ kind: "wind", wrap: outcome.tieIn.wrap }];
     case "shell": {
-      const { hold, off } = outcome.ties ?? {};
+      const { hold, off, strand } = outcome.ties ?? {};
       return [
-        ...(hold ? [{ kind: "hold", wrap: hold.wrap, bindTurns: hold.bindTurns, core: hold.core } as const] : []),
+        ...(hold ? [{ kind: "hold", wrap: hold.wrap, bindTurns: hold.bindTurns, core: hold.core, ...(strand?.loop && ({ loops: true } as const)) } as const] : []),
         ...(off ? [{ kind: "tie", wrap: off.wrap, level_mm: off.wrap.level_mm } as const] : []),
       ];
     }
     case "rib":
       return outcome.off ? [{ kind: "tie", wrap: outcome.off.wrap }] : [];
     case "wing_case":
-      return [{ kind: "tie", wrap: outcome.wingCase.wrap }];
+      // One folded from butts has more turns over the collar, once what stands in front of that is cut.
+      return [{ kind: "tie", wrap: outcome.wingCase.wrap }, ...(outcome.wingCase.fromButts ? [{ kind: "wind", wrap: outcome.wingCase.fromButts.secure } as const] : [])];
     case "whip":
       return [{ kind: "wind", wrap: outcome.whip }];
     case "bead":
@@ -606,6 +630,17 @@ export function hangsAfter(outcome: StepOutcome, before: HangsAt | undefined): H
   return { along_mm: placeAt(lineOf(wrap, 0), wrap.totalTurns - back)[0], material: wrap.material, finished: outcome.kind === "whip" };
 }
 
+/** Where a way ends to turns that begin at `starts_mm`: there, or right beside a bead they begin in the hole of (H5). */
+function besideHole(from_mm: number, starts_mm: number, width_mm: number, zone_mm: number, keepOuts: readonly KeepOut[]): number {
+  for (const { front, rear, tips } of keepOuts) {
+    const [front_mm, rear_mm] = [front === null ? -Infinity : front * zone_mm, rear === null ? Infinity : rear * zone_mm];
+    if (tips || !(starts_mm > front_mm && starts_mm < rear_mm)) continue;
+    if (from_mm >= rear_mm) return rear_mm + width_mm / 2;
+    if (from_mm <= front_mm) return front_mm - width_mm / 2;
+  }
+  return starts_mm;
+}
+
 /**
  * The open turns that take the thread from where it hangs to where the turns of
  * a step begin (H5). `outcome` is that step as it is built, and `found` what it
@@ -620,7 +655,8 @@ export function wayAhead(outcome: StepOutcome, hangs: HangsAt | undefined, found
   if (material?.kind !== "thread") return undefined;
   const { flatWidth_mm: width_mm, thickness_mm } = material;
   const zone_mm = geometry.tyingZone.length_mm;
-  const [from_mm, to_mm] = [hangs.along_mm, faceOf(next.wrap, 0)[0]];
+  const [from_mm, starts_mm] = [hangs.along_mm, faceOf(next.wrap, 0)[0]];
+  const to_mm = besideHole(from_mm, starts_mm, width_mm, zone_mm, keepOuts);
   const far_mm = Math.abs(to_mm - from_mm);
   const isUnderBody = outcome.status === "built" && outcome.kind === "shell" && next.kind === "tie";
   const isInRib = outcome.status === "built" && outcome.kind === "rib" && from_mm > outcome.rib.span.from * zone_mm && from_mm < outcome.rib.span.to * zone_mm;
@@ -694,6 +730,12 @@ function ribbonOf(pieces: readonly (Line & Pick<HandPiece, "kind">)[], width_mm:
 export function threadsInHand(steps: readonly StepOutcome[], geometry: ArmatureGeometry, materials: MaterialLibrary): readonly ThreadInHand[] {
   const isHex = geometry.crossSection === "hex";
   const zone_mm = geometry.tyingZone.length_mm;
+  const holes = steps.flatMap((outcome): NonNullable<ThreadInHand["holes"]>[number][] => {
+    if (outcome.status !== "built" || outcome.kind !== "bead") return [];
+    const { bore } = outcome.bead;
+    const [front, rear] = [bore[0]!, bore[bore.length - 1]!];
+    return [[{ rim_mm: front.station * zone_mm, radius_mm: front.radius_mm, out: -1 }, { rim_mm: rear.station * zone_mm, radius_mm: rear.radius_mm, out: 1 }]];
+  });
   /** Every step with turns of thread, in the pattern's order. */
   const made = steps.flatMap((outcome, step) => {
     const runs = runsOf(outcome);
@@ -712,7 +754,7 @@ export function threadsInHand(steps: readonly StepOutcome[], geometry: ArmatureG
     const material = materialOf(id, materials);
     if (material?.kind !== "thread") return [];
     const { flatWidth_mm: width_mm, thickness_mm } = material;
-    const radius_mm = Math.sqrt((width_mm * thickness_mm) / Math.PI);
+    const radius_mm = cordRadius(width_mm, thickness_mm);
     const pieces: (Line & Pick<HandPiece, "step" | "kind" | "run" | "leans">)[] = [];
     let held_mm = AT_HAND_MM;
     let hangs: Hanging | undefined;
@@ -746,16 +788,26 @@ export function threadsInHand(steps: readonly StepOutcome[], geometry: ArmatureG
       }
       runs.forEach((run, of) => {
         begins = hangs ? nextRound(hangs.turns, roundAt(run.wrap, 0)) : begins;
-        const line = lineOf(run.wrap, begins);
+        let line = lineOf(run.wrap, begins);
         held_mm = Math.min(held_mm, heldBy(geometry, run, line, width_mm));
         if (hangs) {
           pieces.push({ ...reachTo(hangs, line, isHex ? cutsOf(line, -1) : []), step, kind: "reach", run: runNamed(run), leans: [pieces.at(-1)!.leans[1], 0] });
         }
         if (run.kind === "hold") {
           const [bind, lead] = splitAt(line, begins + run.bindTurns!);
-          pieces.push({ ...bind, step, kind: "turns", run: "bind", leans: [0, 0] }, { ...lead, step, kind: "turns", run: "lead", leans: [0, 0] });
+          pieces.push({ ...bind, step, kind: "turns", run: "bind", leans: [0, 0] });
+          line = lead;
+          if (run.loops) {
+            // H13: it hangs there meanwhile, and goes on from there to where it is led on from, a whole turn later.
+            const { way, hangs: loops } = restAfter(bind, width_mm, thickness_mm, isHex, undefined);
+            const lean = leansFrom(loops);
+            const later = nextRound(loops.turns + SAME_TURNS, lead.turns[0]! - Math.floor(lead.turns[0]!)) - lead.turns[0]!;
+            line = { turns: lead.turns.map((at) => at + later), line: lead.line };
+            pieces.push({ ...way, step, kind: "rest", run: "loop", leans: [0, lean] }, { ...reachTo(loops, line, isHex ? cutsOf(line, -1) : []), step, kind: "reach", run: "loop", leans: [lean, 0] });
+          }
+          pieces.push({ ...line, step, kind: "turns", run: "lead", leans: [0, 0] });
         } else pieces.push({ ...line, step, kind: "turns", run: run.kind, leans: [0, 0] });
-        const tie = runs[of + 1];
+        const tie = run.kind === "hold" ? runs[of + 1] : undefined;
         const goes = tie ? restBefore(line, tie, run.core!, thickness_mm, width_mm, zone_mm) : restAfter(line, width_mm, thickness_mm, isHex, next?.ahead && faceOf(next.ahead, 0));
         hangs = goes.hangs;
         // It hangs there while the next step with thread brings what that ties in or off, unless it is taken ahead first, and all through the steps between.
@@ -767,7 +819,7 @@ export function threadsInHand(steps: readonly StepOutcome[], geometry: ArmatureG
     });
     const { laid, laidTo } = ribbonOf(pieces, width_mm);
     const until = threads[thread + 1]?.steps[0]!.step;
-    return [{ material: id, radius_mm, pieces: pieces.map((piece, k) => ({ ...piece, laidTo: laidTo[k]! })), laid, held_mm, late: isHex ? LATE : 0, ...(until !== undefined && { until }) }];
+    return [{ material: id, radius_mm, pieces: pieces.map((piece, k) => ({ ...piece, laidTo: laidTo[k]! })), laid, held_mm, late: isHex ? LATE : 0, ...(holes.length > 0 && { holes }), ...(until !== undefined && { until }) }];
   });
 }
 
@@ -804,20 +856,38 @@ function madeOf({ kind, turns }: HandPiece, share: number): readonly [made: numb
   }
 }
 
-/** The way the thread is held: along the tangent, and along the armature as the thread it goes on from goes there (H7). */
-function heldWay({ turns, line }: HandPiece, at: number, [, y, z]: Vec3, late: number): Vec3 {
+/** The way it goes from a place where it would go `own` way: leaning no further into a bead than past the rim of its hole, and where it leaves the hook inside there, out of it (H7). */
+function pastRim({ holes = [], radius_mm: cord_mm }: Pick<ThreadInHand, "holes" | "radius_mm">, [x_mm, y_mm, z_mm]: Vec3, own: Vec3): Vec3 {
+  let way = own;
+  for (const [front, rear] of holes) {
+    const { rim_mm, radius_mm, out } = x_mm - front.rim_mm < rear.rim_mm - x_mm ? front : rear;
+    const room = radius_mm * radius_mm - y_mm * y_mm - z_mm * z_mm;
+    if (!(room > 0)) continue;
+    const across = Math.sqrt(way[1] * way[1] + way[2] * way[2]);
+    const outward = (y_mm * way[1] + z_mm * way[2]) / across;
+    // How far across it is as far out as the rim, and how far along the armature it has to be there.
+    const least = ((rim_mm - x_mm) * out + cord_mm) / (Math.sqrt(outward * outward + room) - outward);
+    if (out * way[0] < least * across) way = normalize([out * least, way[1] / across, way[2] / across]);
+  }
+  return way;
+}
+
+/** The way the thread is held: along the tangent, and along the armature as the thread it goes on from goes there, and past the rim of a bead (H7). */
+function heldWay(hand: Pick<ThreadInHand, "late" | "holes" | "radius_mm">, { turns, line }: HandPiece, at: number, [x, y, z]: Vec3): Vec3 {
   const off_mm = Math.sqrt(y * y + z * z);
   // Square to the way out of the axis, and off a hexagon a little further out than that.
-  const [out, on] = sinCos(TWO_PI * late);
+  const [out, on] = sinCos(TWO_PI * hand.late);
   const round: Vec3 = [0, (out * y - on * z) / off_mm, (out * z + on * y) / off_mm];
   const last = turns.length - 1;
   const [first, end] = turns[last]! < turns[0]! ? [turns[last]!, turns[0]!] : [turns[0]!, turns[last]!];
   const [from, to] = [Math.max(first, at - LEANS_OVER), Math.min(end, at + LEANS_OVER)];
-  if (!(to > from)) return round;
-  const own = { turns, line };
-  const slope = (placeAt(own, to)[0] - placeAt(own, from)[0]) / ((to - from) * TWO_PI * off_mm);
-  const comes = smooth(Math.min(at - first, end - at) / Math.min(LEANS_IN, (end - first) / 2));
-  return normalize([Math.min(LEANS_MOST, Math.max(-LEANS_MOST, slope)) * comes, round[1], round[2]]);
+  let leans = 0;
+  if (to > from) {
+    const own = { turns, line };
+    const slope = (placeAt(own, to)[0] - placeAt(own, from)[0]) / ((to - from) * TWO_PI * off_mm);
+    leans = Math.min(LEANS_MOST, Math.max(-LEANS_MOST, slope)) * smooth(Math.min(at - first, end - at) / Math.min(LEANS_IN, (end - first) / 2));
+  }
+  return pastRim(hand, [x, y, z], to > from ? normalize([leans, round[1], round[2]]) : round);
 }
 
 /** How long a thread is from a place on, this `way`, whose end is as far from the axis as that of one so long that goes `held` from there (H9). */
@@ -829,17 +899,18 @@ function asFarOut([, y, z]: Vec3, held: Vec3, held_mm: number, way: Vec3): numbe
 }
 
 /** The free thread in a pose of its line. */
-export function freeThreadAt({ pieces, held_mm, late }: ThreadInHand, { piece, share }: HandPose): FreeThread {
+export function freeThreadAt(hand: ThreadInHand, { piece, share }: HandPose): FreeThread {
+  const { pieces, held_mm } = hand;
   const own = pieces[piece]!;
   const { kind, turns, leans } = own;
   const [made, hangs] = madeOf(own, Math.min(1, Math.max(0, share)));
   const at = turns[0]! + (turns[turns.length - 1]! - turns[0]!) * made;
   const place = placeAt(own, at);
   const gone = kind === "cut" ? share : 0;
-  const held = heldWay(own, at, place, late);
+  const held = heldWay(hand, own, at, place);
   const down = normalize([0, -1, leans[made < 0.5 ? 0 : 1]]);
   const turned = Math.min(1, hangs / TURNS_DOWN);
-  const way = turned === 0 ? held : normalize(combine(held, 1 - turned, down, turned));
+  const way = turned === 0 ? held : pastRim(hand, place, normalize(combine(held, 1 - turned, down, turned)));
   const short_mm = turned === 0 ? held_mm : Math.min(held_mm, asFarOut(place, held, held_mm, way));
   const longer = Math.max(0, (hangs - TURNS_DOWN) / (1 - TURNS_DOWN));
   return {

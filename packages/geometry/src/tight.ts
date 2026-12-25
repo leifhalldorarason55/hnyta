@@ -35,6 +35,9 @@ import { MAX_WRAP_SEGMENTS } from "./wrap";
 /** How far apart the turns of a thread are that is taken on along the armature, in widths of it: open turns. */
 export const OPEN_PITCH = 8;
 
+/** How far a thread that is held leans along the armature at the most, in millimetres for each one out from it. */
+export const LEANS_MOST = 0.5;
+
 /** The fewest cross-sections one turn of the thread has, and how many places it is pulled tight at for each of them. */
 const LEAST_SECTIONS = 32;
 const PLACES = 3;
@@ -126,17 +129,15 @@ function ribbonOf(alongs_mm: Float64Array, outs_mm: Float64Array, width_mm: numb
   const positions = new Float32Array(3 * vertexCount);
   const normals = new Float32Array(3 * vertexCount);
   const u = new Float32Array(vertexCount);
-  const across = (k: number): readonly [y: number, z: number] => {
-    const [s, c] = places[k % places.length]!;
-    return [outs_mm[k]! * c, outs_mm[k]! * s];
-  };
+  const ys = outs_mm.map((out_mm, k) => out_mm * places[k % places.length]![1]);
+  const zs = outs_mm.map((out_mm, k) => out_mm * places[k % places.length]![0]);
   for (let k = 0; k < sectionCount; k++) {
-    const [y, z] = across(k);
-    const [beforeY, beforeZ] = across(Math.max(0, k - 1));
-    const [afterY, afterZ] = across(Math.min(segmentCount, k + 1));
+    const y = ys[k]!;
+    const z = zs[k]!;
     // Square to the way the thread goes there, and out of the armature.
-    const alongY = afterY - beforeY;
-    const alongZ = afterZ - beforeZ;
+    const [before, after] = [Math.max(0, k - 1), Math.min(segmentCount, k + 1)];
+    const alongY = ys[after]! - ys[before]!;
+    const alongZ = zs[after]! - zs[before]!;
     const long = Math.sqrt(alongY * alongY + alongZ * alongZ);
     const facing: Vec3 = [0, alongZ / long, -alongY / long];
     put3(positions, 2 * k, [alongs_mm[k]! - width_mm / 2, y, z]);

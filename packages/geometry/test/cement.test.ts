@@ -98,13 +98,15 @@ const reachOf = (surface: RadiusProfile, station: number, [, y, z]: Vec3): numbe
 };
 
 describe("C1: where the film lies", () => {
-  it("on the nymph from where the first turn ends on the bead to the rear edge of the last: 2.07 to 2.78 mm along the zone, all the way round", () => {
+  // The thread's front edge ends on the bead 0.045 mm further back than it did when the wing case was folded from tips: the ground under
+  // the whip finish is the wing case's last two turns now, so its first turn lies lower there. The film is as much shorter, with a row less, and the drop smaller.
+  it("on the nymph from where the first turn ends on the bead to the rear edge of the last: 2.12 to 2.78 mm along the zone, all the way round", () => {
     const [from_mm, to_mm] = [own.cement.span.from * ZONE, own.cement.span.to * ZONE];
-    expect(from_mm).toBeCloseTo(2.0745, 4);
+    expect(from_mm).toBeCloseTo(2.1196, 4);
     expect(to_mm).toBeCloseTo(turns.band_mm[1], 6);
     expect(to_mm).toBeCloseTo(2.78, 4);
     // Further forward than the band itself: up the bead, as far as the thread is drawn there.
-    expect(from_mm).toBeLessThan(turns.band_mm[0] - 0.2);
+    expect(from_mm).toBeLessThan(turns.band_mm[0] - 0.15);
     const { positions } = own.cement.coat;
     const film = Array.from({ length: own.cement.filmVertexCount }, (_, v) => vec(positions, v));
     expect(Math.min(...film.map(([x]) => x))).toBeCloseTo(from_mm, 5);
@@ -211,9 +213,9 @@ describe("C2 and C3: how thick it is, and its face", () => {
     }
   });
 
-  it("is wet by as much as it is thick, on the nymph 1,110 vertices and 2,160 triangles of film, and 266 and 528 of drop, of which none is left", () => {
+  it("is wet by as much as it is thick, on the nymph 1,050 vertices and 2,040 triangles of film, and 266 and 528 of drop, of which none is left", () => {
     const { coat, filmVertexCount, filmIndexCount, indices, motion } = own.cement;
-    expect([filmVertexCount, filmIndexCount / 3, coat.vertexCount - filmVertexCount, (indices.length - filmIndexCount) / 3]).toEqual([1110, 2160, 266, 528]);
+    expect([filmVertexCount, filmIndexCount / 3, coat.vertexCount - filmVertexCount, (indices.length - filmIndexCount) / 3]).toEqual([1050, 2040, 266, 528]);
     coat.wet.forEach((wet, v) => {
       if (v < filmVertexCount) expect(wet).toBeCloseTo(motion.thick_mm[v]! / FILM_MM, 6);
       else expect(wet).toBe(0);
@@ -246,7 +248,7 @@ function volumeOf({ indices, filmIndexCount, motion }: CementResult): number {
 
 describe("C4 and C5: the drop", () => {
   it.each([
-    { name: "the nymph's", cement: own.cement, across: 0.484 },
+    { name: "the nymph's", cement: own.cement, across: 0.465 },
     { name: "one turn on the hook", cement: onBare(hook, 1).cement, across: 0.138 },
     { name: "five turns on the hex tube", cement: onBare(buildArmature(hexTube, "10mm"), 5).cement, across: 0.49 },
   ])("$name holds as much as its film does", ({ cement, across }) => {
@@ -278,7 +280,7 @@ describe("C6: what it leaves", () => {
   it("0.012 mm more from the sample at the film's front edge to the one behind its rear edge, and the very surface it found elsewhere", () => {
     const before = turns.over;
     const [first, end] = [Math.floor(own.cement.span.from * LAST + 1e-3), Math.ceil(own.cement.span.to * LAST)];
-    expect([first, end]).toEqual([46, 62]);
+    expect([first, end]).toEqual([47, 62]);
     for (const of of ["radii_mm", "cornerRadii_mm"] as const) {
       own.cement.over[of].forEach((value, i) => expect(value).toBe(i >= first && i <= end ? before[of][i]! + FILM_MM : before[of][i]!));
     }
@@ -324,7 +326,7 @@ describe("C7: the poses", () => {
 
   it("the film runs out from where the drop was touched, there first and on the far side last, and is nowhere taken back", () => {
     const { away_mm, furthest_mm } = cement.motion;
-    expect(furthest_mm).toBeCloseTo(3.79, 2);
+    expect(furthest_mm).toBeCloseTo(3.58, 2);
     const moments = [0, 0.1, 0.25, 0.4, 0.6, 0.8, 0.95, 1].map((spread) => wetOf(cement, { touch: 1, spread }));
     moments.slice(1).forEach((wet, k) => wet.subarray(0, cement.filmVertexCount).forEach((value, v) => expect(value).toBeGreaterThanOrEqual(moments[k]![v]!)));
     /** How much of its finished film each vertex has, for those far enough from the film's ends to have one. */

@@ -70,7 +70,7 @@ vi.mock("../src/cement", async (original) => {
 
 const { buildArmature, HOOK_SHAPE_PLACEHOLDERS, profileRadiusAt, restack, stackSteps } = await import("../src/index");
 const { written } = await import("../src/written");
-const { library, LIBRARY_CEMENT, LIBRARY_WIRE, materials: libraryMaterials, nymph, NYMPH_BEAD, patterns, plasticTube, withBeads, withFibers } = await import("./fixtures");
+const { library, LIBRARY_CEMENT, LIBRARY_WIRE, materials: libraryMaterials, nymph, NYMPH_BEAD, NYMPH_FROM_TIPS, patterns, plasticTube, withBeads, withFibers } = await import("./fixtures");
 
 /** The library's materials, and a second cement: another one is all of its own that a head_cement step can be given. */
 const materials: MaterialLibrary = { ...libraryMaterials, other_cement: { ...libraryMaterials[LIBRARY_CEMENT]!, label: { en: "Test cement" } } };
@@ -319,8 +319,10 @@ describe("what a change reaches on the nymph", () => {
   const before = build(NYMPH);
   const change = (id: string, params: object): Tying => edited(NYMPH, nymphs.steps.map((of) => (of.id === id ? withParams(of, params) : of)));
 
-  it("a bead further back seats every later layer that rests against it anew", () => {
-    const after = rebuild(before, change("bead", { station: 0.05 }));
+  it("a bead further back seats every later layer that rests against it anew, also a thorax that goes right up to it (fromTips.ts)", () => {
+    const upToBead: Tying = { ...NYMPH, pattern: NYMPH_FROM_TIPS };
+    const before = build(upToBead);
+    const after = rebuild(before, edited(upToBead, upToBead.pattern.steps.map((of) => (of.id === "bead" ? withParams(of, { station: 0.05 }) : of))));
     const edge = (of: SteppedPattern) => of.keepOuts[0]!.rear!;
     expect(edge(after)).toBeGreaterThan(edge(before) + 0.03);
     for (const [id, kind] of [["thorax", "shell"], ["wingcase", "wing_case"]] as const) {
@@ -333,6 +335,18 @@ describe("what a change reaches on the nymph", () => {
     const into = (of: SteppedPattern) => builtOf(of, "weight", "wire").seated![0]!;
     expect(into(after)).toMatchObject({ field: "to", against: "bore", by: "bead" });
     expect(into(after).at).toBeGreaterThan(into(before).at + 0.03);
+  });
+
+  it("a bead further back takes the thread that goes into its hole along, and also moves a bunch that is bound by its middle, which leaves room for two turns behind it, the thorax that ends behind its tips, the wing case of its butts and the whip finish", () => {
+    const after = rebuild(before, change("bead", { station: 0.03 }));
+    const edge = after.keepOuts[0]!.rear!;
+    const moved = after.steps.slice(7).map((outcome) => (outcome.status === "built" && "seated" in outcome ? outcome.seated!.map(({ field, at }) => [outcome.step.id, field, at]) : []));
+    expect(before.steps.slice(7).flatMap((outcome) => (outcome.status === "built" && "seated" in outcome ? [outcome.step.id] : []))).toEqual(["thorax_base", "wingcase", "whip"]);
+    // As far into the hole as before.
+    const hole = expect.closeTo(builtOf(before, "thorax_base", "thread").seated![0]!.at + edge - before.keepOuts[0]!.rear!, 2);
+    const tips = expect.closeTo(edge + 0.24 / 11.5, 9);
+    expect(moved.flat()).toEqual([["thorax_base", "from", hole], ["wingcase_tiein", "station", tips], ["thorax", "to", edge], ["thorax", "to", tips], ["wingcase", "to", edge], ["whip", "station", expect.closeTo(edge + (4 * 0.12) / 11.5, 9)]]);
+    expect(outline(after)).toEqual(outline(build(change("bead", { station: 0.03 }))));
   });
 
   it("a thicker abdomen leaves a higher surface, and what is wound or tied in over it lies higher", () => {
@@ -464,7 +478,9 @@ describe("what a change reaches on the nymph", () => {
     const wetted = (of: SteppedPattern) => builtOf(of, "cement", "cement");
     const more = rebuild(before, change("whip", { turns: 6 }));
     expect(wetted(more).step).toBe(wetted(before).step);
-    expect(wetted(more).cement.span.from).toBe(wetted(before).cement.span.from);
+    // It starts where the first turn does: six of them reach on to the thorax's edge and lie level with that, so the first climbs the bead a little further.
+    const frontOf = (of: SteppedPattern) => builtOf(of, "whip", "whip").whip.geometry.positions.filter((_, i) => i % 3 === 0).reduce((least, x) => Math.min(least, x), Infinity) / 11.5;
+    for (const of of [before, more]) expect(wetted(of).cement.span.from).toBeCloseTo(frontOf(of), 9);
     expect(wetted(more).cement.span.to).toBeGreaterThan(wetted(before).cement.span.to + 0.02);
     const now = change("cement", { on: "wingcase" });
     let after = before;

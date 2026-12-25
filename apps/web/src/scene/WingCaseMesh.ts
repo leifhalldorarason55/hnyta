@@ -2,6 +2,7 @@ import type { FiberBundle, WingPose } from "@hnyta/geometry";
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshStandardMaterial } from "three";
 import type { DrawnMesh } from "./drawn";
 import { makeFibers, type SceneFibers } from "./FiberMesh";
+import { trimmedWideAt } from "./TailMesh";
 import { makeThread, type SceneThread } from "./ThreadMesh";
 import { onChange, whipPoseOf, wingPoseOf } from "./poses";
 
@@ -14,7 +15,7 @@ export interface SceneWingCase {
   readonly step: number;
   /** What is there when it is finished: the case, and the fibers whose tips are the legs. */
   readonly fibers: SceneFibers;
-  /** What is cut away at the end. */
+  /** What is cut away at the end, or, of a case folded from butts, before the last turns. */
   readonly spare: SceneFibers;
   /** Where both are in a pose. `held` is how much of the turns is wound that a later step lays over the legs, from 0 to 1, and is 0 where it is left out. */
   readonly at: (pose: WingPose, held?: number) => { readonly fibers: FiberBundle; readonly spare: FiberBundle };
@@ -22,8 +23,9 @@ export interface SceneWingCase {
   readonly lineAt: (pose: WingPose) => Float32Array;
   /** The index of the whip finish step whose turns hold the legs, alone in its list, if one does. */
   readonly changedBy?: readonly number[];
-  /** The turns of thread that tie it down. */
+  /** The turns of thread that tie it down, and those that go over them once a case folded from butts has its ends cut. */
   readonly thread: SceneThread;
+  readonly secure?: SceneThread;
   /** Where the case is along the armature, in millimetres, front first. */
   readonly span_mm: readonly [front: number, rear: number];
   /** How far round the armature from the top its outermost fibers lie, in radians. */
@@ -71,37 +73,40 @@ function tappedSheet({ span_mm: [front, rear], around, thread }: SceneWingCase):
  * tied in: that step draws them until this one begins, and this one from then
  * on (TailMesh.ts). The geometry package says where they are in every pose, and
  * nothing of that is made up here. The turns that tie them down are wound as
- * any thread is. As a whip finish is wound over the roots of the legs, they go
+ * any thread is, and so are those that go over them, where its ends are cut in a
+ * move of their own. As a whip finish is wound over the roots of the legs, they go
  * down and back under it, and are still drawn here.
  */
 export function makeWingCase(layer: SceneWingCase): DrawnMesh {
   const thread = makeThread(layer.thread);
+  const secure = layer.secure && makeThread(layer.secure);
   const fibers = makeFibers(layer.fibers, undefined, true);
   const spare = makeFibers(layer.spare, undefined, true);
   // Under the thread's mesh, so that they come and go with it, as a tail's do.
   const sheet = tappedSheet(layer);
-  thread.mesh.add(...fibers.meshes, ...spare.meshes, sheet);
+  thread.mesh.add(...fibers.meshes, ...spare.meshes, sheet, ...(secure ? [secure.mesh] : []));
   let lies = false;
   sheet.raycast = (raycaster, hits) => {
     if (lies && thread.mesh.visible) Mesh.prototype.raycast.call(sheet, raycaster, hits);
   };
   const move = onChange(
-    (fold: number, collar: number, sweep: number, held: number) => {
-      const at = layer.at({ fold, collar, sweep }, held);
+    (fold: number, collar: number, sweep: number, part: number, lift: number, trim: number, held: number) => {
+      const at = layer.at({ fold, collar, sweep, part, lift, trim }, held);
       fibers.move(at.fibers);
       spare.move(at.spare);
     },
-    [1, 1, 1, 0],
+    [1, 1, 1, 1, 1, 1, 0],
   );
   const [front, rear] = layer.span_mm;
   return {
     mesh: thread.mesh,
     show: (reveal, later) => {
-      const { fold, collar, sweep } = wingPoseOf(reveal);
+      const { fold, collar, sweep, part, lift, trim } = wingPoseOf(reveal);
       lies = fold >= 1;
       thread.show({ ...reveal, wind: collar });
-      if (thread.mesh.visible) move(fold, collar, sweep, later ? whipPoseOf(later) : 0);
-      const wide = spareWideAt(sweep);
+      if (thread.mesh.visible) move(fold, collar, sweep, part, lift, trim, later ? whipPoseOf(later) : 0);
+      secure?.show(reveal);
+      const wide = secure ? trimmedWideAt(trim) : spareWideAt(sweep);
       spare.wide.value = wide;
       for (const mesh of spare.meshes) mesh.visible = wide > 0;
     },
@@ -111,9 +116,10 @@ export function makeWingCase(layer: SceneWingCase): DrawnMesh {
       return fold >= 1 && x_mm >= front && x_mm <= rear ? layer.thread.radiusAt(x_mm) : thread.reachAt(x_mm, { wind: collar });
     },
     // The case and its legs stay solid, and the turns over them are seen through.
-    xray: thread.xray,
+    xray: secure ? { ...thread.xray, glass: [...thread.xray.glass, ...secure.xray.glass] } : thread.xray,
     dispose: () => {
       thread.dispose();
+      secure?.dispose();
       fibers.dispose();
       spare.dispose();
       sheet.geometry.dispose();

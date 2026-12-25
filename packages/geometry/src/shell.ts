@@ -260,7 +260,7 @@ export function herlWrap(params: HerlWrapParams, geometry: ArmatureGeometry, und
   // R9.
   if (!(typeof strands === "number" && Number.isInteger(strands) && strands >= 1)) throw new Error(`strands is a whole number of herls from 1 up, got ${shown(strands)}`);
   const built = shell("herl_wrap", params, geometry, under, () => herlBandOf({ turns, strands }, material), floorOf);
-  return { ...built, fibers: woundHerl({ from, to, turns, strands, sense: built.sense, over: built.over }, geometry, material, seed) };
+  return { ...built, fibers: woundHerl({ from, to, turns, strands, sense: built.sense, over: built.over, twisted: params.twistWithThread === true }, geometry, material, seed) };
 }
 
 /** The shell of either operation, its material already looked up. `found` is the surface the step finds, and `bandFor` says what is wound on it once it leaves so much. */
